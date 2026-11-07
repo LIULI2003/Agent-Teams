@@ -3922,3 +3922,24 @@ inprocSelfTest：
 主通道 inproc：deepseek / kimi / Qwen / MiniMax 可用，GLM 待修
 回退 headless：全部可用（就是慢、没有参数流）
 ```
+
+### AI 群聊不再掺团队上下文（2026-11-07）
+
+用户要求："工作区团队聊天的任何东西都不要干涉 AI 群聊，AI 群聊就是一个单独的聊天"。
+截图里成员在群聊里张口就是"我先查一下板子和信箱" —— 被团队上下文带偏了。
+
+**改法：callMember 增加 `team` 参数（默认 false）**
+```
+withIdentity(..., teamContext = false)
+  if (!teamContext) return prompt     ← 群聊：一个字都不加
+  （身份卡 / 环境 / 工作区快照 / 记忆池只在 teamContext=true 时注入）
+```
+**哪些调用算团队（team=true）**
+```
+规划 / 收口      call() 里的 callMember          true
+任务派发         图里的 callMember                true
+测试关卡         testGate 的 callMember           true
+工作预热         outputBudget('work') 那条          true
+其余（AI 群聊 / 单聊 / 委派）                      默认 false → 纯聊天
+```
+核验：后端启动 ✅（48340~48344 五次校验）；git 已提交。

@@ -1469,6 +1469,7 @@ async function runMode(params: {
       channel,
       persist,
       silent,
+      true,
     )
     // token 记账：**优先用上游真实 usage**。
     // 拿不到时才按字符估算（≈4 字符/token），面板会标注。
@@ -2194,6 +2195,7 @@ async function runMode(params: {
           false,
           // 团队任务才设步数上限（无人值守，防工具循环烧钱）
           { maxSteps: Number(process.env.AT_MAX_STEPS ?? 18) },
+          true,
         )
         // ★ 代码必须写进工作区（2026-11-07 重建）
         //   ① 回复里出现代码块 → 判没交付（门槛式会留余地，实测一次能贴 800 行）
@@ -2339,6 +2341,7 @@ async function runMode(params: {
           channel,
           false,
           false,
+          true,
         )
         report = String(res.text ?? '')
         pass = parseTestVerdict(report)
@@ -2719,6 +2722,9 @@ async function runProjectAsync(gid: string, pid: string): Promise<void> {
           // → 走重试轮 → 反而更慢。项目任务走工作模式预算。
           outputBudget('work'),
           'headless',
+          false,
+          false,
+          true,
         )
         const text = res.text ?? ''
         // token 记账：项目任务这条路径以前不记账，
@@ -3290,7 +3296,35 @@ function memoryHint(gid: string): string {
   return `【记忆池·最近 ${items.length} 条，团队共享】\n${body}`
 }
 
-function withIdentity(gid: string, memberName: string, agentId: string, prompt: string, fresh: boolean): string {
+/**
+ * 这个组是「工作模式」还是「AI 群聊」（2026-11-07）
+ *
+ * 用户明确要求：**AI 群聊就是一个单独的聊天** ——
+ * 工作区/团队那套（身份卡、技能、工作区快照、记忆池、看板信箱）一律不要掺进去。
+ * 之前群聊里成员张口就是"我先查一下板子和信箱"，纯属被团队上下文带偏。
+ */
+function groupIsWork(gid: string): boolean {
+  if (!db) return false
+  try {
+    const row = db.prepare('SELECT COALESCE(kind,\'group\') AS kind FROM groups WHERE id=?1').get(gid) as
+      | { kind?: string }
+      | undefined
+    return String(row?.kind ?? '') === 'work'
+  } catch {
+    return false
+  }
+}
+
+function withIdentity(
+  gid: string,
+  memberName: string,
+  agentId: string,
+  prompt: string,
+  fresh: boolean,
+  teamContext = false,
+): string {
+  // 不是团队任务 → 什么都不掺（用户要求：群聊就是一个单独的聊天）
+  if (!teamContext) return prompt
   const card = identityOf(gid, agentId)
   if (!card) return prompt
   const role = card.name || '成员'
@@ -4382,6 +4416,8 @@ async function callMember(
   channel: 'sdk' | 'headless',
   persist = true,
   silent = false,
+  /** 这一轮是不是"团队任务"：true 才注入身份卡/技能/快照/记忆（2026-11-07） */
+  team = false,
 ): Promise<{
   agent: string
   agentId: string
@@ -4417,7 +4453,7 @@ async function callMember(
   // 会话状态 + 轮换（同进程与回退通道共用同一份会话 id）
   const sess = sessionFor(gid, member.name)
   // 身份卡：会话首轮给全文，之后每轮只带一行角色提醒
-  let toSend = withIdentity(gid, member.name, member.id, prompt, sess.turns === 0)
+  let toSend = withIdentity(gid, member.name, member.id, prompt, sess.turns === 0, team)
   if (sess.turns >= SESSION_MAX_TURNS) {
     const history = readHistory(gid, 120)
     const recap = buildRecap(gid, history.slice(0, -1), {
@@ -4426,7 +4462,7 @@ async function callMember(
     })
     sess.id = `${gid}-${member.name}-${Date.now()}`
     sess.turns = 0
-    toSend = withIdentity(gid, member.name, member.id, `${recap}\n\n${prompt}`, true)
+    toSend = withIdentity(gid, member.name, member.id, `${recap}\n\n${prompt}`, true, team)
     markRetry(gid, member.name, `会话轮换（已满 ${SESSION_MAX_TURNS} 轮），带回忆摘要重开`)
   }
   // 提示词体积记账（2026-11-07 重建）：只有总长度（分项拆分要 contextParts 那套）
