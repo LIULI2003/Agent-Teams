@@ -3219,18 +3219,10 @@ function ensureWorkspaceSession(gid: string, workspace: string): void {
       st.turns = 0
     }
     runTrace(`session-reset ${why} epoch=${ep}`)
-    // ★ 旧消息直接删掉（2026-11-07 用户要求：换团队/清空工作区后不留旧对话）
-    //   只删这个分组的历史；其它分组不受影响。
-    let wiped = 0
-    for (const target of [convDb(gid) ?? db, db]) {
-      if (!target) continue
-      try {
-        wiped += Number(target.prepare('DELETE FROM messages WHERE group_id=?1').run(gid).changes ?? 0)
-      } catch {
-        /* 某个库没有这张表就算了 */
-      }
-    }
-    if (wiped) runTrace(`session-reset purged messages=${wiped}`)
+    // ★ 不再删除历史消息（2026-11-08）
+    //   消息已经按工作区打 ws 标记并过滤读取，跨工作区天然隔离；
+    //   再删就是白白毁掉用户记录。只在"同一工作区被清空"时靠会话 epoch 忘记上下文。
+    //   （以前的 purge 逻辑已移除）
     // 同时切一条历史时间线：旧消息不再参与上下文重建
     try {
       db.prepare('INSERT INTO settings (key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
