@@ -14172,3 +14172,48 @@ body[data-ds-dark-theme] .dock {
   border: 0 !important;
   box-shadow: none !important;
 }
+
+/* composer-flat-dark-v4 */
+/* 深色输入框：单层平面卡片，去掉内层玻璃与所有动画（2026-11-08）
+   "毛玻璃压在发光卡片上、还在缩放"的来源：
+     ① 内层 textarea 自带半透明背景 + 渐变（= 那层玻璃）
+     ② 我加的 box-shadow 呼吸动画（= 看起来在缩放）
+   两个都去掉：卡片纯色、文字区透明、聚焦只改边框颜色。 */
+body[data-ds-dark-theme] .dock-box {
+  background: #20242c !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  animation: none !important;
+  transform: none !important;
+}
+body[data-ds-dark-theme] .dock-box textarea,
+body[data-ds-dark-theme] .composer textarea,
+body[data-ds-dark-theme] .dock textarea {
+  background: transparent !important;
+  background-image: none !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+body[data-ds-dark-theme] .dock-box:focus-within {
+  border-color: rgba(167, 139, 250, 0.5) !important;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.35),
+    0 0 16px rgba(139, 92, 246, 0.22) !important;
+  animation: none !important;
+  transform: none !important;
+}
+/* 彻底关掉所有可能残留的伪元素光晕 */
+body[data-ds-dark-theme] .dock-box::before,
+body[data-ds-dark-theme] .dock-box::after,
+body[data-ds-dark-theme] .composer::before,
+body[data-ds-dark-theme] .composer::after {
+  content: none !important;
+  animation: none !important;
+  box-shadow: none !important;
+}
