@@ -13780,3 +13780,27 @@ select:active {
   accent-color: #ffffff !important;
 }
 select::-ms-expand { display: none; }
+
+/* select-dark-theme-override-v1 */
+/* 深色主题下也有 !important 的 select 规则（背景/边框会被它抢走）——
+   这里用更高权重把它们压回去，主题是深是浅都保持白底灰边 */
+html body[data-ds-dark-theme] .sh-select,
+html body[data-ds-dark-theme] .mode-select,
+html body[data-ds-dark-theme] .sh-inline .sh-select,
+html body[data-ds-dark-theme] .sh-inline .mode-select,
+html body[data-ds-dark-theme] .dock .dock-box select,
+html body[data-ds-dark-theme] select {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  background-image: none !important;
+  color: #111827 !important;
+  border: 1px solid #e5e7eb !important;
+  box-shadow: none !important;
+  outline: none !important;
+  accent-color: #ffffff !important;
+}
+html body[data-ds-dark-theme] .sh-select option,
+html body[data-ds-dark-theme] select option {
+  background: #ffffff !important;
+  color: #111827 !important;
+}
