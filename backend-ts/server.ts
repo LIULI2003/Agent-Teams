@@ -3141,6 +3141,13 @@ function ensureWorkspaceSession(gid: string, workspace: string): void {
       st.turns = 0
     }
     runTrace(`session-reset ${why} epoch=${ep}`)
+    // 同时切一条历史时间线：旧消息不再参与上下文重建
+    try {
+      db.prepare('INSERT INTO settings (key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+        .run(`hist_from_${gid}`, new Date().toISOString())
+    } catch {
+      /* ignore */
+    }
   }
   try {
     db.prepare('INSERT INTO settings (key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, now)
@@ -3185,14 +3192,25 @@ function sessionFor(gid: string, member: string, scope: 'work' | 'chat' = 'work'
 function readHistory(gid: string, limit = 200): ChatMessage[] {
   const src = convDb(gid) ?? db
   if (!src) return []
+  // 工作区被清空/换目录后，之前的历史不该再喂给模型（否则它会"记得"文件还在）
+  let since = ''
+  try {
+    const row = src.prepare('SELECT value FROM settings WHERE key=?1').get(`hist_from_${gid}`) as
+      | { value?: string }
+      | undefined
+    since = String(row?.value ?? '')
+  } catch {
+    since = ''
+  }
   try {
     const rows = src
       .prepare(
         `SELECT id, role, COALESCE(agent_name,'') AS author, COALESCE(content,'') AS text,
                 COALESCE(created_at,'') AS createdAt
-         FROM messages WHERE group_id=?1 ORDER BY rowid DESC LIMIT ?2`,
+         FROM messages WHERE group_id=?1 AND (?3='' OR COALESCE(created_at,'') >= ?3)
+         ORDER BY rowid DESC LIMIT ?2`,
       )
-      .all(gid, limit) as Array<{ id: string; role: number; author: string; text: string; createdAt: string }>
+      .all(gid, limit, since) as Array<{ id: string; role: number; author: string; text: string; createdAt: string }>
     return rows.reverse()
   } catch {
     return []
