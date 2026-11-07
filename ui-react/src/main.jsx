@@ -3477,8 +3477,10 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
               <h4>已创建的团队</h4>
               {(() => {
                 const list = teams || [];
-                // 主团队 = 壳子（没绑工作区、不是别人的实例）
-                const shells = list.filter((g) => !(g.ws || "").trim() && !(g.templateId || ""));
+                // 主团队 = 不是别人的实例（有没有绑工作区都算）
+                // 以前的过滤把"已绑工作区、又不是克隆"的团队直接藏了 ——
+                // 于是「团队（3）」下面只显示 1 个（2026-11-08 修复）
+                const shells = list.filter((g) => !(g.templateId || ""));
                 // 子团队 = 已经绑到工作区的克隆实例；未绑定的孤儿克隆不算（否则会出现一堆同名空子团队）
     const kidsOf = (id) =>
       list.filter((x) => (x.templateId || "") === id && String(x.ws || "").trim() !== "");
