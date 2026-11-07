@@ -8549,6 +8549,8 @@ function App() {
                           )}
                         </div>
                         {(() => {
+                          // 巡检条只属于工作区（2026-11-07）：群聊/单聊不显示
+                          if (sidePage !== "home") return null;
                           const wd = thread?.watchdog;
                           if (!wd) return null;
                           const runs = wd.runs || [];

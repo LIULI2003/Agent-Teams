@@ -12895,3 +12895,34 @@ body[data-ds-dark-theme] .menu-select-pop { box-shadow: 0 10px 28px rgba(0, 0, 0
 .agent-embed .agent-body { flex: 1; min-height: 0; display: flex; gap: 14px; }
 .agent-embed .agent-list { width: 190px; flex: none; }
 .agent-embed .agent-form { flex: 1; min-width: 0; overflow: auto; }
+
+
+/* ============================================================================
+ * 巡检条配色修正（2026-11-07）
+ *
+ * 原来 .watchdog-bar 的背景用了 --dsw-alias-state-business-primary（深蓝），
+ * 而 .wd-run 的底色和文字色**都是同一个蓝色 token** → 文字看不见，
+ * 整条就成了一排蓝块/绿块。这里换成中性底 + 正常文字色。
+ * ========================================================================== */
+.watchdog-bar {
+  background: var(--inner) !important;
+  color: var(--text) !important;
+  border-bottom: 1px solid var(--line) !important;
+  font-size: 11.5px !important;
+}
+.wd-title { color: var(--text) !important; font-weight: 600; }
+.wd-dot { background: var(--subtle) !important; }
+.wd-dot.live { background: var(--dsw-alias-state-success-primary) !important; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.16) !important; }
+.wd-run {
+  background: rgba(16, 24, 40, 0.06) !important;
+  color: var(--text) !important;
+  border: 1px solid transparent !important;
+}
+.wd-run.bad {
+  background: rgba(220, 38, 38, 0.10) !important;
+  color: var(--dsw-alias-state-error-primary) !important;
+  border-color: rgba(220, 38, 38, 0.20) !important;
+}
+.wd-phase { color: var(--subtle) !important; }
+body[data-ds-dark-theme] .wd-run { background: rgba(255, 255, 255, 0.10) !important; }
+body[data-ds-dark-theme] .wd-run.bad { background: rgba(248, 113, 113, 0.16) !important; }
