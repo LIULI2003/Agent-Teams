@@ -84,6 +84,20 @@ import {
 const PORT = Number(process.env.AT_TS_PORT ?? 47900)
 const STARTED_AT = Date.now()
 
+// ★ 把当前 node 所在目录塞进 PATH（2026-11-07）
+//   实测故障：成员在 pws 里跑 `node` 报 "node.exe cannot be found"。
+//   原因：App 自带的 Electron/Node 不在系统 PATH 里，子进程 shell 继承不到。
+//   这里把 process.execPath 的目录放到 PATH 最前面，child shell 就能找到 node/npm。
+try {
+  const nodeDir = dirname(process.execPath)
+  const cur = String(process.env.PATH ?? '')
+  if (nodeDir && !cur.toLowerCase().includes(nodeDir.toLowerCase())) {
+    process.env.PATH = `${nodeDir};${cur}`
+  }
+} catch {
+  /* PATH 修不了也不致命 */
+}
+
 const ROOT_DIR = resolvePath(process.env.AT_ROOT ?? resolvePath(process.cwd(), '..'))
 
 // npm / pip 的缓存目录别落在工作区里（否则 AI 一装依赖就在项目里生成 .npm-cache 一堆垃圾）
