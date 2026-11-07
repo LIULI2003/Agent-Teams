@@ -13620,3 +13620,37 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   border: 1px solid var(--line) !important;
   box-shadow: none !important;
 }
+
+/* team-shell-neutral-v2 */
+/* 团队壳子卡片：蓝胶囊(4/1)、蓝下拉、绿胶囊全部改中性（2026-11-08）
+   真实类名：.team-mini（人数）、.sh-select（负责人）、.side-tag（子团队工作区） */
+.ws-card.team-shell,
+.ws-card.team-shell .ws-card-head {
+  background: var(--card) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: none !important;
+}
+.team-mini {
+  background: var(--inner) !important;
+  color: var(--subtle) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 999px !important;
+  padding: 1px 8px !important;
+  font-size: 10.5px !important;
+}
+.ws-card.team-shell .sh-select,
+.ws-card.team-shell select {
+  background: var(--card) !important;
+  background-image: none !important;
+  color: var(--text) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+.ws-card.team-shell .side-tag,
+.ws-card.team-shell .side-tag.ok {
+  color: var(--subtle) !important;
+  background: var(--inner) !important;
+  background-image: none !important;
+  border: 1px solid var(--line) !important;
+}
