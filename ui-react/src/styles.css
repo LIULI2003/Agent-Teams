@@ -14089,3 +14089,20 @@ body[data-ds-dark-theme] .dock-box:focus-within::after {
   50%  { opacity: 0.85; }
   100% { opacity: 0.18; }
 }
+
+/* composer-no-glass-v1 */
+/* 去掉输入框的磨砂玻璃（2026-11-08 用户要求）
+   深色下改成实心深卡片，不再做背景模糊。 */
+body[data-ds-dark-theme] .dock-box {
+  background: #1b1f27 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+}
+/* 其它残留的毛玻璃也一并关掉（输入区范围内） */
+.composer-wrap .dock-box,
+.composer .dock-box,
+.dock .dock-box {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
