@@ -3264,6 +3264,19 @@ function bumpSessionEpoch(gid: string): string {
   return next
 }
 
+/** 工作区标记：与 session 的 wsTag 同一算法，用来隔离历史消息（2026-11-08） */
+function wsTagOf(gid: string): string {
+  try {
+    const row = db
+      ?.prepare('SELECT COALESCE(workspace_path,\'\') AS ws FROM groups WHERE id=?1')
+      .get(gid) as { ws?: string } | undefined
+    const p = String(row?.ws || '').trim().replace(/[:\\/]+/g, '_')
+    return p ? String(hashOf(p)) : ''
+  } catch {
+    return ''
+  }
+}
+
 function hashOf(input: string): number {
   let h = 0
   for (let i = 0; i < input.length; i += 1) {
@@ -3319,10 +3332,13 @@ function readHistory(gid: string, limit = 200): ChatMessage[] {
       .prepare(
         `SELECT id, role, COALESCE(agent_name,'') AS author, COALESCE(content,'') AS text,
                 COALESCE(created_at,'') AS createdAt
-         FROM messages WHERE group_id=?1 AND (?3='' OR COALESCE(created_at,'') >= ?3)
+         FROM messages
+         WHERE group_id=?1
+           AND (?3='' OR COALESCE(created_at,'') >= ?3)
+           AND (?4='' OR COALESCE(ws,'')='' OR COALESCE(ws,'')=?4)
          ORDER BY rowid DESC LIMIT ?2`,
       )
-      .all(gid, limit, since) as Array<{ id: string; role: number; author: string; text: string; createdAt: string }>
+      .all(gid, limit, since, wsTagOf(gid)) as Array<{ id: string; role: number; author: string; text: string; createdAt: string }>
     return rows.reverse()
   } catch {
     return []
@@ -4645,10 +4661,27 @@ function insertMessage(
   if (!db) throw new Error('数据库不可用')
   const id = newId()
   const target = convDb(gid) ?? db
-  target.prepare(
-    `INSERT INTO messages (id, group_id, agent_id, agent_name, role, content, created_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
-  ).run(id, gid, agentId, agentName, role, text, stampIso())
+  const ws = wsTagOf(gid)
+  try {
+    target.prepare(
+      `INSERT INTO messages (id, group_id, agent_id, agent_name, role, content, created_at, ws)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+    ).run(id, gid, agentId, agentName, role, text, stampIso(), ws)
+  } catch {
+    // 目标库（会话库）可能还没有 ws 列：补一次列再重试，最后才退回旧写法
+    try {
+      target.exec('ALTER TABLE messages ADD COLUMN ws TEXT')
+      target.prepare(
+        `INSERT INTO messages (id, group_id, agent_id, agent_name, role, content, created_at, ws)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
+      ).run(id, gid, agentId, agentName, role, text, stampIso(), ws)
+    } catch {
+      target.prepare(
+        `INSERT INTO messages (id, group_id, agent_id, agent_name, role, content, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
+      ).run(id, gid, agentId, agentName, role, text, stampIso())
+    }
+  }
   return id
 }
 
