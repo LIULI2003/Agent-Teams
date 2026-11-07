@@ -8881,6 +8881,25 @@ const server = createServer((req, res) => {
   res.end('not found')
 })
 
+  // ★ 环境预检（2026-11-07）
+  //   把常用命令探测一遍并打进日志：成员"命令找不到"时，一眼能看出缺哪个。
+  try {
+    const cmds = ['node', 'npm', 'npx', 'pnpm', 'mvn', 'java', 'python', 'git', 'cargo', 'dotnet']
+    const rows: string[] = []
+    for (const c of cmds) {
+      const r = spawnSync('where', [c], { encoding: 'utf8', windowsHide: true })
+      const first = String(r.stdout ?? '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean)[0] ?? ''
+      rows.push(`${c}=${first || '未找到'}`)
+    }
+    console.log('[env] ' + rows.join(' | '))
+    // 缺 node 属于致命：成员的写文件/跑测试全靠它
+    if (rows.some((r) => r.startsWith('node=未找到'))) {
+      console.warn('[env] 警告：node 不在 PATH 中，成员将无法执行 shell 命令')
+    }
+  } catch (e) {
+    console.warn('[env] 环境预检失败：', String((e as Error)?.message ?? e))
+  }
+
 server.listen(PORT, '127.0.0.1', () => {
   console.log(
     `[ts-backend] listening ${PORT} | node=${process.versions.node} | db=${db ? 'ok' : 'missing'}`,
