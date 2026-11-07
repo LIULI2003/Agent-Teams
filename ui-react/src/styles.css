@@ -6683,7 +6683,7 @@ body { background: var(--bg) !important; }
 .sh-label { font-size: 11.5px; color: var(--dsw-alias-label-primary); }
 .sh-select {
   height: 26px; font-size: 11.5px; padding: 0 6px; border-radius: 7px;
-  border: 1px solid #e5e7eb; background: #ffffff; color: #111827;alias-label-primary); cursor: pointer;
+  border: 1px solid #e5e7eb; background: #ffffff; color: #111827; cursor: pointer;
 }
 .sh-select:hover { border-color: #d1d5db; }
 
