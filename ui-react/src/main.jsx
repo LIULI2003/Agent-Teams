@@ -3477,7 +3477,10 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
               <h4>已创建的团队</h4>
               {(() => {
                 const list = teams || [];
-                // 主团队 = 不是别人的实例（有没有绑工作区都算）
+                // 壳子 = 没有 workspace 且没有 templateId；是否"像团队"由身份卡决定
+                // （这里过滤壳子，但**不要**过滤子团队 —— 子团队可能没有身份卡，
+                //   过滤掉就会导致壳子下面少一条工作区）
+                // 主团队 = 不是别人的实例
                 // 以前的过滤把"已绑工作区、又不是克隆"的团队直接藏了 ——
                 // 于是「团队（3）」下面只显示 1 个（2026-11-08 修复）
                 const shells = list.filter((g) => !(g.templateId || ""));
@@ -8882,7 +8885,7 @@ function App() {
       {showTeam ? (
         <TeamPanel
           workspaces={workspaces}
-          teams={workChats.filter((g) => g.hasIdentity)}
+          teams={workChats}
           onOpenTeam={(id) => openChat(id)}
           onCreated={() => pull()}
           onClose={() => setShowTeam(false)}
