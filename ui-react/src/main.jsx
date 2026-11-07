@@ -6699,8 +6699,13 @@ function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDelete
   const isTeam = (g) =>
     (g.kind === "group" || g.kind === "work") && (g.hasIdentity || (g.identityCount || 0) > 0);
   // 只列壳子（没绑工作区的模板）：已绑定的实例不出现，避免同一个团队重复显示
+  // 团队壳子 = 工作区/群组里没绑工作区、也不是克隆实例的
+  // 不再要求"必须有身份卡"——否则刚建好还没发卡的团队在弹窗里根本看不到
   const teamGroups = (groups || []).filter(
-    (g) => isTeam(g) && !String(g.ws || "").trim() && !String(g.templateId || "").trim(),
+    (g) =>
+      (g.kind === "work" || g.kind === "group") &&
+      !String(g.ws || "").trim() &&
+      !String(g.templateId || "").trim(),
   );
   const chatGroups = (groups || []).filter((g) => g.kind === "group" && !isTeam(g));
   const workGroups = (groups || []).filter((g) => g.kind === "work" && !isTeam(g));
