@@ -5350,6 +5350,8 @@ const handlers: Record<string, Handler> = {
             }
           }
         }
+        // 边完成边交出去：前端每 300ms 轮询一次，谁先说完谁先上屏
+        // （落库在 callMember 里已经做了，这里只是尽早把结果交出去）
         const replies = await Promise.all(memberObjs.map(one))
         // 收尾：清掉流式残留，否则界面上会和落库的消息**重复显示一遍**
         r.streams.clear()

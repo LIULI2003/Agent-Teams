@@ -7900,7 +7900,18 @@ function App() {
     // 工作区 = 真派活；AI / 群聊 = 纯聊天（2026-11-07）
     // 以前两者都走 runMode，于是群聊里会冒出来"计划书/任务板/派卡"那套工作模式的话。
     const chatOnly = sidePage !== "home";
-    const r = await ask("send", model ? { text, model, chatOnly } : { text, chatOnly });
+    // ★ 发送期间持续轮询（2026-11-07）
+    // 以前 send 要等所有成员都说完才返回，界面在这 5~20 秒里一片空白。
+    // 实际上每个成员说完就落库了，这里每 300ms 拉一次 → 谁说完谁先上屏。
+    let r;
+    const tick = setInterval(() => {
+      pull();
+    }, 300);
+    try {
+      r = await ask("send", model ? { text, model, chatOnly } : { text, chatOnly });
+    } finally {
+      clearInterval(tick);
+    }
     if (!r?.data?.ok) return;
     // 卡片模式看不到对话气泡 → 发送后自动切到列表模式
     if (stageMode === "cards") {
