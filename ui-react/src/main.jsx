@@ -6714,15 +6714,14 @@ function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDelete
   // 绑到别的工作区仍然可以选（选中会给当前工作区克隆一份，互不影响）。
   // 团队 = 有成员 + 有身份卡 + 不是克隆实例（这才是"团队面板里的团队"）
   // 排掉：空工作区壳子(0卡0AI)、普通群聊(0卡)、克隆子团队(templateId)
-  const here = String(current || "").trim().toLowerCase();
+  // 这里列的就是"壳子"（团队本身），和当前工作区绑没绑无关：
+  // 选中后弹窗内容不变，只在「团队」页里给这个团队增加一条工作区实例。
   const byName = new Map();
   for (const g of groups || []) {
     if (g.kind !== "work" && g.kind !== "group") continue;
-    if (String(g.templateId || "").trim()) continue;
+    if (String(g.templateId || "").trim()) continue; // 克隆实例不是壳子
     if ((g.members || 0) <= 0) continue;
     if ((g.identityCount || 0) <= 0) continue;
-    const wsOf = String(g.ws || "").trim().toLowerCase();
-    if (here && wsOf && wsOf === here) continue;
     const key = String(g.name || "").trim() || String(g.id);
     if (!byName.has(key)) byName.set(key, g);
   }
