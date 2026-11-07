@@ -7599,7 +7599,14 @@ function App() {
     // ① Electron 原生对话框：能拿到真实绝对路径（唯一可靠的方式）
     if (window.agentTeams?.fs?.pickFolder) {
       const r = await window.agentTeams.fs.pickFolder();
-      if (r?.ok && r.path) picked = { path: r.path, name: r.name || r.path };
+      // ★ 主进程返回的是**路径字符串**（取消时为 null），不是 {ok,path}。
+      //   以前这里按对象判断 → 永远拿不到路径 → 选完文件夹毫无反应（2026-11-08 修复）
+      const asName = (p) => String(p).split(/[\\/]/).filter(Boolean).pop() || String(p);
+      if (typeof r === 'string' && r.trim()) {
+        picked = { path: r.trim(), name: asName(r) };
+      } else if (r && typeof r === 'object' && r.path) {
+        picked = { path: r.path, name: r.name || asName(r.path) };
+      }
     }
     // ② 后端（无窗口模式拿不到系统对话框，返回 headless）
     if (!picked) {
