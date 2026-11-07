@@ -4090,11 +4090,8 @@ function TreeRows({ path, depth, tree, open, toggle, onOpenFile, probs }) {
                   })()}
                 </span>
               )}
-              {!e.dir && e.pending ? (
-                <span className="tree-pending" title="正在写入，还没落盘">
-                  写入中
-                </span>
-              ) : null}
+              {/* 「写入中」角标已移除（2026-11-07 用户要求）：
+                  目录/文件只反映磁盘真实状态，不显示推测中的条目 */}
               {!e.dir && (e.pending ? null : <span className="tree-size">{Math.max(1, Math.round(e.size / 1024))}K</span>)}
             </button>
             {e.dir && isOpen ? (
@@ -4347,6 +4344,11 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
   // 而不是等整批写完后"一下子全跳出来"。
   const insertedRef = useRef(new Set());
   useEffect(() => {
+    // ★ 不再把"正在写"的路径插进树（2026-11-07）
+    //   用户要求：目录/文件只由真实落盘决定。写入过程中的内容在代码区看，
+    //   树里 1 秒后自然出现（有 busy 轮询）。
+    return;
+    // eslint-disable-next-line no-unreachable
     if (!livePaths || !livePaths.length) return;
     const rootNow = root;
     if (!rootNow) return;
