@@ -3082,12 +3082,15 @@ function bumpSessionEpoch(gid: string): string {
   return next
 }
 
-function sessionFor(gid: string, member: string): SessState {
-  const key = `${gid}::${member}`
+function sessionFor(gid: string, member: string, scope: 'work' | 'chat' = 'work'): SessState {
+  // ★ 群聊与工作区必须用不同会话（2026-11-07）
+  // 同一个 session 的话，群聊会继承工作区那一整段"派活/看板/产物"的历史，
+  // 于是成员在群里也满口"请派活""等任务"。
+  const key = `${gid}::${member}::${scope}`
   let st = SESSIONS.get(key)
   if (!st) {
     const ep = sessionEpoch(gid)
-    st = { id: ep ? `${gid}-${member}-${ep}` : `${gid}-${member}`, turns: 0 }
+    st = { id: ep ? `${gid}-${member}-${scope}-${ep}` : `${gid}-${member}-${scope}`, turns: 0 }
     SESSIONS.set(key, st)
   }
   return st
@@ -4451,10 +4454,18 @@ async function callMember(
   let inprocRawError = ''
 
   // 会话状态 + 轮换（同进程与回退通道共用同一份会话 id）
-  const sess = sessionFor(gid, member.name)
+  const sess = sessionFor(gid, member.name, team ? 'work' : 'chat')
   // 身份卡：会话首轮给全文，之后每轮只带一行角色提醒
-  let toSend = withIdentity(gid, member.name, member.id, prompt, sess.turns === 0, team)
-  if (sess.turns >= SESSION_MAX_TURNS) {
+  // 群聊就像微信群：短句、口语、不要团队黑话（2026-11-07）
+  const chatStyle = team
+    ? ''
+    : '【群聊风格】你是在一个微信式的群聊里说话：用短句、口语，直接回答；' +
+      '不要说"请派活""等任务""产物路径""任务板""发信"这类工作区黑话；' +
+      '不要介绍自己的分工，不要罗列能力清单；不要主动汇报进度。' +
+      '有人 @ 你就正常回，没人问就少说。\n\n'
+  let toSend = chatStyle + withIdentity(gid, member.name, member.id, prompt, sess.turns === 0, team)
+  // 群聊不做"回忆摘要"（2026-11-07）：群聊就该像微信，不需要把之前的工作区对话塞进来
+  if (team && sess.turns >= SESSION_MAX_TURNS) {
     const history = readHistory(gid, 120)
     const recap = buildRecap(gid, history.slice(0, -1), {
       inlineCount: Number(process.env.AT_INLINE_COUNT ?? 12),
@@ -7814,8 +7825,9 @@ const handlers: Record<string, Handler> = {
     let rotated = 0
     for (const [key, st] of SESSIONS) {
       if (!key.startsWith(`${gid}::`)) continue
-      const member = key.slice(gid.length + 2)
-      st.id = `${gid}-${member}-${ep}`
+      const rest = key.slice(gid.length + 2)
+      const [member, scope] = rest.split('::')
+      st.id = `${gid}-${member}-${scope || 'work'}-${ep}`
       st.turns = 0
       rotated += 1
     }
