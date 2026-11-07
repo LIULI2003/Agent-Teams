@@ -2585,6 +2585,22 @@ function SettingsPanel({ onClose, from }) {
   const [provList, setProvList] = useState([]);
   const [balMap, setBalMap] = useState({});
   const [usage, setUsage] = useState(null);
+  // 用量 自动加载（2026-11-07）：以前要手点「刷新」，进来一片空白像没实现
+  useEffect(() => {
+    if (sec !== "usage" || usage) return;
+    let alive = true;
+    (async () => {
+      try {
+        const r = await ask("usageReport");
+        if (alive) setUsage(r?.data || null);
+      } catch {
+        /* 拿不到就保持空态 */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [sec, usage]); // usage 自动加载
   const [dataMsg, setDataMsg] = useState("");
   const [mcpRaw, setMcpRaw] = useState("[]");
   const [mcpProbe, setMcpProbe] = useState([]);

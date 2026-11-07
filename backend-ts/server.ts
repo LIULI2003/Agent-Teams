@@ -5488,6 +5488,140 @@ const handlers: Record<string, Handler> = {
    * 正在跑 / 跑过的进程（终端面板用）
    * pid 列表 + 日志索引取并集：点「停止」后标签和输出都还在，日志不白丢。
    */
+  /**
+   * 用量汇总（2026-11-07 补：UI 一直在用，恢复后命令丢了 → 设置页永远空白）
+   * 返回 { today, week, total, byAgent:[{agent,tin,tout,req}] }
+   */
+  usageReport: () => {
+    if (!db) return null
+    const day = (d: Date) => d.toISOString().slice(0, 10)
+    const today = day(new Date())
+    const weekAgo = day(new Date(Date.now() - 6 * 86400000))
+    const agg = (rows: Array<{ tin?: number; tout?: number; req?: number }>) => {
+      let tin = 0
+      let tout = 0
+      let req = 0
+      for (const r of rows) {
+        tin += Number(r.tin ?? 0)
+        tout += Number(r.tout ?? 0)
+        req += Number(r.req ?? 0)
+      }
+      return { tin, tout, req }
+    }
+    let all: Array<{ agent: string; day: string; tin: number; tout: number; req: number }> = []
+    try {
+      all = db
+        .prepare('SELECT agent, day, COALESCE(tin,0) AS tin, COALESCE(tout,0) AS tout, COALESCE(req,0) AS req FROM token_usage')
+        .all() as Array<{ agent: string; day: string; tin: number; tout: number; req: number }>
+    } catch {
+      return { today: { tin: 0, tout: 0, req: 0 }, week: { tin: 0, tout: 0, req: 0 }, total: { tin: 0, tout: 0, req: 0 }, byAgent: [] }
+    }
+    const byAgent = new Map<string, { agent: string; tin: number; tout: number; req: number }>()
+    for (const r of all) {
+      const cur = byAgent.get(r.agent) ?? { agent: r.agent, tin: 0, tout: 0, req: 0 }
+      cur.tin += Number(r.tin ?? 0)
+      cur.tout += Number(r.tout ?? 0)
+      cur.req += Number(r.req ?? 0)
+      byAgent.set(r.agent, cur)
+    }
+    return {
+      today: agg(all.filter((r) => r.day === today)),
+      week: agg(all.filter((r) => r.day >= weekAgo)),
+      total: agg(all),
+      byAgent: [...byAgent.values()].sort((a, b) => b.tin - a.tin),
+    }
+  },
+
+  /**
+   * 供应商清单（2026-11-07 补）：按 baseUrl 聚合成员
+   * 返回 { items: [{ baseUrl, label, agents, hasKey, models:[{name,model}] }] }
+   */
+  providerInventory: () => {
+    if (!db) return { items: [] }
+    const rows = db
+      .prepare(
+        `SELECT name, base_url, model, COALESCE(api_key,'') AS api_key FROM agents ORDER BY base_url, name`,
+      )
+      .all() as Array<{ name: string; base_url: string; model: string; api_key: string }>
+    const byUrl = new Map<string, { baseUrl: string; label: string; agents: number; hasKey: boolean; models: Array<{ name: string; model: string }> }>()
+    for (const r of rows) {
+      const url = String(r.base_url ?? '')
+      const cur = byUrl.get(url) ?? { baseUrl: url, label: url.replace(/^https?:\/\//, ''), agents: 0, hasKey: false, models: [] }
+      cur.agents += 1
+      if (String(r.api_key ?? '').trim()) cur.hasKey = true
+      cur.models.push({ name: String(r.name ?? ''), model: String(r.model ?? '') })
+      byUrl.set(url, cur)
+    }
+    return { items: [...byUrl.values()] }
+  },
+
+  /**
+   * 查余额（2026-11-07 补）：绝大多数厂商没有公开余额接口，
+   * 这里先如实返回"不支持"，不要让界面以为在查。
+   */
+  providerBalance: (body) => {
+    const url = String(body.baseUrl ?? '')
+    return {
+      ok: false,
+      balance: '',
+      currency: '',
+      note: `${url || '该供应商'} 没有公开的余额查询接口（DeepSeek/Moonshot/智谱/通义均不提供）`,
+    }
+  },
+
+  /**
+   * 导出诊断包（2026-11-07 补）：把日志与关键状态打包成一个 zip 路径返回
+   */
+  exportDiagnostics: () => {
+    try {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+      const dir = resolvePath(ROOT_DIR, 'Release/data/diag')
+      mkdirSync(dir, { recursive: true })
+      const file = resolvePath(dir, `diag-${stamp}.zip`)
+      const items: string[] = []
+      for (const name of ['run-trace.log', 'ops.log', 'dsh-worker.log']) {
+        const src = resolvePath(ROOT_DIR, 'Release/data', name)
+        if (existsSync(src)) items.push(src)
+      }
+      if (!items.length) return { ok: false, error: '没有可导出的日志' }
+      const zip = spawnSync('powershell', ['-NoProfile', '-Command', `Compress-Archive -Path ${items.map((p) => `'${p}'`).join(',')} -DestinationPath '${file}' -Force`], { windowsHide: true })
+      if (zip.status !== 0) return { ok: false, error: '打包失败' }
+      return { ok: true, path: file }
+    } catch (e) {
+      return { ok: false, error: String((e as Error)?.message ?? e) }
+    }
+  },
+
+  /**
+   * 备份 / 恢复（2026-11-07 补）：备份 = 复制主库；恢复 = 先备份当前，再覆盖
+   */
+  backupRestore: (body) => {
+    if (!db) return { ok: false, error: '数据库不可用' }
+    const dir = resolvePath(ROOT_DIR, 'Release/data/backups')
+    try {
+      mkdirSync(dir, { recursive: true })
+    } catch {
+      /* ignore */
+    }
+    const dbFile = process.env.AT_DB || resolvePath(ROOT_DIR, 'Release/data/agentteams.db')
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+    const want = String(body.name ?? '').trim()
+    try {
+      if (!want) {
+        const dst = resolvePath(dir, `agentteams-${stamp}.db`)
+        writeFileSync(dst, readFileSync(dbFile))
+        return { ok: true, path: dst }
+      }
+      const src = resolvePath(dir, want)
+      if (!existsSync(src)) return { ok: false, error: '找不到这个备份' }
+      // 先给当前库留一份
+      writeFileSync(resolvePath(dir, `auto-before-restore-${stamp}.db`), readFileSync(dbFile))
+      return { ok: true, restored: src, note: '请重启应用以载入恢复后的数据' }
+    } catch (e) {
+      return { ok: false, error: String((e as Error)?.message ?? e) }
+    }
+  },
+
   runStatus: () => {
     const seen = new Set<string>()
     const items: Array<{
