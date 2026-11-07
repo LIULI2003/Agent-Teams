@@ -8316,8 +8316,9 @@ const handlers: Record<string, Handler> = {
     for (const [key, st] of SESSIONS) {
       if (!key.startsWith(`${gid}::`)) continue
       const rest = key.slice(gid.length + 2)
-      const [member, scope] = rest.split('::')
-      st.id = `${gid}-${member}-${scope || 'work'}-${ep}`
+      // key 现在是 `gid::member::scope::wsTag`（2026-11-08 加了工作区维度）
+      const [member, scope, wsTag] = rest.split('::')
+      st.id = `${gid}-${member}-${scope || 'work'}-${wsTag || 'nows'}-${ep}`
       st.turns = 0
       rotated += 1
     }
