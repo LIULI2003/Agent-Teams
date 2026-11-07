@@ -7615,7 +7615,19 @@ function App() {
         return; // 用户取消
       }
     }
-    if (!picked) return;
+    // ④ 手输兜底（2026-11-08）
+    //    Electron 的文件夹对话框如果拿不到（IPC 没注册/被拦），
+    //    showDirectoryPicker 在 Electron 里也不可用 → 以前会**静默返回**，
+    //   用户看到的就是"点＋没反应"。这里给一条手输路径的兜底。
+    if (!picked) {
+      const typed = window.prompt(
+        '请输入工作区文件夹的绝对路径（例如 D:\\MyProject）\n留空则取消',
+        '',
+      );
+      if (!typed || !typed.trim()) return;
+      const p = typed.trim();
+      picked = { path: p, name: p.split(/[\\/]/).filter(Boolean).pop() || p };
+    }
     // 底层：创建绑定该文件夹的 work 群组（宿主端会落库并切换过去）
     const created = await ask("createGroup", {
       name: picked.name || "新工作区",
