@@ -4665,8 +4665,17 @@ function ActivityStrip({ items, busy }) {
   );
 }
 
+/** 去掉 <think>…</think>（流式文本里也要洗：有些网关把思考写进正文） */
+function cleanThink(input) {
+  let t = String(input || "");
+  t = t.replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, "");
+  t = t.replace(/<think\b[^>]*>[\s\S]*$/i, "");   // 还没收尾的思考段
+  t = t.replace(/<\/think>/gi, "");
+  return t.replace(/\n{3,}/g, "\n\n").trim();
+}
+
 function StreamBubble({ text, name, showTag = false }) {
-  const body = String(text || "");
+  const body = cleanThink(text);
   if (!body.trim()) return null;
   return (
     <div className="bubble ai streaming">
@@ -8645,13 +8654,15 @@ function App() {
                                 .map(([rawNm, txt]) => ({ nm: String(rawNm).split("::").pop(), txt }))
                                 .filter((x) => !workerNames.has(x.nm))
                                 // 该成员已经有落库消息 → 不再显示流式气泡（去重，2026-11-07）
+                                // 用"清洗过思考"的文本比较：思考段会让尾巴对不上，导致去重失效
                                 .filter((x) => {
                                   const msgs = thread?.messages || [];
                                   const last = [...msgs].reverse().find((m) => m.role !== "user" && m.author === x.nm);
                                   if (!last) return true;
-                                  const tail = String(x.txt || "").trim();
-                                  const saved = String(last.text || "").trim();
-                                  return !(tail && saved && (saved.endsWith(tail.slice(-40)) || tail.slice(-40) === saved.slice(-40)));
+                                  const tail = cleanThink(x.txt);
+                                  const saved = cleanThink(last.text);
+                                  if (!tail || !saved) return true;
+                                  return !(saved.includes(tail.slice(-40)) || tail.includes(saved.slice(-40)));
                                 })
                                 .map((x) => (
                                   <StreamBubble key={x.nm} text={x.txt} name={x.nm} showTag={sidePage === "home"} />
