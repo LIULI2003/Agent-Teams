@@ -13285,3 +13285,31 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   align-self: flex-start !important;
   margin-top: 2px !important;
 }
+
+
+/* ============================================================================
+ * 气泡内边距统一（2026-11-07）
+ * 问题：文字离边框太远、上下不对称 —— 来源是 <p> 自带 margin + 气泡 padding 叠加。
+ * 处理：气泡 padding 固定 8px/12px，内部段落 margin 归零。
+ * ========================================================================== */
+.thread-body.chat-mode .bubble.ai,
+.thread-body.chat-mode .bubble.me {
+  margin: 12px 0 !important;
+}
+.thread-body.chat-mode .bubble.ai .bubble-text,
+.thread-body.chat-mode .bubble.me .bubble-text {
+  padding: 8px 12px !important;
+  margin: 0 !important;
+  line-height: 1.6 !important;
+}
+.thread-body.chat-mode .bubble .bubble-text p,
+.thread-body.chat-mode .bubble .bubble-text ul,
+.thread-body.chat-mode .bubble .bubble-text ol {
+  margin: 0 !important;
+  padding-left: 0 !important;
+}
+.thread-body.chat-mode .bubble .bubble-text li { margin: 2px 0 !important; }
+.thread-body.chat-mode .bubble .bubble-text > *:first-child { margin-top: 0 !important; }
+.thread-body.chat-mode .bubble .bubble-text > *:last-child { margin-bottom: 0 !important; }
+/* 头像列不要贴到窗口最左边 */
+.thread-body.chat-mode { padding-left: 10px !important; }
