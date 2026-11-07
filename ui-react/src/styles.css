@@ -13666,3 +13666,23 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   box-shadow: none !important;
   color: var(--text) !important;
 }
+
+/* sh-select-no-blue-v3 */
+/* 负责人下拉：蓝边框/蓝光圈一律去掉（含 hover / focus / active / sh-inline 变体） */
+body .sh-inline .sh-select,
+body .sh-select,
+body .sh-select:hover,
+body .sh-select:focus,
+body .sh-select:focus-visible,
+body .sh-select:active,
+body .sh-inline .sh-select:hover,
+body .sh-inline .sh-select:focus {
+  background: var(--card) !important;
+  background-image: none !important;
+  color: var(--text) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: none !important;
+  outline: none !important;
+  -webkit-appearance: none;
+  appearance: none;
+}
