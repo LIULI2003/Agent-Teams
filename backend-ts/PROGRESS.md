@@ -4119,3 +4119,32 @@ MiniMax 还把英文思考过程当正文吐出来。
 chatOnly 分支返回前：r.streams.clear()
 核验：发"出列"后查询线程状态 → streams=0、busy=false ✅
 ```
+
+### 绑定表第一步（2026-11-08 01:20，用户休息期间的安全改动）
+
+**背景**：用户要求
+① 同一团队被不同工作区使用时，记忆/数据互不互通
+② 团队卡片可展开（容器 → 里面的真实团队）
+③ 已绑定团队不能从列表消失
+
+**第 1 步已做（只建表 + 迁移，不改任何读写路径）**
+```
+新建表 team_bindings(id, team_id, workspace_path, created_at)
+id = `${workspace_path}::${group_id}`
+启动时 ensureBindingTable()：幂等补全现有分组
+实测：binding migrated=24（24 个分组各一条绑定）
+新增 bindingIdOf(gid) 供后续切键使用
+数据库备份：Release/data/backups/agentteams-before-binding-20261108-0117.db
+```
+
+**为什么停在第一步**
+等 ②③ 需要把 messages/tickets/memory/sessions 的键从 group_id 换成 binding_id，
+涉及几十处 SQL 与会话键。半途而废会让现有数据错位，比不改更糟。
+所以这一步只搭骨架 + 备份，功能行为完全没变（后端启动 ✅，24 条绑定就位）。
+
+**后续步骤（供继续）**
+```
+第 2 步：写入路径切 binding_id（先双写新旧键，验证后再单写）
+第 3 步：UI 团队卡片展开，显示"这个团队在各工作区下的绑定"
+第 4 步：迁移完成后再删旧键
+```

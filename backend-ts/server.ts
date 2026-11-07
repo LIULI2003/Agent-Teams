@@ -3107,6 +3107,70 @@ function condenseLog(text: string, maxChars = 800): string {
  *
  * 不换的后果：模型拿旧记忆当真，以为文件还在，跳过写文件直接汇报完成（假交付）。
  */
+/**
+ * 团队 × 工作区 的绑定（2026-11-08，第一步：只建表 + 迁移，不改行为）
+ *
+ * 目标：同一个团队被多个工作区使用时，**记忆和数据互不互通**。
+ * 做法：每个 (工作区, 团队) 一条绑定记录，所有数据按 binding_id 归属。
+ *
+ * 当前这一步只做三件事（不改变任何现有读写）：
+ *   ① 建表
+ *   ② 给每个现有分组补一条绑定（幂等）
+ *   ③ 暴露 bindingIdOf()，后续步骤切键时用它
+ */
+function ensureBindingTable(): void {
+  if (!db) return
+  try {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS team_bindings (
+        id TEXT PRIMARY KEY,
+        team_id TEXT NOT NULL,
+        workspace_path TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      )
+    `)
+    db.exec('CREATE INDEX IF NOT EXISTS idx_binding_team ON team_bindings(team_id)')
+  } catch (e) {
+    console.warn('[binding] 建表失败：', String((e as Error)?.message ?? e))
+    return
+  }
+  // 给现有分组补绑定：workspace_path 为空时用 AT_ROOT 兜底
+  try {
+    const rows = db
+      .prepare('SELECT id, COALESCE(workspace_path,\'\') AS ws FROM groups')
+      .all() as Array<{ id: string; ws: string }>
+    const now = new Date().toISOString()
+    const ins = db.prepare(
+      'INSERT OR IGNORE INTO team_bindings (id, team_id, workspace_path, created_at) VALUES (?1,?2,?3,?4)',
+    )
+    let n = 0
+    for (const r of rows) {
+      const wsPath = String(r.ws || process.env.AT_ROOT || '').trim()
+      if (!wsPath) continue
+      const id = `${wsPath}::${r.id}`
+      n += Number(ins.run(id, r.id, wsPath, now).changes ?? 0)
+    }
+    if (n) runTrace(`binding migrated=${n}`)
+  } catch (e) {
+    console.warn('[binding] 迁移失败：', String((e as Error)?.message ?? e))
+  }
+}
+
+/** 某个分组在当前工作区下对应的绑定 id（后续步骤用它替换 group_id 当数据键） */
+function bindingIdOf(gid: string): string {
+  if (!db) return gid
+  try {
+    const row = db.prepare('SELECT COALESCE(workspace_path,\'\') AS ws FROM groups WHERE id=?1').get(gid) as
+      | { ws?: string }
+      | undefined
+    const wsPath = String(row?.ws || process.env.AT_ROOT || '').trim()
+    if (!wsPath) return gid
+    return `${wsPath}::${gid}`
+  } catch {
+    return gid
+  }
+}
+
 function ensureWorkspaceSession(gid: string, workspace: string): void {
   if (!db) return
   const key = `ws_${gid}`
@@ -8901,6 +8965,12 @@ const server = createServer((req, res) => {
   }
 
 server.listen(PORT, '127.0.0.1', () => {
+  // 团队×工作区 绑定表（第一步：只建表 + 迁移现有分组，不改变读写行为）
+  try {
+    ensureBindingTable()
+  } catch (e) {
+    console.warn('[binding] 初始化失败：', String((e as Error)?.message ?? e))
+  }
   console.log(
     `[ts-backend] listening ${PORT} | node=${process.versions.node} | db=${db ? 'ok' : 'missing'}`,
   )
