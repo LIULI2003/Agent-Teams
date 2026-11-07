@@ -13359,3 +13359,25 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   color: #dbeafe !important;
   border-color: rgba(96, 165, 250, 0.35) !important;
 }
+
+
+/* 两侧贴边（2026-11-07）：AI 靠左、我的靠右，中间留出更多空白 */
+.thread-body.chat-mode {
+  padding-left: 2px !important;
+  padding-right: 2px !important;
+}
+.thread-body.chat-mode .bubble.ai {
+  margin-left: 0 !important;
+  margin-right: auto !important;
+}
+.thread-body.chat-mode .bubble.ai .bubble-text {
+  max-width: 82% !important;
+}
+.thread-body.chat-mode .bubble.me {
+  margin-left: auto !important;
+  margin-right: 0 !important;
+}
+.thread-body.chat-mode .bubble.me .bubble-text {
+  margin-right: 0 !important;
+  max-width: 82% !important;
+}
