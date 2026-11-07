@@ -6703,7 +6703,7 @@ function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDelete
   // 不再要求"必须有身份卡"——否则刚建好还没发卡的团队在弹窗里根本看不到
   // 团队（壳子）：同名只出现一张卡；已经绑到**当前工作区**的不再出现，
   // 绑到别的工作区仍然可以选（选中会给当前工作区克隆一份，互不影响）。
-  const here = String(pickWs?.path || "").trim().toLowerCase();
+  const here = String(current || "").trim().toLowerCase();
   const byName = new Map();
   for (const g of groups || []) {
     if (g.kind !== "work" && g.kind !== "group") continue;
