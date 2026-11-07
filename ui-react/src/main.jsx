@@ -3482,13 +3482,22 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                 // 于是「团队（3）」下面只显示 1 个（2026-11-08 修复）
                 const shells = list.filter((g) => !(g.templateId || ""));
                 // 子团队 = 已经绑到工作区的克隆实例；未绑定的孤儿克隆不算（否则会出现一堆同名空子团队）
-    const kidsOf = (id) =>
-      list.filter((x) => (x.templateId || "") === id && String(x.ws || "").trim() !== "");
+    // 子团队 = 克隆实例（templateId 指回壳子）
+    // ⚠ 但历史数据里有些"直接绑定"的团队没有 templateId（早期 bindTeam 留下的），
+    //   它们同样是某个团队绑到某个工作区的实例 → 按**同名 + 有工作区**兜底认回来，
+    //   否则壳子下面永远显示"还没有子团队"（2026-11-08 修复）
+    const kidsOf = (shell) =>
+      list.filter((x) => {
+        if (x.id === shell.id) return false;
+        if (String(x.ws || "").trim() === "") return false;
+        if (String(x.templateId || "").trim()) return x.templateId === shell.id;
+        return String(x.name || "").trim() === String(shell.name || "").trim();
+      });
                 if (!shells.length) return <p className="hint">还没有团队 —— 点下面的「＋ 新增团队」</p>;
                 return (
                   <div className="team-grid">
                     {shells.map((g) => {
-                      const kids = kidsOf(g.id);
+                      const kids = kidsOf(g);
                       const open = !!expanded[g.id];
                       return (
                         <div className={"ws-card team-shell" + (open ? " open" : "")} key={g.id}>
