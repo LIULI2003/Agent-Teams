@@ -14046,3 +14046,46 @@ body[data-ds-dark-theme] .composer-wrap .dock-box:focus-within::after {
   0%, 100% { opacity: 0.35; }
   50%      { opacity: 0.8; }
 }
+
+/* composer-dark-card-v2 */
+/* 深色输入框：只留一层磨砂卡片 + 真正会呼吸的光晕（2026-11-08）
+   问题来源：我之前写的 .dock-box { background:#fff } 是全局的，
+   深色下白底卡片压在外面 → 看起来"两层"、边缘一条白线。 */
+body[data-ds-dark-theme] .composer,
+body[data-ds-dark-theme] .composer-wrap,
+body[data-ds-dark-theme] .dock {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+body[data-ds-dark-theme] .dock-box {
+  position: relative;
+  overflow: visible !important;
+  background: rgba(23, 26, 32, 0.72) !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  border-radius: 16px !important;
+  backdrop-filter: blur(14px) saturate(120%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(120%) !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45) !important;
+}
+body[data-ds-dark-theme] .dock-box:focus-within {
+  border-color: rgba(167, 139, 250, 0.55) !important;
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.45),
+    0 0 24px rgba(139, 92, 246, 0.30) !important;
+}
+body[data-ds-dark-theme] .dock-box:focus-within::after {
+  content: "" !important;
+  position: absolute !important;
+  inset: -3px !important;
+  border-radius: 19px !important;
+  pointer-events: none !important;
+  box-shadow: 0 0 28px 3px rgba(139, 92, 246, 0.35) !important;
+  animation: dock-breath 2.8s ease-in-out infinite !important;
+  z-index: 0;
+}
+@keyframes dock-breath {
+  0%   { opacity: 0.18; }
+  50%  { opacity: 0.85; }
+  100% { opacity: 0.18; }
+}
