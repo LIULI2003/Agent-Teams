@@ -13313,3 +13313,36 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
 .thread-body.chat-mode .bubble .bubble-text > *:last-child { margin-bottom: 0 !important; }
 /* 头像列不要贴到窗口最左边 */
 .thread-body.chat-mode { padding-left: 10px !important; }
+
+
+/* ============================================================================
+ * 自己的消息必须靠右（2026-11-07）
+ * 原因：.thread-body 不是 flex 容器，align-self: flex-end 无效，
+ *       "出列" 就留在左边了。这里用整行 flex + 右对齐兜底，不依赖父容器。
+ * ========================================================================== */
+.thread-body.chat-mode .bubble.me {
+  display: flex !important;
+  flex-direction: row !important;
+  justify-content: flex-end !important;
+  align-items: flex-start !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 12px 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  align-self: stretch !important;
+}
+.thread-body.chat-mode .bubble.me .bubble-text {
+  margin-left: auto !important;
+  margin-right: 0 !important;
+  max-width: 78% !important;
+  background: #95ec69 !important;
+  color: #10331a !important;
+  border-radius: 12px 4px 12px 12px !important;
+}
+body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
+  background: #3f7d33 !important;
+  color: #eaf7e4 !important;
+}
