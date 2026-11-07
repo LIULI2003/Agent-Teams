@@ -14274,3 +14274,27 @@ body[data-ds-dark-theme] .dock-box::before {
   content: none !important;
   animation: none !important;
 }
+
+/* composer-kill-all-motion-v6 */
+/* 输入区：把一切动画/位移/过渡全部掐死（2026-11-08）
+   用户反复反馈"阴影在缩放"。与其继续找是哪条规则，不如整块禁用：
+   输入区内所有元素（含伪元素）都不许动画、不许 transform、不许过渡。 */
+body[data-ds-dark-theme] .composer,
+body[data-ds-dark-theme] .composer *,
+body[data-ds-dark-theme] .composer *::before,
+body[data-ds-dark-theme] .composer *::after,
+body[data-ds-dark-theme] .composer-wrap,
+body[data-ds-dark-theme] .composer-wrap *,
+body[data-ds-dark-theme] .composer-wrap *::before,
+body[data-ds-dark-theme] .composer-wrap *::after,
+body[data-ds-dark-theme] .dock,
+body[data-ds-dark-theme] .dock *,
+body[data-ds-dark-theme] .dock *::before,
+body[data-ds-dark-theme] .dock *::after,
+body[data-ds-dark-theme] .dock-box,
+body[data-ds-dark-theme] .dock-box::before,
+body[data-ds-dark-theme] .dock-box::after {
+  animation: none !important;
+  transition: none !important;
+  transform: none !important;
+}
