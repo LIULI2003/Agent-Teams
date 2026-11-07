@@ -13440,3 +13440,34 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
 .pick-card .pick-title { font-size: 13.5px !important; font-weight: 650 !important; }
 .pick-card .pick-sub,
 .pick-card .pick-meta { font-size: 11.5px !important; opacity: .85; }
+
+
+/* ============================================================================
+ * 会话卡片：去掉绿底/蓝框（2026-11-07 用户要求）
+ * 选中用"中性底 + 加粗 + 勾"，未选用细灰边；不再用彩色表示状态。
+ * ========================================================================== */
+.pick-card,
+.pick-card.on,
+.pick-card.open {
+  background: var(--card) !important;
+  border: 1px solid var(--line) !important;
+  color: var(--text) !important;
+  box-shadow: none !important;
+}
+.pick-card.on {
+  background: var(--inner) !important;
+  border-color: var(--line-strong) !important;
+}
+.pick-card.on .pick-name,
+.pick-card.on .pick-sub,
+.pick-card.on .pick-meta { color: var(--text) !important; }
+.pick-card:hover { border-color: var(--line-strong) !important; }
+.pick-card.on::after {
+  content: '✓';
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  font-size: 11px;
+  color: var(--subtle);
+}
+.pick-card { position: relative; }
