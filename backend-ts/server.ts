@@ -5329,6 +5329,8 @@ const handlers: Record<string, Handler> = {
             replies.push({ agent: m.name, agentId: m.id, text: '', ok: false, error: String((e as Error)?.message ?? e) })
           }
         }
+        // 收尾：清掉流式残留，否则界面上会和落库的消息**重复显示一遍**
+        r.streams.clear()
         r.busy = false
         return { ok: true, chat: true, replies }
       }
