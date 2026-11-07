@@ -13087,3 +13087,26 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
 }
 .thread-body.chat-mode .bubble.ai .bubble-who { font-size: 11.5px; gap: 3px; }
 .thread-body.chat-mode .bubble.ai .bubble-who > span { max-width: 60px; }
+
+
+/* ============================================================================
+ * 群聊头像：去掉蓝框、整体左移（2026-11-07 用户反馈）
+ *   · 蓝框来自焦点环/描边继承 —— 一律清掉，只保留图像本身的圆角
+ *   · 头像列和气泡列整体往左收 6px，别贴着边
+ * ========================================================================== */
+.thread-body.chat-mode { padding-left: 6px; }
+.thread-body.chat-mode .bubble.ai { grid-template-columns: 40px 1fr; column-gap: 8px; margin: 12px 0; }
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar,
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar img,
+.thread-body.chat-mode .bubble.ai .bubble-who img {
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  border-radius: 9px !important;
+  width: 38px !important;
+  height: 38px !important;
+  object-fit: cover;
+}
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar { padding: 0 !important; }
+.thread-body.chat-mode .bubble.ai .bubble-who > span { font-size: 11px; }
