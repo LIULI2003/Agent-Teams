@@ -13110,3 +13110,31 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
 }
 .thread-body.chat-mode .bubble.ai .bubble-who .avatar { padding: 0 !important; }
 .thread-body.chat-mode .bubble.ai .bubble-who > span { font-size: 11px; }
+
+
+/* ============================================================================
+ * 头像统一处理（2026-11-07 最后一刀）
+ * 用户连续三次反馈：头像有蓝框、太小。这次不再按页签逐个修，直接全局压掉。
+ * ========================================================================== */
+.avatar,
+.avatar.img,
+.avatar img,
+.bubble-who .avatar,
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar,
+.member-ava,
+.member-ava img {
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+}
+.avatar { width: 36px !important; height: 36px !important; font-size: 15px !important; border-radius: 50% !important; }
+.avatar.img { border-radius: 9px !important; overflow: hidden; padding: 0 !important; }
+.avatar.img img { border-radius: 9px !important; }
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar,
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar.img,
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar img {
+  width: 44px !important;
+  height: 44px !important;
+  border-radius: 10px !important;
+}
+.thread-body.chat-mode .bubble.ai { grid-template-columns: 48px 1fr !important; column-gap: 10px !important; }
