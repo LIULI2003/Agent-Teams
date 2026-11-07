@@ -13404,3 +13404,39 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   margin-right: 0 !important;
   max-width: 86% !important;
 }
+
+
+/* ============================================================================
+ * 会话卡片：放大 + 文字不再出框（2026-11-07）
+ * 截图问题："项目组"名字和"4 卡·4 AI"都溢出了卡片。
+ * 处理：卡片最小高度加大、列宽加大、所有文字一律单行省略，布局用 flex 撑开。
+ * ========================================================================== */
+.pick-grid {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)) !important;
+  gap: 12px !important;
+}
+.pick-card {
+  min-height: 88px !important;
+  padding: 12px 14px !important;
+  border-radius: 12px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  overflow: hidden !important;
+}
+.pick-card .pick-name,
+.pick-card .pick-sub,
+.pick-card .pick-meta,
+.pick-card .pick-title {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  line-height: 1.35 !important;
+}
+.pick-card .pick-name,
+.pick-card .pick-title { font-size: 13.5px !important; font-weight: 650 !important; }
+.pick-card .pick-sub,
+.pick-card .pick-meta { font-size: 11.5px !important; opacity: .85; }
