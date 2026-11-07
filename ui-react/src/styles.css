@@ -13836,32 +13836,62 @@ body[data-ds-dark-theme] .sh-inline {
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.06) !important;
 }
 
-/* composer-mono-hard-v1 */
-/* 输入区整体硬性黑白（2026-11-08）
-   之前只改 .dock-box，那条淡蓝细线来自内部元素（textarea / composer 的边框或渐变）。
-   这里对整个输入区做兜底：边框一律灰、背景图一律去掉、投影中性。 */
-.composer-wrap,
-.composer-wrap *,
-.composer,
-.composer *,
-.dock,
-.dock * {
-  border-color: #e5e7eb !important;
-  background-image: none !important;
-  box-shadow: none !important;
-}
+/* composer-float-card-v2 */
+/* 输入框 = 悬浮卡片（2026-11-08 重做）
+   静止：淡淡抬起；悬停：抬更高 + 边框加深；聚焦：再深一点。
+   注意：不要再写 .dock * { box-shadow: none } —— 那会把卡片自己的阴影清掉。 */
 .composer-wrap .dock-box,
 .dock-box {
+  position: relative;
   background: #ffffff !important;
   border: 1px solid #e5e7eb !important;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.07) !important;
+  border-radius: 16px !important;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.04),
+    0 6px 16px rgba(16, 24, 40, 0.06) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition:
+    box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 180ms ease !important;
 }
-/* 发送按钮：黑白主题下用黑色实心 */
+.composer-wrap .dock-box:hover,
+.dock-box:hover {
+  border-color: #d1d5db !important;
+  box-shadow:
+    0 2px 4px rgba(16, 24, 40, 0.06),
+    0 12px 28px rgba(16, 24, 40, 0.12) !important;
+  transform: translateY(-2px);
+}
+.composer-wrap .dock-box:focus-within,
+.dock-box:focus-within {
+  border-color: #9ca3af !important;
+  box-shadow:
+    0 2px 4px rgba(16, 24, 40, 0.08),
+    0 16px 36px rgba(16, 24, 40, 0.14) !important;
+  transform: translateY(-2px);
+}
+/* 输入区内部的 textarea 不要自己再画边框/背景 */
+.composer-wrap textarea,
+.composer textarea,
+.dock-box textarea {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+/* 发送键：黑白主题下用黑色实心，悬停更深 */
 .dock-send,
-.send.primary,
 .composer .send {
   background: #111827 !important;
   color: #ffffff !important;
   border: 1px solid #111827 !important;
-  box-shadow: none !important;
+  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.18) !important;
+  transition: background 160ms ease, transform 160ms ease !important;
+}
+.dock-send:hover,
+.composer .send:hover {
+  background: #000000 !important;
+  transform: translateY(-1px);
 }
