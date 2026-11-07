@@ -9566,12 +9566,13 @@ body[data-ds-dark-theme] .lf-bad.on { color: var(--fg-red) !important; }
  *   视觉上才是「光从按钮里溢出来」，而不是浮在外面的一圈。
  */
 @keyframes neon-halo {
-  0%, 100% { opacity: 0.24; transform: scale(0.965); }
-  50%      { opacity: 0.92; transform: scale(1.035); }
+  /* 只做明暗，不做缩放（缩放会看起来像阴影在动） */
+  0%, 100% { opacity: 0.28; transform: none; }
+  50%      { opacity: 0.9;  transform: none; }
 }
 @keyframes neon-halo-warm {
-  0%, 100% { opacity: 0.22; transform: scale(0.965); }
-  50%      { opacity: 0.85; transform: scale(1.035); }
+  0%, 100% { opacity: 0.24; transform: none; }
+  50%      { opacity: 0.85; transform: none; }
 }
 
 /* 承载光晕的元素得是定位上下文 */
