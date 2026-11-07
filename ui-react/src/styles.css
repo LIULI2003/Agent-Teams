@@ -13737,3 +13737,29 @@ body .sh-inline .mode-select {
   background: #ffffff !important;
   color: #111827 !important;
 }
+
+/* menuselect-hard-white-v1 */
+/* MenuSelect 按钮/弹层：写死白底灰边，不依赖主题 token（那些 token 本身带蓝） */
+.menu-select-btn,
+.menu-select-btn:hover,
+.menu-select-btn.on,
+.menu-select-btn:focus {
+  background: #ffffff !important;
+  background-image: none !important;
+  color: #111827 !important;
+  border: 1px solid #e5e7eb !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+.menu-select-btn .menu-select-caret { color: #9ca3af !important; }
+.menu-select-pop {
+  background: #ffffff !important;
+  border: 1px solid #e5e7eb !important;
+  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.12) !important;
+}
+.menu-select-item {
+  background: #ffffff !important;
+  color: #111827 !important;
+}
+.menu-select-item:hover { background: #f3f4f6 !important; }
+.menu-select-item.on { background: #f3f4f6 !important; color: #111827 !important; }
