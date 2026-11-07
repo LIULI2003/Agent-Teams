@@ -6757,10 +6757,10 @@ function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDelete
   );
 
   return (
-    <div className="sheet-mask" onClick={onClose}>
+    <div className="sheet-mask pick-mask" onClick={onClose}>
       <div className="sheet sm" onClick={(e) => e.stopPropagation()}>
         <header className="sheet-head">
-          <span>选择要放进这个工作区的会话</span>
+          <span>选择要放进这个工作区的团队</span>
           <button className="x" onClick={onClose}>✕</button>
         </header>
         <div className="sheet-body">
