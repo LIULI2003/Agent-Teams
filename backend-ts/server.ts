@@ -3323,6 +3323,23 @@ function chatCwd(): string {
   return dir
 }
 
+/**
+ * 去掉模型吐出来的思考标签（2026-11-07）
+ *
+ * 有些网关（MiniMax / 部分 GLM）会把思考内容直接写进正文，并带上 <think>…</think>。
+ * 接口层面没有分界字段，只能在文本层清掉。
+ */
+function stripThinkTags(input: string): string {
+  let t = String(input ?? '')
+  // 成对的 <think>…</think>（含多行、含 </think> 只开不闭的残留）
+  t = t.replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '')
+  // 只有开标签没闭标签（被截断的情况）：从 <think 起到结尾全砍掉
+  t = t.replace(/<think\b[^>]*>[\s\S]*$/i, '')
+  // 孤立的闭标签
+  t = t.replace(/<\/think>/gi, '')
+  return t.replace(/\n{3,}/g, '\n\n').trim()
+}
+
 function groupIsWork(gid: string): boolean {
   if (!db) return false
   try {
@@ -4650,7 +4667,7 @@ async function callMember(
       flushPendingSteps(r, member.name, ip.ok)
       if (ip.ok) {
         runTrace(`inproc-ok ${member.name} ${Date.now() - startedAt}ms`)
-        if (persist && ip.text.trim()) insertMessage(gid, 2, member.id, member.name, ip.text)
+        if (persist && ip.text.trim()) insertMessage(gid, 2, member.id, member.name, stripThinkTags(ip.text))
         return {
           agent: member.name,
           agentId: member.id,
@@ -4729,7 +4746,7 @@ async function callMember(
         }
       }
       const text = res.text || (res.error ? `（模型调用失败：${humanize(res.error)}）` : '')
-      if (persist && text.trim()) insertMessage(gid, 2, member.id, member.name, text)
+      if (persist && text.trim()) insertMessage(gid, 2, member.id, member.name, stripThinkTags(text))
       return {
         agent: member.name,
         agentId: member.id,
@@ -4882,7 +4899,7 @@ async function callMember(
       : finalResult.error
         ? `（模型调用失败：${humanize(finalResult.error)}）`
         : '')
-  if (persist && text.trim()) insertMessage(gid, 2, member.id, member.name, text)
+  if (persist && text.trim()) insertMessage(gid, 2, member.id, member.name, stripThinkTags(text))
   return {
     agent: member.name,
     agentId: member.id,
@@ -5314,7 +5331,8 @@ const handlers: Record<string, Handler> = {
               agent: m.name,
               agentId: m.id,
               // 出错时把原因写进 text，否则界面上是一片空白，看不出哪一步炸了
-              text: String(res.text ?? '') || String(res.error ?? ''),
+              // 另外把模型吐出来的 <think> 思考段清掉（接口不分栏，只能文本层处理）
+              text: stripThinkTags(String(res.text ?? '')) || String(res.error ?? ''),
               ok: res.ok,
               channel: res.channel ?? '',
               elapsedMs: res.elapsedMs ?? 0,

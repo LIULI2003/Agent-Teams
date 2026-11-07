@@ -8641,6 +8641,15 @@ function App() {
                               {Object.entries(thread?.streams || {})
                                 .map(([rawNm, txt]) => ({ nm: String(rawNm).split("::").pop(), txt }))
                                 .filter((x) => !workerNames.has(x.nm))
+                                // 该成员已经有落库消息 → 不再显示流式气泡（去重，2026-11-07）
+                                .filter((x) => {
+                                  const msgs = thread?.messages || [];
+                                  const last = [...msgs].reverse().find((m) => m.role !== "user" && m.author === x.nm);
+                                  if (!last) return true;
+                                  const tail = String(x.txt || "").trim();
+                                  const saved = String(last.text || "").trim();
+                                  return !(tail && saved && (saved.endsWith(tail.slice(-40)) || tail.slice(-40) === saved.slice(-40)));
+                                })
                                 .map((x) => (
                                   <StreamBubble key={x.nm} text={x.txt} name={x.nm} showTag={sidePage === "home"} />
                                 ))}
