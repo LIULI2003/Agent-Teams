@@ -7887,7 +7887,10 @@ function App() {
   };
 
   const send = async (text, model) => {
-    const r = await ask("send", model ? { text, model } : { text });
+    // 工作区 = 真派活；AI / 群聊 = 纯聊天（2026-11-07）
+    // 以前两者都走 runMode，于是群聊里会冒出来"计划书/任务板/派卡"那套工作模式的话。
+    const chatOnly = sidePage !== "home";
+    const r = await ask("send", model ? { text, model, chatOnly } : { text, chatOnly });
     if (!r?.data?.ok) return;
     // 卡片模式看不到对话气泡 → 发送后自动切到列表模式
     if (stageMode === "cards") {
