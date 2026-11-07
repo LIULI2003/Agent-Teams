@@ -5320,33 +5320,37 @@ const handlers: Record<string, Handler> = {
       // ★ 纯聊天（AI / 群聊页签）：不走工作模式，不派活、不写计划书
       //   （2026-11-07）以前两个页签都走 runMode，群聊里就冒出"任务板/派卡/计划书"。
       if (body.chatOnly) {
-        const replies: Array<Record<string, unknown>> = []
         const perm = permission
-        for (const m of memberObjs) {
+        // ★ 并行调用（2026-11-07）：4 个成员串行要 4 倍时间，并行只等最慢那个
+        const one = async (m: (typeof memberObjs)[number]) => {
           try {
-            // 聊天固定走 sdk 通道（工作模式才用 headless）；channel 变量在下面的 runMode 参数里才定义，
-            // 这里不能引用（会 ReferenceError 被吞成空回复）
             const res = await callMember(gid, workspace, perm, m, text, outputBudget('chat'), 'sdk', true, false, false)
-            replies.push({
-              agent: m.name,
-              agentId: m.id,
-              // 出错时把原因写进 text，否则界面上是一片空白，看不出哪一步炸了
-              // 另外把模型吐出来的 <think> 思考段清掉（接口不分栏，只能文本层处理）
-              text: stripThinkTags(String(res.text ?? '')) || String(res.error ?? ''),
-              ok: res.ok,
-              channel: res.channel ?? '',
-              elapsedMs: res.elapsedMs ?? 0,
-            })
             try {
               const u = res.usage
               if (u) recordUsage(gid, m.name, u.input ?? 0, u.output ?? 0, u.reasoning ?? 0)
             } catch {
               /* 记账失败不影响聊天 */
             }
+            return {
+              agent: m.name,
+              agentId: m.id,
+              // 出错时把原因写进 text；模型吐的 <think> 思考段在这里清掉
+              text: stripThinkTags(String(res.text ?? '')) || String(res.error ?? ''),
+              ok: res.ok,
+              channel: res.channel ?? '',
+              elapsedMs: res.elapsedMs ?? 0,
+            }
           } catch (e) {
-            replies.push({ agent: m.name, agentId: m.id, text: '', ok: false, error: String((e as Error)?.message ?? e) })
+            return {
+              agent: m.name,
+              agentId: m.id,
+              text: '',
+              ok: false,
+              error: String((e as Error)?.message ?? e),
+            }
           }
         }
+        const replies = await Promise.all(memberObjs.map(one))
         // 收尾：清掉流式残留，否则界面上会和落库的消息**重复显示一遍**
         r.streams.clear()
         r.busy = false
