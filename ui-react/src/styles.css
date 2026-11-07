@@ -13705,3 +13705,35 @@ body .sh-inline .mode-select {
   -webkit-appearance: none;
   appearance: none;
 }
+
+/* select-white-bg-v1 */
+/* 团队行里的下拉一律白底（2026-11-08 用户要求） */
+.team-grid select,
+.ws-card select,
+.sh-select,
+.mode-select,
+.sh-inline .sh-select,
+.sh-inline .mode-select,
+.sh-select:hover,
+.sh-select:focus,
+.sh-select:active,
+.mode-select:hover,
+.mode-select:focus,
+.mode-select:active {
+  background-color: #ffffff !important;
+  background-image: none !important;
+  color: #111827 !important;
+  border: 1px solid #e5e7eb !important;
+  box-shadow: none !important;
+  outline: none !important;
+  color-scheme: light !important;
+  accent-color: #ffffff !important;
+  -webkit-appearance: none !important;
+  appearance: none !important;
+}
+.team-grid select option,
+.sh-select option,
+.mode-select option {
+  background: #ffffff !important;
+  color: #111827 !important;
+}
