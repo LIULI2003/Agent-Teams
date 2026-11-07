@@ -12762,3 +12762,33 @@ body[data-ds-dark-theme] .tree-pending {
   background: rgba(91, 124, 250, 0.18);
   color: #9db6ff;
 }
+
+
+/* ============================================================================
+ * 行内代码改成中性小胶囊（2026-11-07）
+ *
+ * 用户问"这些蓝块块是什么"：那是 Markdown 的行内代码（`AGENTS.md`、`read` 这种），
+ * 但当前样式用了 --dsw-alias-bg-layer-1 + state-error-primary，
+ * 实际渲染出来是蓝底白字，看着像"整段被选中"。
+ * 这里统一成中性底 + 正文字色 + 细边，代码块（pre）不受影响。
+ * ========================================================================== */
+.bubble-text.md code {
+  background: rgba(16, 24, 40, 0.06) !important;
+  color: var(--text) !important;
+  border: 1px solid rgba(16, 24, 40, 0.10) !important;
+  border-radius: 5px !important;
+  padding: 1px 5px !important;
+  font-weight: 500;
+}
+body[data-ds-dark-theme] .bubble-text.md code {
+  background: rgba(255, 255, 255, 0.10) !important;
+  color: #e8eaf0 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+/* 代码块里的 code 保持原样（它有自己的更深配色） */
+.bubble-text.md .md-pre code,
+.bubble-text.md pre code {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+}

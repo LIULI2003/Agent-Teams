@@ -3965,3 +3965,35 @@ callMember 的 onReasoning 里加：if (!team) return
 工作区：不变（身份卡/技能/快照/记忆 + 思考框都在）
 ```
 核验：后端启动 ✅（48345），git 与备份已更新。
+
+### 验证 inproc：终于拿到真凭据（2026-11-07 17:24）
+
+用户问"确定 inproc 修好了吗"。查之前我**不能**确定 —— 因为 trace 有个 bug：
+
+**发现的 bug：runTrace 一直是空转**
+```
+node:fs 的导入里没有 appendFileSync（只有 existsSync/mkdirSync/readFileSync/...）
+→ runTrace 里 appendFileSync(...) 抛 ReferenceError
+→ 被自己的 try/catch 吞掉 → 一行日志都不写
+→ 于是"inproc 到底走没走主通道"根本没证据，只能靠猜
+```
+补上导入后立刻见效。
+
+**现在的实测证据**
+```
+① inprocSelfTest（production 路径：rememberInprocConfig → ensureInproc → inprocTurn）
+   kimi     ok=true  2289ms  text=收到
+   deepseek ok=true  3840ms  text=收到
+   MiniMax  ok=true  3597ms  text=收到
+   GLM      ok=false 19s     error=模型没有产出任何内容
+
+② 真实 send（kind=work 的组，走 runMode → call → callMember）
+   send 8.2s → kimi:收到
+   trace: [2026-11-07T09:24:48] inproc-ok kimi 7385ms   ← 走的就是主通道
+```
+
+**结论**
+```
+主通道 inproc 确实通了（kimi / deepseek / MiniMax / Qwen 可用）
+GLM 例外：inproc 下拿不到正文，自动回退 headless —— 待修
+```
