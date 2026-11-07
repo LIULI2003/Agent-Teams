@@ -3106,6 +3106,72 @@ function condenseLog(text: string, maxChars = 800): string {
   return merged.length > maxChars ? merged.slice(-maxChars) : merged
 }
 
+/**
+ * 工作区变了 → 换会话（2026-11-07 用户要求）
+ *
+ * 两种必须换的情况：
+ *   ① 分组绑定的工作区路径变了（换项目目录）
+ *   ② 工作区被清空（只剩 AGENTS.md / .agentctx，没有任何产出文件）
+ *      但会话里还有历史轮次 —— 说明"记忆里的文件"已经被删了
+ *
+ * 不换的后果：模型拿旧记忆当真，以为文件还在，跳过写文件直接汇报完成（假交付）。
+ */
+function ensureWorkspaceSession(gid: string, workspace: string): void {
+  if (!db) return
+  const key = `ws_${gid}`
+  let last = ''
+  try {
+    const row = db.prepare('SELECT value FROM settings WHERE key=?1').get(key) as { value?: string } | undefined
+    last = String(row?.value ?? '')
+  } catch {
+    last = ''
+  }
+  const now = String(workspace ?? '')
+  let needNew = false
+  let why = ''
+  if (last && last !== now) {
+    needNew = true
+    why = 'workspace-changed'
+  }
+  if (!needNew && now) {
+    // 工作区里除了 AGENTS.md / .agentctx 什么都没有 → 视为被清空
+    let files = 0
+    try {
+      for (const n of readdirSync(now)) {
+        if (n === 'AGENTS.md' || n === '.agentctx' || n === '.git') continue
+        files += 1
+      }
+    } catch {
+      files = 0
+    }
+    if (files === 0) {
+      const turns = [...SESSIONS.entries()]
+        .filter(([k]) => k.startsWith(`${gid}::`))
+        .reduce((a, [, st]) => a + (st.turns || 0), 0)
+      if (turns > 0) {
+        needNew = true
+        why = 'workspace-wiped'
+      }
+    }
+  }
+  if (needNew) {
+    const ep = bumpSessionEpoch(gid)
+    for (const [k, st] of SESSIONS) {
+      if (!k.startsWith(`${gid}::`)) continue
+      const rest = k.slice(gid.length + 2)
+      const [member, scope] = rest.split('::')
+      st.id = `${gid}-${member}-${scope || 'work'}-${ep}`
+      st.turns = 0
+    }
+    runTrace(`session-reset ${why} epoch=${ep}`)
+  }
+  try {
+    db.prepare('INSERT INTO settings (key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, now)
+  } catch {
+    /* ignore */
+  }
+}
+
 function sessionEpoch(gid: string): string {
   try {
     return String(setting(`sess_epoch_${gid}`) ?? '').trim()
@@ -5384,6 +5450,12 @@ const handlers: Record<string, Handler> = {
     insertMessage(gid, 1, null, null, text)
 
     const workspace = workspaceFor(gid, group.workspace_path)
+  // 工作区换了/被清空 → 换会话，别让模型拿旧记忆干活
+  try {
+    ensureWorkspaceSession(gid, workspace)
+  } catch {
+    /* 换会话失败不阻塞主流程 */
+  }
 
     try {
       // 每个成员用自己的 key：批量走 DPAPI 解密（结果按 agentId 缓存）
