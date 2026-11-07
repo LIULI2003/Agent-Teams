@@ -13686,3 +13686,22 @@ body .sh-inline .sh-select:focus {
   -webkit-appearance: none;
   appearance: none;
 }
+
+/* mode-select-no-blue-v1 */
+/* 「自动 / 模式」下拉同样去掉蓝底蓝框（2026-11-08） */
+body .mode-select,
+body .mode-select:hover,
+body .mode-select:focus,
+body .mode-select:focus-visible,
+body .mode-select:active,
+body .team-grid .mode-select,
+body .sh-inline .mode-select {
+  background: var(--card) !important;
+  background-image: none !important;
+  color: var(--text) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: none !important;
+  outline: none !important;
+  -webkit-appearance: none;
+  appearance: none;
+}
