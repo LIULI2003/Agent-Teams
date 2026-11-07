@@ -3308,6 +3308,24 @@ function SettingsPanel({ onClose, from }) {
   );
 }
 function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
+  // ★ 团队页自己取全量分组（2026-11-08）
+  //   以前用的是侧栏传进来的 teams，那份列表已经按"显示位置"过滤过，
+  //   绑在当前工作区下的实例拿不到 → 团队页少一条子团队。
+  const [ownTeams, setOwnTeams] = React.useState(null);
+  React.useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const r = await ask("groups");
+        if (alive) setOwnTeams((r?.data?.items || []).filter((g) => g.kind === "work"));
+      } catch {
+        /* 拉不到就用外部传的 */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [expanded, setExpanded] = useState({});
   const [creating, setCreating] = useState(false);
   const [wsPick, setWsPick] = useState(workspaces?.[0]?.path || "");
@@ -3374,7 +3392,7 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
       clearTimeout(t1); clearTimeout(t2);
       window.removeEventListener("resize", measureSlot);
     };
-  }, [measureSlot, creating, (teams || []).length]);
+  }, [measureSlot, creating, (ownTeams || ownTeams || teams || []).length]);
 
   const startCreate = () => {
     // 面板此时已经稳定，直接量按钮真实位置作为动画起点（不用跨帧跟随，天然不跳）
@@ -3468,7 +3486,7 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
     <div className="sheet-mask" onClick={onClose}>
       <div className="sheet wide" style={{ height: "min(760px, 90vh)" }} onClick={(e) => e.stopPropagation()}>
         <header className="sheet-head">
-          <span>团队（{(teams || []).length}）</span>
+          <span>团队（{(ownTeams || ownTeams || teams || []).length}）</span>
           <button className="x" onClick={onClose}>✕</button>
         </header>
         <div className="sheet-body">
@@ -3476,7 +3494,7 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
             <section>
               <h4>已创建的团队</h4>
               {(() => {
-                const list = teams || [];
+                const list = ownTeams || teams || [];
                 // 壳子 = 没有 workspace 且没有 templateId；是否"像团队"由身份卡决定
                 // （这里过滤壳子，但**不要**过滤子团队 —— 子团队可能没有身份卡，
                 //   过滤掉就会导致壳子下面少一条工作区）
