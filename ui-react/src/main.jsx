@@ -8591,7 +8591,7 @@ function App() {
                             </div>
                           );
                         })()}
-                        <div className="thread-body" ref={threadBodyRef}>
+                        <div className={"thread-body" + (sidePage === "home" ? "" : " chat-mode")} ref={threadBodyRef}>
                           {(() => {
                             const all = thread?.messages || [];
                             const msgs = isMulti
