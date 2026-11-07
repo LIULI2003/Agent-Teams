@@ -3307,81 +3307,6 @@ function SettingsPanel({ onClose, from }) {
     </div>
   );
 }
-/**
- * 团队负责人下拉（2026-11-08）
- * 不用 <select>：Windows 上的原生控件会按系统主题画蓝框，CSS 压不住。
- * 弹层用 position:fixed 定位 → 不会被卡片的 overflow 裁掉（上次就栽在这）。
- */
-function TeamHostSelect({ value, members, onChange, width = 96 }) {
-  const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState({ left: 0, top: 0 });
-  const btnRef = useRef(null);
-  const cur = members.find((m) => m.id === value);
-
-  const toggle = (e) => {
-    e.stopPropagation();
-    e.preventDefault();
-    const r = btnRef.current?.getBoundingClientRect();
-    if (r) setPos({ left: r.left, top: r.bottom + 4 });
-    setOpen((v) => !v);
-  };
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const close = () => setOpen(false);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => {
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
-    };
-  }, [open]);
-
-  return (
-    <>
-      <button
-        ref={btnRef}
-        type="button"
-        className="team-host-btn"
-        style={{ width }}
-        onClick={toggle}
-      >
-        <span>{cur ? cur.name : "自动"}</span>
-        <span className="team-host-caret">▾</span>
-      </button>
-      {open ? (
-        <div className="team-host-pop" style={{ left: pos.left, top: pos.top, width }}>
-          <button
-            type="button"
-            className={"team-host-item" + (!value ? " on" : "")}
-            onClick={async (e) => {
-              e.stopPropagation();
-              setOpen(false);
-              await onChange("");
-            }}
-          >
-            自动
-          </button>
-          {members.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              className={"team-host-item" + (m.id === value ? " on" : "")}
-              onClick={async (e) => {
-                e.stopPropagation();
-                setOpen(false);
-                await onChange(m.id);
-              }}
-            >
-              {m.name}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </>
-  );
-}
-
 function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
   // ★ 团队页自己取全量分组（2026-11-08）
   //   以前用的是侧栏传进来的 teams，那份列表已经按"显示位置"过滤过，
@@ -3658,14 +3583,21 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                               title="这个团队的负责人（会继承给所有子团队）"
                             >
                               <span className="sh-label">负责人</span>
-                              <TeamHostSelect
+                              <select
+                                className="sh-select"
                                 value={g.host || ""}
-                                members={g.memberList || []}
-                                onChange={async (v) => {
-                                  await ask("saveTeam", { groupId: g.id, host: v });
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={async (e) => {
+                                  e.stopPropagation();
+                                  await ask("saveTeam", { groupId: g.id, host: e.target.value });
                                   onCreated?.();
                                 }}
-                              />
+                              >
+                                <option value="">自动</option>
+                                {(g.memberList || []).map((m) => (
+                                  <option key={m.id} value={m.id}>{m.name}</option>
+                                ))}
+                              </select>
                             </span>
                           </button>
 
