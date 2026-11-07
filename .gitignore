@@ -1,0 +1,28 @@
+# 依赖与构建产物
+node_modules/
+dist/
+target/
+bin/
+obj/
+payload.zip
+*.exe
+*.dll
+# 第三方与本机运行时
+vendor/
+refs/
+Release/
+third_party/
+backups/
+.run/
+screenshots/
+.claw/
+.workbuddy/
+electron/userdata/
+electron/ui/
+# 数据与日志
+*.log
+*.zstd
+*.jsonl
+*.db
+*.db-wal
+*.db-shm

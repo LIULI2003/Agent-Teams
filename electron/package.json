@@ -1,0 +1,41 @@
+{
+  "name": "agentteams-shell",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agent Teams desktop shell (Electron)",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "44.7.0"
+  },
+  "build": {
+    "appId": "com.agentteams.app",
+    "productName": "AgentTeams",
+    "files": [
+      "main.js",
+      "preload.js",
+      "ui/**"
+    ],
+    "extraResources": [
+      {
+        "from": "../Release",
+        "to": "backend",
+        "filter": [
+          "AgentTeams.exe",
+          "AgentTeams.dll",
+          "*.dll",
+          "*.json"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "requestedExecutionLevel": "requireAdministrator"
+    }
+  }
+}

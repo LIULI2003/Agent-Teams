@@ -1,0 +1,715 @@
+{
+ "count": 142,
+ "items": [
+  {
+   "hint": null,
+   "name": "help",
+   "summary": "Show available slash commands"
+  },
+  {
+   "hint": null,
+   "name": "status",
+   "summary": "Show current session status"
+  },
+  {
+   "hint": null,
+   "name": "sandbox",
+   "summary": "Show sandbox isolation status"
+  },
+  {
+   "hint": null,
+   "name": "compact",
+   "summary": "Compact local session history"
+  },
+  {
+   "hint": "[model]",
+   "name": "model",
+   "summary": "Show or switch the active model"
+  },
+  {
+   "hint": "[read-only|workspace-write|danger-full-access]",
+   "name": "permissions",
+   "summary": "Show or switch the active permission mode"
+  },
+  {
+   "hint": "[--confirm]",
+   "name": "clear",
+   "summary": "Start a fresh local session"
+  },
+  {
+   "hint": null,
+   "name": "cost",
+   "summary": "Show cumulative token usage for this session"
+  },
+  {
+   "hint": "<session-path>",
+   "name": "resume",
+   "summary": "Load a saved session into the REPL"
+  },
+  {
+   "hint": "[env|hooks|model|plugins]",
+   "name": "config",
+   "summary": "Inspect Claude config files or merged sections"
+  },
+  {
+   "hint": "[list|show <server>|help]",
+   "name": "mcp",
+   "summary": "Inspect configured MCP servers"
+  },
+  {
+   "hint": null,
+   "name": "memory",
+   "summary": "Show instruction files and persistent auto memory"
+  },
+  {
+   "hint": null,
+   "name": "init",
+   "summary": "Create a starter CLAUDE.md for this repo"
+  },
+  {
+   "hint": null,
+   "name": "diff",
+   "summary": "Show git diff for current workspace changes"
+  },
+  {
+   "hint": null,
+   "name": "version",
+   "summary": "Show CLI version and build information"
+  },
+  {
+   "hint": null,
+   "name": "tools",
+   "summary": "List available tools and their descriptions"
+  },
+  {
+   "hint": null,
+   "name": "info",
+   "summary": "Show runtime information about claw-code"
+  },
+  {
+   "hint": "[scope]",
+   "name": "bughunter",
+   "summary": "Inspect the codebase for likely bugs"
+  },
+  {
+   "hint": null,
+   "name": "commit",
+   "summary": "Generate a commit message and create a git commit"
+  },
+  {
+   "hint": "[context]",
+   "name": "pr",
+   "summary": "Draft or create a pull request from the conversation"
+  },
+  {
+   "hint": "[context]",
+   "name": "issue",
+   "summary": "Draft or create a GitHub issue from the conversation"
+  },
+  {
+   "hint": "[task]",
+   "name": "ultraplan",
+   "summary": "Run a deep planning prompt with multi-step reasoning"
+  },
+  {
+   "hint": "<symbol-or-path>",
+   "name": "teleport",
+   "summary": "Jump to a file or symbol by searching the workspace"
+  },
+  {
+   "hint": null,
+   "name": "debug-tool-call",
+   "summary": "Replay the last tool call with debug details"
+  },
+  {
+   "hint": "[file]",
+   "name": "export",
+   "summary": "Export the current conversation to a file"
+  },
+  {
+   "hint": "[list|exists <session-id>|switch <session-id>|fork [branch-name]|delete <session-id> [--force]]",
+   "name": "session",
+   "summary": "List, check, switch, fork, or delete managed local sessions"
+  },
+  {
+   "hint": "[list|install <path>|enable <name>|disable <name>|uninstall <id>|update <id>]",
+   "name": "plugin",
+   "summary": "Manage Claw Code plugins"
+  },
+  {
+   "hint": "[list|show <name>|create <name>|help]",
+   "name": "agents",
+   "summary": "List, show, or create configured agents"
+  },
+  {
+   "hint": "[list|show <name>|install <path>|uninstall <name>|help|<skill> [args]]",
+   "name": "skills",
+   "summary": "List, install, uninstall, or invoke available skills"
+  },
+  {
+   "hint": null,
+   "name": "doctor",
+   "summary": "Diagnose setup issues and environment health"
+  },
+  {
+   "hint": "[on|off]",
+   "name": "plan",
+   "summary": "Toggle or inspect planning mode"
+  },
+  {
+   "hint": "[scope]",
+   "name": "review",
+   "summary": "Run a code review on current changes"
+  },
+  {
+   "hint": "[list|get <id>|stop <id>]",
+   "name": "tasks",
+   "summary": "List and manage background tasks"
+  },
+  {
+   "hint": "[theme-name]",
+   "name": "theme",
+   "summary": "Switch the terminal color theme"
+  },
+  {
+   "hint": null,
+   "name": "vim",
+   "summary": "Toggle vim keybinding mode"
+  },
+  {
+   "hint": "[on|off]",
+   "name": "voice",
+   "summary": "Toggle voice input mode"
+  },
+  {
+   "hint": null,
+   "name": "upgrade",
+   "summary": "Check for and install CLI updates"
+  },
+  {
+   "hint": null,
+   "name": "usage",
+   "summary": "Show detailed API usage statistics"
+  },
+  {
+   "hint": null,
+   "name": "stats",
+   "summary": "Show workspace and session statistics"
+  },
+  {
+   "hint": "<name>",
+   "name": "rename",
+   "summary": "Rename the current session"
+  },
+  {
+   "hint": "[last|all]",
+   "name": "copy",
+   "summary": "Copy conversation or output to clipboard"
+  },
+  {
+   "hint": null,
+   "name": "share",
+   "summary": "Share the current conversation"
+  },
+  {
+   "hint": null,
+   "name": "feedback",
+   "summary": "Submit feedback about the current session"
+  },
+  {
+   "hint": "[list|run <hook>]",
+   "name": "hooks",
+   "summary": "List and manage lifecycle hooks"
+  },
+  {
+   "hint": null,
+   "name": "files",
+   "summary": "List files in the current context window"
+  },
+  {
+   "hint": "[show|clear]",
+   "name": "context",
+   "summary": "Inspect or manage the conversation context"
+  },
+  {
+   "hint": "[scheme]",
+   "name": "color",
+   "summary": "Configure terminal color settings"
+  },
+  {
+   "hint": "[low|medium|high]",
+   "name": "effort",
+   "summary": "Set the effort level for responses"
+  },
+  {
+   "hint": null,
+   "name": "fast",
+   "summary": "Toggle fast/concise response mode"
+  },
+  {
+   "hint": null,
+   "name": "exit",
+   "summary": "Exit the REPL session"
+  },
+  {
+   "hint": "[name]",
+   "name": "branch",
+   "summary": "Create or switch git branches"
+  },
+  {
+   "hint": "[steps]",
+   "name": "rewind",
+   "summary": "Rewind the conversation to a previous state"
+  },
+  {
+   "hint": null,
+   "name": "summary",
+   "summary": "Generate a summary of the conversation"
+  },
+  {
+   "hint": null,
+   "name": "desktop",
+   "summary": "Open or manage the desktop app integration"
+  },
+  {
+   "hint": "[vscode|cursor]",
+   "name": "ide",
+   "summary": "Open or configure IDE integration"
+  },
+  {
+   "hint": "[label]",
+   "name": "tag",
+   "summary": "Tag the current conversation point"
+  },
+  {
+   "hint": null,
+   "name": "brief",
+   "summary": "Toggle brief output mode"
+  },
+  {
+   "hint": null,
+   "name": "advisor",
+   "summary": "Toggle advisor mode for guidance-only responses"
+  },
+  {
+   "hint": null,
+   "name": "stickers",
+   "summary": "Browse and manage sticker packs"
+  },
+  {
+   "hint": null,
+   "name": "insights",
+   "summary": "Show AI-generated insights about the session"
+  },
+  {
+   "hint": null,
+   "name": "thinkback",
+   "summary": "Replay the thinking process of the last response"
+  },
+  {
+   "hint": null,
+   "name": "release-notes",
+   "summary": "Generate release notes from recent changes"
+  },
+  {
+   "hint": "[scope]",
+   "name": "security-review",
+   "summary": "Run a security review on the codebase"
+  },
+  {
+   "hint": null,
+   "name": "keybindings",
+   "summary": "Show or configure keyboard shortcuts"
+  },
+  {
+   "hint": null,
+   "name": "privacy-settings",
+   "summary": "View or modify privacy settings"
+  },
+  {
+   "hint": "[style]",
+   "name": "output-style",
+   "summary": "Switch output formatting style"
+  },
+  {
+   "hint": "<path>",
+   "name": "add-dir",
+   "summary": "Add an additional directory to the context"
+  },
+  {
+   "hint": "[add|remove|list] [tool]",
+   "name": "allowed-tools",
+   "summary": "Show or modify the allowed tools list"
+  },
+  {
+   "hint": "[key]",
+   "name": "api-key",
+   "summary": "Show or set the Anthropic API key"
+  },
+  {
+   "hint": null,
+   "name": "approve",
+   "summary": "Approve a pending tool execution"
+  },
+  {
+   "hint": null,
+   "name": "deny",
+   "summary": "Deny a pending tool execution"
+  },
+  {
+   "hint": null,
+   "name": "undo",
+   "summary": "Undo the last file write or edit"
+  },
+  {
+   "hint": null,
+   "name": "stop",
+   "summary": "Stop the current generation"
+  },
+  {
+   "hint": null,
+   "name": "retry",
+   "summary": "Retry the last failed message"
+  },
+  {
+   "hint": null,
+   "name": "paste",
+   "summary": "Paste clipboard content as input"
+  },
+  {
+   "hint": null,
+   "name": "screenshot",
+   "summary": "Take a screenshot and add to conversation"
+  },
+  {
+   "hint": "<path>",
+   "name": "image",
+   "summary": "Add an image file to the conversation"
+  },
+  {
+   "hint": null,
+   "name": "terminal-setup",
+   "summary": "Configure terminal integration settings"
+  },
+  {
+   "hint": "<query>",
+   "name": "search",
+   "summary": "Search files in the workspace"
+  },
+  {
+   "hint": null,
+   "name": "listen",
+   "summary": "Listen for voice input"
+  },
+  {
+   "hint": null,
+   "name": "speak",
+   "summary": "Read the last response aloud"
+  },
+  {
+   "hint": "[language]",
+   "name": "language",
+   "summary": "Set the interface language"
+  },
+  {
+   "hint": "[name]",
+   "name": "profile",
+   "summary": "Show or switch user profile"
+  },
+  {
+   "hint": "[count]",
+   "name": "max-tokens",
+   "summary": "Show or set the max output tokens"
+  },
+  {
+   "hint": "[value]",
+   "name": "temperature",
+   "summary": "Show or set the sampling temperature"
+  },
+  {
+   "hint": null,
+   "name": "system-prompt",
+   "summary": "Show the active system prompt"
+  },
+  {
+   "hint": "<tool-name>",
+   "name": "tool-details",
+   "summary": "Show detailed info about a specific tool"
+  },
+  {
+   "hint": "[markdown|plain|json]",
+   "name": "format",
+   "summary": "Format the last response in a different style"
+  },
+  {
+   "hint": "[message-index]",
+   "name": "pin",
+   "summary": "Pin a message to persist across compaction"
+  },
+  {
+   "hint": "[message-index]",
+   "name": "unpin",
+   "summary": "Unpin a previously pinned message"
+  },
+  {
+   "hint": "[add|remove|list]",
+   "name": "bookmarks",
+   "summary": "List or manage conversation bookmarks"
+  },
+  {
+   "hint": "[path]",
+   "name": "workspace",
+   "summary": "Show or change the working directory"
+  },
+  {
+   "hint": "[count]",
+   "name": "history",
+   "summary": "Show conversation history summary"
+  },
+  {
+   "hint": null,
+   "name": "tokens",
+   "summary": "Show token count for the current conversation"
+  },
+  {
+   "hint": null,
+   "name": "cache",
+   "summary": "Show prompt cache statistics"
+  },
+  {
+   "hint": null,
+   "name": "providers",
+   "summary": "List available model providers"
+  },
+  {
+   "hint": null,
+   "name": "setup",
+   "summary": "Run the interactive provider setup wizard"
+  },
+  {
+   "hint": "[on|off|status]",
+   "name": "notifications",
+   "summary": "Show or configure notification settings"
+  },
+  {
+   "hint": "[count]",
+   "name": "changelog",
+   "summary": "Show recent changes to the codebase"
+  },
+  {
+   "hint": "[filter]",
+   "name": "test",
+   "summary": "Run tests for the current project"
+  },
+  {
+   "hint": "[filter]",
+   "name": "lint",
+   "summary": "Run linting for the current project"
+  },
+  {
+   "hint": "[target]",
+   "name": "build",
+   "summary": "Build the current project"
+  },
+  {
+   "hint": "<command>",
+   "name": "run",
+   "summary": "Run a command in the project context"
+  },
+  {
+   "hint": "<subcommand>",
+   "name": "git",
+   "summary": "Run a git command in the workspace"
+  },
+  {
+   "hint": "[pop|list|apply]",
+   "name": "stash",
+   "summary": "Stash or unstash workspace changes"
+  },
+  {
+   "hint": "<file> [line]",
+   "name": "blame",
+   "summary": "Show git blame for a file"
+  },
+  {
+   "hint": "[count]",
+   "name": "log",
+   "summary": "Show git log for the workspace"
+  },
+  {
+   "hint": "[list|add|remove]",
+   "name": "cron",
+   "summary": "Manage scheduled tasks"
+  },
+  {
+   "hint": "[list|create|delete]",
+   "name": "team",
+   "summary": "Manage agent teams"
+  },
+  {
+   "hint": "[suite]",
+   "name": "benchmark",
+   "summary": "Run performance benchmarks"
+  },
+  {
+   "hint": null,
+   "name": "migrate",
+   "summary": "Run pending data migrations"
+  },
+  {
+   "hint": "[section]",
+   "name": "reset",
+   "summary": "Reset configuration to defaults"
+  },
+  {
+   "hint": "[on|off|status]",
+   "name": "telemetry",
+   "summary": "Show or configure telemetry settings"
+  },
+  {
+   "hint": null,
+   "name": "env",
+   "summary": "Show environment variables visible to tools"
+  },
+  {
+   "hint": null,
+   "name": "project",
+   "summary": "Show project detection info"
+  },
+  {
+   "hint": "[list|apply <name>]",
+   "name": "templates",
+   "summary": "List or apply prompt templates"
+  },
+  {
+   "hint": "<path> [line-range]",
+   "name": "explain",
+   "summary": "Explain a file or code snippet"
+  },
+  {
+   "hint": "<path> [scope]",
+   "name": "refactor",
+   "summary": "Suggest refactoring for a file or function"
+  },
+  {
+   "hint": "[path]",
+   "name": "docs",
+   "summary": "Generate or show documentation"
+  },
+  {
+   "hint": "[path]",
+   "name": "fix",
+   "summary": "Fix errors in a file or project"
+  },
+  {
+   "hint": "<path>",
+   "name": "perf",
+   "summary": "Analyze performance of a function or file"
+  },
+  {
+   "hint": null,
+   "name": "chat",
+   "summary": "Switch to free-form chat mode"
+  },
+  {
+   "hint": "<path> [path...]",
+   "name": "focus",
+   "summary": "Focus context on specific files or directories"
+  },
+  {
+   "hint": "[path...]",
+   "name": "unfocus",
+   "summary": "Remove focus from files or directories"
+  },
+  {
+   "hint": "<url>",
+   "name": "web",
+   "summary": "Fetch and summarize a web page"
+  },
+  {
+   "hint": "[depth]",
+   "name": "map",
+   "summary": "Show a visual map of the codebase structure"
+  },
+  {
+   "hint": "<path>",
+   "name": "symbols",
+   "summary": "List symbols (functions, classes, etc.) in a file"
+  },
+  {
+   "hint": "<symbol>",
+   "name": "references",
+   "summary": "Find all references to a symbol"
+  },
+  {
+   "hint": "<symbol>",
+   "name": "definition",
+   "summary": "Go to the definition of a symbol"
+  },
+  {
+   "hint": "<symbol>",
+   "name": "hover",
+   "summary": "Show hover information for a symbol"
+  },
+  {
+   "hint": "[path]",
+   "name": "diagnostics",
+   "summary": "Show LSP diagnostics for a file"
+  },
+  {
+   "hint": "[path]",
+   "name": "autofix",
+   "summary": "Auto-fix all fixable diagnostics"
+  },
+  {
+   "hint": "<commands>",
+   "name": "multi",
+   "summary": "Execute multiple slash commands in sequence"
+  },
+  {
+   "hint": "[record|stop|play <name>]",
+   "name": "macro",
+   "summary": "Record or replay command macros"
+  },
+  {
+   "hint": "<name> <command>",
+   "name": "alias",
+   "summary": "Create a command alias"
+  },
+  {
+   "hint": "<count> <prompt>",
+   "name": "parallel",
+   "summary": "Run commands in parallel subagents"
+  },
+  {
+   "hint": "[list|spawn|kill]",
+   "name": "agent",
+   "summary": "Manage sub-agents and spawned sessions"
+  },
+  {
+   "hint": "[list|steer <target> <msg>|kill <id>]",
+   "name": "subagent",
+   "summary": "Control active subagent execution"
+  },
+  {
+   "hint": "[on|off|stream]",
+   "name": "reasoning",
+   "summary": "Toggle extended reasoning mode"
+  },
+  {
+   "hint": "[show|set <limit>]",
+   "name": "budget",
+   "summary": "Show or set token budget limits"
+  },
+  {
+   "hint": "[status|set <rpm>]",
+   "name": "rate-limit",
+   "summary": "Configure API rate limiting"
+  },
+  {
+   "hint": null,
+   "name": "metrics",
+   "summary": "Show performance and usage metrics"
+  }
+ ]
+}

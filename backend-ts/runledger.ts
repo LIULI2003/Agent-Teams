@@ -1,0 +1,247 @@
+/**
+ * 工作模式的运行账本（run ledger）。
+ *
+ * 为什么需要它：
+ * 工作模式是"规划 → 派活 → 执行 → 收口"的长流程，中间任何一步都可能被打断：
+ *   · 模型超时、引擎退出、worker 崩溃
+ *   · 数据库锁冲突把整轮抛错（实测 2026-11-04：`database is locked`）
+ *   · 用户手动点停止
+ *   · 应用重启
+ *
+ * 以前这些场景下，**整轮状态全丢**：规划结果、任务分解、每个任务的产出
+ * 只存在于内存里的 runTaskGraph 局部变量中。进程一挂就什么都没了。
+ * 用户只能重新发一遍同样的消息，于是：
+ *   · 重复规划（同一件事拆两遍）
+ *   · 重复执行（已完成的活重做一遍，纯烧钱）
+ *   · 日志实测：05:42 → 05:47 → 05:59 → 06:07 → 06:14 → 06:15 反复重开同一件事，
+ *     "恢复 frontend/vite.config.ts" 被派了两次。
+ *
+ * 这里把整轮拆解**落库**，让"接着干"成为可能：
+ *   · 规划完成 → 建一条 run（status=running），每个任务写一条 item
+ *   · 任务完成 → item.done=1，output 记下产出
+ *   · 整轮结束 → run.status 置为 done / interrupted
+ *   · 用户说"继续" → 找到未完成的 run，只跑没做完的那些任务
+ *
+ * 表结构说明：
+ *   · 不复用历史的 team_runs / team_run_items —— 那两张表的主键是 (run_id, who)，
+ *     同一个成员接多个任务会主键冲突（deepseek 接 3 个任务就存不下）。
+ *   · 这里用 work_runs / work_run_items，item 以 task_id 为主键。
+ */
+
+export interface LedgerTask {
+  /** 任务 id（t1/t2/...） */
+  id: string
+  /** 负责人（成员名） */
+  who: string
+  /** 任务描述 */
+  task: string
+  /** 交付物（相对工作区的路径） */
+  deliverable: string[]
+  /** 依赖的任务 id */
+  deps: string[]
+  /** 验收命令 */
+  verify?: string
+}
+
+export interface LedgerState {
+  runId: string
+  gid: string
+  /** 用户的原始诉求（续跑时要重新告诉负责人） */
+  request: string
+  status: 'running' | 'done' | 'interrupted'
+  tasks: Array<LedgerTask & { done: boolean; output: string; ticketId: string }>
+}
+
+export interface LedgerDb {
+  prepare(sql: string): {
+    run(...args: unknown[]): { changes?: number | bigint }
+    get(...args: unknown[]): unknown
+    all(...args: unknown[]): unknown[]
+  }
+  exec(sql: string): void
+}
+
+const TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS work_runs (
+  id TEXT PRIMARY KEY,
+  gid TEXT NOT NULL,
+  request TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'running',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_wr_gid ON work_runs(gid, updated_at);
+CREATE TABLE IF NOT EXISTS work_run_items (
+  run_id TEXT NOT NULL,
+  task_id TEXT NOT NULL,
+  who TEXT NOT NULL,
+  task TEXT NOT NULL,
+  deliverable TEXT NOT NULL DEFAULT '[]',
+  deps TEXT NOT NULL DEFAULT '[]',
+  verify TEXT NOT NULL DEFAULT '',
+  output TEXT NOT NULL DEFAULT '',
+  ticket_id TEXT NOT NULL DEFAULT '',
+  done INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (run_id, task_id)
+);
+`
+
+function nowIso(): string {
+  return new Date().toISOString()
+}
+
+/** 建表（幂等）。老库没这两张表时补上。 */
+export function ensureLedgerTables(db: LedgerDb): void {
+  try {
+    db.exec(TABLE_SQL)
+  } catch (e) {
+    console.warn('[ledger] 建表失败：', String(e))
+  }
+}
+
+/** 开启一轮：写 run 头 + 每个任务一条 item */
+export function openRun(
+  db: LedgerDb,
+  gid: string,
+  request: string,
+  runId: string,
+  tasks: LedgerTask[],
+): void {
+  if (!db) return
+  try {
+    ensureLedgerTables(db)
+    const now = nowIso()
+    db.prepare(
+      'INSERT OR REPLACE INTO work_runs (id,gid,request,status,created_at,updated_at) VALUES (?1,?2,?3,\'running\',?4,?4)',
+    ).run(runId, gid, String(request ?? '').slice(0, 4000), now)
+    for (const t of tasks) {
+      // ★ 续跑时不能用 REPLACE 把已完成的任务重置成未完成。
+      //
+      // 以前这里是 INSERT OR REPLACE：续跑会先 openRun 再跑，
+      // 于是上一轮 done=1 的任务被重置成 0 → 下次再"继续"时
+      // 它又被当成没做过 → 已经干完的活被反复重做（纯烧钱）。
+      //
+      // 现在改成"不存在才插入；已存在只更新描述，保留 done 状态"。
+      db.prepare(
+        `INSERT INTO work_run_items
+           (run_id,task_id,who,task,deliverable,deps,verify,output,ticket_id,done,updated_at)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,'','',0,?8)
+         ON CONFLICT(run_id,task_id) DO UPDATE SET
+           who=excluded.who, task=excluded.task, deliverable=excluded.deliverable,
+           deps=excluded.deps, verify=excluded.verify, updated_at=excluded.updated_at`,
+      ).run(
+        runId,
+        t.id,
+        t.who,
+        String(t.task ?? ''),
+        JSON.stringify(t.deliverable ?? []),
+        JSON.stringify(t.deps ?? []),
+        String(t.verify ?? ''),
+        now,
+      )
+    }
+  } catch (e) {
+    // 账本写不进去不能影响主流程（这一轮照样能跑，只是不能续跑）
+    console.warn('[ledger] 开启轮次失败：', String(e))
+  }
+}
+
+/** 记一个任务的产出 */
+export function markTask(
+  db: LedgerDb,
+  runId: string,
+  taskId: string,
+  done: boolean,
+  output = '',
+  ticketId = '',
+): void {
+  if (!db) return
+  try {
+    db.prepare(
+      'UPDATE work_run_items SET done=?1, output=?2, ticket_id=?3, updated_at=?4 WHERE run_id=?5 AND task_id=?6',
+    ).run(done ? 1 : 0, String(output ?? '').slice(0, 8000), String(ticketId ?? ''), nowIso(), runId, taskId)
+  } catch (e) {
+    console.warn('[ledger] 标记任务失败：', String(e))
+  }
+}
+
+/** 结束一轮 */
+export function closeRun(db: LedgerDb, runId: string, status: 'done' | 'interrupted'): void {
+  if (!db) return
+  try {
+    db.prepare('UPDATE work_runs SET status=?1, updated_at=?2 WHERE id=?3').run(status, nowIso(), runId)
+  } catch (e) {
+    console.warn('[ledger] 结束轮次失败：', String(e))
+  }
+}
+
+/** 读一轮完整状态 */
+export function loadRun(db: LedgerDb, runId: string): LedgerState | null {
+  if (!db) return null
+  try {
+    const head = db.prepare('SELECT id,gid,request,status FROM work_runs WHERE id=?1').get(runId) as
+      | { id?: string; gid?: string; request?: string; status?: string }
+      | undefined
+    if (!head?.id) return null
+    const rows = db
+      .prepare('SELECT task_id,who,task,deliverable,deps,verify,output,ticket_id,done FROM work_run_items WHERE run_id=?1 ORDER BY rowid')
+      .all(runId) as Array<Record<string, unknown>>
+    return {
+      runId: String(head.id),
+      gid: String(head.gid ?? ''),
+      request: String(head.request ?? ''),
+      status: (head.status as LedgerState['status']) ?? 'running',
+      tasks: rows.map((r) => ({
+        id: String(r.task_id ?? ''),
+        who: String(r.who ?? ''),
+        task: String(r.task ?? ''),
+        deliverable: safeArr(r.deliverable),
+        deps: safeArr(r.deps),
+        verify: String(r.verify ?? '') || undefined,
+        done: Number(r.done ?? 0) === 1,
+        output: String(r.output ?? ''),
+        ticketId: String(r.ticket_id ?? ''),
+      })),
+    }
+  } catch (e) {
+    console.warn('[ledger] 读取轮次失败：', String(e))
+    return null
+  }
+}
+
+/**
+ * 找这个会话里**还有活没干完**的那一轮。
+ *
+ * 只认 status='running' 或 'interrupted' 的 run —— 'done' 的不再管。
+ * 优先取最近更新的那条。
+ */
+export function findUnfinishedRun(db: LedgerDb, gid: string): LedgerState | null {
+  if (!db) return null
+  try {
+    ensureLedgerTables(db)
+    const row = db
+      .prepare(
+        "SELECT id FROM work_runs WHERE gid=?1 AND status IN ('running','interrupted') ORDER BY updated_at DESC LIMIT 1",
+      )
+      .get(gid) as { id?: string } | undefined
+    if (!row?.id) return null
+    const st = loadRun(db, String(row.id))
+    if (!st) return null
+    // 全部做完的不算"未完成"（避免把收尾没跑完的旧轮次翻出来重跑）
+    if (st.tasks.length && st.tasks.every((t) => t.done)) return null
+    return st
+  } catch (e) {
+    console.warn('[ledger] 查找未完成轮次失败：', String(e))
+    return null
+  }
+}
+
+function safeArr(v: unknown): string[] {
+  try {
+    const a = JSON.parse(String(v ?? '[]'))
+    return Array.isArray(a) ? a.map((x) => String(x ?? '')).filter(Boolean) : []
+  } catch {
+    return []
+  }
+}

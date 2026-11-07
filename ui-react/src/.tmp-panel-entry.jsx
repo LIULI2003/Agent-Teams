@@ -1,0 +1,7566 @@
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { createPortal } from "react-dom";
+import { ask, isHosted, onPush, bindPush } from "./bridge.js";
+import { findProvider, modelsOf, normalizeBase } from "./providers.js";
+import GenBackdrop from "./GenBackdrop.jsx";
+import FilePanel from "./FilePanel.jsx";
+import { highlightCode, highlightHtmlBlocks } from "./highlight.js";
+import "./styles.css";
+
+// 侧边栏标题随页签切换
+const SIDE_TITLES = { home: "工作区", ai: "AI", chat: "群聊" };
+
+const FALLBACK = [
+  { id: "a1", name: "deepseek", role: "推理 / 架构", status: "待命", output: "", color: "#6E8BFF" },
+  { id: "a2", name: "kimi", role: "长文档 / 检索", status: "待命", output: "", color: "#111827" },
+  { id: "a3", name: "GLM", role: "通用 / 代码", status: "待命", output: "", color: "#2F6BFF" },
+];
+
+function Avatar({ name, src, big }) {
+  // 有联网抓到的图标就显示图标；没有则退回首字母
+  const [bad, setBad] = useState(false);
+  const ok = src && !bad;
+  return (
+    <span className={"avatar" + (big ? " big" : "") + (ok ? " img" : "")}>
+      {ok ? (
+        <img src={src} alt={name || ""} onError={() => setBad(true)} />
+      ) : (
+        (name || "?").trim().charAt(0).toUpperCase()
+      )}
+    </span>
+  );
+}
+
+/** 群聊头像：按微信规则用成员头像拼图（1 单图 / 2 并排 / 3 上一下二 / 4 田字 / 5+ 九宫格） */
+function GroupAvatar({ members = [], size = 36 }) {
+  const list = (members || []).filter(Boolean).slice(0, 9);
+  if (!list.length) return <span className="chat-ava sm">#</span>;
+  if (list.length === 1) {
+    return (
+      <span className="g-ava one" style={{ width: size, height: size }}>
+        <span className="g-cell solo"><Avatar name={list[0].name} src={list[0].avatar} /></span>
+      </span>
+    );
+  }
+  const cols = list.length === 2 || list.length === 4 ? 2 : 3;
+  return (
+    <span
+      className="g-ava"
+      style={{ width: size, height: size, gridTemplateColumns: `repeat(${cols}, 1fr)` }}
+    >
+      {list.map((m, i) => (
+        <span className="g-cell" key={(m.name || "") + i}>
+          <Avatar name={m.name} src={m.avatar} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+
+/** 主题化确认弹窗：替代原生 confirm()（系统白框不跟随应用主题）。appConfirm(msg) 返回 Promise<boolean> */
+let confirmListener = null;
+const appConfirm = (msg) =>
+  new Promise((resolve) => {
+    if (confirmListener) confirmListener({ msg, resolve });
+    else resolve(window.confirm(msg)); // ConfirmHost 未挂载时的兜底
+  });
+
+function ConfirmHost() {
+  const [box, setBox] = useState(null);
+  useEffect(() => {
+    confirmListener = ({ msg, resolve }) => setBox({ msg, resolve });
+    return () => { confirmListener = null; };
+  }, []);
+  const answer = (v) => {
+    if (box) box.resolve(v);
+    setBox(null);
+  };
+  return (
+    <div className={"dlg-mask" + (box ? " on" : "")} onClick={() => answer(false)}>
+      <div className="dlg" role="dialog" onClick={(e) => e.stopPropagation()}>
+        <div className="dlg-msg">{box?.msg}</div>
+        <div className="dlg-btns">
+          <button className="dlg-btn" onClick={() => answer(false)}>取消</button>
+          <button className="dlg-btn danger" onClick={() => answer(true)}>确定</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Card({ card, onOpen, hidden }) {
+  return (
+    <button
+      className={"card" + (hidden ? " src-hidden" : "")}
+      onClick={(ev) => onOpen(card, ev)}
+    >
+      <div className="card-head">
+        <Avatar name={card.name} src={card.avatar} />
+        <span className="name">{card.name}</span>
+      </div>
+      {(() => {
+        const body = card.output || card.lastText || "";
+        return body ? (
+          <div className="output">{body}</div>
+        ) : (
+          <div className="output empty">
+            还没有输出 · 点开这张卡片开始对话
+          </div>
+        );
+      })()}
+      <div className="foot">
+        <span className="chip">{card.status || "待命"}</span>
+        {card.role ? <span className="role">{card.role}</span> : null}
+      </div>
+    </button>
+  );
+}
+
+/** 原位放大：点击直接长成居中大窗；鼠标移开 / ESC / 点遮罩 → 缩小回原位后再卸载 */
+function ZoomLayer({ card, from, onClose, messages }) {
+  const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+  const cardRef = useRef(null);
+  // onClose 经 ref 转接：App 每次渲染都会生成新闭包，若直接依赖会反复重建
+  // beginClose → 展开用的双 rAF 反复被清理，卡片永远停在静默态
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const beginClose = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    if (!from) { onCloseRef.current(); return; } // 无原位矩形（程序化打开）时无缩回动画
+    setClosing(true);
+    setOpen(false);                   // 移除 .open → 过渡回原卡片矩形
+    setTimeout(() => onCloseRef.current(), 460); // 等缩小动画完整播完再卸载（420ms + 余量）
+  }, [from]);
+
+  useEffect(() => {
+    // 先强制回流，确保「原位静默态」样式已提交；双 rAF 后再加 .open，
+    // 过渡必然从原卡片矩形出发：边移动边放大，肉眼可见的连续过程
+    if (cardRef.current) void cardRef.current.offsetWidth;
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => setOpen(true));
+    });
+    const onKey = (e) => e.key === "Escape" && beginClose();
+    window.addEventListener("keydown", onKey);
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [beginClose]);
+
+  // 几何全部用内联 px 驱动：静默态 = 原卡片矩形，展开态 = 视口居中大窗。
+  // px→px 过渡必然产生插值（此前 class+!important+百分比/transform 的组合会导致直接跳变）
+  let style;
+  if (from) {
+    style = open
+      ? (() => {
+          const vw = window.innerWidth || 1200;
+          const vh = window.innerHeight || 800;
+          const w = Math.min(960, vw * 0.92);
+          const h = Math.min(720, vh * 0.86);
+          return { left: (vw - w) / 2, top: (vh - h) / 2, width: w, height: h };
+        })()
+      : { left: from.left, top: from.top, width: from.width, height: from.height };
+  }
+
+  return (
+    <div className={"zoom-mask" + (closing ? " closing" : "")} onClick={beginClose}>
+      <div
+        ref={cardRef}
+        className={"zoom-card" + (open ? " open" : "")}
+        style={style}
+        onClick={(e) => e.stopPropagation()}
+        onMouseLeave={beginClose}
+      >
+        <div className="card-head">
+          <Avatar name={card.name} src={card.avatar} big />
+          <span className="name big">{card.name}</span>
+        </div>
+        <div className="output big">
+          {(messages && messages.length) ? (
+            messages.map((m, i) => (
+              <div key={m.id || i} className="zoom-msg">
+                <div className="zoom-msg-body">{m.text || ""}</div>
+                {m.time ? <div className="zoom-msg-time">{m.time}</div> : null}
+              </div>
+            ))
+          ) : (
+            card.output
+              ? card.output
+              : card.lastText
+                ? card.lastText
+                : "还没有输出 · 在下面输入框里说点什么，第一条回复会显示在这里。"
+          )}
+        </div>
+        <div className="foot">
+          <span className="chip big">{card.status || "待命"}</span>
+          {card.role ? <span className="role">{card.role}</span> : null}
+          {card.msgCount ? <span className="hint">· {card.msgCount} 条</span> : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** 工作流程看板：方形成员卡片环绕中央的协作中枢排布 */
+const FLOW_SIDE_MAX = 104;   // 方形卡片最大边长
+const FLOW_SIDE_MIN = 84;    // 方形卡片最小边长
+const FLOW_HUB_MIN = 52;     // 中枢圆最小直径
+const FLOW_HUB_MAX = 64;     // 中枢圆最大直径
+
+// 卡片（矩形）朝向目标方向的边缘落点，避免线钻进卡片里
+function rectAnchor(c, target, hw, hh) {
+  const dx = target.x - c.x, dy = target.y - c.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len;
+  const t = Math.min(hw / Math.max(Math.abs(ux), 1e-6), hh / Math.max(Math.abs(uy), 1e-6));
+  return { x: c.x + ux * t, y: c.y + uy * t };
+}
+
+/**
+ * 卡片朝向目标那一侧的边的中点。
+ * axis: 'h' 只取左右边的中心；'v' 只取上下边的中心。
+ * （发起方用左右、接活方用上下 —— 视觉上"从左侧出来、扎进上沿"）
+ */
+function edgeCenter(c, target, halfW, halfH, axis) {
+  const dx = target.x - c.x;
+  const dy = target.y - c.y;
+  if (axis === "h") {
+    return { x: c.x + (dx >= 0 ? halfW : -halfW), y: c.y };
+  }
+  if (axis === "v") {
+    return { x: c.x, y: c.y + (dy >= 0 ? halfH : -halfH) };
+  }
+  if (Math.abs(dy) >= Math.abs(dx)) {
+    return { x: c.x, y: c.y + (dy >= 0 ? halfH : -halfH) };
+  }
+  return { x: c.x + (dx >= 0 ? halfW : -halfW), y: c.y };
+}
+
+/** 节点左上角 → 中心 */
+function centerOf(n, half) {
+  return { x: n.x + half, y: n.y + half };
+}
+
+// 中枢（圆）朝向目标方向的边缘落点
+function circleAnchor(c, target, r) {
+  const dx = target.x - c.x, dy = target.y - c.y;
+  const len = Math.hypot(dx, dy) || 1;
+  return { x: c.x + (dx / len) * r, y: c.y + (dy / len) * r };
+}
+
+
+/** 泳道看板：每 agent 一列，任务节点按依赖排布，依赖/交接用飞线连起来 */
+function SwimlaneBoard({ members, tickets, steps, busy }) {
+  const LANE_W = 208;
+  const GAP = 26;
+  const NODE_H = 66;
+  const GAP_Y = 22;
+  const HEAD_H = 44;
+
+  const lanes = useMemo(() => {
+    const names = [];
+    const push = (n) => {
+      const name = String(n || "").trim();
+      if (name && !names.includes(name)) names.push(name);
+    };
+    (steps || [])
+      .filter((x) => ["delegate", "delegate_result"].includes(String(x.name)))
+      .forEach((x) => push(x.agent));
+    (members || []).forEach((m) => push(m.name));
+    (tickets || []).forEach((t) => push(t.assignee));
+    return names;
+  }, [members, steps, tickets]);
+
+  // 任务只按"泳道 + 序号"排，布局交给 CSS grid，不再用绝对定位
+  const byLane = useMemo(() => {
+    const map = new Map();
+    const list = (tickets || [])
+      .filter((t) => String(t.kind) === "task")
+      .sort((a, b) => Number(a.no) - Number(b.no));
+    for (const t of list) {
+      const owner = String(t.assignee || "").trim() || lanes[0] || "";
+      if (!map.has(owner)) map.set(owner, []);
+      map.get(owner).push(t);
+    }
+    return map;
+  }, [tickets, lanes]);
+
+  const posOf = useMemo(() => {
+    const m = new Map();
+    lanes.forEach((owner, li) => {
+      const arr = byLane.get(owner) || [];
+      arr.forEach((t, idx) => {
+        const pos = {
+          x: li * (LANE_W + GAP) + LANE_W / 2,
+          y: HEAD_H + 10 + idx * (NODE_H + GAP_Y) + NODE_H / 2,
+        };
+        if (t.taskKey) m.set(String(t.taskKey), pos);
+        m.set(String(t.id), pos);
+      });
+    });
+    return m;
+  }, [lanes, byLane]);
+
+  const edges = useMemo(() => {
+    const out = [];
+    (tickets || []).forEach((t) => {
+      const to = posOf.get(String(t.taskKey || t.id));
+      if (!to) return;
+      (Array.isArray(t.deps) ? t.deps : []).forEach((d) => {
+        const from = posOf.get(String(d));
+        if (from) out.push({ from, to, done: ["verify", "closed"].includes(String(t.status)) });
+      });
+    });
+    return out;
+  }, [tickets, posOf]);
+
+  const maxRows = Math.max(1, ...[...byLane.values()].map((a) => a.length));
+  const boardW = lanes.length * (LANE_W + GAP) + 8;
+  const boardH = HEAD_H + 10 + maxRows * (NODE_H + GAP_Y) + 20;
+
+  const stateOf = (t) => {
+    const st = String(t.status || "");
+    if (st === "verify") {
+      // 任务走的是"测试通过 → 待负责人验收"，缺陷走的是"待回归"
+      return t.kind === "task" ? { text: "待验收", cls: "done" } : { text: "待回归", cls: "done" };
+    }
+    if (st === "closed") return { text: "已完成", cls: "done" };
+    if (st === "testing") return { text: "测试中", cls: "run" };
+    if (st === "fixing") return { text: "进行中", cls: "run" };
+    if (st === "rejected") return { text: "已作废", cls: "bad" };
+    return { text: "已接取", cls: "wait" };
+  };
+
+  if (!lanes.length) return <div className="lanes-empty">还没有成员，先把 AI 加进团队</div>;
+
+  return (
+    <div className="lanes-wrap">
+      <div className="lanes" style={{ width: boardW, minHeight: boardH }}>
+        <svg className="lanes-svg" width={boardW} height={boardH}>
+          {edges.map((e, i) => {
+            const x1 = e.from.x;
+            const y1 = e.from.y + NODE_H / 2 - 8;
+            const x2 = e.to.x;
+            const y2 = e.to.y - NODE_H / 2 + 8;
+            const my = (y1 + y2) / 2;
+            const d = `M${x1},${y1} C${x1},${my} ${x2},${my} ${x2},${y2}`;
+            const color = e.done ? "#15803D" : "#2F6BFF";
+            return (
+              <g key={"e" + i}>
+                <path className="lane-edge" d={d} stroke={color} />
+                <circle r="2.8" fill={color} opacity="0.95">
+                  <animateMotion dur={`${1.6 + (i % 3) * 0.25}s`} repeatCount="indefinite" path={d} />
+                </circle>
+              </g>
+            );
+          })}
+        </svg>
+        {lanes.map((name, li) => {
+          const mine = byLane.get(name) || [];
+          const info = (members || []).find((m) => m.name === name) || {};
+          return (
+            <div
+              className="lane-col"
+              key={name}
+              style={{ left: li * (LANE_W + GAP), width: LANE_W }}
+            >
+              <div className="lane-head" style={{ height: HEAD_H }}>
+                <span className="lane-dot" style={{ background: info.color || "#2F6BFF" }} />
+                <Avatar name={name} src={info.avatar || ""} />
+                <span className="lane-name">{name}</span>
+                <span className="lane-count">{mine.length}</span>
+              </div>
+              <div className="lane-nodes">
+                {mine.length === 0 ? <div className="lane-idle">还没接活</div> : null}
+                {mine.map((t) => {
+                  const st = stateOf(t);
+                  return (
+                    <div
+                      className={"lane-node " + st.cls}
+                      key={t.id}
+                      style={{ height: NODE_H }}
+                      title={`#${t.no} ${t.title}\n${(t.deliverable || []).join("\n")}`}
+                    >
+                      <div className="lane-node-top">
+                        <span className="lane-node-no">#{t.no}</span>
+                        <span className={"lane-node-state " + st.cls}>{st.text}</span>
+                      </div>
+                      <div className="lane-node-title">
+                        {String(t.title || "")
+                          .replace(/^【产出文件路径】\s*/, "")
+                          .replace(/^【[^】]{2,10}】\s*/, "")
+                          .slice(0, 80)}
+                      </div>
+                      {t.deliverable && t.deliverable.length ? (
+                        <div className="lane-node-files">{t.deliverable.length} 个文件</div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function FlowBoard({ members, messages, steps, tickets, project, busy, onTicketAct, onRefresh, onClose }) {
+  const list = members || [];
+  const msgs = messages || [];
+  // 用画布自身尺寸排版（不再用 window.innerWidth），否则画布会比容器宽、底部还会压住说明文字
+  const canvasRef = useRef(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const read = () => {
+      const w = el.clientWidth, h = el.clientHeight;
+      if (w && h) setSize((p) => (p.w === w && p.h === h ? p : { w, h }));
+    };
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const W = size.w || 1080;
+  const H = size.h || 560;
+
+  // 环形布局：整组（卡片 + 中枢）只占屏幕左侧三分之一，卡片绕中枢一圈
+  const n = list.length;
+  const hubD = Math.round(Math.max(FLOW_HUB_MIN, Math.min(FLOW_HUB_MAX, Math.min(W, H) * 0.085)));
+  const side = Math.round(Math.max(FLOW_SIDE_MIN, Math.min(FLOW_SIDE_MAX, H * 0.17)));
+  const clusterW = W;              // 画布本身已经在左三分之一里，环形用满画布宽
+  const cx = clusterW / 2;         // 图形区中心（贴着左边）
+  const cy = H / 2;
+  // 卡片到中枢的距离统一取「横竖两个方向里更短的那个」，保证四张卡等距
+  const rByW = clusterW / 2 - side / 2 - 16;
+  const rByH = H / 2 - side / 2 - 18;
+  const R = Math.max(side * 0.85, Math.min(rByW, rByH));
+  const nodes = list.map((m, i) => {
+    const ang = -Math.PI / 2 + (i * 2 * Math.PI) / Math.max(1, n);   // 从正上方开始顺时针
+    return {
+      name: m.name || "?",
+      avatar: m.avatar,
+      status: m.status,
+      lastText: m.lastText || m.output || "",
+      x: cx + R * Math.cos(ang),
+      y: cy + R * Math.sin(ang),
+    };
+  });
+  // 卡片实际尺寸（.flow-node 宽 116 + 左右 padding 8 + 边框，高度随内容变化）
+  const NW_HALF = 66;
+  const NH_HALF = 52;
+  // 协作中枢：图形区中心，常驻线都汇到这里
+  const hub = { name: "记忆池", x: cx, y: cy };
+  const byName = new Map(nodes.map((node) => [node.name, node]));
+  // 记忆池：看板中枢上显示条数，右侧"记忆"页签列出内容
+  const [view, setView] = useState("lanes"); // lanes | radial
+  const [memories, setMemories] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    ask("memoryList", {})
+      .then((r) => {
+        if (alive) setMemories((r?.data?.items || []).slice());
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [msgs.length]);
+  const memCount = memories.length;
+  // 飞线颜色：按成员名散列到一组明亮色（视频里一条泳道一个色，绝不发黑）
+  const LANE_COLORS = ["#2F6BFF", "#7C3AED", "#0E9F6E", "#E0553B", "#0EA5E9", "#D946EF"];
+  const colorOf = (name) => {
+    let h = 0;
+    const s0 = String(name || "");
+    for (let i = 0; i < s0.length; i++) h = (h * 31 + s0.charCodeAt(i)) >>> 0;
+    return LANE_COLORS[h % LANE_COLORS.length];
+  };
+
+  // 常驻连线：每个成员到中枢各一条（不依赖有没有说过话）
+  const mesh = useMemo(
+    () => nodes.map((node) => ({ a: node, b: hub })),
+    [nodes.map((node) => node.name).join(","), hub.x, hub.y],
+  );
+
+  // ── AI 交接：工单指派 + 调派步骤，统一成一份「谁把活派给了谁」 ──
+  // 工单一落库就代表活已经派出去了，所以指派那一刻就是一次 AI→AI 交互，
+  // 不用等任务跑完才在「AI 交互」里冒出来。同一个工单只算一次（按工单号去重）。
+  const handoffs = useMemo(() => {
+    const out = [];
+    const seenTk = new Set();
+    const push = (it) => {
+      if (it.ticket) {
+        if (seenTk.has(it.ticket)) return;
+        seenTk.add(it.ticket);
+      }
+      out.push(it);
+    };
+    // ① 工单指派：报单方 → 被指派人
+    (tickets || []).forEach((t) => {
+      const to = String(t.assignee || "").trim();
+      if (!to) return;
+      const ev = (t.history || []).find((h) => String(h.to) === "assigned");
+      const ts = String(ev?.ts || t.createdAt || "");
+      push({
+        from: String(t.createdBy || "").trim() || "调度者",
+        to,
+        time: ts.length >= 19 ? ts.slice(11, 19) : ts.slice(11, 16),
+        text: `#${t.no} ${String(t.title || "").trim()}`.trim(),
+        ticket: String(t.id),
+        no: t.no,
+        status: t.status,
+      });
+    });
+    // ② 调派步骤：派活瞬间就写进工作流程了，这里补工单之外的那些
+    (steps || []).forEach((st) => {
+      if (String(st.name || "") !== "delegate") return;
+      const to = String(st.label || "").replace(/^调派\s*→\s*/, "").trim();
+      if (!to) return;
+      const m = /^tk:([^:]+):/.exec(String(st.detail || ""));
+      push({
+        from: String(st.agent || "").trim() || "调度者",
+        to,
+        time: String(st.ts || ""),
+        text: String(st.target || "已派发任务"),
+        ticket: m ? m[1] : "",
+      });
+    });
+    return out;
+  }, [steps, tickets]);
+
+  // 协作边：① AI 交接（指派/调派） ② 回复文本里的 @队友
+  const edges = useMemo(() => {
+    const map = new Map(); // "from→to" -> { from, to, count, msgIdx, hkIdx }
+    const names = list.map((m) => m.name).filter(Boolean).sort((a, b) => b.length - a.length);
+    const get = (from, to) => {
+      const key = from + "→" + to;
+      let cur = map.get(key);
+      if (!cur) {
+        cur = { from, to, count: 0, lastIndex: -1, msgIdx: -1, hkIdx: -1, text: "" };
+        map.set(key, cur);
+      }
+      return cur;
+    };
+    // ① 交接：GLM 把任务派给 deepseek —— 这就是一次 AI 之间的交互
+    handoffs.forEach((h, idx) => {
+      if (!h.from || !h.to || h.from === h.to) return;
+      const cur = get(h.from, h.to);
+      cur.count += 1;
+      cur.hkIdx = idx;
+      cur.lastIndex = Math.max(cur.lastIndex, idx);
+      if (h.text) cur.text = h.text;
+    });
+    // ② 回复里 @ 队友
+    msgs.forEach((m, idx) => {
+      const from = m.author || "";
+      const text = String(m.text || "");
+      for (let i = 0; i < text.length; i++) {
+        const c = text[i];
+        if (c !== "@" && c !== "＠") continue;
+        const rest = text.slice(i + 1, i + 25).replace(/^\s+/, "");
+        const hit = names.find((n) => rest.startsWith(n));
+        if (!hit || hit === from) continue;
+        const cur = get(from, hit);
+        cur.count += 1;
+        cur.msgIdx = idx;
+        cur.lastIndex = Math.max(cur.lastIndex, idx);
+      }
+    });
+    return [...map.values()];
+  }, [msgs, list, handoffs]);
+
+  // 新消息 / 新交接带来的新连线 → 闪一下
+  const [flash, setFlash] = useState({});
+  const prevLen = useRef(msgs.length);
+  const prevHk = useRef(handoffs.length);
+  useEffect(() => {
+    const msgGrew = msgs.length > prevLen.current;
+    const hkGrew = handoffs.length > prevHk.current;
+    if (!msgGrew && !hkGrew) {
+      prevLen.current = msgs.length;
+      prevHk.current = handoffs.length;
+      return;
+    }
+    const fresh = {};
+    edges.forEach((e) => {
+      const isNew =
+        (msgGrew && e.msgIdx >= 0 && e.msgIdx >= prevLen.current) ||
+        (hkGrew && e.hkIdx >= 0 && e.hkIdx >= prevHk.current);
+      if (isNew) fresh[e.from + "→" + e.to] = Date.now();
+    });
+    prevLen.current = msgs.length;
+    prevHk.current = handoffs.length;
+    if (Object.keys(fresh).length) {
+      setFlash(fresh);
+      const t = setTimeout(() => setFlash({}), 1000);
+      return () => clearTimeout(t);
+    }
+  }, [msgs.length, handoffs.length, edges]);
+
+  // 卡片上显示的内容：优先当前会话里的发言，没有就用卡片自己的最近输出
+  const lastOf = (node) => {
+    const name = typeof node === "string" ? node : node.name;
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      if (msgs[i].author === name) return String(msgs[i].text || "").slice(0, 80);
+    }
+    if (typeof node === "string") return "";
+    return String(node.lastText || "").replace(/\s+/g, " ").slice(0, 80);
+  };
+
+  // ── 右侧实时追踪：AI 交互 / 工单 / 工具(MCP) / 代码 ───────────────
+  // 默认页签：有工单时直接落在工单页（工单面板现在只在这里）
+  const [tab, setTab] = useState(() => ((tickets || []).length ? "ticket" : "interact"));
+  const [openTicket, setOpenTicket] = useState("");   // 展开的工单 id
+  const [openStep, setOpenStep] = useState("");       // 展开的工具步骤 key
+  const [ticketKind, setTicketKind] = useState("all"); // 工单筛选：all / bug / task
+  const toolSteps = steps || [];
+  const mcpSteps = toolSteps.filter((x) => String(x.name || "").startsWith("mcp__"));
+  const codeSteps = toolSteps.filter((x) =>
+    /^(write_file|edit_file|notebook_edit|notebook)$/.test(String(x.name || "")),
+  );
+  // AI 交互 = ① 交接（工单指派 / 调派） ② 回复里显式 @ 队友
+  const interactions = useMemo(() => {
+    const names = list.map((m) => m.name).filter(Boolean).sort((a, b) => b.length - a.length);
+    // 交接（含工单指派）已经是 AI 之间的交互，不再靠 @ 文本解析才有
+    const out = [...handoffs];
+    // 回复里显式 @ 队友 的，也算
+    msgs.forEach((m) => {
+      const from = m.author || "";
+      const text = String(m.text || "");
+      for (let i = 0; i < text.length; i++) {
+        if (text[i] !== "@" && text[i] !== "＠") continue;
+        const rest = text.slice(i + 1, i + 25).replace(/^\s+/, "");
+        const hit = names.find((n) => rest.startsWith(n));
+        if (hit && hit !== from) {
+          out.push({ from, to: hit, time: m.time || "", text: text.slice(0, 120) });
+          i += hit.length;
+        }
+      }
+    });
+    return out.slice(-80).reverse();
+  }, [handoffs, msgs, list]);
+
+  const avatarOf = (name) => (list.find((m) => m.name === name) || {}).avatar || "";
+  const [newProj, setNewProj] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  // 项目状态由看板自己拉：不依赖父组件的刷新时机
+  const [proj, setProj] = useState(project || null);
+  const loadProj = async () => {
+    const r = await ask("projectStatus");
+    const p = r?.data?.project;
+    // projectStatus 把任务放在顶层，这里合并进 project，DAG 才能拿到 tasks
+    setProj(p ? { ...p, tasks: r?.data?.tasks || [] } : null);
+  };
+  useEffect(() => {
+    setProj(project || null);
+  }, [project]);
+  // 看板自己轮询：工作状态 + 项目进度（不依赖父组件刷新时机）
+  const [working, setWorking] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const tick = async () => {
+      const [ps, th] = await Promise.all([ask("projectStatus"), ask("thread")]);
+      if (!alive) return;
+      const p = ps?.data?.project;
+      setProj(p ? { ...p, tasks: ps?.data?.tasks || [] } : null);
+      setWorking(!!th?.data?.busy);
+    };
+    tick();
+    const id = setInterval(tick, 2000);
+    return () => { alive = false; clearInterval(id); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 任务 DAG：按依赖算列，同列纵向排列
+  const NODE_W = 168, NODE_H = 56, GAP_X = 20, GAP_Y = 30;
+  const dag = useMemo(() => {
+    const tasks = proj?.tasks || [];
+    const byId = new Map(tasks.map((t) => [t.id, t]));
+    const depth = new Map();
+    const depthOf = (t, guard = 0) => {
+      if (depth.has(t.id)) return depth.get(t.id);
+      if (guard > 8) return 0;
+      let deps = [];
+      try { deps = JSON.parse(t.deps || "[]"); } catch { deps = []; }
+      const d = deps.length
+        ? Math.max(...deps.map((id) => (byId.get(id) ? depthOf(byId.get(id), guard + 1) : 0))) + 1
+        : 0;
+      depth.set(t.id, d);
+      return d;
+    };
+    tasks.forEach((t) => depthOf(t));
+
+    // 按层分桶，每层水平居中
+    const layers = new Map();
+    tasks.forEach((t) => {
+      const d = depth.get(t.id) || 0;
+      if (!layers.has(d)) layers.set(d, []);
+      layers.get(d).push(t);
+    });
+    const maxW = Math.max(...[...layers.values()].map((a) => a.length), 1) * NODE_W
+      + Math.max(0, Math.max(...[...layers.values()].map((a) => a.length), 1) - 1) * GAP_X;
+    const nodes = [];
+    [...layers.keys()].sort((a, b) => a - b).forEach((d) => {
+      const arr = layers.get(d);
+      const rowW = arr.length * NODE_W + (arr.length - 1) * GAP_X;
+      const x0 = (maxW - rowW) / 2;
+      arr.forEach((t, i) => {
+        nodes.push({
+          ...t,
+          col: d,
+          x: Math.round(x0 + i * (NODE_W + GAP_X)),
+          y: 18 + d * (NODE_H + GAP_Y),
+          depsArr: (() => { try { return JSON.parse(t.deps || "[]"); } catch { return []; } })(),
+        });
+      });
+    });
+    const pos = new Map(nodes.map((n) => [n.id, n]));
+    return { nodes, layers: layers.size, pos, w: maxW, h: 18 + layers.size * (NODE_H + GAP_Y) + 30 };
+  }, [proj]);
+  // 工单要分清「缺陷」和「任务」：缺陷 = 期望与实际不一致、可复现的问题；
+  // 任务 = 分工/待办，不是缺陷。混在一起看会以为团队在乱报缺陷。
+  const ticketList = tickets || [];
+  // 没有复现步骤、也没有期望/实际，就不是「可复现的缺陷」，按任务看待
+  const isTask = (t) =>
+    (t.kind || "bug") === "task" || (!t.repro && !t.expected && !t.actual);
+  const bugN = ticketList.filter((t) => !isTask(t)).length;
+  const taskN = ticketList.length - bugN;
+  const shownTickets = ticketKind === "all"
+    ? ticketList
+    : ticketList.filter((t) => (ticketKind === "task") === isTask(t));
+  const TABS = [
+    { k: "interact", label: "AI 交互", n: interactions.length },
+    { k: "ticket", label: "缺陷工单", n: ticketList.length },
+    { k: "tool", label: "工具 / MCP", n: toolSteps.length + mcpSteps.length },
+    { k: "code", label: "代码变更", n: codeSteps.length },
+    { k: "dag", label: "任务图", n: (proj?.tasks || []).length },
+  ];
+
+  return (
+    <div className="flow-full">
+      <div className="flow-board">
+        <div className="flow-head">
+          <button className="flow-back" onClick={onClose} title="返回">←</button>
+          <span className="flow-title">工作流程看板</span>
+          <span className="flow-meta">
+            {list.length} 张 AI 卡片 · {edges.length} 条协作线 · {msgs.filter((m) => m.author).length} 条发言
+          </span>
+          <div className="flow-view">
+            <button className={"flow-view-btn" + (view === "lanes" ? " on" : "")} onClick={() => setView("lanes")}>
+              泳道
+            </button>
+            <button className={"flow-view-btn" + (view === "radial" ? " on" : "")} onClick={() => setView("radial")}>
+              环形
+            </button>
+          </div>
+        </div>
+
+        <div className="flow-body">
+        <div
+          className="flow-left"
+          style={view === "lanes" ? { flex: "1 1 100%", width: "100%", maxWidth: "100%" } : undefined}
+        >
+        {view === "lanes" ? (
+          <div className="lanes-wrap">
+            <SwimlaneBoard members={list} tickets={tickets} steps={steps} busy={busy} />
+          </div>
+        ) : null}
+        <div className="flow-canvas" ref={canvasRef} style={view === "lanes" ? { display: "none" } : undefined}>
+          <svg className="flow-lines" width="100%" height="100%">
+            <defs>
+              <marker id="flow-arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
+                <path d="M0,0 L7,3 L0,6 Z" fill="#2F6BFF" />
+              </marker>
+            </defs>
+            {/* 中枢背后的雷达轨道环 + 十字基准轴（都套在卡片环里面） */}
+            <g className="flow-orbit" pointerEvents="none">
+              <circle cx={hub.x} cy={hub.y} r={R * 0.5} />
+              <circle cx={hub.x} cy={hub.y} r={R * 0.68} strokeDasharray="2 12" />
+              <circle cx={hub.x} cy={hub.y} r={R * 0.84} strokeDasharray="1 16" />
+              <circle cx={hub.x} cy={hub.y} r={R * 0.98} strokeDasharray="1 22" />
+            </g>
+            <g className="flow-axis" pointerEvents="none">
+              <line x1={Math.max(0, cx - R - 34)} y1={hub.y} x2={Math.min(clusterW, cx + R + 34)} y2={hub.y} />
+              <line x1={hub.x} y1={Math.max(0, cy - R - 34)} x2={hub.x} y2={Math.min(H, cy + R + 34)} />
+            </g>
+            {/* 常驻通道：卡片内缘 → 中枢圆边 */}
+            {mesh.map((m, i) => {
+              const a = rectAnchor(m.a, hub, NW_HALF, NH_HALF);
+              const b = circleAnchor(hub, m.a, hubD / 2 + 5);
+              const mx = (a.x + b.x) / 2;
+              const my = (a.y + b.y) / 2;
+              return (
+                <path key={"m" + i} className="flow-link base" d={`M${a.x},${a.y} Q${mx},${my} ${b.x},${b.y}`} />
+              );
+            })}
+            {/* 真实交接：两卡片之间向外侧鼓起的弧线，绕开中枢 */}
+            {edges.map((e, i) => {
+              const a = byName.get(e.from);
+              const b = byName.get(e.to);
+              if (!a || !b) return null;
+              const hot = !!flash[e.from + "→" + e.to];
+              // 按方位自动选边：谁偏水平就从左右出/进，谁偏竖直就从上/下出/进
+              const adx = Math.abs(b.x - a.x);
+              const ady = Math.abs(b.y - a.y);
+              // 发起方：水平位移更大 → 左右边；竖直更大 → 上下边（打平时用左右）
+              const axisA = adx >= ady ? "h" : "v";
+              // 接活方：同样规则，但打平时用上下（这样斜对角会变成"左出、上进"）
+              const axisB = adx > ady ? "h" : "v";
+              const pa = edgeCenter(a, b, NW_HALF, NH_HALF, axisA);
+              const pb = edgeCenter(b, a, NW_HALF, NH_HALF, axisB);
+              const mx = (pa.x + pb.x) / 2;
+              const my = (pa.y + pb.y) / 2;
+              // 弧顶方向：垂直于连线，并选离中枢更远的一侧
+              let px = -(pb.y - pa.y);
+              let py = pb.x - pa.x;
+              const plen = Math.hypot(px, py) || 1;
+              px /= plen; py /= plen;
+              const outA = Math.hypot(mx + px * 10 - hub.x, my + py * 10 - hub.y);
+              const outB = Math.hypot(mx - px * 10 - hub.x, my - py * 10 - hub.y);
+              if (outA < outB) { px = -px; py = -py; }
+              // 二次贝塞尔的实际弧顶只有控制点偏移的一半，所以留足 2 倍中枢半径再绕出去
+              const bow = 30;
+              const qx = mx + px * bow;
+              const qy = my + py * bow;
+              return (
+                <g key={e.from + "→" + e.to}>
+                  {/* 交接飞线：柔和弧线，源色→透明渐变，一个发光的彗星头沿线划过 */}
+                  {(() => {
+                    const color = colorOf(e.from)
+                    const gid = `flow-grad-${i}`
+                    const dur = 0.9 + (i % 3) * 0.1
+                    const period = dur * 2
+                    const d = `M${pa.x},${pa.y} Q${qx},${qy} ${pb.x},${pb.y}`
+                    return (
+                      <>
+                        <defs>
+                          <linearGradient
+                            id={gid}
+                            gradientUnits="userSpaceOnUse"
+                            x1={pa.x}
+                            y1={pa.y}
+                            x2={pb.x}
+                            y2={pb.y}
+                          >
+                            <stop offset="0%" stopColor={color} stopOpacity="0.85" />
+                            <stop offset="55%" stopColor={color} stopOpacity="0.38" />
+                            <stop offset="100%" stopColor={color} stopOpacity="0.04" />
+                          </linearGradient>
+                        </defs>
+                        <path
+                          className="flow-thread"
+                          d={d}
+                          stroke={`url(#${gid})`}
+                          fill="none"
+                        />
+                        {[0, 1].map((k) => (
+                          <path
+                            key={"c" + k}
+                            className="flow-comet"
+                            d={d}
+                            pathLength="100"
+                            stroke={color}
+                            fill="none"
+                            style={{ filter: `drop-shadow(0 0 6px ${color})` }}
+                          >
+                            <animate attributeName="stroke-dashoffset" values="100;0;0" keyTimes="0;0.5;1" dur={`${period}s`} begin={`${k * dur}s`} repeatCount="indefinite" />
+                            <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.05;0.14;0.42;0.5;1" dur={`${period}s`} begin={`${k * dur}s`} repeatCount="indefinite" />
+                          </path>
+                        ))}
+                      </>
+                    )
+                  })()}
+                  <text className="flow-count" x={qx} y={qy + 3}>{e.count}</text>
+                </g>
+              );
+            })}
+          </svg>
+
+          <div
+            className="flow-hub"
+            title={
+              memories.length
+                ? memories.slice(0, 6).map((m) => `[${m.kind}] ${m.author}：${m.title}`).join("\n")
+                : "记忆池还空着：负责人出计划、成员完成后都会写进来"
+            }
+            style={{ left: hub.x, top: hub.y, width: hubD, height: hubD }}>
+            <span className="hub-ring r1" />
+            <span className="hub-ring r2" />
+            <span className="hub-ring r3" />
+            <span className="hub-core">
+              <span className="hub-title">记忆池</span>
+              <span className="hub-meta">
+                <i className="hub-dot" />
+                {memCount ? `${memCount} 条记忆` : edges.length ? `${edges.length} 条交接` : "待命中"}
+              </span>
+            </span>
+          </div>
+          {nodes.map((node) => {
+            const brief = lastOf(node);
+            const busy = /执行|思考|运行|忙|工作|生成/.test(String(node.status || ""));
+            return (
+              <div
+                className={"flow-node" + (busy ? " busy" : "") + (side < 100 ? " compact" : "")}
+                key={node.name}
+                style={{ left: node.x, top: node.y, width: side, height: side }}
+                title={brief || node.name}
+              >
+                <Avatar name={node.name} src={node.avatar} />
+                <span className="flow-name">{node.name}</span>
+                {node.status ? <span className="flow-status">{node.status}</span> : null}
+                <span className="flow-last">{brief || "还没发言"}</span>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="flow-hint">
+          虚线 = 常驻通道；流星 = AI 之间的交接（从发起方划向接活方，到达即消失再重来）
+        </div>
+        </div>
+
+        <div className="flow-right" style={view === "lanes" ? { display: "none" } : undefined}>
+          <div className="fr-tabs">
+            {TABS.map((t) => (
+              <button
+                key={t.k}
+                className={"fr-tab" + (tab === t.k ? " on" : "")}
+                onClick={() => setTab(t.k)}
+              >
+                {t.label}
+                <span className="fr-badge">{t.n}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="fr-list">
+            {tab === "interact" ? (
+              interactions.length ? interactions.map((x, i) => (
+                <div className="fr-row" key={i}>
+                  <span className="fr-time">{x.time}</span>
+                  <span className="fr-flow">
+                    <span className="fr-p" title={x.from}><Avatar name={x.from} src={avatarOf(x.from)} /></span>
+                    <span className="fr-arrow" aria-hidden="true">➜</span>
+                    <span className="fr-p" title={x.to}><Avatar name={x.to} src={avatarOf(x.to)} /></span>
+                  </span>
+                  <span className="fr-main">
+                    <b>{x.from}</b> 找 <b>{x.to}</b>
+                    {x.no ? (
+                      <span className={"fr-tag tag-" + (x.status || "assigned") + " inline"}>
+                        工单 #{x.no}
+                      </span>
+                    ) : null}
+                    <div className="fr-sub">{x.text}</div>
+                  </span>
+                </div>
+              )) : <p className="fr-empty">还没有 AI 之间的交接。派活指派、或成员在回复里 @ 队友，这里都会实时出现。</p>
+            ) : null}
+
+            {tab === "ticket" ? (
+              <>
+                <div className="fr-filter">
+                  {[
+                    ["all", "全部", ticketList.length],
+                    ["bug", "缺陷", bugN],
+                    ["task", "任务", taskN],
+                  ].map(([k, label, n]) => (
+                    <button
+                      key={k}
+                      className={"fr-chip" + (ticketKind === k ? " on" : "")}
+                      onClick={() => setTicketKind(k)}
+                    >
+                      {label}<i>{n}</i>
+                    </button>
+                  ))}
+                  <span className="fr-filter-hint">缺陷 = 期望与实际不一致且可复现；任务 = 分工待办</span>
+                </div>
+                {shownTickets.length ? shownTickets.map((t) => {
+                const open = openTicket === t.id;
+                return (
+                  <div
+                    className={"fr-row fr-ticket" + (open ? " open" : "")}
+                    key={t.id}
+                    onClick={() => setOpenTicket(open ? "" : t.id)}
+                  >
+                    <span className="fr-time">{String(t.updatedAt || t.createdAt || "").slice(11, 16)}</span>
+                    <span className={"fr-tag tag-" + t.status}>{TICKET_STATES[t.status]?.label || t.status}</span>
+                    <span className="fr-main">
+                      <div className="fr-t-title">
+                        <span className={"fr-kind " + (isTask(t) ? "kind-task" : "kind-bug")}>
+                          {isTask(t) ? "任务" : "缺陷"}
+                        </span>
+                        <b>#{t.no}</b> {t.title}
+                        <i className="fr-caret">{open ? "▾" : "▸"}</i>
+                      </div>
+                      <div className="fr-kv">
+                        <span><em>报单</em>{t.createdBy || "—"}</span>
+                        <span><em>指派</em>{t.assignee || "未指派"}</span>
+                        <span><em>归属</em>{SIDE_LABEL[t.side || ""] || "未定"}</span>
+                        <span><em>级别</em>{t.severity || "未定"}</span>
+                        {t.kind ? <span><em>类型</em>{t.kind}</span> : null}
+                      </div>
+                      {open ? (
+                        <div className="fr-detail">
+                          {t.repro ? (
+                            <p><em>复现步骤</em><span className="fr-pre">{t.repro}</span></p>
+                          ) : <p className="fr-miss"><em>复现步骤</em>未填写</p>}
+                          {t.expected ? <p><em>期望</em>{t.expected}</p> : null}
+                          {t.actual ? <p><em>实际</em>{t.actual}</p> : null}
+                          {t.impact ? <p><em>影响</em>{t.impact}</p> : null}
+                          {t.evidence ? <p><em>证据</em><code>{t.evidence}</code></p> : null}
+                          <p className="fr-times">
+                            <em>创建</em>{t.createdAt || "—"}
+                            <em>更新</em>{t.updatedAt || "—"}
+                          </p>
+                          {Array.isArray(t.history) && t.history.length ? (
+                            <div className="fr-hist">
+                              {t.history.map((h, k) => (
+                                <span key={k} className="fr-hist-item">
+                                  {TICKET_STATES[h.from]?.label || h.from || "新建"} →{" "}
+                                  {TICKET_STATES[h.to]?.label || h.to}
+                                  <i>（{h.by || "—"} · {String(h.ts || "").slice(11, 16)}）</i>
+                                </span>
+                              ))}
+                            </div>
+                          ) : <p className="fr-miss"><em>流转</em>还没有状态变更</p>}
+                          <div className="fr-acts" onClick={(e) => e.stopPropagation()}>
+                            {(ticketActions(t) || []).map(([to, label]) => (
+                              <button key={to} className="ticket-btn" onClick={() => onTicketAct?.("status", t.id, { status: to })}>
+                                {label}
+                              </button>
+                            ))}
+                            <button className="ticket-btn" onClick={() => onTicketAct?.("assign", t.id, { side: "frontend", assignee: pickMember(list, "frontend") })}>
+                              指派前端
+                            </button>
+                            <button className="ticket-btn" onClick={() => onTicketAct?.("assign", t.id, { side: "backend", assignee: pickMember(list, "backend") })}>
+                              指派后端
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+                    </span>
+                  </div>
+                );
+                }) : (
+                  <p className="fr-empty">
+                    {ticketList.length
+                      ? "这个分类下没有工单。"
+                      : "还没有工单。只有「期望与实际不一致、且可复现」的问题才该建缺陷单——分工、声明职责请用文字说明，不要开单。"}
+                  </p>
+                )}
+              </>
+            ) : null}
+
+            {tab === "tool" ? (
+              toolSteps.length ? toolSteps.map((x, i) => {
+                const open = openStep === "t" + i;
+                const isMcp = String(x.name || "").startsWith("mcp__");
+                const state = x.ok === false ? "失败" : x.ok === null || x.ok === undefined ? "运行" : "完成";
+                // 旧数据里未知工具的动作都写成「调用」，没有信息量，就别显示
+                const act = x.label && x.label !== "调用" ? x.label : "";
+                return (
+                  <div
+                    className={"fr-row fr-tool" + (open ? " open" : "")}
+                    key={i}
+                    onClick={() => setOpenStep(open ? "" : "t" + i)}
+                  >
+                    <span className="fr-time">{x.ts}</span>
+                    <span className={"fr-tag " + (x.ok === false ? "tag-err" : x.ok === null || x.ok === undefined ? "tag-run" : "tag-ok")}>
+                      {state}
+                    </span>
+                    <span className="fr-main">
+                      <div className="fr-t-title">
+                        <b>{x.agent || "—"}</b>
+                        <span className="fr-sep">·</span>
+                        <code className="fr-tool-name">{x.name || x.label || "工具"}</code>
+                        {isMcp ? <span className="fr-mcp">MCP</span> : null}
+                        <i className="fr-caret">{open ? "▾" : "▸"}</i>
+                      </div>
+                      <div className="fr-kv">
+                        {act ? <span><em>动作</em>{act}</span> : null}
+                        <span><em>耗时</em>{x.ms ? x.ms + "ms" : state === "运行" ? "进行中" : "—"}</span>
+                        {x.target ? <span className="fr-kv-wide"><em>目标</em>{x.target}</span> : null}
+                      </div>
+                      {open ? (
+                        <div className="fr-detail">
+                          <p><em>工具</em><code>{x.name || "—"}</code></p>
+                          <p><em>参数</em><span className="fr-pre">{x.args || "无参数"}</span></p>
+                          <p><em>目标</em>{x.target || "—"}</p>
+                          <p className="fr-times">
+                            <em>时间</em>{x.ts || "—"}
+                            <em>耗时</em>{x.ms ? x.ms + "ms" : "—"}
+                            <em>执行者</em>{x.agent || "—"}
+                          </p>
+                        </div>
+                      ) : null}
+                    </span>
+                  </div>
+                );
+              }) : <p className="fr-empty">还没有工具调用。工作区会话里 AI 读文件、跑命令、调 MCP 时会实时出现。</p>
+            ) : null}
+
+            {tab === "dag" ? (
+              !proj ? (
+                <div className="dag-empty">
+                  <p className="fr-empty">还没有项目。输入项目名，系统会生成任务依赖图并自动跑。</p>
+                  <div className="dag-new">
+                    <input
+                      className="dag-input"
+                      placeholder="例如：待办清单"
+                      value={newProj}
+                      onChange={(e) => setNewProj(e.target.value)}
+                      onKeyDown={async (e) => {
+                        if (e.key !== "Enter" || !newProj.trim()) return;
+                        setCreating(true);
+                        await ask("projectStart", { name: newProj.trim() });
+                        setCreating(false);
+                        setNewProj("");
+                        await loadProj();
+                        onRefresh?.();
+                      }}
+                    />
+                    <button
+                      className="dag-run"
+                      disabled={creating || !newProj.trim()}
+                      onClick={async () => {
+                        setCreating(true);
+                        await ask("projectStart", { name: newProj.trim() });
+                        setCreating(false);
+                        setNewProj("");
+                        await loadProj();
+                        onRefresh?.();
+                      }}
+                    >
+                      {creating ? "创建中…" : "新建项目"}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="dag-wrap">
+                  <div className="dag-head">
+                    <b>{proj.name}</b>
+                    <span className={"dag-status s-" + proj.status}>{proj.status}</span>
+                    <span className="dag-meta">
+                      {(() => {
+                        const done = dag.nodes.filter((n) => n.status === "done").length;
+                        const cur = dag.nodes.find((n) => n.status === "running");
+                        const failed = dag.nodes.find((n) => n.status === "failed");
+                        const nxt = dag.nodes.find((n) => n.status === "pending");
+                        const curTxt = cur
+                          ? `第 ${cur.seq + 1} 步进行中：${cur.title}${cur.assignee ? "（" + cur.assignee + "）" : ""}`
+                          : failed
+                            ? `第 ${failed.seq + 1} 步失败：${failed.title}`
+                            : nxt
+                              ? `下一步：第 ${nxt.seq + 1} 步 ${nxt.title}`
+                              : "全部完成";
+                        return curTxt + " · " + done + "/" + dag.nodes.length + " 完成";
+                      })()}
+                    </span>
+                    <button
+                      className={working ? "dag-run working" : "dag-run"}
+                      disabled={working}
+                      onClick={async () => {
+                        await ask("projectRun", { projectId: proj.id });
+                      }}
+                      title={working ? "项目正在执行中" : "按依赖顺序自动执行全部任务（每个任务必须过验证命令）"}
+                    >
+                      {working ? <i className="work-dot" aria-hidden="true" /> : null}
+                      {working ? "正在工作" : "开始执行"}
+                    </button>
+                  </div>
+                  <div className="dag-progress">
+                    <div
+                      className="dag-progress-fill"
+                      style={{ width: (dag.nodes.filter((n) => n.status === "done").length / Math.max(1, dag.nodes.length)) * 100 + "%" }}
+                    />
+                  </div>
+                  <div className="dag-scroll">
+                  <div
+                    className="dag-canvas"
+                    style={{ width: dag.w, height: dag.h }}
+                  >
+                    <svg width="100%" height="100%" className="dag-lines">
+                      {dag.nodes.flatMap((n) =>
+                        n.depsArr.map((d) => {
+                          const p = dag.pos.get(d);
+                          if (!p) return null;
+                          const x1 = p.x + NODE_W / 2;
+                          const y1 = p.y + NODE_H;
+                          const x2 = n.x + NODE_W / 2;
+                          const y2 = n.y - 6;
+                          const my = y1 + (y2 - y1) / 2;
+                          const r = 6;
+                          const dir = x2 > x1 ? 1 : -1;
+                          const path =
+                            Math.abs(x2 - x1) < 1
+                              ? `M${x1},${y1} L${x1},${y2}`
+                              : `M${x1},${y1} L${x1},${my - r} Q${x1},${my} ${x1 + dir * r},${my} L${x2 - dir * r},${my} Q${x2},${my} ${x2},${my + r} L${x2},${y2}`;
+                          return (
+                            <path
+                              key={d + ">" + n.id}
+                              d={path}
+                              className={"dag-edge s-" + n.status}
+                            />
+                          );
+                        }),
+                      )}
+                    </svg>
+                    {dag.nodes.map((n) => (
+                      <div className={"dag-node s-" + n.status} key={n.id} style={{ left: n.x, top: n.y }}>
+                        <span className="dn-seq">{n.seq + 1}</span>
+                        <span className="dn-body">
+                          <span className="dn-title">{n.title}</span>
+                          <span className="dn-meta">
+                            <i className={"dn-dot s-" + n.status} aria-hidden="true" />
+                            {n.assignee || "待指派"}
+                            {n.role ? " · " + n.role : ""}
+                            {n.attempts ? ` · 试${n.attempts}` : ""}
+                          </span>
+                        </span>
+                        <span className="dn-badge">
+                          {({ pending: "待办", running: "进行中", done: "完成", failed: "失败" })[n.status] || n.status}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  </div>
+                </div>
+              )
+            ) : null}
+
+            {tab === "code" ? (
+              codeSteps.length ? codeSteps.map((x, i) => (
+                <div className="fr-row" key={i}>
+                  <span className="fr-time">{x.ts}</span>
+                  <span className="fr-tag tag-code">{x.label || "修改"}</span>
+                  <span className="fr-main">
+                    <b>{x.agent || "—"}</b> · {x.label || "修改"}
+                    <div className="fr-sub mono">{x.target || "—"}</div>
+                  </span>
+                </div>
+              )) : <p className="fr-empty">还没有代码改动记录。AI 写文件 / 改文件时会出现在这里。</p>
+            ) : null}
+          </div>
+        </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** 工作模式选择：按钮 → 卡片（与「新建身份」同一套 morph 动画） */
+const MODE_LIST = [
+  { k: "Parallel", t: "并行", d: "所有人同时回答，各自给各自的观点。" },
+  { k: "Sequential", t: "串行", d: "依次回答，后一个人能看到前一个人的结论。" },
+  { k: "Host", t: "主持人", d: "成员先各自答，主持人汇总成一条结论。" },
+  { k: "Work", t: "工作", d: "负责人先判断：自己答，还是拆成任务派下去；派出去的活由成员来做，最后他收口。" },
+];
+
+/** 模型连通性自检：放在"工作"模式按钮左边，点一下逐个打一次最小请求 */
+function ModelCheck() {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [items, setItems] = useState(null);
+  const run = async () => {
+    setOpen(true);
+    setBusy(true);
+    try {
+      const r = await ask("testModels", {});
+      setItems(r?.data?.items || []);
+    } catch (e) {
+      setItems([{ name: "自检失败", model: "", ok: false, ms: 0, status: 0, error: String(e).slice(0, 120) }]);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const okCount = (items || []).filter((x) => x.ok).length;
+  return (
+    <span className="mcheck">
+      <button className="mcheck-btn" onClick={run} title="逐个模型打一次最小请求，看谁通谁不通">
+        {busy ? "自检中…" : "自检"}
+      </button>
+      {open ? (
+        <div className="mcheck-pop" role="dialog">
+          <div className="mcheck-head">
+            <span>模型连通性</span>
+            {items ? (
+              <span className={"mcheck-sum" + (okCount === items.length ? " ok" : "")}>
+                {okCount}/{items.length} 正常
+              </span>
+            ) : null}
+            <button className="mcheck-close" onClick={() => setOpen(false)} title="关闭">
+              ×
+            </button>
+          </div>
+          <div className="mcheck-body">
+            {busy && !items ? <div className="mcheck-hint">正在逐个请求…</div> : null}
+            {(items || []).map((it) => (
+              <div className={"mcheck-row" + (it.ok ? " ok" : " bad")} key={String(it.name) + String(it.model)}>
+                <span className="mcheck-dot" />
+                <span className="mcheck-name">{it.name}</span>
+                <span className="mcheck-model">{it.model}</span>
+                <span className="mcheck-ms">{it.ok ? `${it.ms}ms` : it.status ? `HTTP ${it.status}` : "失败"}</span>
+                {!it.ok && it.error ? <span className="mcheck-err" title={it.error}>{it.error}</span> : null}
+              </div>
+            ))}
+            {items && !items.length ? <div className="mcheck-hint">还没有配置任何模型</div> : null}
+          </div>
+        </div>
+      ) : null}
+    </span>
+  );
+}
+
+function ModePicker({ groupId, mode, onSaved }) {
+  const [open, setOpen] = useState(false);
+  const [cardOpen, setCardOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [btnRect, setBtnRect] = useState(null);
+  const [busy, setBusy] = useState("");
+  const btnRef = useRef(null);
+
+  const cur = MODE_LIST.find((m) => m.k === mode) || MODE_LIST[0];
+
+  const start = () => {
+    const r = btnRef.current?.getBoundingClientRect?.();
+    if (r) setBtnRect({ left: r.left, top: r.top, width: r.width, height: r.height });
+    setOpen(true);
+  };
+  useEffect(() => {
+    if (!open) { setCardOpen(false); return; }
+    const t = setTimeout(() => setCardOpen(true), 20);
+    return () => clearTimeout(t);
+  }, [open]);
+  const close = () => {
+    setClosing(true);
+    setCardOpen(false);
+    setTimeout(() => { setOpen(false); setClosing(false); }, 420);
+  };
+
+  const pick = async (k) => {
+    setBusy(k);
+    await ask("saveTeam", { groupId, mode: k });
+    setBusy("");
+    onSaved?.();
+    close();
+  };
+
+  const vw = window.innerWidth || 1200;
+  const vh = window.innerHeight || 800;
+  const cw = Math.min(420, vw * 0.86);
+  const ch = Math.min(360, vh * 0.7);
+  // 原地展开：以按钮为原点向下/向右长出来（不是飞到屏幕中间）
+  const base = btnRect || { left: Math.max(12, vw - cw - 12), top: 80, width: 60, height: 24 };
+  let left = base.left;
+  if (left + cw > vw - 12) left = Math.max(12, vw - cw - 12);
+  let top = base.top + base.height + 6;
+  if (top + ch > vh - 12) top = Math.max(12, base.top - ch - 6);
+  const cardRect = { left, top, width: cw, height: ch };
+  const from = btnRect || cardRect;
+  const shrink = closing || !cardOpen;
+  const geo = {
+    position: "fixed", boxSizing: "border-box", margin: 0,
+    padding: shrink ? 0 : "16px 18px",
+    left: shrink ? from.left : cardRect.left,
+    top: shrink ? from.top : cardRect.top,
+    width: shrink ? from.width : cardRect.width,
+    height: shrink ? from.height : cardRect.height,
+    borderRadius: shrink ? 10 : 14,
+    zIndex: 90, overflow: "hidden",
+  };
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        className={"mode-btn" + (open ? " is-open" : "")}
+        onClick={start}
+        title="选择工作模式"
+      >
+        {cur.t}
+        <svg width="9" height="9" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open ? createPortal((
+        <div className="nt-mask open" onClick={(e) => { e.stopPropagation(); close(); }}>
+          <div
+            className={"new-team-card mode-card" + (cardOpen ? " open" : "") + (closing ? " closing" : "")}
+            style={geo}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="nt-ghost" aria-hidden="true">{cur.t}</span>
+            <div className={"nt-body" + (cardOpen ? " on" : "")}>
+              <div className="mode-form">
+                <h4>工作模式</h4>
+                {MODE_LIST.map((m) => (
+                  <button
+                    key={m.k}
+                    className={"mode-opt" + (mode === m.k ? " on" : "")}
+                    onClick={() => pick(m.k)}
+                    disabled={!!busy}
+                  >
+                    <span className="mo-title">
+                      {m.t}
+                      {mode === m.k ? <span className="mo-cur">当前</span> : null}
+                    </span>
+                    <span className="mo-desc">{m.d}</span>
+                  </button>
+                ))}
+                <div className="mode-actions">
+                  <button className="ws-pick" onClick={close}>取消</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      ), document.body) : null}
+    </>
+  );
+}
+
+/** 缺陷工单看板：状态流转 + 指派（测试报单 → 负责人分诊 → 开发修复 → 回归关闭） */
+const TICKET_STATES = {
+  new: { label: "新建", color: "#6B7280" },
+  reproduced: { label: "已复现", color: "#B26A00" },
+  assigned: { label: "已指派", color: "#2F6BFF" },
+  fixing: { label: "修复中", color: "#7C3AED" },
+  testing: { label: "测试中", color: "#C2410C" },
+  verify: { label: "待回归", color: "#0E7490" },
+  closed: { label: "已关闭", color: "#15803D" },
+  rejected: { label: "已作废", color: "#9AA3AF" },
+};
+const SIDE_LABEL = { frontend: "前端", backend: "后端", contract: "契约", "": "待定" };
+// 各状态下允许的流转（右侧看板里一键推进）
+// 任务工单（kind=task）必须先过「测试中」才能进验收；缺陷工单走回归流程。
+const TICKET_ACTIONS = {
+  new: [["reproduced", "已复现"], ["rejected", "作废"]],
+  reproduced: [["assigned", "指派"], ["rejected", "作废"]],
+  assigned: [["fixing", "开始修复"]],
+  fixing: [["testing", "提交测试"], ["verify", "提交待回归"]],
+  testing: [["verify", "测试通过"], ["fixing", "打回开发"]],
+  verify: [["closed", "回归通过"], ["fixing", "打回"]],
+  closed: [],
+  rejected: [["new", "重新打开"]],
+};
+
+/** 按工单类型取可执行动作：任务不许跳过测试直接进验收 */
+function ticketActions(t) {
+  const acts = TICKET_ACTIONS[t.status] || [];
+  if (t.kind === "task" && t.status === "fixing") {
+    return [["testing", "提交测试"]];
+  }
+  return acts;
+}
+
+function TicketBoard({ tickets, members, onAct }) {
+  const list = tickets || [];
+  if (!list.length) return null;
+  const openCount = list.filter((t) => t.status !== "closed" && t.status !== "rejected").length;
+  return (
+    <div className="tickets">
+      <div className="tickets-head">
+        <span className="tickets-title">
+          工单
+          <span className="tickets-kind">任务 {list.filter((t) => t.kind === "task").length} · 缺陷 {list.filter((t) => t.kind !== "task").length}</span>
+        </span>
+        <span className="tickets-meta">{openCount} 个未完成 / 共 {list.length}</span>
+      </div>
+      <div className="tickets-list">
+        {list.map((t) => {
+          const st = TICKET_STATES[t.status] || TICKET_STATES.new;
+          const acts = [];
+          if (t.status === "new") acts.push(["reproduced", "已复现"], ["rejected", "作废"]);
+          if (t.status === "reproduced") acts.push(["assigned", "指派"]);
+          if (t.status === "assigned") {
+            acts.push(["fixing", t.kind === "task" ? "开始处理" : "开始修复"]);
+            if (t.kind === "task") acts.push(["closed", "完成"]);
+          }
+          if (t.status === "fixing") {
+            // 任务工单必须先过测试关卡，缺陷工单才允许直接提交回归
+            if (t.kind === "task") acts.push(["testing", "提交测试"]);
+            else acts.push(["verify", "提交待回归"]);
+          }
+          if (t.status === "testing") acts.push(["verify", "测试通过"], ["fixing", "打回开发"]);
+          if (t.status === "verify") acts.push(["closed", "回归通过"], ["fixing", "打回"]);
+          if (t.status === "rejected") acts.push(["new", "重新打开"]);
+          return (
+            <div className={"ticket t-" + t.status + (t.kind === "task" ? " t-task" : "")} key={t.id}>
+              <div className="ticket-top">
+                <span className="ticket-no">#{t.no}</span>
+                {t.kind === "task" ? <span className="ticket-kind-tag">任务</span> : null}
+                <span className="ticket-title" title={t.title}>{t.title}</span>
+                <span className="ticket-badge" style={{ color: st.color, borderColor: st.color + "44", background: st.color + "12" }}>
+                  {st.label}
+                </span>
+                {t.severity ? <span className={"ticket-sev sev-" + String(t.severity).toLowerCase()}>{t.severity}</span> : null}
+                <span className="ticket-side">{SIDE_LABEL[t.side || ""] || t.side}</span>
+                {t.assignee ? <span className="ticket-assignee">@{t.assignee}</span> : null}
+              </div>
+              {t.kind === "task" ? null : t.repro ? (
+                <details className="ticket-repro">
+                  <summary>复现步骤</summary>
+                  <pre>{t.repro}</pre>
+                  {t.expected ? <p><b>期望：</b>{t.expected}</p> : null}
+                  {t.actual ? <p><b>实际：</b>{t.actual}</p> : null}
+                  {t.evidence ? <p><b>证据：</b>{t.evidence}</p> : null}
+                </details>
+              ) : null}
+              <div className="ticket-actions">
+                {t.kind === "task" ? (
+                  <>
+                    {t.status !== "closed" ? (
+                      <button className="ticket-btn" onClick={() => onAct("status", t.id, { status: "closed" })}>标记完成</button>
+                    ) : null}
+                    {t.status === "closed" ? (
+                      <button className="ticket-btn" onClick={() => onAct("status", t.id, { status: "fixing" })}>重新打开</button>
+                    ) : null}
+                  </>
+                ) : null}
+                {t.kind !== "task" && t.status === "reproduced" ? (
+                  <>
+                    <button className="ticket-btn" onClick={() => onAct("assign", t.id, { side: "frontend", assignee: pickMember(members, "frontend") })}>指派前端</button>
+                    <button className="ticket-btn" onClick={() => onAct("assign", t.id, { side: "backend", assignee: pickMember(members, "backend") })}>指派后端</button>
+                  </>
+                ) : null}
+                {t.kind === "task" ? null : acts.filter(([to]) => to !== "assigned").map(([to, label]) => (
+                  <button key={to} className="ticket-btn" onClick={() => onAct("status", t.id, { status: to })}>{label}</button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** 按名字猜一个成员（前端/后端），猜不到就留空让人自己点 */
+function pickMember(members, side) {
+  const list = members || [];
+  const kw = side === "frontend" ? /前端|vue|front|ui/i : /后端|java|spring|back|api/i;
+  const hit = list.find((m) => kw.test(String(m.name || "")));
+  return hit ? hit.name : "";
+}
+
+/** 工作流程：把引擎的工具调用渲染成一条时间线（读取/修改/运行…） */
+const STEP_ICON = {
+  read_file: "◍",
+  write_file: "✎",
+  edit_file: "✎",
+  glob_search: "⌕",
+  grep_search: "⌕",
+  run_command: "▸",
+  bash: "▸",
+  Bash: "▸",
+  todo_write: "☑",
+  web_fetch: "☁",
+  notebook_edit: "▤",
+  delegate: "⇢",
+  delegate_result: "⇠",
+};
+
+
+/** 工具名 → 人话（工作流程面板里别直接甩英文工具名） */
+const TOOL_LABEL = {
+  pwsh: "执行命令",
+  powershell: "执行命令",
+  bash: "执行命令",
+  shell: "执行命令",
+  tool: "工具调用",
+  web_fetch: "抓取网页",
+  web_search: "联网搜索",
+  read_file: "读文件",
+  write_file: "写文件",
+  edit_file: "改文件",
+  str_replace_editor: "改文件",
+  list_dir: "列目录",
+  glob_workspace: "找文件",
+  grep_workspace: "搜内容",
+  grep_search: "搜内容",
+  delegate: "派出任务",
+  delegate_result: "交付结果",
+  present: "产出交付物",
+  ask_user_question: "询问用户",
+  todo_write: "记录待办",
+};
+
+/** 从工具参数里挑出"人要看的那一句"（命令 / 网址 / 路径 / 关键词） */
+function toolArgPreview(raw) {
+  const text = String(raw || "");
+  if (!text) return "";
+  try {
+    const v = JSON.parse(text);
+    const pick =
+      v.command ?? v.cmd ?? v.url ?? v.query ?? v.path ?? v.file_path ?? v.pattern ?? v.prompt ?? v.text;
+    if (typeof pick === "string" && pick.trim()) {
+      const one = pick.replace(/\s+/g, " ").trim();
+      return one.length > 72 ? one.slice(0, 72) + "…" : one;
+    }
+    const first = Object.values(v).find((x) => typeof x === "string" && x.trim());
+    if (first) {
+      const one = String(first).replace(/\s+/g, " ").trim();
+      return one.length > 72 ? one.slice(0, 72) + "…" : one;
+    }
+  } catch {
+    /* 不是 JSON 就原样截断 */
+  }
+  return text.length > 72 ? text.slice(0, 72) + "…" : text;
+}
+
+
+/** 接活的成员卡片：状态 / 正在处理的任务 / 进度 / 实时输出（不占聊天区） */
+function WorkerCards({ thread, members }) {
+  const tickets = (thread?.tickets || []).filter(
+    (t) => String(t.assignee || "").trim() && ["assigned", "fixing", "verify"].includes(String(t.status)),
+  );
+  if (!tickets.length) return null;
+  const steps = thread?.steps || [];
+  const streams = thread?.streams || {};
+  const activity = thread?.activity || [];
+  const colorOf = (name) => {
+    const hit = (members || []).find((m) => m.name === name);
+    return (hit && hit.color) || "#2F6BFF";
+  };
+  const avatarOf = (name) => (members || []).find((m) => m.name === name)?.avatar || "";
+  const stateOf = (t) => {
+    const nm = String(t.assignee);
+    const live = activity.find((a) => String(a.text || "").startsWith(nm));
+    if (String(t.status) === "verify") {
+      return t.kind === "task" ? { text: "待验收", tone: "done" } : { text: "已完成", tone: "done" };
+    }
+    if (live) return { text: String(live.text).includes("工具") ? "调用工具中" : "正在处理", tone: "run" };
+    if (String(t.status) === "testing") return { text: "测试中", tone: "run" };
+    if (String(t.status) === "fixing") return { text: "处理中", tone: "run" };
+    return { text: "已接取", tone: "wait" };
+  };
+  const progressOf = (t) => {
+    const nm = String(t.assignee);
+    const mine = steps.filter((x) => x.agent === nm);
+    const done = mine.filter((x) => x.ok === true).length;
+    return { done, total: mine.length };
+  };
+  return (
+    <div className="workers">
+      <div className="workers-head">
+        <span className="workers-title">执行中</span>
+        <span className="workers-meta">{tickets.length} 个成员接了活</span>
+      </div>
+      <div className="workers-list">
+        {tickets.map((t) => {
+          const st = stateOf(t);
+          const pg = progressOf(t);
+          const nm = String(t.assignee);
+          const live = String(streams[nm] || streams[Object.keys(streams).find((k) => String(k).split("::").pop() === nm)] || "");
+          return (
+            <div className={"worker-card tone-" + st.tone} key={t.id}>
+              <div className="worker-top">
+                <Avatar name={nm} src={avatarOf(nm)} />
+                <span className="worker-name" style={{ color: colorOf(nm) }}>{nm}</span>
+                <span className="worker-state">{st.text}</span>
+                <span className="worker-progress">
+                  {pg.total ? `${pg.done}/${pg.total} 步` : "未开始"}
+                </span>
+              </div>
+              <div className="worker-task" title={t.title}>{t.title}</div>
+              {live ? <div className="worker-live">{live.slice(-160)}</div> : null}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function StepTimeline({ steps, busy }) {
+  // 长命令要有进度反馈：忙的时候每秒重绘，把"进行中"显示成已耗时
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!busy) return undefined;
+    const t = setInterval(() => tick((v) => v + 1), 1000);
+    return () => clearInterval(t);
+  }, [busy]);
+  const elapsedOf = (s) => {
+    if (!busy || !s.ts) return "";
+    const [h, m, sec] = String(s.ts).split(":").map(Number);
+    if (![h, m, sec].every((x) => Number.isFinite(x))) return "";
+    const now = new Date();
+    const start = new Date(now);
+    start.setHours(h, m, sec, 0);
+    let d = Math.round((now - start) / 1000);
+    if (d < 0) d += 86400;
+    return d >= 1 ? `${d}s` : "";
+  };
+  // 合并连续同名工具（执行命令 ×12 这种），并丢掉历史遗留的 "tool" 结果壳（那是结果事件，不是新调用）
+  const raw = (steps || []).filter((s) => String(s.name || "") !== "tool");
+  const list = [];
+  for (const s of raw) {
+    const prev = list[list.length - 1];
+    const sameTool =
+      prev &&
+      prev.agent === s.agent &&
+      prev.name === s.name &&
+      s.name !== "delegate" &&
+      prev.name !== "delegate" &&
+      s.name !== "delegate_result" &&
+      prev.name !== "delegate_result";
+    if (sameTool) {
+      prev.count = (prev.count || 1) + 1;
+      prev.ms = (prev.ms || 0) + (s.ms || 0);
+      if (s.ok === false) prev.failed = (prev.failed || 0) + 1;
+      if (s.ok === null) prev.pending = (prev.pending || 0) + 1;
+      prev.ok = prev.failed ? false : prev.pending ? null : true;
+      continue;
+    }
+    list.push({ ...s, count: 1, failed: s.ok === false ? 1 : 0, pending: s.ok === null ? 1 : 0 });
+  }
+  if (!list.length) return null;
+  const done = list.filter((x) => x.ok === true).length;
+  const failed = list.filter((x) => x.ok === false).length;
+  // harness 语义：一次"模型往返"(turn,step) 里可以并行多个工具调用
+  const rounds = new Set(list.map((x) => `${x.turn ?? '-'}:${x.stepNo ?? '-'}`)).size;
+  return (
+    <div className={"steps" + (busy ? " live" : "")}>
+      <div className="steps-head">
+        <span className={"steps-dot" + (busy ? " on" : "")} />
+        <span className="steps-title">工作流程</span>
+        <span className="steps-meta">
+          {rounds} 次模型往返 · {list.length} 次工具调用 · {done} 完成{failed ? ` · ${failed} 失败` : ""}
+        </span>
+      </div>
+      <ol className="steps-list">
+        {list.map((s, i) => (
+          <li
+            key={i}
+            className={
+              "step" + (s.ok === null || s.ok === undefined ? " pending" : s.ok ? " ok" : " err")
+            }
+          >
+            <span className="step-icon">{STEP_ICON[s.name] || "•"}</span>
+            <span className="step-label">
+              {s.stepNo !== undefined ? <em className="step-round">T{s.turn}S{s.stepNo}</em> : null}
+              {TOOL_LABEL[String(s.name || "")] && String(s.name || "").indexOf("delegate") !== 0
+                ? TOOL_LABEL[String(s.name || "")]
+                : s.label || TOOL_LABEL[String(s.name || "")] || s.name}
+              {s.count > 1 ? <b className="step-count">×{s.count}</b> : null}
+            </span>
+            {s.target || s.args ? (
+              <code className="step-target" title={String(s.target || s.args)}>
+                {toolArgPreview(s.target || s.args)}
+              </code>
+            ) : null}
+            <span className="step-state">
+              {s.failed ? `${s.failed} 失败` : null}
+              {s.ok === null || s.ok === undefined
+                ? `进行中 ${elapsedOf(s)}`.trim()
+                : s.ok
+                  ? s.ms
+                    ? s.ms + "ms"
+                    : "完成"
+                  : "失败"}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** 输入坞：固定在 AI 卡片区底部，输入直接与当前群聊的 AI 模型对话 */
+function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandbox, pendingRun }) {
+  const taRef = useRef(null);
+  const [text, setText] = useState("");
+  const [models, setModels] = useState(null);
+  const [model, setModel] = useState("");
+  const [slashItems, setSlashItems] = useState([]);
+  const [slashResult, setSlashResult] = useState("");
+
+  // 模型清单：claw 的 aliases + 本应用已配置的 AI 模型（后端 models 命令）
+  useEffect(() => {
+    ask("models").then((r) => {
+      if (r?.data) {
+        setModels(r.data);
+        setModel(r.data.current || "");
+      }
+    });
+  }, []);
+
+  const pickModel = async (value) => {
+    setModel(value);
+    await ask("setModel", { model: value });
+  };
+
+  // 自适应高度（1 行起，最高 140px）；抽成 fit 供宽度变化时复用
+  const fit = useCallback(() => {
+    const el = taRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 140) + "px";
+  }, []);
+  useEffect(fit, [text, fit]);
+
+  // 聊天区宽度变化（如打开文件/代码面板）时重算高度，避免 placeholder
+  // 换行后被裁掉半行：只盯宽度变化，防止自身高度改动引发观察死循环
+  useEffect(() => {
+    const el = taRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let lastW = el.offsetWidth;
+    const ro = new ResizeObserver(() => {
+      if (el.offsetWidth !== lastW) {
+        lastW = el.offsetWidth;
+        fit();
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fit]);
+
+  const send = async () => {
+    const t = text.trim();
+    if (!t || busy) return;
+    // 斜杠命令：交给后端执行，不发给 AI
+    if (t.startsWith("/") && !t.includes("\n")) {
+      const r = await ask("slashRun", { command: t });
+      const d = r?.data || {};
+      setSlashResult(
+        d.kind === "list" ? (d.items || []).join("\n") : (d.text || d.error || "没有输出"),
+      );
+      setText("");
+      setSlashItems([]);
+      return;
+    }
+    onSend(t, model);
+    setText("");
+  };
+
+  return (
+    <div className="dock">
+      {pendingRun && pendingRun.pending > 0 && !busy ? (
+        // ★ 上一轮还有活没干完 → 明确给出「继续」入口。
+        //
+        // 以前没有这个提示：用户只能凭记忆重发一遍同样的需求，
+        // 于是整件事被重新规划、重新派活、重新烧一遍钱，
+        // 而已经干完的活被当成没做过又做了一遍。
+        <div className="resume-bar" title="上一轮的执行被中断了，这些任务还没做完">
+          <span className="resume-text">
+            上一轮还有 <b>{pendingRun.pending}</b> 个任务没做完（已完成 {pendingRun.done}/{pendingRun.total}）
+          </span>
+          <button
+            className="resume-btn"
+            onClick={() => onSend("继续")}
+            disabled={busy}
+            title="从断点接着跑，已完成的任务不会重做"
+          >
+            继续未完成
+          </button>
+        </div>
+      ) : null}
+      <div className="dock-box">
+        {/* 对话模式切换（集成在输入框内）：工作台（卡片墙）↔ 列表（微信式会话列表） */}
+        <button
+          className="dock-mode"
+          onClick={() => onMode?.(mode === "cards" ? "list" : "cards")}
+          title={mode === "cards" ? "切换为列表模式" : "切换为工作台模式"}
+          aria-label="切换对话模式"
+        >
+        {mode === "cards" ? (
+          /* 当前是工作台 → 点击去列表：对话气泡 */
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M13.5 7.7a5.5 5.5 0 0 1-8.1 4.8L2.5 13.5l1-2.9A5.5 5.5 0 1 1 13.5 7.7z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        ) : (
+          /* 当前是列表 → 点击回工作台：四宫格 */
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <g fill="none" stroke="currentColor" strokeWidth="1.5">
+              <rect x="2.4" y="2.4" width="4.7" height="4.7" rx="1.4" />
+              <rect x="8.9" y="2.4" width="4.7" height="4.7" rx="1.4" />
+              <rect x="2.4" y="8.9" width="4.7" height="4.7" rx="1.4" />
+              <rect x="8.9" y="8.9" width="4.7" height="4.7" rx="1.4" />
+            </g>
+          </svg>
+        )}
+        </button>
+        {slashResult ? (
+          <div className="slash-result">
+            <div className="slash-result-text">{slashResult}</div>
+            <button className="send ghost tiny" onClick={() => setSlashResult("")}>关闭</button>
+          </div>
+        ) : null}
+        {slashItems.length ? (
+          <div className="slash-pop">
+            {slashItems.map((s) => (
+              <button
+                key={s}
+                className="slash-item"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setText(s + " ");
+                  setSlashItems([]);
+                  taRef.current?.focus();
+                }}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <textarea
+          ref={taRef}
+          value={text}
+          rows={1}
+          placeholder="输入消息 · Enter 发送 / Shift+Enter 换行"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              send();
+            }
+          }}
+        />
+
+        {busy ? (
+          <button className="dock-send stop" onClick={onStop} title="停止生成">
+            <svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true">
+              <rect x="2.5" y="2.5" width="9" height="9" rx="2.2" fill="currentColor" />
+            </svg>
+          </button>
+        ) : (
+          <button className="dock-send" onClick={send} disabled={!text.trim()} title="发送">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+
+/** 设置面板（v38.0）：外观 / 引擎 / 知识库 / 身份库 / 授权 / 关于 */
+function SettingsPanel({ onClose, from }) {
+  const [cfg, setCfg] = useState(null);
+  const [msg, setMsg] = useState("");
+  const [engine, setEngine] = useState("claw");
+  const [probe, setProbe] = useState(null);
+  const [lic, setLic] = useState(null);
+  const [licText, setLicText] = useState(""); // 授权导入：粘贴的 .lic 内容
+  const [rag, setRag] = useState("");
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [sec, setSec] = useState("appearance"); // 分栏设置：当前分类页
+
+  // FLIP 展开：从「设置」按钮原位矩形向弹窗矩形生长，缩回互为逆过程（与概览同款动效）
+  const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+  const cardRef = useRef(null);
+
+  useEffect(() => {
+    if (cardRef.current) void cardRef.current.offsetWidth; // 强制静默态提交
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => setOpen(true));
+    });
+    const onKey = (e) => e.key === "Escape" && beginClose();
+    window.addEventListener("keydown", onKey);
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      window.removeEventListener("keydown", onKey);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const beginClose = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    if (!from) {
+      onClose();
+      return;
+    }
+    setClosing(true);
+    setOpen(false);
+    setTimeout(onClose, 460); // 等缩回动画播完再卸载（420ms + 余量）
+  }, [from, onClose]);
+  const [clawOut, setClawOut] = useState("");
+  // v46.0
+  const [perm, setPerm] = useState("workspace-write");
+  const [memList, setMemList] = useState([]);
+  const [memText, setMemText] = useState("");
+  const [kbCard, setKbCard] = useState("");
+  const [kbDocs, setKbDocs] = useState([]);
+  const [kbText, setKbText] = useState("");
+  const [kbName, setKbName] = useState("");
+  const [backs, setBacks] = useState([]);
+  const [doctorOut, setDoctorOut] = useState("");
+  const [mods, setMods] = useState(null);   // v47：模块状态
+  const [telemetryRecent, setTelemetryRecent] = useState([]);
+  const [mcpCalls, setMcpCalls] = useState([]);
+  const [plugs, setPlugs] = useState(null);  // v47：插件
+  const [hooksRaw, setHooksRaw] = useState("[]");
+  const [mcpRaw, setMcpRaw] = useState("[]");
+  const [mcpProbe, setMcpProbe] = useState([]);
+  const [mcpMsg, setMcpMsg] = useState("");
+  const [mcpTools, setMcpTools] = useState({});
+  const [hooksMsg, setHooksMsg] = useState("");
+
+  useEffect(() => {
+    ask("settings").then((r) => r?.data && setCfg(r.data));
+    ask("engine").then((r) => r?.data && setEngine(r.data.engine));
+    ask("license").then((r) => r?.data && setLic(r.data));
+    ask("clawProbe").then((r) => r?.data && setProbe(r.data));
+    ask("ragStats").then((r) => r?.data && setRag(r.data.stats || ""));
+    ask("groupPerm").then((r) => r?.data?.mode && setPerm(r.data.mode));
+    ask("memories", { query: "" }).then((r) => r?.data && setMemList(r.data.items || []));
+    ask("backupList").then((r) => r?.data && setBacks(r.data.items || []));
+    ask("modules").then((r) => r?.data && setMods(r.data));
+    ask("telemetry").then((r) => r?.data && setTelemetryRecent(r.data.recent || []));
+    ask("mcpCalls").then((r) => r?.data && setMcpCalls(r.data.items || []));
+    ask("plugins").then((r) => r?.data && setPlugs(r.data));
+    ask("hooks").then((r) => r?.data && setHooksRaw(r.data.raw || "[]"));
+    ask("mcp").then((r) => {
+      if (r?.data) { setMcpRaw(r.data.raw || "[]"); setMcpProbe(r.data.probe || []); }
+    });
+  }, []);
+
+  const save = async (key, value) => {
+    await ask("save", { key, value: String(value) });
+    setCfg((c) => (c ? { ...c, [key]: value } : c));
+    flash("已保存");
+    if (key === "theme") document.documentElement.dataset.theme = String(value);
+  };
+
+  const flash = (t) => {
+    setMsg(t);
+    setTimeout(() => setMsg(""), 1600);
+  };
+
+  const setPermission = async (mode) => {
+    const r = await ask("groupPerm", { mode });
+    if (r?.data?.mode) setPerm(r.data.mode);
+    flash("权限模式：" + (r?.data?.mode || mode));
+  };
+
+  // 授权导入：粘贴 .lic / .json 全文 → 后端校验入库，成功后刷新授权状态
+  const importLicense = async () => {
+    const raw = licText.trim();
+    if (!raw) { flash("把授权文件内容粘贴进来"); return; }
+    const r = await ask("importLicense", { json: raw });
+    const d = r?.data || {};
+    if (d.ok) {
+      setLicText("");
+      flash(`授权成功：${d.customer}（${d.edition}）`);
+      ask("license").then((x) => x?.data && setLic(x.data));
+    } else {
+      flash("导入失败：" + (d.error || "文件无效"));
+    }
+  };
+
+  const copyMachine = async () => {
+    try {
+      await navigator.clipboard.writeText(lic?.machine || "");
+      flash("机器码已复制");
+    } catch {
+      flash("复制失败，请手动选中复制");
+    }
+  };
+
+  const loadMemories = async (q = "") => {
+    const r = await ask("memories", { query: q });
+    setMemList(r?.data?.items || []);
+  };
+
+  const addMemory = async () => {
+    const text = memText.trim();
+    if (!text) return;
+    await ask("memoryAdd", { kind: "fact", key: "manual", content: text });
+    setMemText("");
+    await loadMemories();
+    flash("已记住");
+  };
+
+  const clearMemories = async () => {
+    if (!(await appConfirm("清空全部长期记忆？不可恢复"))) return;
+    await ask("memoryClear");
+    await loadMemories();
+    flash("记忆已清空");
+  };
+
+  const loadKb = async (cardId) => {
+    setKbCard(cardId);
+    if (!cardId) { setKbDocs([]); return; }
+    const r = await ask("kdocs", { cardId });
+    setKbDocs(r?.data?.items || []);
+  };
+
+  const ingestKb = async () => {
+    const text = kbText.trim();
+    if (!kbCard) { flash("先选一张身份卡"); return; }
+    if (!text) { flash("粘贴文档内容"); return; }
+    const r = await ask("kIngest", { cardId: kbCard, name: kbName || "手写文档", text });
+    if (r?.data?.ok) { setKbText(""); setKbName(""); await loadKb(kbCard); flash("已入库 " + r.data.chunks + " 段"); }
+    else flash("入库失败");
+  };
+
+  const delKb = async (docId) => {
+    await ask("kDelete", { docId });
+    await loadKb(kbCard);
+  };
+
+  const clearKb = async () => {
+    if (!kbCard) return;
+    if (!(await appConfirm("清空这张身份卡的知识库？"))) return;
+    await ask("kClear", { cardId: kbCard });
+    await loadKb(kbCard);
+    flash("已清空");
+  };
+
+  const runDoctor = async () => {
+    setDoctorOut("诊断中…");
+    const r = await ask("doctor");
+    setDoctorOut(r?.data?.output || "（没有输出）");
+  };
+
+  const doBackup = async () => {
+    const r = await ask("backupNow");
+    if (r?.data?.ok) {
+      setBacks((await ask("backupList"))?.data?.items || []);
+      flash("已备份：" + String(r.data.path).split("\\").pop());
+    } else flash("备份失败");
+  };
+
+  const switchEngine = async (name) => {
+    const r = await ask("engine", { useLocal: name === "local" });
+    setEngine(r?.data?.engine || name);
+    flash(name === "claw" ? "已切到 claw 引擎" : "已切回本地客户端");
+  };
+
+  const doIngest = async () => {
+    setBusy("ingest");
+    const r = await ask("ragIngest", {});
+    setBusy("");
+    setRag(r?.data?.output || "（无输出）");
+    flash(r?.data?.ok ? "索引完成" : "索引失败");
+  };
+
+  const doQuery = async () => {
+    if (!q.trim()) return;
+    setBusy("query");
+    const r = await ask("ragQuery", { query: q.trim(), topK: Number(cfg?.rag_topk) || 5 });
+    setBusy("");
+    setHits(r?.data?.hits || []);
+  };
+
+  const reveal = (target) => {
+    if (window.agentTeams?.fs?.reveal && target) window.agentTeams.fs.reveal(target);
+  };
+
+  // FLIP 几何：布局一次到位（固定最终矩形），动画全靠 GPU 合成 transform——
+  // 静默态把整卡压缩回按钮矩形（origin 左下角，与概览一致），展开即向右上长大，缩回互为逆过程
+  let style;
+  let startT = "none";
+  if (from) {
+    const vw = window.innerWidth || 1200;
+    const vh = window.innerHeight || 800;
+    const w = Math.min(880, vw * 0.94);
+    const h = Math.min(760, vh * 0.92);
+    const left = Math.max(12, (vw - w) / 2);
+    const top = Math.max(12, (vh - h) / 2);
+    style = { left, top, width: w, height: h };
+    startT = `translate(${from.left - left}px, ${from.top + from.height - (top + h)}px) scale(${from.width / w}, ${from.height / h})`;
+    // 圆角补偿：静默态压扁后要正好渲染出按钮的 12px 圆角；展开态与外层框架大卡（r-lg）一致
+    style.borderRadius = open
+      ? "var(--r-lg)"
+      : `${(12 / (from.width / w)).toFixed(2)}px / ${(12 / (from.height / h)).toFixed(2)}px`;
+  }
+
+  return (
+    <div className={"ov-mask set-mask" + (open ? " open" : "") + (closing ? " closing" : "")} onClick={beginClose}>
+      <div
+        ref={cardRef}
+        className={"ov-card set-card" + (open ? " open" : "")}
+        style={{ ...style, transform: open ? "none" : startT, transformOrigin: "left bottom" }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* 静默态镜像层：与齿轮按钮外观一致，实现按钮原地长大的无感顶替 */}
+        <span className="ov-ghost" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+            <path d="M8 1.6v1.9M8 12.5v1.9M1.6 8h1.9M12.5 8h1.9M3.5 3.5l1.35 1.35M11.15 11.15l1.35 1.35M12.5 3.5l-1.35 1.35M4.85 11.15 3.5 12.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+          </svg>
+        </span>
+
+        <header className="sheet-head">
+          <span>设置</span>
+          <button className="x" onClick={beginClose}>✕</button>
+        </header>
+
+        {!cfg ? (
+          <div className="empty">读取中…</div>
+        ) : (
+          <div className="sheet-body set-split">
+            {/* 分栏式设置：左侧分类导航 + 右侧内容页 */}
+            <nav className="set-nav">
+              {[
+                ["appearance", "外观"],
+                ["engine", "引擎"],
+                ["data", "数据"],
+                ["privacy", "权限"],
+                ["knowledge", "知识"],
+                ["about", "关于"],
+              ].map(([id, label]) => (
+                <button key={id} className={"set-nav-item" + (sec === id ? " on" : "")} onClick={() => setSec(id)}>
+                  {label}
+                </button>
+              ))}
+            </nav>
+            <div className="set-page">
+            {sec === "appearance" && (
+            <section>
+              <h4>外观</h4>
+              <label className="row">
+                <span>主题</span>
+                <select value={cfg.theme} onChange={(e) => save("theme", e.target.value)}>
+                  <option value="light">浅色</option>
+                  <option value="dark">深色</option>
+                </select>
+              </label>
+            </section>
+            )}
+
+            {sec === "engine" && (
+            <>
+            <section>
+              <h4>对话引擎</h4>
+              <label className="row">
+                <span>引擎</span>
+                <select value={engine} onChange={(e) => switchEngine(e.target.value)}>
+                  <option value="claw">claw（他的引擎：工具循环 + 权限）</option>
+                  <option value="local">本地客户端（我们自己的实现）</option>
+                </select>
+              </label>
+              <p className="hint">
+                {probe?.ok
+                  ? "claw 已就绪：" + String(probe.output || "").split("\n")[1]
+                  : "claw 未就绪：" + (probe?.output || "找不到 claw.exe")}
+              </p>
+              {probe?.exe ? (
+                <div className="row">
+                  <span className="hint" style={{ flex: 1 }}>{probe.exe}</span>
+                  <button className="send ghost tiny" onClick={() => reveal(probe.exe)}>打开位置</button>
+                </div>
+              ) : null}
+            </section>
+
+            <section>
+              <h4>模块状态</h4>
+              <div className="mods">
+                {mods ? (
+                  [
+                    ["会话持久化", mods.session?.enabled, `他的 runtime::session，已写 ${mods.session?.files ?? 0} 份`],
+                    ["插件", mods.plugins?.enabled, mods.plugins?.enabled ? `发现 ${mods.plugins.found.length} 个` : "未发现（data\\plugins 下放 .claw-plugin/plugin.json）"],
+                    ["Hooks", mods.hooks?.enabled, mods.hooks?.enabled ? "已配置" : "未配置"],
+                    ["MCP", mods.mcp?.enabled, mods.mcp?.enabled ? `${mods.mcp.servers} 个服务器` : "未配置（settings.mcp_servers）"],
+                    ["Telemetry", mods.telemetry?.enabled, (mods.telemetry?.note || "已初始化") + (mods.telemetry?.enabled ? ` · ${mods.telemetry.events} 条` : "")],
+                    ["斜杠命令", mods.commands?.enabled, mods.commands?.note || "已接"],
+                    ["SDK", mods.sdk?.enabled, mods.sdk?.note || "已接"],
+                    ["离线演示（mock）", mods.mock?.enabled, mods.mock?.note || "已接"],
+                  ].map(([name, on, detail]) => (
+                    <div className="mod-row" key={name}>
+                      <span className={"mod-dot" + (on ? " on" : "")} />
+                      <span className="mod-name">{name}</span>
+                      <span className="mod-detail">{detail}</span>
+                    </div>
+                  ))
+                ) : (
+                  <p className="hint">读取中…</p>
+                )}
+              </div>
+              <p className="hint">绿灯 = 已经在后端里真实运行；灰灯 = 代码在，但入口还没接上。</p>
+            </section>
+
+            <section>
+              <h4>MCP 服务器</h4>
+              <textarea
+                className="prompt-area"
+                style={{ minHeight: 84, fontFamily: "Consolas, monospace", fontSize: 12 }}
+                value={mcpRaw}
+                onChange={(e) => setMcpRaw(e.target.value)}
+                placeholder={'[{"name":"filesystem","command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","."]}]'}
+              />
+              <div className="row">
+                <button className="send tiny" onClick={async () => {
+                  const r = await ask("saveMcp", { raw: mcpRaw });
+                  if (!r?.data?.ok) { setMcpMsg(r?.data?.error || "保存失败"); return; }
+                  const p = await ask("mcp");
+                  if (p?.data) { setMcpProbe(p.data.probe || []); setMcpRaw(p.data.raw || mcpRaw); }
+                  const m = await ask("modules");
+                  if (m?.data) setMods(m.data);
+                  setMcpMsg("已保存");
+                  setTimeout(() => setMcpMsg(""), 2000);
+                }}>
+                  保存 MCP
+                </button>
+                <span className="hint" style={{ flex: 1 }}>{mcpMsg || "格式：数组，每项 {name, command, args}"}</span>
+              </div>
+              <div className="memo-list">
+                {mcpProbe.map((s) => (
+                  <div key={s.name + s.command}>
+                    <div className="memo">
+                      <span className={"mod-dot" + (s.found ? " on" : "")} />
+                      <span style={{ flex: 1 }}>{s.name || "(未命名)"} → {s.command}</span>
+                      <button className="send ghost tiny" onClick={async () => {
+                        setMcpMsg("握手中…");
+                        const r = await ask("mcpTools", { name: s.name });
+                        if (r?.data?.ok) {
+                          setMcpTools((prev) => ({ ...prev, [s.name]: r.data.tools || [] }));
+                          setMcpMsg(`${s.name}: ${r.data.count} 个工具`);
+                        } else {
+                          setMcpMsg(r?.data?.error || "握手失败");
+                        }
+                        setTimeout(() => setMcpMsg(""), 3000);
+                      }}>
+                        列出工具
+                      </button>
+                    </div>
+                    {(mcpTools[s.name] || []).length ? (
+                      <div className="memo-list" style={{ marginLeft: 16 }}>
+                        {mcpTools[s.name].map((t) => (
+                          <div className="memo" key={t.name}>
+                            <span style={{ flex: 1 }}>{t.name}</span>
+                            <span className="hint">{(t.description || "").slice(0, 40)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+                {!mcpProbe.length && <p className="hint">还没有配置 MCP 服务器</p>}
+              </div>
+            </section>
+
+            <section>
+              <h4>Hooks（工具调用前后的脚本）</h4>
+              <textarea
+                className="prompt-area"
+                style={{ minHeight: 84, fontFamily: "Consolas, monospace", fontSize: 12 }}
+                value={hooksRaw}
+                onChange={(e) => setHooksRaw(e.target.value)}
+                placeholder={'[{"event":"pre_tool_use","command":"echo hi"}]'}
+              />
+              <div className="row">
+                <button className="send tiny" onClick={async () => {
+                  const r = await ask("saveHooks", { raw: hooksRaw });
+                  setHooksMsg(r?.data?.ok ? "已保存" : (r?.data?.error || "保存失败"));
+                  if (r?.data?.ok) {
+                    const m = await ask("modules");
+                    if (m?.data) setMods(m.data);
+                  }
+                  setTimeout(() => setHooksMsg(""), 2000);
+                }}>
+                  保存 Hooks
+                </button>
+                <span className="hint" style={{ flex: 1 }}>
+                  {hooksMsg || "格式：数组，每项 {event, command}；保存在 settings.hooks"}
+                </span>
+              </div>
+            </section>
+
+            <section>
+              <h4>插件</h4>
+              <div className="row">
+                <button className="send ghost tiny" onClick={async () => {
+                  const r = await ask("plugins");
+                  if (r?.data) setPlugs(r.data);
+                  flash("已重新扫描");
+                }}>
+                  重新扫描
+                </button>
+                <span className="hint" style={{ flex: 1 }}>
+                  放插件到这个目录：{plugs?.dir || "data\\plugins"}
+                </span>
+              </div>
+              <div className="memo-list">
+                {(plugs?.items || []).map((p) => (
+                  <div className="memo" key={p.path}>
+                    <span style={{ flex: 1 }}>
+                      {p.name} {p.version ? "v" + p.version : ""} · {p.tools} 个工具
+                    </span>
+                    <span className="hint">{p.valid ? "manifest 正常" : "manifest 解析失败"}</span>
+                  </div>
+                ))}
+                {plugs && !(plugs.items || []).length && (
+                  <p className="hint">
+                    还没有插件。新建 <code>data\plugins\我的插件\.claw-plugin\plugin.json</code>，
+                    里面写 {"{"}"name":"我的插件","version":"1.0.0","tools":[]{"}"} 再点「重新扫描」。
+                  </p>
+                )}
+              </div>
+            </section>
+
+            <section>
+              <h4>MCP 调用记录（{mcpCalls.length}）</h4>
+              <div className="memo-list">
+                {mcpCalls.map((c, i) => (
+                  <div className="memo" key={i}>
+                    <span style={{ flex: 1 }}>
+                      {c.ts ? new Date(Number(c.ts)).toLocaleTimeString() + " · " : ""}
+                      {c.server} → {c.tool}
+                      {c.ok ? "" : "（失败）"}
+                    </span>
+                    <span className="hint">{(c.result || "").slice(0, 40)}</span>
+                  </div>
+                ))}
+                {!mcpCalls.length && (
+                  <p className="hint">还没有 MCP 调用（让 AI 用一次 MCP 工具就会记录）</p>
+                )}
+              </div>
+            </section>
+
+            <section>
+              <h4>遥测最近事件（{telemetryRecent.length}）</h4>
+              <div className="memo-list">
+                {telemetryRecent.map((e, i) => {
+                  const attrs = e?.attributes || {};
+                  const name = e?.name || "event";
+                  const when = e?.timestamp_ms ? new Date(e.timestamp_ms).toLocaleTimeString() : "";
+                  return (
+                    <div className="memo" key={i}>
+                      <span style={{ flex: 1 }}>
+                        {when} · {name} · {attrs.event || ""} {attrs.agent ? "· " + attrs.agent : ""}
+                      </span>
+                    </div>
+                  );
+                })}
+                {!telemetryRecent.length && <p className="hint">还没有遥测事件（发一条消息就会写一条）</p>}
+              </div>
+            </section>
+
+            <section>
+              <h4>引擎诊断</h4>
+              <div className="row">
+                <button className="send ghost tiny" onClick={async () => {
+                  const r = await ask("clawStatus");
+                  setClawOut(r?.data?.output || "（没有输出）");
+                }}>
+                  查看引擎状态
+                </button>
+                <span className="hint" style={{ flex: 1 }}>
+                  引擎即本应用的底层（claw）：模型、权限、工作区、沙箱
+                </span>
+              </div>
+              {clawOut ? <pre className="claw-out" style={{ maxHeight: 180 }}>{clawOut}</pre> : null}
+              <div className="row">
+                <button className="send ghost tiny" onClick={runDoctor}>跑 claw doctor</button>
+                <span className="hint" style={{ flex: 1 }}>auth / config / MCP / 沙箱 诊断</span>
+              </div>
+              {doctorOut ? <pre className="claw-out" style={{ maxHeight: 220 }}>{doctorOut}</pre> : null}
+            </section>
+            </>
+            )}
+
+            {sec === "data" && (
+            <section>
+              <h4>数据备份</h4>
+              <div className="row">
+                <button className="send tiny" onClick={doBackup}>立即备份</button>
+                <span className="hint" style={{ flex: 1 }}>把 data 目录打成 zip（会话/身份卡/知识库/设置）</span>
+              </div>
+              <div className="memo-list">
+                {backs.slice(0, 8).map((b) => (
+                  <div className="memo" key={b.name}>
+                    <span style={{ flex: 1 }}>{b.name}</span>
+                    <span className="hint">{b.time}</span>
+                  </div>
+                ))}
+                {!backs.length && <p className="hint">还没有备份</p>}
+              </div>
+            </section>
+            )}
+
+            {sec === "privacy" && (
+            <section>
+              <h4>当前会话权限</h4>
+              <label className="row">
+                <span>权限模式</span>
+                <select value={perm} onChange={(e) => setPermission(e.target.value)}>
+                  <option value="read-only">只读（不许写文件、不许跑命令）</option>
+                  <option value="workspace-write">工作区可写（推荐）</option>
+                  <option value="danger-full-access">完全权限（不弹批准，谨慎）</option>
+                </select>
+              </label>
+              <p className="hint">
+                这个模式会作为 --permission-mode 交给引擎；只读模式下只开放 read_file / glob_search / grep_search。
+              </p>
+            </section>
+            )}
+
+            {sec === "knowledge" && (
+            <>
+            <section>
+              <h4>长期记忆（{memList.length}）</h4>
+              <div className="row">
+                <input
+                  type="text"
+                  placeholder="手动记一条，例如：本项目后端用 .NET 8"
+                  value={memText}
+                  onChange={(e) => setMemText(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && addMemory()}
+                />
+                <button className="send ghost tiny" onClick={addMemory}>记下</button>
+                <button className="send ghost tiny" onClick={clearMemories}>清空</button>
+              </div>
+              <div className="memo-list">
+                {memList.slice(0, 20).map((m, i) => (
+                  <div className="memo" key={i}>{m.content}</div>
+                ))}
+                {!memList.length && <p className="hint">还没有记忆（对话后会自动抽取，也可以手动记）</p>}
+              </div>
+            </section>
+
+            <section>
+              <h4>身份卡知识库</h4>
+              <label className="row">
+                <span>身份卡</span>
+                <select value={kbCard} onChange={(e) => loadKb(e.target.value)}>
+                  <option value="">（选择一张卡）</option>
+                  {(cfg.identity_cards || []).map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </label>
+              {kbCard ? (
+                <>
+                  <div className="row">
+                    <input
+                      type="text"
+                      placeholder="文档名（可选）"
+                      value={kbName}
+                      onChange={(e) => setKbName(e.target.value)}
+                    />
+                    <button className="send ghost tiny" onClick={clearKb}>清空这张卡</button>
+                  </div>
+                  <textarea
+                    className="prompt-area"
+                    style={{ minHeight: 70 }}
+                    placeholder="把文档内容粘进来，点「入库」→ 分块 + 向量化，之后提问会检索到这里"
+                    value={kbText}
+                    onChange={(e) => setKbText(e.target.value)}
+                  />
+                  <div className="row">
+                    <button className="send tiny" onClick={ingestKb}>入库</button>
+                    <span className="hint">已有 {kbDocs.length} 份文档</span>
+                  </div>
+                  <div className="memo-list">
+                    {kbDocs.map((d) => (
+                      <div className="memo" key={d.id}>
+                        <span style={{ flex: 1 }}>{d.name} · {d.chunks} 段</span>
+                        <button className="send ghost tiny" onClick={() => delKb(d.id)}>删除</button>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <p className="hint">先选一张身份卡，再往它的知识库里放文档</p>
+              )}
+            </section>
+
+            <section>
+              <h4>知识库（他的 claw-rag-service）</h4>
+              <label className="row">
+                <span>启用检索</span>
+                <input
+                  type="checkbox"
+                  checked={cfg.rag_enabled === "1" || cfg.rag_enabled === true}
+                  onChange={(e) => save("rag_enabled", e.target.checked ? "1" : "0")}
+                />
+              </label>
+              <label className="row">
+                <span>检索条数 top-K</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="20"
+                  value={cfg.rag_topk}
+                  onChange={(e) => save("rag_topk", e.target.value)}
+                />
+              </label>
+              <label className="row">
+                <span>Embedding 模型</span>
+                <input
+                  type="text"
+                  value={cfg.embedding_model || ""}
+                  onChange={(e) => save("embedding_model", e.target.value)}
+                />
+              </label>
+              <p className="hint">
+                向量化需要支持 /v1/embeddings 的供应商（DeepSeek 不支持，实测 404；Qwen 的 text-embedding-v3 可用）。
+              </p>
+              <div className="row">
+                <button className="send tiny" onClick={doIngest} disabled={busy === "ingest"}>
+                  {busy === "ingest" ? "索引中…" : "重建当前工作区索引"}
+                </button>
+                <button className="send ghost tiny" onClick={() => ask("ragStats").then((r) => setRag(r?.data?.stats || ""))}>
+                  刷新统计
+                </button>
+              </div>
+              {rag ? <pre className="claw-out" style={{ maxHeight: 120 }}>{rag}</pre> : null}
+              <div className="row">
+                <input
+                  type="text"
+                  placeholder="试检索：输入一句话"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && doQuery()}
+                />
+                <button className="send ghost tiny" onClick={doQuery} disabled={busy === "query"}>检索</button>
+              </div>
+              {hits ? (
+                hits.length === 0 ? (
+                  <p className="hint">没有命中（先重建索引，或换个说法）</p>
+                ) : (
+                  <div className="hits">
+                    {hits.map((h, i) => (
+                      <div className="hit" key={i}>
+                        <div className="hit-head">
+                          <span className="hit-path" title={h.path}>{h.path}</span>
+                          {h.score != null ? <span className="hit-score">{Number(h.score).toFixed(3)}</span> : null}
+                        </div>
+                        <div className="hit-text">{(h.snippet || "").slice(0, 240)}</div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              ) : null}
+            </section>
+            </>
+            )}
+
+            {sec === "about" && (
+            <>
+
+            <section>
+              <h4>授权</h4>
+              <div className={"lic-state " + (!lic ? "" : lic.valid ? "good" : lic.isTrial ? "warn" : "bad")}>
+                <div className="lic-title">
+                  {!lic ? "读取中…" : lic.valid
+                    ? `已授权：${lic.customer}（${lic.edition}）`
+                    : lic.isTrial
+                    ? `试用中：还剩 ${lic.trialDaysLeft} 天（共 ${lic.trialTotal} 天）`
+                    : lic.error ? "授权校验失败：" + lic.error : "试用已结束"}
+                </div>
+                <div className="lic-sub">
+                  {!lic ? "" : lic.valid
+                    ? (lic.expires ? `有效期至 ${lic.expires}` : "有效期：永久")
+                    : lic.isTrial ? "试用期内功能完整；到期后需要导入授权文件。" : "把机器码发给卖家，拿到 .lic 后导入。"}
+                </div>
+              </div>
+              <div className="row">
+                <code className="machine">{lic?.machine || ""}</code>
+                <button className="send ghost tiny" onClick={copyMachine}>复制</button>
+              </div>
+              <textarea
+                className="prompt-area"
+                style={{ minHeight: 70 }}
+                placeholder="把 .lic / .json 授权文件内容整段粘贴到这里"
+                value={licText}
+                onChange={(e) => setLicText(e.target.value)}
+              />
+              <div className="row">
+                <span className="hint" style={{ flex: 1 }}>买授权时把机器码发给卖家</span>
+                <button className="send tiny" onClick={importLicense}>导入授权</button>
+              </div>
+            </section>
+
+            <section>
+              <h4>关于</h4>
+              <div className="row">
+                <span className="hint" style={{ flex: 1 }}>
+                  Agent Teams · React 界面 · claw 引擎 · 无 WPF
+                </span>
+                <button
+                  className="send ghost tiny"
+                  onClick={() => reveal(document.body.dataset.dataDir || "")}
+                  disabled
+                >
+                  数据目录
+                </button>
+              </div>
+            </section>
+            </>
+            )}
+
+            {msg ? <div className="toast">{msg}</div> : null}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
+  const [expanded, setExpanded] = useState({});
+  const [creating, setCreating] = useState(false);
+  const [wsPick, setWsPick] = useState(workspaces?.[0]?.path || "");
+  const [name, setName] = useState("");
+  const [avatar, setAvatar] = useState("👥");
+  const [prompt, setPrompt] = useState("");
+  const [agents, setAgents] = useState([]);
+  const [agentAvatar, setAgentAvatar] = useState({});
+  const [cards, setCards] = useState([]);
+  const [picked, setPicked] = useState({});     // agentId -> cardId
+  const [chooseFor, setChooseFor] = useState(null); // 正在给谁选身份卡
+  const [msg, setMsg] = useState("");
+  const [btnEnter, setBtnEnter] = useState(false); // 取消后按钮淡入
+  const [cardOpen, setCardOpen] = useState(false);  // FLIP：静默态 → 展开态
+  const [closing, setClosing] = useState(false);    // 缩回中
+  const btnRef = useRef(null);      // 「＋ 新增团队」按钮
+  const cardRef = useRef(null);     // 展开后的悬浮卡片
+  const [btnRect, setBtnRect] = useState(null);     // 占位元素（按钮外形）的矩形
+  const [slotReady, setSlotReady] = useState(false); // 面板入场动画结束后再显示按钮
+
+  // 加载 AI 成员与身份卡（这段之前被改漏了，导致面板里一直显示「还没有 AI」）
+  useEffect(() => {
+    if (!creating) return;
+    (async () => {
+      const [a, c] = await Promise.all([ask("agents"), ask("identityCards")]);
+      const list = (a?.data?.items || a?.data || []).map((x) => ({ id: x.id, name: x.name, avatar: x.avatar }));
+      setAgents(list);
+      setAgentAvatar(Object.fromEntries(list.map((x) => [x.id, x.avatar || ""])));
+      const raw = c?.data?.items || [];
+      setCards(raw.map((x) => ({ id: x.Id || x.id, name: x.Name || x.name || "未命名", prompt: x.Prompt || x.prompt || "" })));
+    })();
+  }, [creating]);
+
+  // 点击按钮：记录起点 → 渲染卡片
+  // 量占位元素的矩形：常驻元素收起时就是长在这里、这么大
+  // 占位位置会随面板入场、列表变化而变，所以多次重测（含展开/收起切换后）
+  const measureSlot = useCallback(() => {
+    const r = btnRef.current?.getBoundingClientRect?.();
+    if (!r || !r.width) return;
+    if (creating) return;   // 卡片展开期间冻结，避免重测把卡片拽走
+    setBtnRect((prev) => {
+      if (prev && Math.abs(prev.left - r.left) < 0.5 && Math.abs(prev.top - r.top) < 0.5
+          && Math.abs(prev.width - r.width) < 0.5 && Math.abs(prev.height - r.height) < 0.5) {
+        return prev;   // 没变就不触发渲染
+      }
+      return { left: r.left, top: r.top, width: r.width, height: r.height };
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    // 面板自身有入场动画，占位位置在动 —— 逐帧跟到位，按钮才不会滞后跳一下
+    let raf = 0;
+    const stopAt = performance.now() + 800;
+    const tick = () => {
+      measureSlot();
+      if (performance.now() < stopAt) raf = requestAnimationFrame(tick);
+    };
+    tick();
+    const t1 = setTimeout(measureSlot, 400);
+    const t2 = setTimeout(measureSlot, 900);
+    window.addEventListener("resize", measureSlot);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(t1); clearTimeout(t2);
+      window.removeEventListener("resize", measureSlot);
+    };
+  }, [measureSlot, creating, (teams || []).length]);
+
+  const startCreate = () => {
+    // 面板此时已经稳定，直接量按钮真实位置作为动画起点（不用跨帧跟随，天然不跳）
+    const r = btnRef.current?.getBoundingClientRect?.();
+    if (r) setBtnRect({ left: r.left, top: r.top, width: r.width, height: r.height });
+    setCreating(true);
+  };
+
+  // 卡片挂载后：从按钮位置/尺寸平滑长成卡片
+  // 展开：先以「压缩到按钮」的静默态挂载，两帧后切到展开态，交给 CSS transition 平滑过渡
+  useEffect(() => {
+    if (!creating) return;
+    // 与设置面板一致：先强制提交「压缩到按钮」的静默态，否则浏览器会把
+    // 静默态与展开态合并成一帧，transition 直接没有起点（表现为瞬间出现）
+    if (cardRef.current) void cardRef.current.offsetWidth;
+    let r2 = 0;
+    const r1 = requestAnimationFrame(() => { r2 = requestAnimationFrame(() => setCardOpen(true)); });
+    return () => { cancelAnimationFrame(r1); cancelAnimationFrame(r2); };
+  }, [creating]);
+
+  // 展开：挂载后一帧再置 open，让 CSS transition 从「压缩到按钮」的静默态开始
+  useEffect(() => {
+    if (!creating) { setCardOpen(false); return; }   // 关闭时复位，保证下次从按钮尺寸起步
+    const t = setTimeout(() => setCardOpen(true), 20);
+    return () => clearTimeout(t);
+  }, [creating]);
+
+  // 收起：先反向过渡回按钮尺寸，过渡结束再卸载（按钮本来就在流里，卸载瞬间正好接上）
+  const closeMorph = () => {
+    setClosing(true);
+    setCardOpen(false);      // 让 .open 撤掉，尺寸/位置过渡反向
+    setTimeout(() => {
+      setCreating(false);
+      setClosing(false);
+    }, 420);
+  };
+
+  const create = async () => {
+    if (!name.trim()) { setMsg("先给团队起个名字"); return; }
+    const members = Object.keys(picked).map((agentId) => ({ agentId, cardId: picked[agentId] || "" }));
+    if (!members.length) { setMsg("至少选择一个 AI"); return; }
+    if (!members.some((m) => m.cardId)) { setMsg("至少给一个 AI 选身份卡（点卡片上的 +）"); return; }
+    const r = await ask("createTeam", {
+      name: name.trim(),
+      avatar: avatar.trim() || "👥",
+      prompt: prompt.trim(),
+      members,
+    });
+    if (r?.data?.ok) {
+      // 创建成功后留在团队弹窗里（刷新列表即可），不跳到主窗口
+      onCreated?.();
+      setMsg("团队「" + name.trim() + "」已创建");
+      setName(""); setAvatar("👥"); setPrompt(""); setPicked({}); setChooseFor(null);
+      closeMorph();
+      setTimeout(() => setMsg(""), 2400);
+    } else setMsg(r?.error || r?.data?.error || "创建失败");
+  };
+
+  // 尺寸动画：卡片矩形 ↔ 按钮矩形（直接动 left/top/width/height，不用 scale）
+  const vw = window.innerWidth || 1200;
+  const vh = window.innerHeight || 800;
+  const cw = Math.min(620, vw * 0.86);
+  const ch = Math.min(400, vh * 0.8);
+  const cardRect = {
+    left: Math.max(12, (vw - cw) / 2),
+    top: Math.max(12, (vh - ch) / 2),
+    width: cw,
+    height: ch,
+    borderRadius: 14,
+  };
+  const slotRect = btnRect || cardRect;
+  const shrink = closing || !cardOpen;
+  const geo = {
+    position: "fixed",
+    boxSizing: "border-box",
+    margin: 0,
+    padding: shrink ? 0 : "16px 18px",
+    left: shrink ? slotRect.left : cardRect.left,
+    top: shrink ? slotRect.top : cardRect.top,
+    width: shrink ? slotRect.width : cardRect.width,
+    height: shrink ? slotRect.height : cardRect.height,
+    borderRadius: shrink ? 12 : 14,
+    transition:
+      "left 420ms cubic-bezier(.33,0,.2,1), top 420ms cubic-bezier(.33,0,.2,1), " +
+      "width 420ms cubic-bezier(.33,0,.2,1), height 420ms cubic-bezier(.33,0,.2,1), " +
+      "border-radius 420ms ease, background-color 200ms ease, box-shadow 200ms ease",
+    overflow: "hidden",
+  };
+
+  return (
+    <div className="sheet-mask" onClick={onClose}>
+      <div className="sheet wide" style={{ height: "min(760px, 90vh)" }} onClick={(e) => e.stopPropagation()}>
+        <header className="sheet-head">
+          <span>团队（{(teams || []).length}）</span>
+          <button className="x" onClick={onClose}>✕</button>
+        </header>
+        <div className="sheet-body">
+          <>
+            <section>
+              <h4>已创建的团队</h4>
+              {(() => {
+                const list = teams || [];
+                // 主团队 = 壳子（没绑工作区、不是别人的实例）
+                const shells = list.filter((g) => !(g.ws || "").trim() && !(g.templateId || ""));
+                // 子团队 = 已经绑到工作区的克隆实例；未绑定的孤儿克隆不算（否则会出现一堆同名空子团队）
+    const kidsOf = (id) =>
+      list.filter((x) => (x.templateId || "") === id && String(x.ws || "").trim() !== "");
+                if (!shells.length) return <p className="hint">还没有团队 —— 点下面的「＋ 新增团队」</p>;
+                return (
+                  <div className="team-grid">
+                    {shells.map((g) => {
+                      const kids = kidsOf(g.id);
+                      const open = !!expanded[g.id];
+                      return (
+                        <div className={"ws-card team-shell" + (open ? " open" : "")} key={g.id}>
+                          <button
+                            className="ws-card-head"
+                            onClick={() => setExpanded((m) => ({ ...m, [g.id]: !m[g.id] }))}
+                            title="主团队：点开管理子团队与负责人"
+                          >
+                            <svg
+                              className={"ws-caret" + (open ? " open" : "")}
+                              width="10"
+                              height="10"
+                              viewBox="0 0 10 10"
+                              aria-hidden="true"
+                            >
+                              <path
+                                d="M3 1.5 6.5 5 3 8.5"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.5"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            </svg>
+                            <GroupAvatar members={g.avatars || []} size={20} />
+                            <span className="ws-card-name" title={g.name}>{g.name}</span>
+                            <span className="team-mini" title={`${g.members || 0} 人 · ${kids.length} 个子团队`}>
+                              {g.members || 0}/{kids.length}
+                            </span>
+                            <span
+                              className="sh-inline"
+                              onClick={(e) => e.stopPropagation()}
+                              title="这个团队的负责人（会继承给所有子团队）"
+                            >
+                              <span className="sh-label">负责人</span>
+                              <select
+                                className="sh-select"
+                                value={g.host || ""}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={async (e) => {
+                                  e.stopPropagation();
+                                  await ask("saveTeam", { groupId: g.id, host: e.target.value });
+                                  onCreated?.();
+                                }}
+                              >
+                                <option value="">自动</option>
+                                {(g.memberList || []).map((m) => (
+                                  <option key={m.id} value={m.id}>{m.name}</option>
+                                ))}
+                              </select>
+                            </span>
+                          </button>
+
+                          <div className="ws-card-kids">
+                            <div className="ws-card-clip">
+                              <div className="ws-card-inner">
+                                {kids.length ? (
+                                  kids.map((k) => (
+                                    <div className="side-item team-item kid-row" key={k.id}>
+                                      <GroupAvatar members={k.avatars || []} size={24} />
+                                      <span className="side-name">{k.name}</span>
+                                      <span className="side-tag ok" title={k.ws}>
+                                        {(k.ws || "").split("\\").pop() || "工作区"}
+                                      </span>
+                                    </div>
+                                  ))
+                                ) : (
+                                  <p className="hint kid-empty">
+                                    还没有子团队：在工作区里「选择群聊/团队」加入后会出现在这里
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+              </section>
+            <div className="nt-add-row">
+              <p className="hint">新增团队：选 AI、给每个 AI 发身份卡</p>
+                {/* 占位：保留按钮布局尺寸；真正的按钮由常驻元素扮演 */}
+                {!creating ? (
+                  <button ref={btnRef} className="ws-pick new-team-btn" onClick={startCreate}>＋ 新增团队</button>
+                ) : null}
+            </div>
+          </>
+
+          {creating ? createPortal((
+            <div
+              className={"nt-mask" + (creating ? " open" : "")}
+              onClick={(e) => {
+                e.stopPropagation();   // 关键：portal 的事件会沿 React 树冒泡，不拦住会把整个面板一起关掉
+                if (creating) closeMorph();
+              }}
+            >
+            <div
+              className={"new-team-card" + (creating ? " open" : "") + (closing ? " closing" : "")}
+              ref={cardRef}
+              style={geo}
+              onClick={(e) => { e.stopPropagation(); if (!creating) startCreate(); }}
+            >
+              {/* 静默态镜像层：缩到按钮大小时显示的是按钮外观，而不是被压扁的表单 */}
+              <span className="nt-ghost" aria-hidden="true">＋ 新增团队</span>
+              <div className={"nt-body" + (creating ? " on" : "")}>
+              <div className="team-split">
+                <div className="ts-left">
+                  <div className="row">
+                    <span>头像</span>
+                    <input type="text" value={avatar} maxLength={4} style={{ width: 64 }} onChange={(e) => setAvatar(e.target.value)} />
+                  </div>
+                  <label className="row">
+                    <span>名称</span>
+                    <input type="text" value={name} placeholder="例如：前端攻坚组" onChange={(e) => setName(e.target.value)} />
+                  </label>
+                  <label className="row">
+                    <span>用途</span>
+                    <input type="text" value={prompt} placeholder="这个团队用来做什么（团队共享提示）" onChange={(e) => setPrompt(e.target.value)} />
+                  </label>
+                </div>
+
+                <div className="ts-right">
+                  <h4>选择 AI 成员（点卡选中=绿色；箭头展开可直接选身份卡）</h4>
+                  <div className="pick-grid vert">
+                {agents.map((a) => {
+                  const on = Object.prototype.hasOwnProperty.call(picked, a.id);
+                  const cardName = (cards.find((c) => c.id === picked[a.id]) || {}).name;
+                  const exp = chooseFor === a.id;
+                  return (
+                    <div className={"pick-card" + (on ? " on" : "") + (exp ? " open" : "")} key={a.id}>
+                      <div className="pick-row">
+                        <button
+                          className="pick-main"
+                          onClick={() => setPicked((p) => {
+                            const n = { ...p };
+                            if (on) delete n[a.id]; else n[a.id] = "";
+                            return n;
+                          })}
+                        >
+                          <Avatar name={a.name} src={a.avatar} />
+                          <span className="pick-name">{a.name}</span>
+                          {cardName ? <span className="pick-tag">{cardName}</span> : null}
+                        </button>
+                        <button
+                          className={"pick-chev" + (exp ? " open" : "")}
+                          title="展开 / 收起身份卡"
+                          onClick={() => setChooseFor(exp ? null : a.id)}
+                        >
+                          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                            <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.6"
+                              strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        </button>
+                      </div>
+                      <div className="pick-more">
+                        <div className="pick-more-in">
+                          {/* 身份卡直接平铺在展开区里，不再套一层下拉框 */}
+                          <div className="pick-cards">
+                            <button
+                              className={"pick-card-chip" + (!picked[a.id] ? " on" : "")}
+                              onClick={() => setPicked((p) => ({ ...p, [a.id]: "" }))}
+                              title="不绑定身份卡"
+                            >不选</button>
+                            {cards.map((c) => (
+                              <button
+                                key={c.id}
+                                className={"pick-card-chip" + (picked[a.id] === c.id ? " on" : "")}
+                                onClick={() => setPicked((p) => ({ ...p, [a.id]: c.id }))}
+                                title={String(c.prompt || "").slice(0, 300)}
+                              >{c.name}</button>
+                            ))}
+                            {!cards.length ? (
+                              <span className="hint">身份库里还没有卡，先去「身份库」建一张</span>
+                            ) : null}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                {!agents.length && <p className="hint">还没有 AI</p>}
+                  </div>
+                </div>
+              </div>
+
+              <div className="row">
+                <span className="hint">{msg}</span>
+                <button className="ws-pick sm" onClick={closeMorph}>取消</button>
+                <button className="send" onClick={create}>创建团队</button>
+              </div>
+              </div>
+            </div>
+            </div>
+          ), document.body) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── 文件图标：Trae / VS Code Material Icon Theme 风格（覆盖常见文件类型）──
+const ICON_STYLE = "trae";   // trae = 线性彩色图标；idea = 字母徽标
+
+// 文件名优先匹配（同一扩展名但含义不同的文件）
+const SPECIAL_FILES = {
+  "dockerfile": ["docker", "#2496ED"],
+  "docker-compose.yml": ["docker", "#2496ED"],
+  "docker-compose.yaml": ["docker", "#2496ED"],
+  ".dockerignore": ["docker", "#2496ED"],
+  ".gitignore": ["git", "#F14E32"],
+  ".gitattributes": ["git", "#F14E32"],
+  ".gitmodules": ["git", "#F14E32"],
+  ".editorconfig": ["config", "#9C4221"],
+  ".env": ["config", "#F1E05A"],
+  ".env.local": ["config", "#F1E05A"],
+  "makefile": ["make", "#6D8086"],
+  "cmakelists.txt": ["make", "#6D8086"],
+  "license": ["license", "#D4A017"],
+  "license.txt": ["license", "#D4A017"],
+  "readme": ["md", "#519ABA"],
+  "package.json": ["npm", "#CB3837"],
+  "package-lock.json": ["npm", "#CB3837"],
+  "pnpm-lock.yaml": ["npm", "#CB3837"],
+  "yarn.lock": ["npm", "#CB3837"],
+  "pom.xml": ["maven", "#C71A36"],
+  "build.gradle": ["gradle", "#02303A"],
+  "build.gradle.kts": ["gradle", "#02303A"],
+  "settings.gradle": ["gradle", "#02303A"],
+  "cargo.toml": ["rust", "#DEA584"],
+  "cargo.lock": ["rust", "#DEA584"],
+  "go.mod": ["go", "#00ADD8"],
+  "go.sum": ["go", "#00ADD8"],
+  "requirements.txt": ["python", "#3572A5"],
+  "pyproject.toml": ["python", "#3572A5"],
+  "vite.config.js": ["js", "#F1E05A"],
+  "vite.config.ts": ["ts", "#3178C6"],
+  "tsconfig.json": ["ts", "#3178C6"],
+};
+
+// 扩展名 → [图标种类, 颜色]
+const FILE_TYPES = {
+  // JVM
+  java: ["java", "#E76F00"], jar: ["archive", "#8B949E"], war: ["archive", "#8B949E"],
+  kt: ["kotlin", "#A97BFF"], kts: ["kotlin", "#A97BFF"], groovy: ["code", "#4298B8"], scala: ["code", "#DC322F"],
+  // 系统/后端
+  rs: ["rust", "#DEA584"], go: ["go", "#00ADD8"], py: ["python", "#3572A5"], pyi: ["python", "#3572A5"],
+  rb: ["ruby", "#CC342D"], php: ["php", "#777BB4"], cs: ["csharp", "#68217A"],
+  c: ["code", "#555555"], h: ["code", "#A074C4"], cpp: ["code", "#F34B7D"], hpp: ["code", "#A074C4"],
+  cc: ["code", "#F34B7D"], swift: ["swift", "#F05138"], m: ["code", "#438EFF"], mm: ["code", "#438EFF"],
+  dart: ["code", "#00B4AB"], lua: ["code", "#000080"], r: ["code", "#198CE7"], pl: ["code", "#0298C3"],
+  // 前端
+  ts: ["ts", "#3178C6"], tsx: ["ts", "#3178C6"], mts: ["ts", "#3178C6"], cts: ["ts", "#3178C6"],
+  js: ["js", "#E8C547"], jsx: ["js", "#E8C547"], mjs: ["js", "#E8C547"], cjs: ["js", "#E8C547"],
+  vue: ["vue", "#41B883"], svelte: ["svelte", "#FF3E00"], astro: ["astro", "#FF5D01"],
+  html: ["html", "#E44D26"], htm: ["html", "#E44D26"],
+  css: ["css", "#42A5F5"], scss: ["css", "#CD6799"], sass: ["css", "#CD6799"], less: ["css", "#1D365D"], styl: ["css", "#C0C0C0"],
+  // 数据/文档
+  json: ["json", "#CBCB41"], jsonc: ["json", "#CBCB41"], json5: ["json", "#CBCB41"],
+  md: ["md", "#519ABA"], markdown: ["md", "#519ABA"], mdx: ["md", "#519ABA"],
+  xml: ["xml", "#E37933"], xsd: ["xml", "#E37933"], xsl: ["xml", "#E37933"],
+  yml: ["yaml", "#CB171E"], yaml: ["yaml", "#CB171E"],
+  toml: ["config", "#9C4221"], ini: ["config", "#9C4221"], conf: ["config", "#9C4221"],
+  cfg: ["config", "#9C4221"], properties: ["config", "#CBCB41"], env: ["config", "#F1E05A"],
+  sql: ["sql", "#E38C00"], db: ["sql", "#E38C00"], sqlite: ["sql", "#E38C00"],
+  csv: ["csv", "#4CAF50"], tsv: ["csv", "#4CAF50"],
+  pdf: ["pdf", "#E04F5F"],
+  doc: ["word", "#2B579A"], docx: ["word", "#2B579A"],
+  xls: ["excel", "#217346"], xlsx: ["excel", "#217346"], xlsm: ["excel", "#217346"],
+  ppt: ["ppt", "#D24726"], pptx: ["ppt", "#D24726"],
+  // 脚本 / 构建 / 配置
+  sh: ["shell", "#4EAA25"], bash: ["shell", "#4EAA25"], zsh: ["shell", "#4EAA25"],
+  ps1: ["shell", "#5391FE"], psm1: ["shell", "#5391FE"], bat: ["shell", "#C1F12E"], cmd: ["shell", "#C1F12E"],
+  dockerfile: ["docker", "#2496ED"], gradle: ["gradle", "#02303A"], cmake: ["make", "#6D8086"],
+  lock: ["lock", "#8B949E"], gitignore: ["git", "#F14E32"],
+  // 资源
+  png: ["image", "#A074C4"], jpg: ["image", "#A074C4"], jpeg: ["image", "#A074C4"], gif: ["image", "#A074C4"],
+  webp: ["image", "#A074C4"], bmp: ["image", "#A074C4"], ico: ["image", "#A074C4"], tiff: ["image", "#A074C4"],
+  svg: ["svg", "#FFB13B"],
+  mp4: ["video", "#E04F5F"], mov: ["video", "#E04F5F"], avi: ["video", "#E04F5F"], mkv: ["video", "#E04F5F"],
+  mp3: ["audio", "#E04F5F"], wav: ["audio", "#E04F5F"], flac: ["audio", "#E04F5F"],
+  ttf: ["font", "#8B949E"], otf: ["font", "#8B949E"], woff: ["font", "#8B949E"], woff2: ["font", "#8B949E"],
+  zip: ["archive", "#8B949E"], tar: ["archive", "#8B949E"], gz: ["archive", "#8B949E"],
+  rar: ["archive", "#8B949E"], "7z": ["archive", "#8B949E"],
+  exe: ["binary", "#8B949E"], dll: ["binary", "#8B949E"], so: ["binary", "#8B949E"], dylib: ["binary", "#8B949E"],
+  // 文本
+  txt: ["text", "#9AA3AF"], log: ["text", "#8B949E"], out: ["text", "#8B949E"], rst: ["md", "#519ABA"],
+};
+
+// 代码类文件按文件名给一个稳定色（Trae 里同名不同色的观感）
+const CODE_TINTS = ["#E76F00", "#2FA8A0", "#4CAF50", "#7E57C2", "#D9534F", "#519ABA", "#C77D3A", "#2F6BFF"];
+function tintFor(name) {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 997;
+  return CODE_TINTS[h % CODE_TINTS.length];
+}
+
+function fileMeta(name) {
+  const raw = String(name || "");
+  const lower = raw.toLowerCase();
+  if (SPECIAL_FILES[lower]) return { ext: "", kind: SPECIAL_FILES[lower][0], color: SPECIAL_FILES[lower][1] };
+  const ext = lower.split(".").pop().toLowerCase();
+  const hit = FILE_TYPES[ext];
+  if (!hit) return { ext, kind: "text", color: "#8B949E" };
+  const [kind, color] = hit;
+  const tinted = ["java", "kotlin", "ts", "js", "vue", "python", "go", "rust", "code", "ruby", "php", "swift", "csharp", "svelte", "astro"].includes(kind)
+    ? tintFor(raw)
+    : color;
+  return { ext, kind, color: tinted };
+}
+
+/** Trae 风格图标：SVG + Material 配色 */
+function FileGlyph({ kind, color = "#8B949E", size = 15 }) {
+  const p = { width: size, height: size, viewBox: "0 0 16 16", "aria-hidden": "true" };
+  const stroke = { fill: "none", stroke: color, strokeWidth: 1.3, strokeLinecap: "round", strokeLinejoin: "round" };
+
+  if (kind === "folder") {
+    return (
+      <svg {...p}>
+        <path d="M1.4 3.6c0-.5.4-.9.9-.9h3.4l1.4 1.6h6.6c.5 0 .9.4.9.9v7.4c0 .5-.4.9-.9.9H2.3a.9.9 0 0 1-.9-.9z" fill="#E8B14B" />
+      </svg>
+    );
+  }
+  if (kind === "java") {
+    return (
+      <svg {...p} {...stroke}>
+        <path d="M9.6 1.8c1.4 1-.4 1.9-1 2.6" />
+        <path d="M4.2 7.6h8.2v3.1a2.8 2.8 0 0 1-2.8 2.8H7a2.8 2.8 0 0 1-2.8-2.8z" />
+        <path d="M12.4 8.8h.7a1.4 1.4 0 0 1 0 2.8h-.7" />
+      </svg>
+    );
+  }
+  if (kind === "kotlin") {
+    return (<svg {...p}><path d="M2 2h12L8 8l6 6H2z" fill={color} /></svg>);
+  }
+  if (kind === "python") {
+    return (
+      <svg {...p} {...stroke}>
+        <path d="M8 1.8c-2 0-2.6.7-2.6 1.7v1.3h4.4v.8H4.3c-1.4 0-2.4.9-2.4 2.6s.9 2.6 1.9 2.6h1v-1.6c0-1.4 1-2.2 2.4-2.2h2.6c1.2 0 2-.8 2-2V3.5c0-1-1.2-1.7-2.6-1.7z" />
+        <circle cx="6.6" cy="3.1" r=".6" fill={color} stroke="none" />
+      </svg>
+    );
+  }
+  if (kind === "go") {
+    return (
+      <svg {...p} {...stroke}>
+        <circle cx="5.4" cy="8" r="3" />
+        <circle cx="11.4" cy="8" r="2.4" />
+      </svg>
+    );
+  }
+  if (kind === "rust") {
+    return (
+      <svg {...p} {...stroke}>
+        <circle cx="8" cy="8" r="5.4" />
+        <path d="M6.2 5.4h2.2a1.6 1.6 0 0 1 0 3.2H6.2v-3.2zm0 3.2v2.4m2.2-2.4 1.8 2.4" />
+      </svg>
+    );
+  }
+  if (kind === "ruby") {
+    return (<svg {...p}><path d="M3 5.4 8 1.8l5 3.6-5 8.8z" fill="none" stroke={color} strokeWidth="1.3" strokeLinejoin="round" /><path d="M3 5.4h10L8 14.2z" fill={color} opacity=".25" /></svg>);
+  }
+  if (kind === "php") {
+    return (<svg {...p}><ellipse cx="8" cy="8" rx="6.6" ry="4" fill="none" stroke={color} strokeWidth="1.2" /><text x="8" y="8.4" textAnchor="middle" fontSize="5" fontWeight="700" fill={color} fontFamily="ui-monospace, monospace">php</text></svg>);
+  }
+  if (kind === "swift") {
+    return (<svg {...p}><path d="M2.4 11.6c3.4 1.4 7.6.4 9.8-2.4-2.2.6-4.6.2-6.4-1.2 2 .4 3.8 0 5-1-2.6-.2-5.4-1.8-6.6-3.8 1.6 1 3.4 1.6 5 1.6-1.6-1.2-2.8-2.4-3.2-3.6 2.6 2 5.4 5.4 5.8 8.4" fill="none" stroke={color} strokeWidth="1.2" strokeLinecap="round" /></svg>);
+  }
+  if (kind === "csharp") {
+    return (<svg {...p}><text x="8" y="8" textAnchor="middle" dominantBaseline="central" fontSize="8" fontWeight="700" fill={color} fontFamily="ui-monospace, monospace">C#</text></svg>);
+  }
+  if (kind === "md") {
+    return (
+      <svg {...p}>
+        <rect x="1.3" y="3.6" width="13.4" height="8.8" rx="1.4" fill="#519ABA" />
+        <path d="M4 10.6V5.6l1.7 2.1 1.7-2.1v5" stroke="#fff" strokeWidth="1.1" fill="none" strokeLinecap="round" />
+        <path d="M10.6 5.6v5m0 0-1.3-1.4m1.3 1.4 1.3-1.4" stroke="#fff" strokeWidth="1.1" fill="none" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (kind === "json") {
+    return (
+      <svg {...p} {...stroke} strokeWidth="1.3">
+        <path d="M6 3.2c-1.4 0-1.6.8-1.6 1.7 0 1.2-.4 1.9-1.5 2.1 1.1.2 1.5.9 1.5 2.1 0 .9.2 1.7 1.6 1.7" />
+        <path d="M10 3.2c1.4 0 1.6.8 1.6 1.7 0 1.2.4 1.9 1.5 2.1-1.1.2-1.5.9-1.5 2.1 0 .9-.2 1.7-1.6 1.7" />
+      </svg>
+    );
+  }
+  if (kind === "vue") {
+    return (<svg {...p}><path d="M1.6 3.4h3.2L8 8.6l3.2-5.2h3.2L8 13.4z" fill={color} /><path d="M4.9 3.4h1.7L8 5.9l1.4-2.5h1.7L8 8.6z" fill="#fff" opacity=".9" /></svg>);
+  }
+  if (kind === "svelte") {
+    return (<svg {...p}><path d="M12.4 3.6c-1.4-2-4.4-2.2-6.2-.6L4 4.8c-1.4 1.2-1.4 3.2 0 4.4" fill="none" stroke={color} strokeWidth="1.4" strokeLinecap="round" /><path d="M6.6 15c1.4 2 4.4 2.2 6.2.6l2.2-1.8" fill="none" stroke={color} strokeWidth="1.4" strokeLinecap="round" /></svg>);
+  }
+  if (kind === "astro") {
+    return (<svg {...p} {...stroke}><path d="M8 1.8 2.6 13h10.8z" /><circle cx="8" cy="9.6" r="1.4" fill={color} stroke="none" /></svg>);
+  }
+  if (kind === "ts" || kind === "js") {
+    return (
+      <svg {...p}>
+        <rect x="1.6" y="1.6" width="12.8" height="12.8" rx="2" fill={kind === "ts" ? "#3178C6" : "#E8C547"} />
+        <text x="8" y="8.2" textAnchor="middle" dominantBaseline="central" fontSize="6.6" fontWeight="700" fill={kind === "ts" ? "#fff" : "#3B3B1A"} fontFamily="ui-monospace, monospace">
+          {kind === "ts" ? "TS" : "JS"}
+        </text>
+      </svg>
+    );
+  }
+  if (kind === "html" || kind === "xml") {
+    return (<svg {...p} {...stroke} strokeWidth="1.4"><path d="M5.6 4.6 2.6 8l3 3.4M10.4 4.6 13.4 8l-3 3.4" /></svg>);
+  }
+  if (kind === "svg") {
+    return (<svg {...p} {...stroke}><path d="M8 1.8 3 4.4v4.2c0 3 2.2 5 5 5.6 2.8-.6 5-2.6 5-5.6V4.4z" /><path d="M5.6 8.4 7.4 10l3-3.2" /></svg>);
+  }
+  if (kind === "css") {
+    return (<svg {...p} {...stroke} strokeWidth="1.4"><path d="M3.4 3.4h9.2l-1 9.2H4.4z" /><path d="M5.6 6.2h4.8" /></svg>);
+  }
+  if (kind === "yaml") {
+    return (<svg {...p} {...stroke}><path d="M3.4 4.2 6.6 8v4m0 0v-4l3.2-3.8" /><circle cx="6.6" cy="12" r="1" fill={color} stroke="none" /></svg>);
+  }
+  if (kind === "sql") {
+    return (<svg {...p} {...stroke}><ellipse cx="8" cy="4.2" rx="5.2" ry="2.1" /><path d="M2.8 4.2v7.4c0 1.2 2.3 2.1 5.2 2.1s5.2-.9 5.2-2.1V4.2" /><path d="M2.8 7.9c0 1.2 2.3 2.1 5.2 2.1s5.2-.9 5.2-2.1" /></svg>);
+  }
+  if (kind === "shell") {
+    return (<svg {...p} {...stroke}><rect x="1.8" y="3" width="12.4" height="10" rx="1.5" /><path d="M4.4 6.4 6.4 8l-2 1.6M8.6 10h3" /></svg>);
+  }
+  if (kind === "docker") {
+    return (<svg {...p}><rect x="2.4" y="7" width="2.4" height="2.4" fill={color} /><rect x="5.4" y="7" width="2.4" height="2.4" fill={color} /><rect x="5.4" y="4.2" width="2.4" height="2.4" fill={color} /><rect x="8.4" y="7" width="2.4" height="2.4" fill={color} /><path d="M1.6 9.8h12.2c-.4 2.3-2.6 3.8-5.6 3.8-2.8 0-4.8-1.2-5.4-3.2z" fill={color} opacity=".55" /></svg>);
+  }
+  if (kind === "git") {
+    return (<svg {...p} {...stroke}><circle cx="4.4" cy="3.8" r="1.6" /><circle cx="4.4" cy="12.2" r="1.6" /><circle cx="11.6" cy="6.2" r="1.6" /><path d="M4.4 5.4v5.2M11.6 7.8c0 2.4-2.6 2.6-4.4 2.9" /></svg>);
+  }
+  if (kind === "make" || kind === "gradle") {
+    return (<svg {...p} {...stroke}><path d="M2.6 12.4 8 3.2l5.4 9.2z" /><path d="M5.6 9.6h4.8" /></svg>);
+  }
+  if (kind === "npm" || kind === "maven" || kind === "license") {
+    const label = kind === "npm" ? "npm" : kind === "maven" ? "mvn" : "©";
+    return (<svg {...p}><rect x="1.4" y="3" width="13.2" height="10" rx="1.6" fill="none" stroke={color} strokeWidth="1.2" /><text x="8" y="8.4" textAnchor="middle" dominantBaseline="central" fontSize="5.4" fontWeight="700" fill={color} fontFamily="ui-monospace, monospace">{label}</text></svg>);
+  }
+  if (kind === "config") {
+    return (<svg {...p} {...stroke}><circle cx="8" cy="8" r="2" /><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M12.4 3.6 11 5M5 11l-1.4 1.4" /></svg>);
+  }
+  if (kind === "image") {
+    return (<svg {...p} {...stroke}><rect x="2" y="3" width="12" height="10" rx="1.6" /><circle cx="5.6" cy="6.3" r="1.1" fill={color} stroke="none" /><path d="M2.6 11.2 6 8.2l2.2 2 1.8-1.6 3.2 2.6" /></svg>);
+  }
+  if (kind === "video") {
+    return (<svg {...p} {...stroke}><rect x="1.8" y="3.6" width="12.4" height="8.8" rx="1.6" /><path d="M6.6 6.2 10.4 8l-3.8 1.8z" fill={color} /></svg>);
+  }
+  if (kind === "audio") {
+    return (<svg {...p} {...stroke}><path d="M6 11.4V4.6l5.4-1.2v6.6" /><circle cx="4.6" cy="11.6" r="1.5" fill={color} /><circle cx="10" cy="10" r="1.5" fill={color} /></svg>);
+  }
+  if (kind === "pdf" || kind === "word" || kind === "excel" || kind === "ppt") {
+    const label = kind === "pdf" ? "PDF" : kind === "word" ? "W" : kind === "excel" ? "X" : "P";
+    return (<svg {...p}><path d="M4 1.8h5l3 3v9.4H4z" fill="none" stroke={color} strokeWidth="1.2" strokeLinejoin="round" /><text x="8" y="10" textAnchor="middle" fontSize="4.6" fontWeight="700" fill={color} fontFamily="ui-monospace, monospace">{label}</text></svg>);
+  }
+  if (kind === "csv") {
+    return (<svg {...p} {...stroke}><rect x="2" y="3.4" width="12" height="9.2" rx="1.2" /><path d="M2 6.6h12M2 9.4h12M6 3.4v9.2M10 3.4v9.2" /></svg>);
+  }
+  if (kind === "font") {
+    return (<svg {...p}><text x="8" y="8.4" textAnchor="middle" dominantBaseline="central" fontSize="9" fontWeight="700" fill={color} fontFamily="serif">A</text></svg>);
+  }
+  if (kind === "archive") {
+    return (<svg {...p} {...stroke}><rect x="2.2" y="2.6" width="11.6" height="10.8" rx="1.4" /><path d="M2.2 6.2h11.6M8 2.6v3.6" /><rect x="6.8" y="8" width="2.4" height="3" fill={color} stroke="none" /></svg>);
+  }
+  if (kind === "binary") {
+    return (<svg {...p} {...stroke}><rect x="2" y="2.4" width="12" height="11.2" rx="1.4" /><path d="M5.4 6h.01M10.6 6h.01M5.4 10h5.2" /></svg>);
+  }
+  if (kind === "lock") {
+    return (<svg {...p} {...stroke}><rect x="3.4" y="7" width="9.2" height="6.6" rx="1.4" /><path d="M5.8 7V5.2a2.2 2.2 0 0 1 4.4 0V7" /></svg>);
+  }
+  if (kind === "code") {
+    return (<svg {...p} {...stroke} strokeWidth="1.35"><path d="M5.4 4.4 3 8l2.4 3.6M10.6 4.4 13 8l-2.4 3.6" /></svg>);
+  }
+  // text / 未知
+  return (
+    <svg {...p} fill="none" stroke={color} strokeWidth="1.3" strokeLinejoin="round">
+      <path d="M4 1.9h5l3 3v9.2H4z" />
+      <path d="M9 1.9v3.2h3" />
+    </svg>
+  );
+}
+
+// ── 代码配色：把引擎（syntect）的调色板映射到 IDEA Darcula ──
+const DARCULA = {
+  "#b48ead": "#0033B3", // 关键字
+  "#8fa1b3": "#00627A", // 函数 / 方法名
+  "#c0c5ce": "#1A1A1A", // 普通文本
+  "#a3be8c": "#067D17", // 字符串
+  "#65737e": "#8C8C8C", // 注释
+  "#d08770": "#1750EB", // 数字
+  "#bf616a": "#0033B3", // 常量 / 类型
+  "#96b5b4": "#7A3E9D", // 类名
+  "#ebcb8b": "#1750EB", // 数字（备用）
+  "#4f5b66": "#8C8C8C",
+};
+function darculaize(html) {
+  // 配色由引擎侧的 Syntect 主题决定（render.rs 里换成 InspiredGitHub 浅色），
+  // 前端不再改写颜色，避免"映射表没收录就变色"的问题。
+  return String(html || "");
+}
+
+/** 侧栏文件面板：浏览工作区文件夹；点文件 → 标记当前文件并转到代码面板 */
+function TreeRows({ path, depth, tree, open, toggle, onOpenFile, probs }) {
+  const entries = tree[path] || [];
+  return (
+    <>
+      {entries.map((e) => {
+        const isOpen = !!open[e.path];
+        const m = fileMeta(e.name);
+        return (
+          <div key={e.path}>
+            <button
+              className={"tree-item" + (e.dir ? " dir" : "")}
+              style={{ paddingLeft: 8 + depth * 14 }}
+              onClick={() => (e.dir ? toggle(e.path) : onOpenFile(e))}
+              title={e.path}
+            >
+              {e.dir ? (
+                <span className="tree-caret">{isOpen ? "▾" : "▸"}</span>
+              ) : (
+                <span className="tree-caret" />
+              )}
+              {e.dir ? (
+                <span className="tree-folder">
+                  <FileGlyph kind="folder" size={15} />
+                </span>
+              ) : (
+                <span className="ft-icon" style={{ color: m.color }}>
+                  <FileGlyph kind={m.kind} color={m.color} size={15} />
+                </span>
+              )}
+              <span className="tree-name" style={e.dir ? undefined : { color: m.color }}>{e.name}</span>
+              {!e.dir && (
+                <span className="tree-badge-wrap">
+                  {(() => {
+                    const hit = (probs || []).filter((p) => String(p.file || "").split(/[\\/]/).pop() === e.name);
+                    const errs = hit.filter((p) => p.severity === "error").length;
+                    const warns = hit.filter((p) => p.severity === "warning").length;
+                    if (!errs && !warns) return null;
+                    return (
+                      <>
+                        {errs ? <span className="tree-badge-e">{errs}</span> : null}
+                        {warns ? <span className="tree-badge-w">{warns}</span> : null}
+                      </>
+                    );
+                  })()}
+                </span>
+              )}
+              {!e.dir && <span className="tree-size">{Math.max(1, Math.round(e.size / 1024))}K</span>}
+            </button>
+            {e.dir && isOpen ? (
+              <TreeRows
+                path={e.path}
+                depth={depth + 1}
+                tree={tree}
+                open={open}
+                toggle={toggle}
+                onOpenFile={onOpenFile}
+                probs={probs}
+              />
+            ) : null}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/** 侧栏文件面板：分级浏览工作区文件夹；点文件 → 代码面板打开标签 */
+function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePaths = null }) {
+  const [moreOpen, setMoreOpen] = useState(false);   // 更多操作下拉
+  const [root, setRoot] = useState("");
+  const [tree, setTree] = useState({});
+  const [open, setOpen] = useState({});
+  const [msg, setMsg] = useState("");
+  const [probs, setProbs] = useState(null);
+  const [probsOut, setProbsOut] = useState("");
+  const [runOut, setRunOut] = useState("");
+  const [running, setRunning] = useState("");
+
+  const parseProblems = (text) => {
+    const out = [];
+    for (const line of String(text || "").split("\n")) {
+      const t = line.trim();
+      if (!t) continue;
+      const isErr = t.startsWith("error") || /: error/.test(t);
+      const isWarn = t.startsWith("warning") || /: warning/.test(t);
+      if (!isErr && !isWarn) continue;
+      const m = t.match(/^([^:\s]+\.(?:rs|cs|ts|tsx|js|jsx|py|go|java)):(\d+)/);
+      out.push({
+        file: m ? m[1] : "",
+        line: m ? Number(m[2]) : 0,
+        severity: isErr ? "error" : "warning",
+        message: t.slice(0, 300),
+      });
+      if (out.length >= 200) break;
+    }
+    return out;
+  };
+
+  const load = useCallback(
+    async (path) => {
+      const payload = path ? { path } : {};
+      if (root) payload.root = root;
+      const r = await ask("files", payload);
+      const d = r?.data;
+      if (!d) return null;
+      setTree((t) => ({ ...t, [d.path]: d.entries || [] }));
+      return d;
+    },
+    [root],
+  );
+
+  // 引擎改过文件 → 重新列一次目录，新增/删除的文件能立刻看到
+  useEffect(() => {
+    if (!rev) return;
+    (async () => {
+      const w = (await ask("workspace"))?.data || {};
+      const base = root || w.path || "";
+      if (base) await load(base);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rev]);
+
+  // 实时写入：文件还没落盘就先把节点插进树里 → 用户能看着文件一个个长出来，
+  // 而不是等整批写完后"一下子全跳出来"。
+  const insertedRef = useRef(new Set());
+  useEffect(() => {
+    if (!livePaths || !livePaths.length) return;
+    const rootNow = root;
+    if (!rootNow) return;
+    // 统一成正斜杠 + 小写做比较：路径分隔符可能是 / 也可能是 \，
+    // 不统一的话同一个目录会算出两个 key，插入就落到不存在的节点上。
+    const norm = (p) => String(p || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+    const rootN = norm(rootNow);
+    const toAbs = (p) => {
+      const s = String(p || "");
+      if (!s) return "";
+      const isAbs = /^[a-zA-Z]:[\\/]/.test(s) || s.startsWith("\\\\") || s.startsWith("/");
+      if (isAbs) return s;
+      return rootNow.replace(/[\\/]+$/, "") + "/" + s.replace(/^[\\/]+/, "");
+    };
+    const fresh = livePaths.filter((p) => {
+      const n = norm(toAbs(p));
+      if (!n.startsWith(rootN + "/") && n !== rootN) return false;
+      if (insertedRef.current.has(n)) return false;
+      insertedRef.current.add(n);
+      return true;
+    });
+    if (!fresh.length) return;
+
+    // 按父目录分组，逐个补进对应的目录节点
+    const byParent = new Map();
+    for (const p of fresh) {
+      // 用后端给的原始路径做 key（它和树节点的 path 同一格式）
+      const full = String(p);
+      const idx = Math.max(full.lastIndexOf("\\"), full.lastIndexOf("/"));
+      if (idx < 0) continue;
+      const parent = full.slice(0, idx);
+      const name = full.slice(idx + 1);
+      if (!name) continue;
+      if (!byParent.has(parent)) byParent.set(parent, []);
+      byParent.get(parent).push({ name, path: full, dir: false, size: 0 });
+    }
+    if (!byParent.size) return;
+
+    setTree((t) => {
+      const next = { ...t };
+      for (const [parent, items] of byParent) {
+        const cur = next[parent] || [];
+        const have = new Set(cur.map((e) => norm(e.path)));
+        const add = items.filter((it) => !have.has(norm(it.path)));
+        if (!add.length) continue;
+        // 目录优先、名字序（跟后端 files 命令一致）
+        next[parent] = [...cur, ...add].sort((a, b) => {
+          if (a.dir !== b.dir) return a.dir ? -1 : 1;
+          return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+        });
+      }
+      return next;
+    });
+  }, [livePaths, root]);
+
+  useEffect(() => {
+    (async () => {
+      const w = (await ask("workspace"))?.data || {};
+      const start = w.path || "";
+      setRoot(start);
+      const r = await ask("files", start ? { path: start } : {});
+      const d = r?.data;
+      if (!d) { setMsg("无法读取目录"); return; }
+      setTree({ [d.path]: d.entries || [] });
+      if (!d.exists) setMsg("当前会话还没有绑定工作文件夹");
+      else setMsg("");
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 切换会话 / 切换工作区 → 文件树跟着跳到该工作区的目录
+  useEffect(() => {
+    if (!workDir) return;
+    let alive = true;
+    (async () => {
+      setRoot(workDir);
+      setTree({});
+      setOpen({});
+      setProbs(null);
+      const r = await ask("files", { path: workDir });
+      const d = r?.data;
+      if (!alive || !d) return;
+      setTree({ [d.path]: d.entries || [] });
+      setMsg(
+        !d.exists
+          ? "这个工作区目录不存在：" + workDir
+          : sandbox
+            ? "会话沙盒：" + workDir
+            : "",
+      );
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workDir]);
+
+  const toggle = async (path) => {
+    const willOpen = !open[path];
+    setOpen((o) => ({ ...o, [path]: willOpen }));
+    if (willOpen && !tree[path]) await load(path);
+  };
+
+  const openFile = async (e) => {
+    const r = await ask("readFile", { path: e.path });
+    if (!r?.data) return;
+    await ask("fileOpen", { path: e.path });
+    onOpenCode({ path: e.path, name: e.name, text: r.data.text || "", tooBig: !!r.data.tooBig, line: e.line || 0 });
+  };
+
+  const rootPath = Object.keys(tree)[0] || "";
+  const runCmd = async (cmd, label) => {
+    setRunning(label);
+    const t0 = Date.now();
+    const tick = setInterval(() => setRunOut(label + "… 已 " + Math.round((Date.now() - t0) / 1000) + "s"), 1000);
+    setRunOut(label + "… 已 0s");
+    const r = await ask("exec", { command: cmd, dir: rootPath });
+    clearInterval(tick);
+    const out = r?.data?.output || r?.data?.error || "(无输出)";
+    setRunOut("[" + Math.round((Date.now() - t0) / 1000) + "s] " + out);
+    setProbs(parseProblems(out));
+    setRunning("");
+  };
+
+  return (
+    <>
+      <div className="pane-tools fp-rootbar">
+        <input
+          className="fp-rootinput"
+          value={root}
+          onChange={(e) => setRoot(e.target.value)}
+          placeholder="目录（留空=当前会话工作区）"
+        />
+        <button className="icon-btn" title="打开目录" onClick={async () => { setTree({}); setOpen({}); await load(root || null); }}>📂</button>
+        <button className="icon-btn" title="上一级" onClick={async () => { const p = rootPath.replace(/[\\/][^\\/]+$/, ""); setRoot(p); setTree({}); setOpen({}); await load(p); }}>↑</button>
+        <button className="icon-btn" title="刷新" onClick={async () => { setTree({}); setOpen({}); await load(rootPath || null); }}>⟳</button>
+        <button className="icon-btn" title="诊断（编译并列出错误/警告）" disabled={!!running}
+          onClick={async () => {
+            const r = await ask("problems", rootPath ? { path: rootPath } : {});
+            setProbs(r?.data?.problems || []);
+            setProbsOut(r?.data?.output || r?.data?.error || "");
+          }}>⚠</button>
+        <div className="fp-more-wrap">
+          <button
+            className="icon-btn"
+            title="更多操作（构建 / 测试 / 运行 / 停止）"
+            onClick={(e) => { e.stopPropagation(); setMoreOpen((v) => !v); }}
+          >
+            ⋯
+          </button>
+          {moreOpen ? (
+            <div className="fp-more" onClick={(e) => e.stopPropagation()}>
+              <button
+                className="fp-more-item"
+                disabled={!!running}
+                onClick={() => { setMoreOpen(false); runCmd("cargo build -p agentteams-server --release", "构建"); }}
+              >
+                🔨 构建
+              </button>
+              <button
+                className="fp-more-item"
+                disabled={!!running}
+                onClick={() => { setMoreOpen(false); runCmd("cargo test -p agentteams-server", "测试"); }}
+              >
+                ✓ 测试
+              </button>
+              <button
+                className="fp-more-item"
+                disabled={!!running}
+                onClick={async () => {
+                  setMoreOpen(false);
+                  const r = await ask("fileRun", rootPath ? { path: rootPath } : {});
+                  setRunOut(r?.data?.ok ? "已启动：pid " + r.data.pid : "启动失败：" + (r?.data?.error || ""));
+                }}
+              >
+                ▷ 运行
+              </button>
+              <button
+                className="fp-more-item"
+                onClick={async () => {
+                  setMoreOpen(false);
+                  const r = await ask("fileStop");
+                  setRunOut(r?.data?.ok ? "已停止 pid " + r.data.pid : "没有正在运行的进程");
+                }}
+              >
+                ■ 停止
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {probs && probs.length ? (
+        <div className="fp-problems">
+          {probs.slice(0, 30).map((p, i) => (
+            <div key={i} className={"fp-prob " + (p.severity || "")}
+              style={{ cursor: p.file ? "pointer" : "default" }}
+              title={p.file ? "打开 " + p.file : ""}
+              onClick={() => p.file && openFile({ path: p.file, name: String(p.file).split(/[\\/]/).pop(), line: p.line || 0 })}
+            >
+              <span className="fp-prob-pos">{String(p.file || "").split(/[\\/]/).pop()}:{p.line || 0}</span>
+              <span className="fp-prob-msg">{p.message || ""}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {runOut ? (
+        <div className="fp-runout">
+          <div className="fp-runout-head">
+            <span>{running ? running + "…" : "输出"}</span>
+            <button className="icon-btn" onClick={() => setRunOut("")}>✕</button>
+          </div>
+          <pre className="fp-runout-body">{runOut}</pre>
+        </div>
+      ) : null}
+
+      <div className="pane-scroll">
+        <TreeRows path={rootPath} depth={0} tree={tree} open={open} toggle={toggle} onOpenFile={openFile} probs={probs} />
+        {msg ? <div className="hint" style={{ padding: 12 }}>{msg}</div> : null}
+      </div>
+    </>
+  );
+}
+
+
+/** 侧栏代码面板：查看 / 编辑「文件」里点开的文件（Ctrl+S 保存） */
+function ActivityStrip({ items, busy }) {
+  const keep = new Set(["tool", "exec", "lsp", "error", "model"]);
+  const list = (items || []).filter((a) => keep.has(a.kind)).slice(-10);
+  if (!list.length) return null;
+  return (
+    <div className="activity-strip">
+      <span className={"act-dot" + (busy ? " on" : "")} />
+      {list.map((a, i) => (
+        <span key={i} className={"act-item " + (a.kind || "")}>
+          <span className="act-ts">{a.ts}</span>
+          <span className="act-text">{a.text}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function StreamBubble({ text, name }) {
+  const body = String(text || "");
+  if (!body.trim()) return null;
+  return (
+    <div className="bubble ai streaming">
+      <div className="bubble-who">{name || "AI"}<span className="stream-tag">生成中</span></div>
+      <div className="bubble-text stream-text">{body.slice(-2000)}<span className="stream-caret" /></div>
+    </div>
+  );
+}
+
+
+/** 思考框：内部轮次（规划书/重试）的原文只在这里出现，思考结束自动消失 */
+
+/** 输入框上方的迷你坞：执行中 / 工单收成一条，点开才展开详情 */
+function MiniDock({ thread, members, workerNames, onTicketAct }) {
+  const [open, setOpen] = useState(null); // null | 'worker' | 'ticket'
+  const [from, setFrom] = useState(null); // 卡片原位矩形（FLIP 起点）
+  const [mounted, setMounted] = useState(false); // false=停在卡片位置，true=展开到中间
+  // 展开范围 = 聊天区（.thread-pane），不是整个窗口
+  const [box, setBox] = useState({ left: 0, top: 0, width: 0, height: 0 });
+  const [anchor, setAnchor] = useState(null); // 按钮组在屏幕上的位置
+
+  const close = useCallback(() => {
+    setMounted(false);
+    // 先把面板缩回卡片，再真正卸载
+    setTimeout(() => setOpen(null), 190);
+  }, []);
+
+  // 打开时量一下视口（窗口大小变化时重新摆）
+  useEffect(() => {
+    if (!open) return undefined;
+    const read = () => {
+      const host =
+        document.querySelector(".thread-pane") ||
+        document.querySelector(".list-wrap") ||
+        document.body;
+      const r = host.getBoundingClientRect();
+      setBox({ left: r.left, top: r.top, width: r.width, height: r.height });
+      const dock = document.querySelector(".dock-cards");
+      if (dock) {
+        const d = dock.getBoundingClientRect();
+        setAnchor({ left: d.left, top: d.top, width: d.width, height: d.height });
+      }
+    };
+    read();
+    const raf = requestAnimationFrame(() => setMounted(true));
+    window.addEventListener("resize", read);
+    const onKey = (e) => {
+      if (e.key === "Escape") close();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", read);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open, close]);
+
+  const steps = thread?.steps || [];
+  const tickets = (thread?.tickets || []).filter((t) => t.status !== "closed" && t.status !== "rejected");
+  // 只有这一轮真的在跑，才把工单算成"执行中"；否则那只是排着的活
+  const workers = (thread?.busy ? tickets : []).filter(
+    (t) => String(t.assignee || "").trim() && ["assigned", "fixing"].includes(String(t.status)),
+  );
+  const runningNames = [...workerNames];
+  const undone = tickets.filter((t) => t.status !== "verify").length;
+  const failedSteps = steps.filter((x) => x.ok === false).length;
+  if (!tickets.length && !workers.length && !steps.length) return null;
+
+  const pick = (kind, ev) => {
+    if (open === kind) {
+      close();
+      return;
+    }
+    const r = ev.currentTarget.getBoundingClientRect();
+    // 同步量好聊天区与卡片组的位置再 setState：
+    // 只靠 useEffect 里异步写入的话，展开动画第一帧会拿到旧值，
+    // 面板就停在卡片原位不长开。
+    const pane =
+      document.querySelector(".thread-pane") ||
+      document.querySelector(".list-wrap") ||
+      document.body;
+    const pr = pane.getBoundingClientRect();
+    setBox({ left: pr.left, top: pr.top, width: pr.width, height: pr.height });
+    const dock = document.querySelector(".dock-cards");
+    if (dock) {
+      const d = dock.getBoundingClientRect();
+      setAnchor({ left: d.left, top: d.top, width: d.width, height: d.height });
+    }
+    setFrom({ left: r.left, top: r.top, width: r.width, height: r.height });
+    setOpen(kind);
+    setMounted(false);
+  };
+
+  // 目标尺寸：从卡片长大，但始终待在聊天区内部
+  const pad = 10;
+  const gap = 8; // 面板顶边离按钮的间距
+  const W = Math.max(280, Math.min(open === "worker" ? 620 : 820, box.width - pad * 2));
+  // 卡片现在挂在标题栏（聊天区顶部），面板改为向下展开：
+  // 可用高度 = 按钮下方到聊天区底部之间
+  // 注意 anchor/box 里存的是 top+height，没有 bottom 字段，要自己加出来
+  const below = anchor
+    ? box.top + box.height - (anchor.top + anchor.height) - gap - pad
+    : box.height * 0.6;
+  const H = Math.max(200, Math.min(open === "ticket" ? 520 : 420, Math.round(below)));
+  const leftBase = anchor ? anchor.left : box.left + pad;
+  const target = {
+    left: Math.round(Math.min(Math.max(box.left + pad, leftBase), box.left + box.width - W - pad)),
+    top: Math.round(anchor ? anchor.top + anchor.height + gap : box.top + pad + 36),
+    width: Math.round(W),
+    height: Math.round(H),
+    borderRadius: 16,
+  };
+  const startRect = from
+    ? { left: from.left, top: from.top, width: from.width, height: from.height, borderRadius: 12 }
+    : target;
+  const boxStyle = mounted ? target : startRect;
+
+  return (
+    <>
+      <div className="dock-host">
+        <div className="dock-cards">
+          {workers.length ? (
+            <button
+              className={"dock-card" + (open === "worker" ? " on" : "")}
+              style={open === "worker" ? { visibility: "hidden" } : undefined}
+              onClick={(e) => pick("worker", e)}
+              title="点开看执行中的成员"
+            >
+              <span className="dock-dot run" />
+              <b>执行中 {workers.length}</b>
+              <span className="dock-names">{runningNames.slice(0, 3).join("、")}</span>
+            </button>
+          ) : null}
+          {tickets.length ? (
+            <button
+              className={"dock-card" + (open === "ticket" ? " on" : "")}
+              style={open === "ticket" ? { visibility: "hidden" } : undefined}
+              onClick={(e) => pick("ticket", e)}
+              title="点开看工单"
+            >
+              <span className="dock-dot" />
+              <b>工单 {tickets.length}</b>
+              <span className="dock-names">未完成 {undone}</span>
+            </button>
+          ) : null}
+          {steps.length ? (
+            <button
+              className={"dock-card" + (open === "flow" ? " on" : "")}
+              style={open === "flow" ? { visibility: "hidden" } : undefined}
+              onClick={(e) => pick("flow", e)}
+              title="点开看工作流程"
+            >
+              <span className="dock-dot" />
+              <b>工作流程 {steps.length}</b>
+              <span className="dock-names">{failedSteps ? `${failedSteps} 失败` : "全部成功"}</span>
+            </button>
+          ) : null}
+        </div>
+      </div>
+      {open
+        ? createPortal(
+            <div className={"dock-mask" + (mounted ? " in" : "")} onMouseDown={close}>
+              <div
+                className="dock-modal"
+                role="dialog"
+                style={{
+                  left: boxStyle.left,
+                  top: boxStyle.top,
+                  width: boxStyle.width,
+                  height: boxStyle.height,
+                  borderRadius: boxStyle.borderRadius,
+                }}
+                onMouseDown={(e) => e.stopPropagation()}
+              >
+                <div className="dock-modal-head">
+                  <span>{open === "worker" ? "执行中" : open === "ticket" ? "工单" : "工作流程"}</span>
+                  <span className="dock-modal-sub">
+                    {open === "worker"
+                      ? `${workers.length} 个成员在跑`
+                      : open === "ticket"
+                        ? `${tickets.length} 张 · 未完成 ${undone}`
+                        : `${steps.length} 步 · ${failedSteps ? `${failedSteps} 步失败` : "全部成功"}`}
+                  </span>
+                  <button className="dock-close" onClick={close} title="收起">
+                    ×
+                  </button>
+                </div>
+                <div className="dock-modal-body">
+                  {open === "worker" ? <WorkerCards thread={thread} members={members} /> : null}
+                  {open === "ticket" ? (
+                    <TicketBoard tickets={thread?.tickets} members={members} onAct={onTicketAct} />
+                  ) : null}
+                  {open === "flow" ? <StepTimeline steps={steps} busy={!!thread?.busy} /> : null}
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}
+
+function ThinkingBox({ thinking, reasoning, busy }) {
+  const entries = Object.entries(thinking || {}).filter(([, v]) => String(v || "").trim());
+  const re = Object.entries(reasoning || {}).filter(([, v]) => String(v || "").trim());
+  if (!busy || (!entries.length && !re.length)) return null;
+  // 每个成员分开显示：之前把所有成员拼成一个大字符串再 slice(-2400)，
+  // 结果只看得到最后一个成员的最后一点，而且谁的标签都被切掉了 ——
+  // 看起来像"一个人在思考"，实际是几个人同时在思考。
+  const reasonBlocks = re.map(([nm, v]) => ({
+    name: String(nm).split("::").pop(),
+    text: String(v),
+  }));
+  const reasonChars = reasonBlocks.reduce((n, b) => n + b.text.length, 0);
+  const text = entries.map(([nm, v]) => String(v)).join("\n\n");
+  return (
+    <div className="think-box">
+      <div className="think-box-head">
+        <span className="dot-pulse"><i /><i /><i /></span>
+        <span>思考中…</span>
+        <span className="think-box-meta">完成即收起</span>
+      </div>
+      {reasonBlocks.length ? (
+        <details className="think-reason" open>
+          <summary>
+            思考原文（{reasonChars} 字
+            {reasonBlocks.length > 1 ? ` · ${reasonBlocks.length} 人` : ""}）
+          </summary>
+          {reasonBlocks.map((b) => (
+            <div className="think-reason-item" key={b.name}>
+              <div className="think-reason-name">{b.name}</div>
+              <pre className="think-box-body reason">
+                {b.text.length > 2400 ? "…" + b.text.slice(-2400) : b.text}
+              </pre>
+            </div>
+          ))}
+        </details>
+      ) : null}
+      {text.trim() ? (
+        <pre className="think-box-body">{text.length > 1600 ? "…" + text.slice(-1600) : text}</pre>
+      ) : null}
+    </div>
+  );
+}
+
+function ThinkingBubbles({ activity }) {
+  // 巡检给的activity长这样："GLM 正在思考…（5s，5s 无新内容）"/"kimi 正在调用工具…（…）"
+  // 只要"正在…"的条目就出一个占位气泡，名字取 agent 字段（没有就取第一个词）
+  const list = (activity || []).filter((a) => String(a.text || "").includes("正在"));
+  if (!list.length) return null;
+  const seen = new Set();
+  const out = [];
+  for (const a of list) {
+    const name = String(a.agent || String(a.text || "").split(" ")[0] || "AI");
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const detail = String(a.text || "").replace(name, "").trim();
+    out.push(
+      <div className="bubble ai thinking" key={"thinking-" + name}>
+        <div className="bubble-who">{name}</div>
+        <div className="bubble-text">
+          <span className="dot-pulse"><i /><i /><i /></span>
+          {detail || "正在思考…"}
+        </div>
+      </div>,
+    );
+  }
+  return out;
+}
+
+function CodePane({ file, onOpenCode, onOpenFile, rev = 0 }) {
+  const [html, setHtml] = useState("");
+  const [msg, setMsg] = useState("");
+  const [hover, setHover] = useState(null);   // {x,y,text}
+  const [diags, setDiags] = useState([]);   // LSP 诊断：按行显示红黄标记
+  const [comps, setComps] = useState(null);   // {x,y,items}
+  const ref = useRef(null);
+  const hoverTimer = useRef(null);
+  const scrollRef = useRef(null);        // 代码区滚动容器
+  const stickRef = useRef(true);         // 是否贴着底部（用户往上翻就停止跟随）
+
+  // 引擎刚改过文件 → 重新读盘并重新高亮
+  useEffect(() => {
+    if (!rev || !file?.path) return;
+    let alive = true;
+    (async () => {
+      const r = await ask("readFile", { path: file.path });
+      const t = r?.data?.text;
+      if (alive && typeof t === "string") {
+        await fetchHtml(t);
+        setMsg("已更新 · " + new Date().toLocaleTimeString().slice(0, 5));
+        setTimeout(() => setMsg(""), 2000);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rev]);
+
+  // 本地转义 + 本地高亮。
+  // 以前这里每次流式更新都把全文发回后端要一次，是纯粹的 IPC + JSON 往返开销，
+  // 文件越大越明显（O(N²)）。本地做，零往返。
+  //
+  // 高亮也补回来了：Rust 版后端有一条 highlight 命令，走 claw 渲染器把
+  // ANSI 颜色转成带颜色的 span。换成 TS 后端后那条链路没了，代码区域变成
+  // 一片纯黑。现在前端本地跑 highlight.js，零往返也带颜色。
+  const escapeHtml = useCallback((s) =>
+    String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), []);
+
+  // 超过这个体积就不做语法高亮：highlight.js 是逐 token 解析，
+  // 大文件每次流式刷新都要重算一遍，会把主线程拖住。纯转义保底，至少不卡。
+  const HL_MAX = 200 * 1024;
+
+  const fetchHtml = useCallback(async (text) => {
+    if (!file) return;
+    const lang = String(file.name || "").split(".").pop().toLowerCase();
+    const body = String(text ?? "");
+    let inner;
+    if (body.length <= HL_MAX) {
+      const hl = highlightCode(body, lang);
+      inner = hl === null ? escapeHtml(body) : hl;
+    } else {
+      inner = escapeHtml(body);
+    }
+    setHtml(`<pre class="code-block"><code class="language-${lang}">${inner}</code></pre>`);
+  }, [file?.path, escapeHtml]);
+
+  // 流式写入：正文在变但路径没变 → 单独重新渲染（否则界面停在第一帧）
+  const liveText = file?.live ? file.text || "" : null;
+  // 已经渲染到哪了：流式正文只会变长，记住长度就能只渲染新增的一段
+  const renderedRef = useRef(0);
+  useEffect(() => {
+    if (liveText === null) return;
+    // 换文件了（或不是流式）：从头渲染
+    if (liveText.length < renderedRef.current) renderedRef.current = 0;
+    const from = renderedRef.current;
+    if (from === liveText.length) return;
+    let alive = true;
+    // 节流：正文可能一秒钟推来几十次，逐次渲染会拖慢界面。
+    // 120ms 是权衡：比 90ms 少一半的渲染次数，又不至于让肉眼觉得卡。
+    const timer = setTimeout(async () => {
+      if (!alive) return;
+      await fetchHtml(liveText);
+      if (alive) renderedRef.current = liveText.length;
+    }, 120);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveText]);
+
+  // 流式追加时自动滚到底部：跟着代码一起"长"
+  // 用户主动往上翻就不跟随了（stickRef 变 false），免得抢走阅读位置
+  useEffect(() => {
+    if (liveText === null) return;
+    const el = scrollRef.current;
+    if (!el || !stickRef.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [liveText, html]);
+
+  // 监听滚动：判断用户是否还贴着底部
+  const onCodeScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+    stickRef.current = gap < 40;
+  };
+
+  useEffect(() => {
+    if (!file) return;
+    // 换文件了：重新贴着底部跟随
+    stickRef.current = true;
+    fetchHtml(file.text || "");
+    // 打开即诊断：先给个提示，再把 LSP 结果填进来
+    setMsg("诊断中…");
+    (async () => {
+      const r = await ask("lsp", { action: "diagnostics", file: file.path, text: file.text || "" });
+      const out = r?.data?.result;
+      const items = (out && out.items) || [];
+      const mapped = items
+        .map((d) => ({
+          line: ((d.range && d.range.start && d.range.start.line) || 0) + 1,
+          severity: d.severity === 1 ? "error" : d.severity === 2 ? "warning" : "info",
+          message: d.message || "",
+        }))
+        .filter((d) => d.line > 0);
+      setDiags(mapped);
+      setMsg(mapped.length ? mapped.length + " 条诊断" : "");
+      setTimeout(() => setMsg(""), 2500);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file?.path]);
+
+  /** 当前光标在代码里的绝对偏移 + 行列（1-based） */
+  const caret = () => {
+    const pre = ref.current;
+    if (!pre) return null;
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    const range = sel.getRangeAt(0);
+    if (!pre.contains(range.startContainer)) return null;
+    const before = range.cloneRange();
+    before.selectNodeContents(pre);
+    before.setEnd(range.startContainer, range.startOffset);
+    const text = before.toString();
+    const offset = text.length;
+    const upto = (pre.innerText || "").slice(0, offset);
+    const line = upto.split("\n").length;
+    const col = offset - upto.lastIndexOf("\n");
+    return { offset, line, col };
+  };
+
+  /** 鼠标位置 → 行列（用于悬停） */
+  const pointToPos = (x, y) => {
+    const pre = ref.current;
+    if (!pre) return null;
+    let range = null;
+    if (document.caretRangeFromPoint) range = document.caretRangeFromPoint(x, y);
+    if (!range) return null;
+    const before = range.cloneRange();
+    before.selectNodeContents(pre);
+    before.setEnd(range.startContainer, range.startOffset);
+    const offset = before.toString().length;
+    const upto = (pre.innerText || "").slice(0, offset);
+    return { offset, line: upto.split("\n").length, col: offset - upto.lastIndexOf("\n") };
+  };
+
+  const doHover = async (x, y) => {
+    const pos = pointToPos(x, y);
+    if (!pos || !file) return setHover(null);
+    const r = await ask("lsp", { action: "hover", file: file.path, line: pos.line, column: pos.col });
+    const res = r?.data?.result;
+    const val = res?.result?.contents?.value || res?.contents?.value || (typeof res?.contents === "string" ? res.contents : "");
+    if (!val) return setHover(null);
+    setHover({ x, y, text: val });
+  };
+
+  const doDefinition = async () => {
+    const pos = caret();
+    if (!pos || !file) return;
+    const r = await ask("lsp", { action: "definition", file: file.path, line: pos.line, column: pos.col });
+    const res = r?.data?.result;
+    const out = res?.result ?? res;
+    const loc = Array.isArray(out) ? out[0] : out;
+    if (!loc) return setMsg("没有找到定义");
+    const uri = loc.targetUri || loc.uri || "";
+    const line = (loc.targetRange || loc.range)?.start?.line ?? 0;
+    const path = decodeURIComponent(String(uri).replace(/^file:\/\/\/?/, "")).replace(/\//g, "\\");
+    const rd = await ask("readFile", { path });
+    if (!rd?.data) return setMsg("无法打开定义所在文件");
+    await ask("fileOpen", { path });
+    if (onOpenFile) onOpenFile({ path, name: path.split(/[\\/]/).pop(), text: rd.data.text || "", tooBig: false, line: line + 1 });
+  };
+
+  const doCompletion = async () => {
+    const pos = caret();
+    if (!pos || !file) return;
+    const r = await ask("lsp", { action: "completion", file: file.path, line: pos.line, column: pos.col });
+    const res = r?.data?.result;
+    const out = res?.result ?? res;
+    const items = Array.isArray(out) ? out : out?.items || [];
+    if (!items.length) return setMsg("没有补全项");
+    const sel = window.getSelection();
+    const rect = sel && sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : null;
+    setComps({
+      x: rect ? rect.left : 120,
+      y: rect ? rect.bottom + 4 : 120,
+      items: items.slice(0, 50).map((it) => ({ label: it.label, insert: it.insertText || it.label, detail: it.detail || "" })),
+    });
+  };
+
+  const insertCompletion = (it) => {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount) {
+      const range = sel.getRangeAt(0);
+      range.deleteContents();
+      const node = document.createTextNode(it.insert);
+      range.insertNode(node);
+      range.setStartAfter(node);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    setComps(null);
+  };
+
+  const runDiagnostics = useCallback(async (text) => {
+    if (!file) return;
+    const r = await ask("lsp", { action: "diagnostics", file: file.path, text });
+    const out = r?.data?.result;
+    const items = (out && out.items) || [];
+    const mapped = items.map((d) => {
+      const sev = d.severity === 1 ? "error" : d.severity === 2 ? "warning" : "info";
+      const line = (d.range?.start?.line ?? 0) + 1;
+      return { line, severity: sev, message: d.message || "" };
+    }).filter((d) => d.line > 0);
+    setDiags(mapped);
+  }, [file?.path]);
+
+  const save = async () => {
+    if (!ref.current) return;
+    const text = (ref.current.innerText || "").replace(/\u00a0/g, " ");
+    const r = await ask("fileSave", { text });
+    const ok = r?.data?.ok;
+    setMsg(ok ? "已保存" : "保存失败：" + (r?.data?.error || "未知错误"));
+    setTimeout(() => setMsg(""), 1500);
+    if (ok) {
+      await fetchHtml(text);
+      runDiagnostics(text);   // 保存后自动诊断（对应 C# 的 ScheduleDiagnostics）
+    }
+  };
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); }
+      if ((e.ctrlKey || e.metaKey) && e.key === " ") { e.preventDefault(); doCompletion(); }
+      if (e.key === "F12") { e.preventDefault(); doDefinition(); }
+      if (e.key === "Escape") { setComps(null); setHover(null); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  if (!file) {
+    return <div className="empty" style={{ padding: 16, textAlign: "center" }}>在「文件」里点一个文件，代码会显示在这里</div>;
+  }
+
+  return (
+    <>
+      <div className="pane-tools">
+        <span className="pane-file" title={file.path}>{file.name}</span>
+        {file.live ? (
+          <span className="live-badge" title="AI 正在写入这个文件，内容会实时刷新">
+            <span className="live-dot" />实时生成中
+          </span>
+        ) : null}
+        <span className={"hint" + (msg.startsWith("保存失败") ? " bad" : "")}>
+          {msg || (file.line ? "第 " + file.line + " 行 · 可直接编辑" : "直接改 · Ctrl+S 保存 · Ctrl+Space 补全 · F12 跳转")}
+        </span>
+      </div>
+      <div className="pane-scroll code-scroll-wrap" ref={scrollRef} onScroll={onCodeScroll}>
+        {diags.length ? (
+          <div className="code-gutter">
+            {diags.map((d, i) => (
+              <span
+                key={i}
+                className={"gut-mark " + d.severity}
+                style={{ top: (d.line - 1) * 20 }}
+                title={d.severity + " 第 " + d.line + " 行: " + d.message}
+              />
+            ))}
+          </div>
+        ) : null}
+        {file.tooBig ? (
+          <div className="empty">文件超过 512KB，暂不支持编辑</div>
+        ) : (
+          <pre
+            ref={ref}
+            className="code-pre code-hl code-live"
+            contentEditable
+            suppressContentEditableWarning
+            spellCheck={false}
+            onBlur={save}
+            onMouseMove={(e) => {
+              if (hoverTimer.current) clearTimeout(hoverTimer.current);
+              const { clientX, clientY } = e;
+              hoverTimer.current = setTimeout(() => doHover(clientX, clientY), 600);
+            }}
+            onMouseLeave={() => { setHover(null); if (hoverTimer.current) clearTimeout(hoverTimer.current); }}
+            onMouseDown={(e) => { if (e.ctrlKey) { e.preventDefault(); } }}
+            onClick={(e) => { if (e.ctrlKey) doDefinition(); }}
+            onKeyDown={(e) => {
+              if (e.key === "Tab") { e.preventDefault(); document.execCommand("insertText", false, "    "); }
+            }}
+            dangerouslySetInnerHTML={{ __html: html }}
+          />
+        )}
+      </div>
+      {diags.length ? (
+        <div className="code-diag-list">
+          {diags.slice(0, 12).map((d, i) => (
+            <div key={i} className={"code-diag " + d.severity}>
+              <span className="code-diag-pos">第 {d.line} 行</span>
+              <span className="code-diag-msg">{d.message}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {hover ? (
+        <div className="lsp-hover" style={{ left: Math.min(hover.x, window.innerWidth - 460), top: hover.y + 14 }}>
+          <pre>{hover.text.slice(0, 1200)}</pre>
+        </div>
+      ) : null}
+      {comps ? (
+        <div className="lsp-comps" style={{ left: Math.min(comps.x, window.innerWidth - 320), top: comps.y }}>
+          {comps.items.map((it, k) => (
+            <button key={k} className="lsp-comp" onClick={() => insertCompletion(it)} title={it.detail}>
+              <span className="lsp-comp-label">{it.label}</span>
+              <span className="lsp-comp-detail">{it.detail}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+
+/** 环形计量盘粒子流：各弧段末端沿切向发射能量微粒，绕环漂移、相位闪烁，
+ *  密度随模型占比加权；粒子被束缚在弧带附近，飘出环带即消亡。
+ *  （上限 ~40 粒、30fps 节流、页面隐藏暂停、reduced-motion 静帧） */
+function DialParticles({ segs }) {
+  const ref = useRef(null);
+  const segsRef = useRef(segs);
+  segsRef.current = segs;
+
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return;
+    const ctx = cv.getContext("2d");
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let raf = 0;
+    let last = 0;
+    let stop = false;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const parts = [];
+    const RADIUS = 52 / 148; // 弧半径（viewBox 148 归一化）
+    const CIRC = 2 * Math.PI * 52;
+    // 按占比加权随机选一段，从其弧端沿切向发射
+    const spawn = () => {
+      const segsNow = segsRef.current || [];
+      if (!segsNow.length) return;
+      const total = segsNow.reduce((a, s) => a + s.pct, 0) || 1;
+      let pick = Math.random() * total;
+      let seg = segsNow[0];
+      for (const s of segsNow) {
+        pick -= s.pct;
+        if (pick <= 0) { seg = s; break; }
+      }
+      const endA = ((seg.off + seg.len) / CIRC) * Math.PI * 2; // 弧端极角（3 点钟起，顺时针）
+      const a = endA + (Math.random() - 0.5) * 0.14;
+      const rr = RADIUS + (Math.random() - 0.5) * 0.055;
+      const speed = 0.005 + Math.random() * 0.011;
+      parts.push({
+        x: 0.5 + rr * Math.cos(a),
+        y: 0.5 + rr * Math.sin(a),
+        vx: -Math.sin(a) * speed, // 顺时针切向初速
+        vy: Math.cos(a) * speed,
+        r: 0.35 + Math.random() * 0.85,
+        life: 1,
+        decay: 0.016 + Math.random() * 0.02,
+        ph: Math.random() * Math.PI * 2,
+        hue: seg.hue,
+      });
+    };
+    const draw = (t) => {
+      if (stop) return;
+      if (!reduced && t - last < 33) {
+        raf = requestAnimationFrame(draw);
+        return;
+      }
+      last = t;
+      const w = cv.clientWidth || 10;
+      const h = cv.clientHeight || 10;
+      if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+        cv.width = Math.round(w * dpr);
+        cv.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      const segsNow = segsRef.current || [];
+      const cap = Math.min(40, segsNow.length * 12);
+      ctx.clearRect(0, 0, w, h);
+      if (!reduced && segsNow.length && parts.length < cap) {
+        spawn();
+        if (Math.random() < 0.55 && parts.length < cap) spawn();
+      }
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const q = parts[i];
+        q.ph += 0.2;
+        // 速度向切向收敛：粒子沿环带绕行而非飞散
+        const dx = q.x - 0.5;
+        const dy = q.y - 0.5;
+        const dist = Math.hypot(dx, dy) || 1;
+        q.vx += (-dy / dist * 0.014 - q.vx) * 0.055;
+        q.vy += (dx / dist * 0.014 - q.vy) * 0.055;
+        q.x += q.vx;
+        q.y += q.vy;
+        q.life -= q.decay;
+        if (q.life <= 0 || dist > RADIUS + 0.1) {
+          parts.splice(i, 1);
+          continue;
+        }
+        const tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(q.ph));
+        ctx.beginPath();
+        ctx.arc(q.x * w, q.y * h, q.r, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(${q.hue}, 85%, 44%, ${0.65 * q.life * tw})`;
+        ctx.fill();
+      }
+      if (!reduced) raf = requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+    const vis = () => {
+      if (document.hidden) cancelAnimationFrame(raf);
+      else if (!reduced && !stop) raf = requestAnimationFrame(draw);
+    };
+    document.addEventListener("visibilitychange", vis);
+    return () => {
+      stop = true;
+      cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", vis);
+    };
+  }, []);
+
+  return <canvas ref={ref} className="ov-dial-spark" aria-hidden="true" />;
+}
+
+/** 概览：点击「概览」按钮原位展开为悬浮数据卡（FLIP 内联 px + 科技感粒子面板） */
+function OverviewCard({ cards, from, onClose }) {
+  const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+  const cardRef = useRef(null);
+  const [data, setData] = useState(null);
+
+  useEffect(() => {
+    if (cardRef.current) void cardRef.current.offsetWidth; // 强制静默态提交
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => setOpen(true));
+    });
+    const onKey = (e) => e.key === "Escape" && beginClose();
+    window.addEventListener("keydown", onKey);
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      window.removeEventListener("keydown", onKey);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const beginClose = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    if (!from) {
+      onClose();
+      return;
+    }
+    setClosing(true);
+    setOpen(false);
+    setTimeout(onClose, 460);
+  }, [from, onClose]);
+
+  // 用量数据：宿主就绪走 bridge，未就绪用「按模型名种子」的稳定演示数据
+  useEffect(() => {
+    const load = () => ask("usageStats").then((r) => r?.data && setData(r.data));
+    load();
+    const timer = setInterval(load, 3000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const seed = (s) => {
+    let h = 7;
+    for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) % 9973;
+    return h;
+  };
+  const mock = (() => {
+    const rows = (cards || []).map((c) => {
+      const v = 8 + (seed(c.id || c.name) % 130); // K
+      return { name: c.name, total: v + "K", v };
+    });
+    const sum = rows.reduce((a, b) => a + b.v, 0) || 1;
+    rows.forEach((b) => {
+      b.width = Math.max(4, Math.round((b.v / sum) * 100));
+      b.share = Math.round((b.v / sum) * 100) + "%";
+    });
+    return { rows, sum };
+  })();
+
+  const fmt = (n) => {
+    const v = Number(n) || 0;
+    if (v >= 1_000_000) return (v / 1_000_000).toFixed(2) + "M";
+    if (v >= 1000) return (v / 1000).toFixed(1) + "K";
+    return String(v);
+  };
+  const live = !!data?.hasData;
+  const today = data?.today || { total: 0, input: 0, output: 0, requests: 0 };
+  const bars = live
+    ? (data.agents || []).map((a) => ({
+        name: a.name,
+        total: fmt(a.tokens),
+        v: a.tokens,
+        width: Math.max(3, a.share || 0),
+        share: (a.share || 0).toFixed(1) + "%",
+        tokensText: fmt(a.tokens) + " tokens",
+        // 思维链 token：推理模型的思考按输出计费，
+        // 占比高说明钱主要花在"想"上而不是"写"上。
+        thinking: Number(a.thinking || 0),
+      }))
+    : mock.rows;
+  const totalText = live ? fmt(today.total) : (mock.sum >= 1000 ? (mock.sum / 1000).toFixed(2) + "K" : String(mock.sum));
+  const thinkTotal = Number(today.thinking || data?.thinkingTotal || 0);
+  const subtitle = live
+    ? `今日 ${today.requests} 次请求 · 输入 ${fmt(today.input)} / 输出 ${fmt(today.output)}` +
+      (thinkTotal > 0 ? ` · 其中思维链 ${fmt(thinkTotal)}` : "") +
+      (data?.estimated ? " · 按字符估算" : "")
+    : "还没有用量数据 · 发一条消息后这里开始统计";
+  const HUES = [188, 152, 262, 42, 328, 210];
+  const delta = live ? Number(data?.deltaPct || 0) : 0;
+  const [ts, setTs] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setTs(new Date()), 3000);
+    return () => clearInterval(t);
+  }, []);
+
+  // 环形计量盘分段：各模型按占比分配弧长（留 3px 段间隙）
+  const R = 52;
+  const CIRC = 2 * Math.PI * R;
+  const segs = (() => {
+    const vals = bars.map((b, i) => ({ pct: Math.max(2, b.width || 0), hue: HUES[i % HUES.length] }));
+    const sum = vals.reduce((a, s) => a + s.pct, 0) || 1;
+    let acc = 0;
+    return vals.map((s) => {
+      const len = Math.max(5, (s.pct / sum) * CIRC - 3);
+      const seg = { ...s, len, off: acc };
+      acc += (s.pct / sum) * CIRC;
+      return seg;
+    });
+  })();
+
+  // 高度贴合内容：固定高会在 body 下方留下大片空白。在展开宽度下实测内容
+  // 自然高度（useLayoutEffect 保证测量发生在绘制前，静默态不闪动），行数变化时重测
+  const [natH, setNatH] = useState(0);
+  useLayoutEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+    const prevW = el.style.width;
+    const prevH = el.style.height;
+    el.style.width = Math.min(400, (window.innerWidth || 1200) * 0.9) + "px";
+    el.style.height = "auto";
+    const h = el.offsetHeight;
+    el.style.width = prevW;
+    el.style.height = prevH;
+    setNatH((old) => (old === h ? old : h));
+  }, [bars.length]);
+
+  // FLIP 几何：布局一次到位（固定最终矩形），生长动画全靠 GPU 合成的 transform——
+  // 静默态把整卡压缩回按钮矩形（origin 左下角），展开即向「右上斜向」长大，缩回互为逆过程
+  let style;
+  let startT = "none";
+  if (from) {
+    const vw = window.innerWidth || 1200;
+    const vh = window.innerHeight || 800;
+    const w = Math.min(400, vw * 0.9);
+    const h = Math.min(natH || 226, vh * 0.84); // 展开高 = 内容自然高，不留底部空白
+    const left = Math.max(12, Math.min(from.left, vw - w - 12));
+    const top = Math.max(12, Math.min(from.top - h + 6, vh - h - 12)); // 向上生长，空间不够再下压
+    style = { left, top, width: w, height: h };
+    startT = `translate(${from.left - left}px, ${from.top + from.height - (top + h)}px) scale(${from.width / w}, ${from.height / h})`;
+    // 圆角补偿：静默态压扁后要正好渲染出按钮的 12px 圆角（水平/垂直缩放比不同，用 slash 语法分别除）；
+    // 展开态圆角与外层框架大卡（.grid，r-lg=18px）一模一样
+    style.borderRadius = open
+      ? "var(--r-lg)"
+      : `${(12 / (from.width / w)).toFixed(2)}px / ${(12 / (from.height / h)).toFixed(2)}px`;
+  }
+
+  return (
+    <div className={"ov-mask" + (closing ? " closing" : "")} onClick={beginClose}>
+      <div
+        ref={cardRef}
+        className={"ov-card" + (open ? " open" : "")}
+        style={{ ...style, transform: open ? "none" : startT, transformOrigin: "left bottom" }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* 静默态镜像层：与信号图标按钮外观完全一致，实现按钮原地长大的无感顶替 */}
+        <span className="ov-ghost" aria-hidden="true">
+          <svg className="sig-ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="1.6" y="9.6" width="2.6" height="4.4" rx="1.3" fill="currentColor" />
+            <rect x="6.7" y="6.4" width="2.6" height="7.6" rx="1.3" fill="currentColor" />
+            <rect x="11.8" y="3.2" width="2.6" height="10.8" rx="1.3" fill="currentColor" />
+          </svg>
+        </span>
+
+        <header className="ov-head">
+          <span className="ov-title">TOKENS 计量</span>
+          <span className={"ov-live" + (live ? "" : " off")}>
+            <i aria-hidden="true" />{live ? "LIVE" : "暂无数据"}
+          </span>
+          <button className="x ov-x" onClick={beginClose} title="关闭">✕</button>
+        </header>
+
+        <div className="ov-body">
+          {/* 左：环形计量盘（60 刻度环 + 各模型分段弧 + 弧端粒子流 + 环心读数） */}
+          <div className="ov-dial" aria-hidden="true">
+            <svg viewBox="0 0 148 148">
+              <g className="ov-ticks">
+                {Array.from({ length: 60 }, (_, i) => {
+                  const a = (i * 6 * Math.PI) / 180;
+                  const r1 = i % 5 === 0 ? 69 : 71;
+                  const r2 = 74;
+                  return (
+                    <line
+                      key={i}
+                      x1={74 + r1 * Math.sin(a)}
+                      y1={74 - r1 * Math.cos(a)}
+                      x2={74 + r2 * Math.sin(a)}
+                      y2={74 - r2 * Math.cos(a)}
+                    />
+                  );
+                })}
+              </g>
+              <g className="ov-arcs">
+                {segs.map((s, i) => (
+                  <circle
+                    key={i}
+                    cx="74"
+                    cy="74"
+                    r={R}
+                    fill="none"
+                    stroke={`hsl(${s.hue}, 85%, 46%)`}
+                    strokeWidth="10"
+                    strokeDasharray={`${s.len} ${CIRC - s.len}`}
+                    strokeDashoffset={-s.off}
+                    strokeLinecap="round"
+                  />
+                ))}
+              </g>
+            </svg>
+            <DialParticles segs={segs} />
+            <div className="ov-hub">
+              <div className="ov-big">{totalText}</div>
+              <div className="ov-hublabel">TOKENS · 今日</div>
+              {data?.yesterday?.total > 0 ? (
+                <div className={"ov-delta " + (delta >= 0 ? "up" : "down")}>
+                  {delta >= 0 ? "▲" : "▼"} {Math.abs(delta)}% 较昨日
+                </div>
+              ) : (
+                <div className="ov-delta flat">{live ? "今日累计" : "等待数据"}</div>
+              )}
+            </div>
+          </div>
+
+          {/* 右：模型清单（图例 + 名称 + 大占比 + 细进度条） */}
+          <div className="ov-list">
+            {bars.map((b, i) => {
+              const hue = HUES[i % HUES.length];
+              const pct = Math.max(3, Math.min(100, b.width || 0));
+              return (
+                <div className="ov-row" key={b.name} style={{ animationDelay: 400 + i * 60 + "ms" }}>
+                  <div className="ov-rowtop">
+                    <span className="ov-legend" style={{ "--h": hue }} />
+                    <span className="ov-name">{b.name}</span>
+                    <span className="ov-tokens">
+                      {b.tokensText || b.total || ""}
+                      {b.thinking > 0 ? (
+                        <span className="ov-think" title="思维链 token（推理模型的思考，按输出计费）">
+                          思 {fmt(b.thinking)}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="ov-pct">{b.share}</span>
+                  </div>
+                  <div className="ov-trackbox">
+                    <div className="ov-track">
+                      <div className="ov-fill" style={{ width: pct + "%", "--h": hue }} />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            {!bars.length && <div className="ov-empty">暂无模型用量数据</div>}
+          </div>
+        </div>
+
+        <footer className="ov-foot">
+          <span>{subtitle}</span>
+          <span className="ov-time">UPDATED {ts.toLocaleTimeString("zh-CN", { hour12: false })}</span>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+
+/** 身份库（独立面板）：身份卡 = 一段可复用的角色设定 */
+function IdentityPanel({ onClose, onRefresh }) {
+  const [zoomCard, setZoomCard] = useState(null);   // 原地展开的卡片
+  const [zoomOpen, setZoomOpen] = useState(false);  // 两段式：先出现在原位，再放大
+  const [zoomRule, setZoomRule] = useState("");     // 卡片里直接改的规则文档
+  const [zoomSkill, setZoomSkill] = useState("");   // 卡片里直接改的 skill 列表
+  const [zoomRect, setZoomRect] = useState(null);   // 动画起点（卡片矩形）
+  const [refreshing, setRefreshing] = useState(false); // 正在从磁盘刷新（按钮图标转圈）
+  const [syncMsg, setSyncMsg] = useState("");
+  const [cards, setCards] = useState([]);
+  const [name, setName] = useState("");
+  const [rules, setRules] = useState("");   // 规则文档内容
+  const [docNames, setDocNames] = useState([]);  // 已导入的规则文档文件名
+  const [skill, setSkill] = useState("");       // 手动输入/已选 skill（逗号分隔）
+  const [localSkills, setLocalSkills] = useState([]); // 本机扫描到的 skill
+  const [msg, setMsg] = useState("");
+  const [editing, setEditing] = useState(null);        // 正在编辑的身份卡（null=新建）
+
+  // 与「新建团队」完全同款的一套：按钮 → 卡片 → 按钮
+  const [creating, setCreating] = useState(false);
+  const [cardOpen, setCardOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [btnRect, setBtnRect] = useState(null);
+  const btnRef = useRef(null);
+  const cardRef = useRef(null);
+
+  const load = useCallback(async () => {
+    const r = await ask("identityCards");
+    const raw = r?.data?.items || [];
+    setCards(raw.map((x) => ({ id: x.Id || x.id, name: x.Name || x.name || "未命名", prompt: x.Prompt || x.prompt || "" })));
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  const loadSkills = async () => {
+    try {
+      const list = await window.agentTeams?.skills?.list?.([]);
+      const arr = Array.isArray(list) ? list : [];
+      setLocalSkills(arr);
+      return arr;
+    } catch {
+      setLocalSkills([]);
+      return [];
+    }
+  };
+
+  // 重新扫描 skill（新放进目录的、刚导入的，点一下就能看到）
+  const refreshSkills = async () => {
+    const arr = await loadSkills();
+    setMsg("已刷新：" + arr.length + " 个 skill");
+    setTimeout(() => setMsg(""), 2000);
+  };
+
+  // 把已存的设定拆回「规则文档 / Skill」，供编辑时回填
+  const parseCardPrompt = (raw) => {
+    const text = String(raw || "");
+    const skills = [...text.matchAll(/## Skill: ([^\n]+)/g)].map((m) => m[1].trim());
+    const m = text.match(/## 规则文档\n([\s\S]*?)(?=\n## Skill: |$)/);
+    if (m) return { rules: m[1].trim(), skill: skills.join(", ") };
+    if (skills.length) return { rules: "", skill: skills.join(", ") };
+    return { rules: text.trim(), skill: "" };
+  };
+
+  const startEdit = (card) => {
+    const parsed = parseCardPrompt(card.prompt);
+    setEditing(card);
+    setName(card.name);
+    setRules(parsed.rules);
+    setDocNames(parsed.rules ? ["已有规则文档"] : []);
+    setSkill(parsed.skill);
+    setMsg("");
+    loadSkills();
+    const r = btnRef.current?.getBoundingClientRect?.();
+    if (r) setBtnRect({ left: r.left, top: r.top, width: r.width, height: r.height });
+    setCreating(true);
+  };
+
+  const startCreate = () => {
+    setEditing(null);
+    setName(""); setRules(""); setDocNames([]); setSkill(""); setMsg("");
+    loadSkills();
+    const r = btnRef.current?.getBoundingClientRect?.();
+    if (r) setBtnRect({ left: r.left, top: r.top, width: r.width, height: r.height });
+    setCreating(true);
+  };
+  useEffect(() => {
+    if (!creating) { setCardOpen(false); return; }
+    const t = setTimeout(() => setCardOpen(true), 20);
+    return () => clearTimeout(t);
+  }, [creating]);
+  const closeMorph = () => {
+    setClosing(true);
+    setCardOpen(false);
+    setTimeout(() => { setCreating(false); setClosing(false); }, 420);
+  };
+
+  // 导入文本文件到某个字段（规则文档 / skill）
+  const importInto = async (kind) => {
+    const fsApi = window.agentTeams?.fs;
+    if (!fsApi?.pickFile) { setMsg("当前环境不支持选文件"); return; }
+    const paths = await fsApi.pickFile({ multi: kind === "skill" });
+    if (!paths || !paths.length) return;
+    for (const p of paths) {
+      const r = await fsApi.readText(p);
+      if (!r?.ok) { setMsg(r?.error || "读取失败"); return; }
+      if (kind === "rules") {
+        setRules((prev) => (prev ? prev + "\n\n" : "") + r.text.trim());
+        setDocNames((prev) => (prev.includes(r.name) ? prev : [...prev, r.name]));
+      } else {
+        // skill：把一个文件当作一个 skill 名（取文件名去扩展名），追加到逗号列表
+        const base = String(r.name || p).replace(/\.[^.]+$/, "");
+        setSkill((prev) => {
+          const items = prev.split(",").map((x) => x.trim()).filter(Boolean);
+          if (!items.includes(base)) items.push(base);
+          return items.join(", ");
+        });
+      }
+    }
+    setMsg("已导入 " + paths.length + " 个文件");
+    setTimeout(() => setMsg(""), 1500);
+  };
+
+  // 从任意位置导入 skill 文件：自动建成 ~/.dsh/skills/<name>/SKILL.md
+  const importSkill = async () => {
+    const fsApi = window.agentTeams?.fs;
+    const skApi = window.agentTeams?.skills;
+    if (!fsApi?.pickFile || !skApi?.importFiles) { setMsg("当前环境不支持导入 skill"); return; }
+    const paths = await fsApi.pickFile({ multi: true });
+    if (!paths || !paths.length) return;
+    const res = await skApi.importFiles(paths);
+    const ok = (res || []).filter((x) => x.ok).map((x) => x.name);
+    const bad = (res || []).filter((x) => !x.ok);
+    await loadSkills();
+    if (ok.length) {
+      setSkill((prev) => {
+        const items = prev.split(",").map((x) => x.trim()).filter(Boolean);
+        ok.forEach((n) => { if (!items.includes(n)) items.push(n); });
+        return items.join(", ");
+      });
+    }
+    setMsg(ok.length ? "已导入：" + ok.join("、") + (bad.length ? `（${bad.length} 个失败）` : "") : "导入失败：" + (bad[0]?.error || "未知错误"));
+    setTimeout(() => setMsg(""), 2500);
+  };
+
+  const create = async () => {
+    if (!name.trim()) { setMsg("先给身份卡起个名字"); return; }
+    // 一张卡 = 规则文档 + 每个选中 skill 的完整 SKILL.md 正文（不截断）
+    const names = skill.split(",").map((x) => x.trim()).filter(Boolean);
+    const blocks = [];
+    if (rules.trim()) blocks.push("## 规则文档\n" + rules.trim());
+    for (const n of names) {
+      const meta = localSkills.find((x) => x.name === n);
+      let body = "";
+      if (meta?.path) {
+        const r = await window.agentTeams?.fs?.readText?.(meta.path);
+        body = r?.ok ? r.text.trim() : "";
+      }
+      blocks.push(body ? "## Skill: " + n + "\n" + body : "## Skill: " + n);
+    }
+    const composed = blocks.join("\n\n");
+    if (editing) {
+      await ask("saveCard", { cardId: editing.id, name: name.trim(), prompt: composed });
+    } else {
+      await ask("saveCard", { name: name.trim(), prompt: composed });
+    }
+    setName(""); setRules(""); setDocNames([]); setSkill(""); setMsg(""); setEditing(null);
+    closeMorph();
+    load();
+  };
+  const del = async (id) => {
+    if (!(await appConfirm("删除这张身份卡？"))) return;
+    await ask("deleteCard", { cardId: id });
+    load();
+  };
+
+  // 规则文档 / SKILL.md 在磁盘上改过后，点一下把这卡重新读一遍（并回填编辑框）
+  const refreshCard = async (c, setRule, setSkill) => {
+    try {
+      const r = await ask("refreshCard", { cardId: c.id });
+      const d = r?.data || {};
+      const kb = d.bytes ? `（${Math.round(d.bytes / 1024)} KB）` : "";
+      const fresh = await ask("identityCards");
+      const hit = (fresh?.data?.items || []).find((x) => (x.Id || x.id) === c.id);
+      if (hit && setRule) {
+        const p = String(hit.Prompt || hit.prompt || "");
+        const rm = p.match(/##\s*规则文档\n([\s\S]*?)(?=\n##\s*Skill:|$)/);
+        const sm = p.match(/##\s*Skill:\s*([^\n]+)/);
+        setRule((rm ? rm[1] : p).trim());
+        if (setSkill) setSkill(sm ? sm[1].trim() : "");
+      }
+      setMsg(`已从磁盘重新读取「${c.name}」的规则与 Skill${kb}`);
+      await load();
+    } catch (e) {
+      setMsg("刷新失败：" + String(e?.message || e).slice(0, 120));
+    }
+  };
+
+  // 卡名 → 桌面规则文档文件名（和 backend refreshCard 的映射保持一致）
+  const RULE_FILE_OF = {
+    后端: "java-springboot-backend.md",
+    前端: "vue-frontend.md",
+    测试: "springboot-vue-testing.md",
+    负责人: "springboot-vue-lead.md",
+  };
+
+  // 几何：按钮矩形 ↔ 居中的卡片矩形
+  const vw = window.innerWidth || 1200;
+  const vh = window.innerHeight || 800;
+  const cw = Math.min(560, vw * 0.86);
+  const ch = Math.min(420, vh * 0.8);
+  const cardRect = {
+    left: Math.max(12, (vw - cw) / 2),
+    top: Math.max(12, (vh - ch) / 2),
+    width: cw,
+    height: ch,
+  };
+  const shrink = closing || !cardOpen;
+  const from = btnRect || cardRect;
+  const geo = {
+    position: "fixed",
+    boxSizing: "border-box",
+    margin: 0,
+    padding: shrink ? 0 : "18px 20px",
+    left: shrink ? from.left : cardRect.left,
+    top: shrink ? from.top : cardRect.top,
+    width: shrink ? from.width : cardRect.width,
+    height: shrink ? from.height : cardRect.height,
+    borderRadius: shrink ? 12 : 14,
+    zIndex: 80,
+    overflow: "hidden",
+  };
+
+  return (
+    <div className="sheet-mask" onClick={onClose}>
+      <div className="sheet wide" style={{ height: "min(680px, 86vh)" }} onClick={(e) => e.stopPropagation()}>
+        <header className="sheet-head">
+          <span>身份库（{cards.length}）</span>
+          <button className="x" onClick={onClose}>✕</button>
+        </header>
+        <div className="sheet-body">
+          <section>
+            <h4>现有身份卡</h4>
+            {cards.length ? (
+              <div className="id-grid">
+                {cards.map((c) => (
+                  <div
+                    className={"id-card id-card-edit" + (zoomCard && zoomCard.id === c.id ? " is-zoom-src" : "")}
+                    key={c.id}
+                    onClick={(e) => {
+                      const r = e.currentTarget.getBoundingClientRect();
+                      setZoomRect({ left: r.left, top: r.top, width: r.width, height: r.height });
+                      setZoomOpen(false);
+                      setZoomCard(c);
+                      {
+                        const p = String(c.prompt || "");
+                        const rm = p.match(/##\s*规则文档\n([\s\S]*?)(?=\n##\s*Skill:|$)/);
+                        const sm = p.match(/##\s*Skill:\s*([^\n]+)/);
+                        setZoomRule((rm ? rm[1] : p).trim());
+                        setZoomSkill(sm ? sm[1].trim() : "");
+                      }
+                      // 展开后要能点 skill 胶囊 → 确保已扫描本机 skill
+                      if (!localSkills.length) refreshSkills();
+                      requestAnimationFrame(() => setZoomOpen(true));
+                    }}
+                    title="点击展开：规则文档 / Skill"
+                  >
+                    <span className="id-name">{c.name}</span>
+                    <span className="id-skill">
+                      {(() => {
+                        const m = String(c.prompt || "").match(/##\s*Skill:\s*([^\n]+)/);
+                        return m ? m[1].trim() : (c.prompt ? "有规则" : "空卡");
+                      })()}
+                    </span>
+                    <button
+                      className="id-del"
+                      onClick={(e) => { e.stopPropagation(); del(c.id); }}
+                      title="删除这张卡"
+                    >✕</button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="hint">还没有身份卡 —— 点下面的「＋ 新建身份」</p>
+            )}
+          </section>
+
+          <div className="nt-add-row">
+            <p className="hint">身份卡在这里统一管理；团队里只负责给成员选卡</p>
+            {!creating ? (
+              <button ref={btnRef} className="ws-pick new-team-btn" onClick={startCreate}>＋ 新建身份</button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      {zoomCard ? createPortal((
+        <div
+          className="idz-mask"
+          onClick={(e) => {
+            e.stopPropagation();          // 关键：portal 事件会沿 React 树冒泡，不拦住会把身份库一起关掉
+            setZoomOpen(false);
+            setTimeout(() => { setZoomCard(null); setZoomRect(null); }, 440);
+          }}
+        >
+          <div
+            className={"idz-card" + (zoomOpen ? " open" : " closing")}
+            style={(() => {
+              const vw = window.innerWidth, vh = window.innerHeight;
+              const w = Math.min(470, vw - 40);
+              const h = Math.min(392, vh - 40);
+              // 原地向外放大：以被点卡片的中心为锚点，向四周撑开（不是飞到屏幕正中）
+              const from = zoomRect || { left: (vw - w) / 2, top: (vh - h) / 2, width: w, height: h };
+              const cx = from.left + from.width / 2;
+              const cy = from.top + from.height / 2;
+              const left = Math.max(12, Math.min(vw - w - 12, cx - w / 2));
+              const top = Math.max(12, Math.min(vh - h - 12, cy - h / 2));
+              const target = { left, top, width: w, height: h };
+              const shrunk = !zoomRect || !zoomOpen;
+              return {
+                position: "fixed",
+                left: shrunk ? from.left : target.left,
+                top: shrunk ? from.top : target.top,
+                width: shrunk ? from.width : target.width,
+                height: shrunk ? from.height : target.height,
+                padding: shrunk ? 0 : 18,
+                borderRadius: shrunk ? 14 : 16,
+              };
+            })()}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="idz-head">
+              <span className="idz-name">{zoomCard.name}</span>
+              <button
+                className="idz-x"
+                onClick={(e) => { e.stopPropagation(); setZoomOpen(false); setTimeout(() => { setZoomCard(null); setZoomRect(null); }, 440); }}
+              >✕</button>
+            </div>
+            <div className="idz-field">
+              <span className="idz-k">规则文档</span>
+              {/* 规则文档以"文件"的形式呈现：文件名 + 大小，右边是刷新 */}
+              <div className="idz-file">
+                <span className="idz-file-ico" aria-hidden="true">📄</span>
+                <span className="idz-file-name">
+                  {RULE_FILE_OF[zoomCard.name] || `${zoomCard.name}.md`}
+                </span>
+                <span className="idz-file-size">
+                  {zoomRule.trim() ? `${(zoomRule.trim().length / 1024).toFixed(1)} KB` : "空文件"}
+                </span>
+                <button
+                  className={"idz-file-refresh" + (refreshing ? " busy" : "")}
+                  title="规则文档改过了？点一下从磁盘重新读取"
+                  disabled={refreshing}
+                  onClick={async () => {
+                    // 刷新本身几十毫秒就完了，让圈至少转够 600ms，眼睛才看得见"动了一下"
+                    const t0 = Date.now();
+                    setRefreshing(true);
+                    try {
+                      await refreshCard(zoomCard, setZoomRule, setZoomSkill);
+                    } finally {
+                      const rest = 600 - (Date.now() - t0);
+                      if (rest > 0) await new Promise((r) => setTimeout(r, rest));
+                      setRefreshing(false);
+                    }
+                  }}
+                >
+                  <span className="idz-spin" aria-hidden="true">↻</span>
+                  {refreshing ? "刷新中…" : "刷新"}
+                </button>
+              </div>
+              <textarea
+                className="idz-rule-input"
+                value={zoomRule}
+                onChange={(e) => setZoomRule(e.target.value)}
+                placeholder="粘贴或输入这个身份的规则文档"
+                rows={5}
+              />
+            </div>
+            <div className="idz-field">
+              <span className="idz-k">Skill</span>
+              <input
+                className="idz-skill-input"
+                value={zoomSkill}
+                onChange={(e) => setZoomSkill(e.target.value)}
+                placeholder="逗号分隔，如 springboot-backend"
+              />
+            </div>
+            <div className="idz-chips">
+              {localSkills.map((sk) => {
+                const on = zoomSkill.split(",").map((x) => x.trim()).includes(sk.name);
+                return (
+                  <button
+                    key={sk.name}
+                    className={"id-skill" + (on ? " on" : "")}
+                    onClick={() => {
+                      const items = zoomSkill.split(",").map((x) => x.trim()).filter(Boolean);
+                      setZoomSkill((on ? items.filter((x) => x !== sk.name) : [...items, sk.name]).join(", "));
+                    }}
+                  >{sk.name}</button>
+                );
+              })}
+            </div>
+            <div className="idz-acts">
+              <button
+                className="ws-pick sm"
+                onClick={async () => {
+                  const names = zoomSkill.split(",").map((x) => x.trim()).filter(Boolean);
+                  let bodies = "";
+                  for (const n of names) {
+                    const hit = localSkills.find((x) => x.name === n);
+                    if (!hit?.path) continue;
+                    try {
+                      const txt = await window.agentTeams.fs.readText(hit.path);
+                      const body = String(txt || "").replace(/^---[\s\S]*?---\s*/, "").trim();
+                      if (body) bodies += `\n\n### ${n}\n${body}`;
+                    } catch (e) {}
+                  }
+                  const prompt =
+                    `## 规则文档\n${zoomRule.trim()}\n\n## Skill: ${names.join(", ") || "(无)"}${bodies}`;
+                  await ask("saveCard", { cardId: zoomCard.id, name: zoomCard.name, prompt });
+                  onRefresh?.();
+                  setZoomOpen(false);
+                  setTimeout(() => { setZoomCard(null); setZoomRect(null); }, 440);
+                }}
+              >
+                保存
+              </button>
+              <button
+                className="ws-pick sm"
+                onClick={() => {
+                  setZoomOpen(false);
+                  setTimeout(() => { setZoomCard(null); setZoomRect(null); }, 440);
+                }}
+              >
+                取消
+              </button>
+              <button
+                className="ws-pick sm del"
+                onClick={async () => {
+                  const c = zoomCard;
+                  setZoomOpen(false);
+                  setTimeout(() => { setZoomCard(null); setZoomRect(null); }, 440);
+                  await del(c.id);
+                }}
+              >
+                删除
+              </button>
+            </div>
+          </div>
+        </div>
+      ), document.body) : null}
+
+      {creating ? createPortal((
+        <div
+          className="nt-mask open"
+          onClick={(e) => {
+            e.stopPropagation();   // 同上：只让卡片缩回，不关闭身份库面板
+            closeMorph();
+          }}
+        >
+          <div
+            ref={cardRef}
+            className={"new-team-card" + (cardOpen ? " open" : "") + (closing ? " closing" : "")}
+            style={geo}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="nt-ghost" aria-hidden="true">＋ 新建身份</span>
+            <div className={"nt-body" + (cardOpen ? " on" : "")}>
+              <div className="id-form">
+                <div className="row">
+                  <span>名称</span>
+                  <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：前端架构师" />
+                </div>
+                <div className="row id-form-body">
+                  <span>规则文档</span>
+                  <div className="id-doc-wrap">
+                    <button className="id-import" onClick={() => importInto("rules")}>
+                      {editing ? "导入替换" : "导入文档"}
+                    </button>
+                    {editing && rules ? (
+                      <pre className="id-doc-preview" title="当前规则文档内容">{rules}</pre>
+                    ) : null}
+                    <div className="id-doc-list">
+                      {docNames.length ? docNames.map((n) => (
+                        <span className="id-doc" key={n}>📄 {n}</span>
+                      )) : <span className="hint">还没导入（支持 .md / .txt 等文本）</span>}
+                    </div>
+                  </div>
+                </div>
+                <div className="row id-form-body">
+                  <span>Skill</span>
+                  <div className="id-skill-box">
+                    <div className="id-skill-top">
+                      <input
+                        type="text"
+                        value={skill}
+                        onChange={(e) => setSkill(e.target.value)}
+                        placeholder="可选：点下面的本机 skill，或手动输入逗号分隔的名字"
+                      />
+                      <button className="id-import" onClick={importSkill} title="从本机导入 SKILL.md">导入 Skill</button>
+                      <button className="id-import id-refresh" onClick={refreshSkills} title="重新扫描 skill 目录">刷新</button>
+                    </div>
+                    <div className="id-skill-list">
+                      {localSkills.length ? localSkills.map((sk) => {
+                        const on = skill.split(",").map((x) => x.trim()).includes(sk.name);
+                        return (
+                          <button
+                            key={sk.name}
+                            className={"id-skill" + (on ? " on" : "")}
+                            title={sk.description || sk.path}
+                            onClick={() => {
+                              const items = skill.split(",").map((x) => x.trim()).filter(Boolean);
+                              const next = on ? items.filter((x) => x !== sk.name) : [...items, sk.name];
+                              setSkill(next.join(", "));
+                            }}
+                          >{sk.name}</button>
+                        );
+                      }) : <span className="hint">本机没有扫描到 skill（~/.dsh/skills 等目录）</span>}
+                    </div>
+                  </div>
+                </div>
+                <div className="id-form-actions">
+                  <span className="hint">{msg}</span>
+                  <button className="ws-pick" onClick={closeMorph}>取消</button>
+                  <button className="send" onClick={create}>{editing ? "保存修改" : "保存"}</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      ), document.body) : null}
+    </div>
+  );
+}
+
+/** 新建团队：名称 / 头像 / 用途（提示词）/ 成员 + 每人的身份卡 */
+function NewTeamPanel({ workspace, onClose, onCreated }) {
+  const [agents, setAgents] = useState([]);
+  const [cards, setCards] = useState([]);
+  const [name, setName] = useState("");
+  const [avatar, setAvatar] = useState("👥");
+  const [prompt, setPrompt] = useState("");
+  const [picked, setPicked] = useState({});   // agentId -> cardId
+  const [msg, setMsg] = useState("");
+
+  useEffect(() => {
+    (async () => {
+      const [a, c] = await Promise.all([ask("agents"), ask("identityCards")]);
+      const list = (a?.data?.items || a?.data || []).map((x) => ({ id: x.id, name: x.name }));
+      setAgents(list);
+      const raw = c?.data?.items || [];
+      setCards(raw.map((x) => ({ id: x.Id || x.id, name: x.Name || x.name || "未命名", prompt: x.Prompt || x.prompt || "" })));
+    })();
+  }, []);
+
+  const create = async () => {
+    if (!name.trim()) { setMsg("先给团队起个名字"); return; }
+    const members = Object.keys(picked).map((agentId) => ({ agentId, cardId: picked[agentId] || "" }));
+    if (!members.length) { setMsg("至少选一个成员"); return; }
+    const r = await ask("createTeam", {
+      workspacePath: workspace?.path || "",
+      name: name.trim(),
+      avatar: avatar.trim() || "👥",
+      prompt: prompt.trim(),
+      members,
+    });
+    if (r?.data?.ok) {
+      onCreated?.();
+      onClose?.();
+    } else {
+      setMsg(r?.error || r?.data?.error || "创建失败");
+    }
+  };
+
+  return (
+    <div className="sheet-mask" onClick={onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <header className="sheet-head">
+          <span>新建团队{workspace?.name ? " · " + workspace.name : ""}</span>
+          <button className="x" onClick={onClose}>✕</button>
+        </header>
+        <div className="sheet-body">
+          <label className="row">
+            <span>头像</span>
+            <input type="text" value={avatar} onChange={(e) => setAvatar(e.target.value)} maxLength={4} style={{ width: 60 }} />
+            <span className="hint">填一个 emoji 或 1~2 个字</span>
+          </label>
+          <label className="row">
+            <span>名称</span>
+            <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="例如：前端攻坚组" />
+          </label>
+          <section>
+            <h4>这个团队用来做什么（会作为团队共享提示）</h4>
+            <textarea
+              rows={3}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder="例如：负责 Vue3 + Vite 前端重构，产出可直接运行的代码与改动说明。"
+            />
+          </section>
+          <section>
+            <h4>成员与身份卡（{Object.keys(picked).length}）</h4>
+            <div className="member-picker">
+              {agents.map((a) => (
+                <label className="pick" key={a.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <input
+                    type="checkbox"
+                    checked={Object.prototype.hasOwnProperty.call(picked, a.id)}
+                    onChange={() => {
+                      setPicked((p) => {
+                        const n = { ...p };
+                        if (Object.prototype.hasOwnProperty.call(n, a.id)) delete n[a.id];
+                        else n[a.id] = "";
+                        return n;
+                      });
+                    }}
+                  />
+                  <span style={{ minWidth: 64 }}>{a.name}</span>
+                  <select
+                    value={picked[a.id] || ""}
+                    disabled={!Object.prototype.hasOwnProperty.call(picked, a.id)}
+                    onChange={(e) => setPicked((p) => ({ ...p, [a.id]: e.target.value }))}
+                  >
+                    <option value="">（不配身份卡）</option>
+                    {cards.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              {!agents.length && <span className="hint">还没有 AI，先去 AI 页签添加</span>}
+            </div>
+          </section>
+          <div className="row">
+            <span className="hint">{msg}</span>
+            <button className="send" onClick={create}>创建团队</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** 群设置（v24.0）：名称 / 描述 / 共享提示 / 成员 */
+function GroupPanel({ onClose, onSaved }) {
+  const [cfg, setCfg] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [msg, setMsg] = useState("");
+
+  const [cards, setCards] = useState([]);
+  const [roles, setRoles] = useState({});
+
+  useEffect(() => {
+    ask("groupSettings").then((r) => {
+      if (r?.data) {
+        setCfg(r.data);
+        setRoles(Object.fromEntries(((r.data.members || []).map((x) => [x.id, x.role || ""]))));
+        setDraft({
+          name: r.data.name,
+          description: r.data.description,
+          systemPrompt: r.data.systemPrompt,
+          members: (r.data.members || []).map((x) => x.id),
+          avatar: r.data.avatar || "",
+          mode: r.data.mode || "Parallel",
+          host: r.data.host || "",
+        });
+      }
+    });
+  }, []);
+
+  const toggle = (id) => {
+    setDraft((d) => {
+      const has = d.members.includes(id);
+      return { ...d, members: has ? d.members.filter((x) => x !== id) : [...d.members, id] };
+    });
+  };
+
+  useEffect(() => {
+    ask("team").then((r) => {
+      const raw = r?.data?.cards || [];
+      setCards(raw.map((c) => ({ id: c.Id || c.id, name: c.Name || c.name || "未命名", prompt: c.Prompt || c.prompt || "" })));
+    });
+  }, []);
+
+  const save = async () => {
+    await ask("saveGroup", {
+      name: draft.name,
+      description: draft.description,
+      systemPrompt: draft.systemPrompt,
+      members: draft.members,
+      mode: draft.mode,
+      hostAgentId: draft.host || "",
+      avatar: draft.avatar || "",
+    });
+    setMsg("已保存");
+    setTimeout(() => setMsg(""), 1200);
+    onSaved?.();
+  };
+
+  const readonly = cfg?.kind === "work";
+
+  return (
+    <div className="sheet-mask" onClick={onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <header className="sheet-head">
+          <span>会话设置{cfg?.name ? " · " + cfg.name : ""}</span>
+          <button className="x" onClick={onClose}>✕</button>
+        </header>
+
+        {!draft ? (
+          <div className="empty">读取中…</div>
+        ) : (
+          <div className="sheet-body">
+            {readonly ? (
+              <p className="hint">工作区会话的名称与成员跟随源群，这里只能改共享提示。</p>
+            ) : null}
+
+            <label className="row">
+              <span>工作模式</span>
+              <select
+                value={draft.mode || "Parallel"}
+                onChange={(e) => setDraft({ ...draft, mode: e.target.value })}
+              >
+                <option value="Parallel">并行 —— 每个 AI 同时答，最快</option>
+                <option value="Sequential">串行 —— 一个接一个答，后者能看到前者</option>
+                <option value="Host">主持人 —— 成员答完，负责人汇总</option>
+                <option value="Team">团队 —— 负责人先出计划，成员按计划执行</option>
+              </select>
+            </label>
+
+            {draft.mode === "Host" || draft.mode === "Team" ? (
+              <label className="row">
+                <span>负责人</span>
+                <select
+                  value={draft.host || ""}
+                  onChange={(e) => setDraft({ ...draft, host: e.target.value })}
+                >
+                  <option value="">（默认第一个成员）</option>
+                  {(cfg?.available || [])
+                    .filter((a) => (draft.members || []).includes(a.id))
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>{a.name}</option>
+                    ))}
+                </select>
+              </label>
+            ) : null}
+
+            <label className="row">
+              <span>头像</span>
+              <input
+                type="text"
+                value={draft.avatar || ""}
+                disabled={readonly}
+                placeholder="emoji / 图片 URL / data:image"
+                onChange={(e) => setDraft({ ...draft, avatar: e.target.value })}
+              />
+            </label>
+
+            <label className="row">
+              <span>名称</span>
+              <input
+                type="text"
+                value={draft.name}
+                disabled={readonly}
+                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              />
+            </label>
+
+            <label className="row">
+              <span>描述</span>
+              <input
+                type="text"
+                value={draft.description || ""}
+                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+              />
+            </label>
+
+            <section>
+              <h4>群共享提示（拼到每个成员上下文）</h4>
+              <textarea
+                className="prompt-area"
+                value={draft.systemPrompt || ""}
+                placeholder="例如：回答尽量给出可执行步骤；涉及代码时给出完整文件路径。"
+                onChange={(e) => setDraft({ ...draft, systemPrompt: e.target.value })}
+              />
+            </section>
+
+            <section>
+              <h4>成员（{(draft.members || []).length}）</h4>
+              <div className="member-picker">
+                {(cfg?.available || []).map((a) => (
+                  <label className="pick" key={a.id}>
+                    <input
+                      type="checkbox"
+                      checked={draft.members.includes(a.id)}
+                      disabled={readonly}
+                      onChange={() => toggle(a.id)}
+                    />
+                    {a.name}
+                  </label>
+                ))}
+                {(!cfg?.available || cfg.available.length === 0) && (
+                  <span className="hint">还没有 AI</span>
+                )}
+              </div>
+            </section>
+
+            <div className="row">
+              <span className="hint">{msg}</span>
+              <button className="send" onClick={save}>保存</button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+
+/** 群聊选择弹窗：从工作区卡片直接点选群聊（点选即完成，无需跳转页签） */
+function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDeleted, onClose }) {
+  // 团队 = 群组里已分配身份卡的；群聊 = 没有身份卡的普通群；单聊 = direct
+  const isTeam = (g) =>
+    (g.kind === "group" || g.kind === "work") && (g.hasIdentity || (g.identityCount || 0) > 0);
+  const teamGroups = (groups || []).filter(isTeam);
+  const chatGroups = (groups || []).filter((g) => g.kind === "group" && !isTeam(g));
+  const workGroups = (groups || []).filter((g) => g.kind === "work" && !isTeam(g));
+  const directGroups = (groups || []).filter((g) => g.kind === "direct");
+  const hasDirect = (name) =>
+    directGroups.some((g) => g.name === name || g.name.indexOf(name) === 0);
+
+  const Row = ({ id, name, sub, onPick: pick, isCur }) => (
+    <button className={"pick-row" + (isCur ? " on" : "")} onClick={() => pick(id)}>
+      <span className="pick-name">{name}</span>
+      {sub ? <span className="pick-sub">{sub}</span> : null}
+      {isCur ? <span className="pick-cur">当前</span> : null}
+    </button>
+  );
+
+  return (
+    <div className="sheet-mask" onClick={onClose}>
+      <div className="sheet sm" onClick={(e) => e.stopPropagation()}>
+        <header className="sheet-head">
+          <span>选择要放进这个工作区的会话</span>
+          <button className="x" onClick={onClose}>✕</button>
+        </header>
+        <div className="sheet-body">
+          {/* 三列：团队 / AI / 群聊，每个条目是一张小卡片 */}
+          <div className="pick-cols">
+            <div className="pick-col">
+              <h4>团队<span className="pick-n">{teamGroups.length}</span></h4>
+              <div className="pick-tiles">
+                {teamGroups.map((g) => (
+                  <div className="pick-tile-wrap" key={g.id}>
+                    <button
+                      className={"pick-tile" + (g.id === current ? " on" : "")}
+                      onClick={() => onPick(g.id)}
+                      title={g.ws || "未加入工作区"}
+                    >
+                      <GroupAvatar members={g.avatars || []} size={26} />
+                      <span className="pt-name">{g.name}</span>
+                      <span className="pt-sub">{(g.identityCount || 0)} 卡 · {(g.members || 0)} AI</span>
+                      {g.ws ? <span className="pt-ws">{String(g.ws).split("\\").pop()}</span> : <span className="pt-ws none">未绑定</span>}
+                    </button>
+                    <button
+                      className="pick-del"
+                      title="彻底删除这个团队（含对话、工单、记忆）"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        if (!(await appConfirm(`彻底删除团队「${g.name}」？\n\n它的对话、工单、记忆都会被清空，无法恢复。`))) return;
+                        await ask("deleteGroup", { groupId: g.id });
+                        onDeleted?.();
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+                {!teamGroups.length ? <p className="hint">还没有团队</p> : null}
+              </div>
+            </div>
+
+            <div className="pick-col">
+              <h4>AI<span className="pick-n">{(agents || []).length}</span></h4>
+              <div className="pick-tiles">
+                {(agents || []).map((a) => (
+                  <button
+                    key={a.id}
+                    className="pick-tile"
+                    onClick={() => onPickAgent(a)}
+                    title={a.model || ""}
+                  >
+                    <Avatar name={a.name} src={a.avatar} />
+                    <span className="pt-name">{a.name}</span>
+                    <span className="pt-sub">{a.model || "点开新建会话"}</span>
+                  </button>
+                ))}
+                {!(agents || []).length ? <p className="hint">还没有 AI</p> : null}
+              </div>
+            </div>
+
+            <div className="pick-col">
+              <h4>群聊<span className="pick-n">{chatGroups.length}</span></h4>
+              <div className="pick-tiles">
+                {chatGroups.map((g) => (
+                  <button
+                    key={g.id}
+                    className={"pick-tile" + (g.id === current ? " on" : "")}
+                    onClick={() => onPick(g.id)}
+                  >
+                    <GroupAvatar members={g.avatars || []} size={26} />
+                    <span className="pt-name">{g.name}</span>
+                    <span className="pt-sub">{(g.members || 0)} AI · 无身份卡</span>
+                  </button>
+                ))}
+                {!chatGroups.length ? <p className="hint">还没有群聊</p> : null}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** 新建群聊（v26.1）：命名 + 勾选 AI 成员拉进群 */
+function NewGroupPanel({ onClose, onCreated }) {
+  const [name, setName] = useState("");
+  const [agents, setAgents] = useState([]);
+  const [picked, setPicked] = useState([]);
+
+  useEffect(() => {
+    ask("agents").then((r) => r?.data && setAgents(r.data));
+  }, []);
+
+  const toggle = (id) =>
+    setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+
+  const create = async () => {
+    await ask("createGroup", { name: name || "新群聊", members: picked });
+    onCreated?.();
+    onClose();
+  };
+
+  return (
+    <div className="sheet-mask" onClick={onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <header className="sheet-head">
+          <span>新建群聊</span>
+          <button className="x" onClick={onClose}>✕</button>
+        </header>
+        <div className="sheet-body">
+          <label className="row">
+            <span>群名称</span>
+            <input type="text" value={name} placeholder="例如：产品需求评审"
+                   onChange={(e) => setName(e.target.value)} />
+          </label>
+          <section>
+            <h4>拉 AI 成员进群（{picked.length}）</h4>
+            <div className="member-picker">
+              {agents.map((a) => (
+                <label className="pick" key={a.id}>
+                  <input type="checkbox" checked={picked.includes(a.id)} onChange={() => toggle(a.id)} />
+                  {a.name}
+                </label>
+              ))}
+              {agents.length === 0 && <span className="hint">还没有 AI，先去「AI」页签里新增一个</span>}
+            </div>
+          </section>
+          <div className="row">
+            <span className="hint">建好后可在「会话设置」里继续调整成员与共享提示</span>
+            <button className="send" onClick={create}>创建群聊</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** AI 管理（v24.2）：列表 + 编辑表单 */
+function AgentPanel({ onClose, pickName }) {
+  const [list, setList] = useState([]);
+  const [cur, setCur] = useState(null);
+  const [msg, setMsg] = useState("");
+  const [testing, setTesting] = useState(false);
+  const [testMsg, setTestMsg] = useState("");
+  const [fetching, setFetching] = useState(false);
+  // 厂商目录：BaseUrl / 模型两个下拉框的数据源
+  const [catalog, setCatalog] = useState([]);
+  // 当前选中的厂商 id（'' = 未匹配任何厂商 / 手动自定义）
+  const [vendor, setVendor] = useState("");
+  // 从网关实时拉到的模型列表（按厂商 id 存）
+  const [liveModels, setLiveModels] = useState({});
+  const [pulling, setPulling] = useState(false);
+
+  const load = useCallback(async () => {
+    const r = await ask("agents");
+    if (r?.data) {
+      setList(r.data);
+      // pickName：从 AI 卡「编辑」进来时，直接选中那个 AI（找不到就回落到第一个）
+      setCur((c) => c || r.data.find((a) => a.name === pickName) || r.data[0] || null);
+    }
+  }, [pickName]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // 厂商目录：只读一次
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const r = await ask("providers");
+        const ps = r?.data?.providers;
+        if (alive && Array.isArray(ps)) setCatalog(ps);
+      } catch {
+        /* 目录拿不到就退回纯文本输入 */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  /**
+   * 选中某个 AI 时，反推它属于哪个厂商（按 baseUrl 匹配）。
+   * 匹配到就把 vendor 设成该厂商，模型下拉就会只显示它的模型。
+   */
+  useEffect(() => {
+    const b = String(cur?.baseUrl ?? "").trim().replace(/\/+$/, "").toLowerCase();
+    if (!catalog.length || !b) return;
+    let hit = catalog.find((p) => String(p.baseUrl).replace(/\/+$/, "").toLowerCase() === b);
+    if (!hit) {
+      // 退一步按主机名匹配（路径可能带兼容前缀）
+      const hostOf = (u) => {
+        try {
+          return new URL(u).host.toLowerCase();
+        } catch {
+          return String(u).split("/")[0].toLowerCase();
+        }
+      };
+      const bh = hostOf(b);
+      hit = catalog.find((p) => hostOf(p.baseUrl) === bh);
+    }
+    if (hit) setVendor((v) => (v === hit.id ? v : hit.id));
+  }, [cur?.baseUrl, catalog]);
+
+  /** 当前厂商的对象 */
+  const vendorObj = useMemo(
+    () => catalog.find((p) => p.id === vendor) || null,
+    [catalog, vendor],
+  );
+
+  /**
+   * 当前可选的模型列表：
+   * 优先用从网关实时拉的（最新），没有就用目录里的。
+   */
+  const modelOptions = useMemo(() => {
+    if (!vendorObj) return [];
+    const live = liveModels[vendorObj.id];
+    if (Array.isArray(live) && live.length) {
+      return live.map((id) => {
+        const meta = vendorObj.models.find((m) => m.id === id);
+        return { id, name: meta?.name ?? id, reasoning: meta?.reasoning ?? false };
+      });
+    }
+    return vendorObj.models ?? [];
+  }, [vendorObj, liveModels]);
+
+  /**
+   * 厂商下拉分组：国产直连 / 聚合中转 / 海外直连。
+   * 靠 baseUrl 的域名判断归属，判不了就归到「其他」。
+   */
+  const vendorGroups = useMemo(() => {
+    const isCN = (u) =>
+      /(bigmodel|deepseek|moonshot|minimax|qianwen|dashscope|aliyun|volces|stepfun|baichuan|xf-yun|siliconflow|qianfan|xiaomimimo|ant-ling)/i.test(u);
+    const isAgg = (u) =>
+      /(openrouter|siliconflow|opencode|together|baseten|huggingface|cloudflare|vercel|githubcopilot|fireworks|nvidia)/i.test(u);
+    const g = { cn: [], agg: [], intl: [], other: [] };
+    for (const p of catalog) {
+      if (isCN(p.baseUrl)) g.cn.push(p);
+      else if (isAgg(p.baseUrl)) g.agg.push(p);
+      else if (/\.(ai|com|io|net|org|cn|co)\b/i.test(p.baseUrl)) g.intl.push(p);
+      else g.other.push(p);
+    }
+    return [
+      { id: "cn", label: "国产直连", items: g.cn },
+      { id: "agg", label: "聚合 / 中转", items: g.agg },
+      { id: "intl", label: "海外直连", items: g.intl },
+      { id: "other", label: "其他", items: g.other },
+    ].filter((x) => x.items.length);
+  }, [catalog]);
+
+  const blank = { id: "", name: "", baseUrl: "https://api.deepseek.com", model: "", hasKey: false,
+                  systemPrompt: "", color: "#4A6BF5", thinking: "low" };
+
+  /**
+   * 选厂商 → 自动填 BaseUrl + 切到该厂商的模型
+   * （保留同厂商内的当前模型，若不在则取第一个）
+   */
+  const pickVendor = (id) => {
+    setVendor(id);
+    const p = catalog.find((x) => x.id === id);
+    if (!p) return;
+    const live = liveModels[p.id];
+    const models =
+      Array.isArray(live) && live.length
+        ? live.map((mid) => ({ id: mid, name: p.models?.find((m) => m.id === mid)?.name ?? mid }))
+        : (p.models ?? []);
+    setCur((c) => {
+      if (!c) return c;
+      const stillThere = models.some((m) => m.id === c.model);
+      return {
+        ...c,
+        baseUrl: p.baseUrl,
+        model: stillThere ? c.model : (models[0]?.id ?? ""),
+      };
+    });
+  };
+
+  /** 选模型 → 模型名写进 cur；baseUrl 不动（已由厂商决定） */
+  const pickModel = (id) => {
+    setCur((c) => (c ? { ...c, model: id } : c));
+  };
+
+  /** 从网关实时拉模型列表（厂商上新/下架模型时用） */
+  const pullModels = async () => {
+    if (!cur?.baseUrl) return;
+    setPulling(true);
+    setTestMsg("");
+    try {
+      const r = await ask("agentModels", {
+        agentId: cur.id,
+        baseUrl: cur.baseUrl,
+        apiKey: cur.apiKey || "",
+      });
+      const d = r?.data;
+      if (d?.ok && Array.isArray(d.models) && d.models.length) {
+        const vid = vendorObj?.id ?? vendor;
+        if (vid) setLiveModels((m) => ({ ...m, [vid]: d.models }));
+        setTestMsg(
+          cur.model && !d.models.includes(cur.model)
+            ? `网关返回 ${d.models.length} 个模型，但当前模型 ${cur.model} 不在其中（可能已下架）`
+            : `网关返回 ${d.models.length} 个模型`,
+        );
+      } else {
+        setTestMsg("拉取失败：" + (d?.error || "未知原因"));
+      }
+    } catch (e) {
+      setTestMsg("拉取失败：" + String(e?.message ?? e).slice(0, 80));
+    } finally {
+      setPulling(false);
+    }
+    setTimeout(() => setTestMsg(""), 2600);
+  };
+
+  const save = async () => {
+    if (!cur) return;
+    await ask("saveAgent", {
+      agentId: cur.id,
+      name: cur.name,
+      baseUrl: cur.baseUrl,
+      model: cur.model,
+      apiKey: cur.apiKey || "",
+      systemPrompt: cur.systemPrompt,
+      color: cur.color || "#4A6BF5",
+      thinking: cur.thinking ?? "low",
+      // 头像一起存（后端 UPDATE 里以前没有 avatar 这一列，会被丢掉）
+      avatar: cur.avatar || "",
+    });
+    setMsg("已保存");
+    setTimeout(() => setMsg(""), 1200);
+    await load();
+  };
+
+  const fetchAvatar = async () => {
+    if (!cur?.id) return;
+    setFetching(true);
+    setTestMsg("");
+    // try/finally：之前没有保护，ask 一旦抛异常（后端挂了/桥断了），
+    // setFetching(false) 就不执行 → 按钮永久卡在"联网查找中…"。
+    let r = null;
+    try {
+      r = await ask("avatarResolve", { agentId: cur.id });
+    } catch (e) {
+      setTestMsg("头像抓取失败：" + String(e?.message ?? e).slice(0, 80));
+      setTimeout(() => setTestMsg(""), 2200);
+      return;
+    } finally {
+      setFetching(false);
+    }
+    const d = r?.data;
+    // ★ 后端返回的字段是 avatar（Rust 契约 BridgeHandler.cs:395），
+    //   之前后端写成 data、前端读 d.avatar → 抓到也显示不出来。
+    if (d?.ok && d.avatar) {
+      setCur((c) => (c ? { ...c, avatar: d.avatar } : c));
+      setTestMsg("头像已更新（" + (d.domain || "") + "）");
+      await load();
+    } else {
+      setTestMsg("没找到头像：" + (d?.error || d?.domain || "未知原因"));
+    }
+    setTimeout(() => setTestMsg(""), 2200);
+  };
+
+  const test = async () => {
+    if (!cur?.id) return;
+    setTesting(true);
+    setTestMsg("");
+    let r = null;
+    try {
+      r = await ask("agentTest", { agentId: cur.id });
+    } catch (e) {
+      setTestMsg("连接失败：" + String(e?.message ?? e).slice(0, 80));
+      return;
+    } finally {
+      setTesting(false);
+    }
+    const d = r?.data;
+    // 后端成功时返回 { ok, ms, reply }（**没有 status 字段**），
+    // 之前这里拼的是 "HTTP " + d.status → 成功也显示 "HTTP undefined"。
+    // 改成显示真实耗时；status 只在失败时有意义。
+    setTestMsg(
+      d?.ok
+        ? "连接正常" + (d.ms != null ? `（${d.ms}ms）` : "")
+        : "连接失败：" + (d?.error || ("HTTP " + (d?.status ?? "?"))) + (d?.body ? " " + String(d.body).slice(0, 80) : "")
+    );
+  };
+
+  const del = async () => {
+    if (!cur?.id) return;
+    if (!(await appConfirm(`删除 AI「${cur.name}」？`))) return;
+    await ask("deleteAgent", { agentId: cur.id });
+    setCur(null);
+    await load();
+  };
+
+  return (
+    <div className="sheet-mask" onClick={onClose}>
+      <div className="sheet wide" onClick={(e) => e.stopPropagation()}>
+        <header className="sheet-head">
+          <span>AI 管理（{list.length}）</span>
+          <button className="x" onClick={onClose}>✕</button>
+        </header>
+
+        <div className="agent-body">
+          <aside className="agent-list">
+            {list.map((a) => (
+              <button
+                key={a.id || a.name}
+                className={"agent-item" + (cur && cur.name === a.name && cur.baseUrl === a.baseUrl ? " on" : "")}
+                onClick={() => setCur(a)}
+              >
+                <span className="agent-dot" />
+                {a.name}
+              </button>
+            ))}
+            <button className="agent-item add" onClick={() => setCur({ ...blank })}>＋ 新建 AI</button>
+          </aside>
+
+          <div className="agent-form">
+            {!cur ? (
+              <div className="empty">选一个 AI 或新建</div>
+            ) : (
+              <>
+                <label className="row">
+                  <span>名称</span>
+                  <input type="text" value={cur.name || ""} onChange={(e) => setCur({ ...cur, name: e.target.value })} />
+                </label>
+                {/* 厂商：选了就自动填 BaseUrl，并把模型下拉切到该厂商的清单 */}
+                <label className="row">
+                  <span>厂商</span>
+                  <select
+                    value={vendor}
+                    onChange={(e) => pickVendor(e.target.value)}
+                    title="选厂商后自动填 BaseUrl 与模型清单"
+                  >
+                    <option value="">— 自定义 / 未匹配 —</option>
+                    {vendorGroups.map((g) => (
+                      <optgroup key={g.id} label={g.label}>
+                        {g.items.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.label}（{p.totalModels ?? p.models?.length ?? 0} 个模型）
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                </label>
+                <label className="row">
+                  <span>BaseUrl</span>
+                  <input
+                    type="text"
+                    value={cur.baseUrl || ""}
+                    onChange={(e) => setCur({ ...cur, baseUrl: e.target.value })}
+                    placeholder="https://api.example.com/v1"
+                  />
+                </label>
+                {/* 模型：按当前厂商过滤，同厂商的多个模型可自由切换 */}
+                <label className="row">
+                  <span>模型</span>
+                  <div className="row-model">
+                    <select
+                      value={cur.model || ""}
+                      onChange={(e) => pickModel(e.target.value)}
+                      disabled={!vendorObj || !modelOptions.length}
+                      title={vendorObj ? "同一厂商的模型可以直接在这里切换" : "先选厂商，或在下方手动填写"}
+                    >
+                      <option value="">
+                        {vendorObj ? "— 选择模型 —" : "— 选厂商后可选 —"}
+                      </option>
+                      {/* 当前模型不在清单里（自定义填的 / 厂商新上的）→ 保留它，别被下拉框吞掉 */}
+                      {cur.model && !modelOptions.some((m) => m.id === cur.model) ? (
+                        <option value={cur.model}>{cur.model}（不在清单里）</option>
+                      ) : null}
+                      {modelOptions.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name}（{m.id}）
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      className="send ghost tiny"
+                      onClick={pullModels}
+                      disabled={pulling || !cur.baseUrl}
+                      title="实时问网关要一份真实可用模型列表"
+                    >
+                      {pulling ? "拉取中…" : "从网关拉"}
+                    </button>
+                  </div>
+                </label>
+                {/* 手填模型：目录会过时，厂商新上的模型目录里可能还没有 */}
+                <label className="row">
+                  <span>模型 ID</span>
+                  <input
+                    type="text"
+                    value={cur.model || ""}
+                    onChange={(e) => setCur({ ...cur, model: e.target.value })}
+                    placeholder="也可直接手填模型 id，如 glm-5.3"
+                  />
+                </label>
+                <label className="row">
+                  <span>API Key</span>
+                  <input type="password" placeholder={cur.hasKey ? "已保存（留空不修改）" : "粘贴密钥"}
+                         value={cur.apiKey || ""} onChange={(e) => setCur({ ...cur, apiKey: e.target.value })} />
+                </label>
+                <div className="row">
+                  <span>头像</span>
+                  <div className="row-actions" style={{ marginLeft: "auto" }}>
+                    <Avatar name={cur.name} src={cur.avatar} big />
+                    <button className="send ghost tiny" onClick={fetchAvatar} disabled={fetching || !cur.id}>
+                      {fetching ? "联网查找中…" : "自动获取头像"}
+                    </button>
+                    {cur.apiKey || cur.hasKey ? null : null}
+                  </div>
+                </div>
+                <section>
+                  <h4>思考强度</h4>
+                  <div className="think-level">
+                    {[
+                      { v: "low", t: "低（默认）", d: "思维链最短，最省 token、响应最快" },
+                      { v: "medium", t: "中", d: "适度推理，复杂任务更稳" },
+                      { v: "high", t: "高", d: "深度推理，最慢最费 token" },
+                    ].map((o) => (
+                      <button
+                        key={o.v || "auto"}
+                        className={"think-opt" + ((cur.thinking ?? "low") === o.v ? " on" : "")}
+                        onClick={() => setCur({ ...cur, thinking: o.v })}
+                        title={o.d}
+                      >
+                        <b>{o.t}</b>
+                        <span>{o.d}</span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+                <section>
+                  <h4>系统提示</h4>
+                  <textarea className="prompt-area" value={cur.systemPrompt || ""}
+                            onChange={(e) => setCur({ ...cur, systemPrompt: e.target.value })} />
+                </section>
+                <div className="row">
+                  <span className="hint">
+                    {cur.id ? "密钥：" + (cur.hasKey || cur.apiKey ? "已配置" : "未配置") : "新建后保存即生效"}
+                    {testMsg ? " · " + testMsg : msg ? " · " + msg : ""}
+                  </span>
+                  <div className="row-actions">
+                    {cur.id ? (
+                      <button className="send ghost tiny" onClick={test} disabled={testing}>
+                        {testing ? "测试中…" : "测试连接"}
+                      </button>
+                    ) : null}
+                    {cur.id ? <button className="send ghost" onClick={del}>删除</button> : null}
+                    <button className="send" onClick={save}>保存</button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+/** Claw 面板（v27.0）：集成开源 claw-code（ultraworkers/claw-code，MIT）
+ *  探测版本 / 工作区快照 / 输入任务运行 / 实时输出 / 停止 */
+function DialogQueue() {
+  const [items, setItems] = useState([]);
+  useEffect(() => {
+    const timer = setInterval(async () => {
+      const r = await ask("dialogs");
+      const list = r?.data;
+      if (Array.isArray(list) && list.length > 0) {
+        setItems((prev) => prev.concat(list));
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  if (items.length === 0) return null;
+  const cur = items[0];
+  return (
+    <div className="sheet-mask" onClick={() => setItems((p) => p.slice(1))}>
+      <div className="sheet" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
+        <header className="sheet-head">
+          <span>{cur.title || "提示"}</span>
+          <button className="x" onClick={() => setItems((p) => p.slice(1))}>✕</button>
+        </header>
+        <div className="sheet-body">
+          <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{cur.message}</p>
+          <div className="row" style={{ justifyContent: "flex-end" }}>
+            <button className="send" onClick={() => setItems((p) => p.slice(1))}>知道了</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function App() {
+  const [cards, setCards] = useState(FALLBACK);
+  const [thread, setThread] = useState(null);
+  const [sidebar, setSidebar] = useState(null);
+  const [zoom, setZoom] = useState(null);
+  // 工作流程里出现「写入/修改」成功后，让文件树 + 代码面板自动重读
+  const [showFlow, setShowFlow] = useState(false);   // 工作流程看板
+  const [filesRev, setFilesRev] = useState(0);
+  const lastTouchRef = useRef("");
+  const [zoomSrc, setZoomSrc] = useState("grid"); // 放大来源表面：grid | side
+  const [stageMode, setStageMode] = useState("list"); // 固定为对话列表模式（卡片墙已去掉）
+  const [listSel, setListSel] = useState(null); // 列表模式下选中的 AI（微信式的"当前会话"）
+  // 当前会话类型：group=群聊（看全群流水）| direct=单聊（只看这个 AI）
+  const curKind = (sidebar?.items || []).find((g) => g.id === sidebar?.current)?.kind;
+  // 群聊与工作区团队都是"多成员会话"：头部显示团队名 + 成员 + 工作模式
+  const isMulti = curKind === "group" || curKind === "work";
+  const curMode = (sidebar?.items || []).find((g) => g.id === sidebar?.current)?.mode || "Parallel";
+  // 接活中的成员集合：他们的实时输出放到"执行中"卡片，不在聊天区单独占气泡
+  const workerNames = useMemo(() => {
+    const set = new Set();
+    (thread?.tickets || []).forEach((t) => {
+      const who = String(t.assignee || "").trim();
+      if (who && ["assigned", "fixing"].includes(String(t.status))) set.add(who);
+    });
+    return set;
+  }, [thread?.tickets]);
+  const curName = (sidebar?.items || []).find((g) => g.id === sidebar?.current)?.name;
+  const [from, setFrom] = useState(null);
+  const [hosted, setHosted] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showFiles, setShowFiles] = useState(false);
+  const [showTeam, setShowTeam] = useState(false);
+  const [showIdentity, setShowIdentity] = useState(false); // 身份库独立面板
+  const [stagePane, setStagePane] = useState(null); // 主区右侧面板："files" | "code" | null
+  const [codeFile, setCodeFile] = useState(null);
+  const [showTree, setShowTree] = useState(true);    // 代码模式默认并排显示文件树（占 1/3）
+  const [treePct, setTreePct] = useState(33);        // 文件栏占比（可拖动调整）
+  const splitDragRef = useRef(null);                 // 拖动中：{ startX, startPct, total }
+  const splitterRef = useRef(null);                  // 分隔条 DOM（用原生事件绑定拖动）
+  const [writeError, setWriteError] = useState("");   // 最近一次写文件失败的原因
+  const lastLivePathRef = useRef("");                 // 实时写入：上次渲染的文件
+  const lastLiveCharsRef = useRef(-1);                // 实时写入：上次渲染的字符数
+  const [codeTabs, setCodeTabs] = useState([]);   // 已打开的文件标签
+  const threadBodyRef = useRef(null);   // 消息区：新消息/思考气泡出现时自动滚到底
+  const [sbThumb, setSbThumb] = useState({ top: 0, height: 0, show: false }); // 自绘细滚动条
+  useEffect(() => {
+    const el = threadBodyRef.current;
+    if (!el) return;
+    const sync = () => {
+      const sh = el.scrollHeight, ch = el.clientHeight;
+      if (sh <= ch + 2) { setSbThumb((p) => (p.show ? { top: 0, height: 0, show: false } : p)); return; }
+      const h = Math.max(28, Math.round((ch / sh) * ch));
+      const maxTop = ch - h;
+      const top = Math.round((el.scrollTop / (sh - ch)) * maxTop);
+      setSbThumb({ top, height: h, show: true });
+    };
+    sync();
+    el.addEventListener("scroll", sync, { passive: true });
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    const t = setTimeout(sync, 120);
+    return () => { el.removeEventListener("scroll", sync); ro.disconnect(); clearTimeout(t); };
+  }, [thread?.messages?.length, listSel, curKind]);   // 代码面板当前展示的文件 { path, name, text, tooBig }
+  const [agentList, setAgentList] = useState([]);   // 侧栏 AI 页签：全部 AI
+
+  const [showOverview, setShowOverview] = useState(false);
+  const [ovFrom, setOvFrom] = useState(null); // 「概览」按钮原位矩形（FLIP 起点）
+  const [settingsFrom, setSettingsFrom] = useState(null); // 「设置」按钮原位矩形（FLIP 起点，与概览同款动效）
+  const [showGroup, setShowGroup] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [sidePage, setSidePage] = useState("home"); // 工作区页签：home | ai | chat
+  const [selKind, setSelKind] = useState(null); // 当前会话的类型：work | direct | group
+  // 工作区卡片（底层 = 绑定真实文件夹的 work 群组）：初始长条形，点击向下展开
+  // 工作区卡片：真实来源是数据库里 kind=work 且有 workspace_path 的会话（按路径去重）
+  const [wsExtra, setWsExtra] = useState(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem("at.wsExtra") || "[]");
+      return Array.isArray(s) ? s : [];
+    } catch { return []; }
+  });
+  const [wsHidden, setWsHidden] = useState(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem("at.wsHidden") || "[]");
+      return Array.isArray(s) ? s : [];
+    } catch { return []; }
+  });
+  const wsSeq = useRef(1);
+  const [openWs, setOpenWs] = useState(null); // 当前展开的工作区卡片 id
+  const [newTeamFor, setNewTeamFor] = useState(null);   // 正在为哪个工作区新建团队
+  useEffect(() => {
+    localStorage.setItem("at.wsExtra", JSON.stringify(wsExtra));
+  }, [wsExtra]);
+  useEffect(() => {
+    localStorage.setItem("at.wsHidden", JSON.stringify(wsHidden));
+  }, [wsHidden]);
+  const addWorkspace = async () => {
+    // 新建工作区 = 让用户选一个真实文件夹（AI 之后就在这个文件夹里干活）
+    let picked = null;
+    // ① Electron 原生对话框：能拿到真实绝对路径（唯一可靠的方式）
+    if (window.agentTeams?.fs?.pickFolder) {
+      const r = await window.agentTeams.fs.pickFolder();
+      if (r?.ok && r.path) picked = { path: r.path, name: r.name || r.path };
+    }
+    // ② 后端（无窗口模式拿不到系统对话框，返回 headless）
+    if (!picked) {
+      const r = await ask("pickFolder");
+      if (r?.data?.ok && r.data.path) picked = { path: r.data.path, name: r.data.name };
+    }
+    // ③ 浏览器兜底：只有文件夹名，没有盘符路径
+    if (!picked && window.showDirectoryPicker) {
+      try {
+        const dir = await window.showDirectoryPicker();
+        picked = { path: dir.name, name: dir.name };
+      } catch {
+        return; // 用户取消
+      }
+    }
+    if (!picked) return;
+    // 底层：创建绑定该文件夹的 work 群组（宿主端会落库并切换过去）
+    const created = await ask("createGroup", {
+      name: picked.name || "新工作区",
+      members: [],
+      workspacePath: picked.path,
+    });
+    wsSeq.current += 1;
+    const id = created?.data?.id || `ws-${Date.now()}`;
+    setWsHidden((list) => list.filter((p) => p !== String(picked.path || "").toLowerCase()));
+    setWsExtra((w) => {
+      const key = String(picked.path || "").toLowerCase();
+      if (w.some((x) => String(x.path || "").toLowerCase() === key)) return w;
+      return [...w, { id: "ws:" + key || id, name: picked.name || `工作区 ${wsSeq.current}`, path: picked.path }];
+    });
+    pull();
+  };
+  const [showPick, setShowPick] = useState(false); // 群聊选择弹窗（工作区卡片内「选择群聊」）
+  const [pickWs, setPickWs] = useState(null);     // 从哪个工作区点开的（决定生成哪个“团队”会话）
+  const pickGroup = (w) => {
+    setPickWs(w || null);
+    setShowPick(true);
+  };
+  const [showAgents, setShowAgents] = useState(false);
+  const [agentPick, setAgentPick] = useState(null); // 从 AI 卡「编辑」进管理面板时预选的 AI 名
+  const [aiEditOpen, setAiEditOpen] = useState(null); // AI 页签里向下展开了「编辑 / 删除」的单聊行 id
+  const [grpEditOpen, setGrpEditOpen] = useState(null); // 群聊页签里向下展开了「设置 / 删除」的群行 id
+  // 顶栏功能收纳：「⋯」菜单聚合所有面板入口，保持界面极简
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
+  // 窗口最大化状态：悬浮控制簇按钮的图标随系统状态切换（Electron IPC / WPF 桥双通道）
+  const [maxed, setMaxed] = useState(false);
+  useEffect(() => {
+    const w = window.agentTeams?.win;
+    if (w) {
+      w.state().then(setMaxed).catch(() => {});
+      // 双击拖拽区 / Win11 贴靠等系统行为改变最大化状态时同步图标
+      return onPush((m) => { if (m?.push === "win") setMaxed(!!m.data?.max); });
+    }
+    ask("win.state").then((r) => r?.data && setMaxed(!!r.data.max)).catch(() => {});
+  }, []);
+  const winCmd = (cmd) => {
+    const w = window.agentTeams?.win;
+    if (w) {
+      if (cmd === "min") w.minimize();
+      else if (cmd === "max") w.toggleMax().then((m) => typeof m === "boolean" && setMaxed(m));
+      else if (cmd === "close") w.close();
+      return;
+    }
+    ask("win." + cmd).then((r) => {
+      if (cmd === "max" && r?.data) setMaxed(!!r.data.max);
+    }).catch(() => {});
+  };
+  const toggleMax = () => winCmd("max");
+
+  // 空白处按下拖动窗口 / 双击切换最大化（WPF 无边框壳走桥命令；Electron 用控制簇的 app-region）
+  const onChromeMouseDown = (e) => {
+    if (e.button !== 0) return;
+    if (window.agentTeams) return; // Electron：拖拽交给 -webkit-app-region
+    if (e.target.closest("button, input, select, textarea, a, .card, .side, .dock, .bar-pop, .ws-card, .sheet, .float-ctrl, .ov-card, .zoom-card")) return;
+    ask("win.drag").catch(() => {});
+  };
+  const onChromeDoubleClick = (e) => {
+    if (window.agentTeams) return;
+    if (e.target.closest("button, input, select, textarea, a, .card, .side, .dock, .bar-pop, .ws-card, .sheet, .float-ctrl, .ov-card, .zoom-card")) return;
+    winCmd("max");
+  };
+  useEffect(() => {
+    if (!menuOpen) return;
+    return; // 长条不再自动收回：只允许点右侧箭头手动收起
+    const onDown = (e) => {
+      if (!menuRef.current?.contains(e.target)) setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [menuOpen]);
+
+  const pull = useCallback(async () => {
+    const [c, t, g, a] = await Promise.all([ask("cards"), ask("thread"), ask("groups"), ask("agents")]);
+    if (c?.data) setCards(c.data);
+    if (t?.data) setThread(t.data);
+    if (g?.data) setSidebar(g.data);
+    if (a?.data) setAgentList(a.data);
+  }, []);
+
+  const selectGroup = useCallback(
+    async (gid) => {
+      await ask("select", { groupId: gid });
+      await pull();
+    },
+    [pull]
+  );
+
+  // 点 AI 行：打开它已有的单聊，没有就用这个 AI 建一个（成员的 name 匹配）
+  const openDirect = useCallback(
+    async (agent) => {
+      const hit = (sidebar?.items || []).find(
+        (g) => g.kind === "direct" && (g.name === agent.name || g.name.indexOf(agent.name) === 0)
+      );
+      if (hit) {
+        tabSelRef.current.ai = hit.id;
+        await selectGroup(hit.id);
+        return;
+      }
+      const r = await ask("createGroup", { name: agent.name, members: [agent.id], kind: "direct" });
+      const gid = r?.data?.id;
+      if (gid) {
+        tabSelRef.current.ai = gid;
+        await ask("select", { groupId: gid });
+        await pull();
+      }
+    },
+    [sidebar, selectGroup, pull]
+  );
+
+  useEffect(() => {
+    if (!isHosted()) return;
+    setHosted(true);
+    pull();
+    ask("settings").then((r) => {
+      if (r?.data?.theme) document.documentElement.dataset.theme = r.data.theme;
+    });
+
+    // Electron 外壳：把主进程的推送通道接上（WebView2 模式走 postMessage，不需要）
+    if (window.agentTeams?.onPush) bindPush({ onPush: window.agentTeams.onPush });
+
+    // 服务端推送：流式输出逐字到达
+    const off = onPush((msg) => {
+      if (msg.push === "thread" && msg.data) setThread(msg.data);
+      if (msg.push === "cards" && msg.data) setCards(msg.data);
+    });
+
+    // 兜底轮询（推送断了也能恢复）
+    const timer = setInterval(pull, 4000);
+    return () => {
+      off();
+      clearInterval(timer);
+    };
+  }, [pull]);
+
+  // 列表模式：默认选中第一个成员；成员变了就纠正
+  useEffect(() => {
+    if (stageMode !== "list") return;
+    if (!cards.length) { if (listSel) setListSel(null); return; }
+    if (!cards.some((c) => c.name === listSel)) setListSel(cards[0].name);
+  }, [stageMode, cards, listSel]);
+
+  // 实时写入：AI 一边写，代码面板一边刷新（不必等文件写完）
+  useEffect(() => {
+    const lw = thread?.liveWrite;
+    if (!lw || !lw.path) return;
+    // 同一个文件、同样的长度 → 没新内容，跳过（避免重复渲染）
+    if (lw.path === lastLivePathRef.current && lw.chars === lastLiveCharsRef.current) return;
+    lastLivePathRef.current = lw.path;
+    lastLiveCharsRef.current = lw.chars;
+    const f = {
+      path: lw.path,
+      name: String(lw.path).split(/[\\/]/).pop() || lw.path,
+      text: lw.content || "",
+      live: true,
+    };
+    setCodeFile(f);
+    setCodeTabs((ts) =>
+      ts.some((t) => t.path === f.path) ? ts.map((t) => (t.path === f.path ? f : t)) : [...ts, f],
+    );
+    setStagePane("code");
+  }, [thread?.liveWrite]);
+
+  // 分隔条拖动：在 document 上做事件委托（不依赖 ref 时机），拖动时直接改 DOM 宽度
+  useEffect(() => {
+    let drag = null;
+    const onDown = (e) => {
+      const handle = e.target.closest && e.target.closest(".pane-splitter");
+      if (!handle) return;
+      const parent = handle.parentElement;
+      if (!parent) return;
+      const total = parent.getBoundingClientRect().width || 1;
+      const files = parent.querySelector(".pane-files");
+      const code = parent.querySelector(".pane-code");
+      drag = {
+        startX: e.clientX,
+        startPct: files ? (files.getBoundingClientRect().width / total) * 100 : 33,
+        total,
+        files,
+        code,
+      };
+      document.body.style.cursor = "col-resize";
+      document.body.style.userSelect = "none";
+      e.preventDefault();
+    };
+    const onMove = (e) => {
+      if (!drag) return;
+      const deltaPct = ((e.clientX - drag.startX) / drag.total) * 100;
+      const next = Math.min(62, Math.max(16, drag.startPct - deltaPct));
+      if (drag.files) {
+        drag.files.style.flex = `0 0 ${next}%`;
+        drag.files.style.width = `${next}%`;
+      }
+      const host = drag.files ? drag.files.parentElement : null;
+      if (host) host.style.setProperty("--tree-pct", `${next}%`);
+      drag.lastPct = next;
+      e.preventDefault();
+    };
+    const onUp = () => {
+      if (drag && typeof drag.lastPct === "number") setTreePct(Math.round(drag.lastPct));
+      drag = null;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+    document.addEventListener("mousedown", onDown, true);
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("mousemove", onMove, true);
+    document.addEventListener("pointermove", onMove, true);
+    document.addEventListener("mouseup", onUp, true);
+    document.addEventListener("pointerup", onUp, true);
+    return () => {
+      document.removeEventListener("mousedown", onDown, true);
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("mousemove", onMove, true);
+      document.removeEventListener("pointermove", onMove, true);
+      document.removeEventListener("mouseup", onUp, true);
+      document.removeEventListener("pointerup", onUp, true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const host = document.querySelector(".stage-pane .pane-split");
+    if (host) host.style.setProperty("--tree-pct", `${treePct}%`);
+  }, [treePct, stagePane]);
+
+  // 拖动时读取最新占比（避免闭包拿到旧值）
+  const splitPctRef = useRef(33);
+  useEffect(() => { splitPctRef.current = treePct; }, [treePct]);
+
+  useEffect(() => {
+    const steps = thread?.steps || [];
+    const touched = steps.filter(
+      (x) =>
+        x.ok === true &&
+        /^(write|edit|str_replace_editor|write_file|edit_file|notebook_edit|notebook)$/.test(String(x.name || "")),
+    );
+    if (!touched.length) return;
+    const last = touched[touched.length - 1];
+    const key = String(last.ts || "") + "|" + touched.length + "|" + String(last.target || "");
+    if (key !== lastTouchRef.current) {
+      lastTouchRef.current = key;
+      setFilesRev((v) => v + 1);
+      // 实时预览：把刚写入的文件直接打开到代码区（不用再手动点目录）
+      // target 现在就是"文件路径或命令"：只把像路径的拿去打开
+      const rawTarget = String(last.target || "").trim().replace(/^["']|["']$/g, "");
+      const looksLikePath = /[\\/]/.test(rawTarget) || /\.[a-z0-9]{1,5}$/i.test(rawTarget);
+      const path = looksLikePath ? rawTarget : "";
+      const okStep = last.ok !== false;
+      if (!okStep) {
+        // 写失败：把原因（后端 tools detail）显示出来，而不是让代码区空白
+        const failed = touched.filter((x) => x.ok === false).slice(-1)[0] || last;
+        setWriteError(
+          "写入失败：" + (failed.target || "") + (failed.detail ? " — " + failed.detail : ""),
+        );
+      } else if (path) {
+        setWriteError("");
+        ask("readFile", { path })
+          .then((r) => {
+            if (!r?.data) return;
+            const f = {
+              path,
+              name: path.split(/[\\/]/).pop() || path,
+              text: r.data.text || "",
+              tooBig: !!r.data.tooBig,
+            };
+            setCodeFile(f);
+            setCodeTabs((ts) =>
+              ts.some((t) => t.path === path) ? ts.map((t) => (t.path === path ? f : t)) : [...ts, f],
+            );
+            setStagePane("code");
+          })
+          .catch(() => {});
+      }
+    }
+  }, [thread?.steps]);
+
+  const open = (card, ev) => {
+    // 防御：事件缺失（如程序化调用）时不取原位矩形，放大窗直接居中打开
+    const r = ev?.currentTarget?.getBoundingClientRect();
+    if (r) setFrom({ left: r.left, top: r.top, width: r.width, height: r.height });
+    // 记录来源表面：放大期间隐藏「原卡片本身」（iOS 图标展开效果）
+    const src = ev?.currentTarget?.closest?.(".grid") ? "grid" : "side";
+    setZoomSrc(src);
+    setZoom(card);
+  };
+
+  const send = async (text, model) => {
+    const r = await ask("send", model ? { text, model } : { text });
+    if (!r?.data?.ok) return;
+    // 卡片模式看不到对话气泡 → 发送后自动切到列表模式
+    if (stageMode === "cards") {
+      setStageMode("list");
+      if (sidebar?.current) setListSel(sidebar.current);
+    }
+    setTimeout(pull, 300);
+    // Rust 后端：send 只表示"已提交"，结果靠推送/轮询补上
+    if (r.data.queued) {
+      let n = 0;
+      const t = setInterval(() => {
+        pull();
+        if (++n > 180) clearInterval(t);
+      }, 700);
+    }
+  };
+
+  // v42.0：三种会话相互独立 —— 每个页签记住自己上次打开的会话
+  const tabSelRef = useRef({ home: null, ai: null, chat: null });
+  const kindOf = (id) => {
+    const g = (sidebar?.items || []).find((x) => x.id === id);
+    return g ? g.kind : null;
+  };
+  const tabOfKind = (k) => (k === "work" ? "home" : k === "direct" ? "ai" : "chat");
+  // 切页签：左侧列表跟着换，并且**右侧会话也换到该页签自己的那个**
+  // （三种聊天相互独立：工作区只看工、AI 只看单、群聊只看群）
+  // 切页签：只换左侧列表，不动右侧聊天窗口（用户点了列表项才切会话）
+  // 新消息或“正在思考”气泡出现时，自动滚到底
+  useEffect(() => {
+    const el = threadBodyRef.current;
+    if (!el) return;
+    // 两帧后再滚：切会话时消息是异步渲染的，只滚一次会停在顶部
+    const jump = () => { el.scrollTop = el.scrollHeight; };
+    jump();
+    const raf = requestAnimationFrame(jump);
+    const t = setTimeout(jump, 60);
+    return () => { cancelAnimationFrame(raf); clearTimeout(t); };
+  }, [thread?.messages?.length, thread?.busy, thread?.activity?.length, listSel, thread?.gid]);
+
+  // 切到「工作区」时：如果当前会话不是"已绑定工作区的团队"（比如是群聊/单聊残留），
+  // 就清掉它——否则会出现"工作区里没有团队，聊天区还挂着旧群聊"的错位
+  const switchTab = (page) => {
+    setSidePage(page);
+    if (page !== "home") return;
+    const items = sidebar?.items || [];
+    const cur = items.find((x) => x.id === (listSel || sidebar?.current));
+    const isBoundTeam = !!cur && cur.kind === "work" && String(cur.ws || "").trim() !== "";
+    if (!isBoundTeam) {
+      setThread(null);
+      setListSel(null);
+      // 后端也要把"当前会话"清掉，否则下一次轮询又把旧会话读回来（这就是"解绑后聊天区还有记录"）
+      ask("select", { groupId: "" }).catch(() => {});
+    }
+    if (selKind && selKind !== "work") {
+      setThread(null);
+      setListSel(null);
+      ask("select", { groupId: "" }).catch(() => {});
+    }
+  };
+  // 兜底：聊天区里的会话必须和当前页签匹配（工作区只显示已绑定的团队）。
+  // 否则解绑团队后，聊天区还会挂着上一次的会话 —— 看起来像"删了还在"。
+  useEffect(() => {
+    if (!thread || !thread.gid) return;
+    const kind =
+      selKind ||
+      (sidebar?.items || []).find((x) => x.id === (thread.gid || listSel))?.kind ||
+      null;
+    if (!kind) return;
+    const want = sidePage === "home" ? "work" : sidePage === "ai" ? "direct" : "group";
+    if (kind !== want) {
+      setThread(null);
+      setListSel(null);
+      ask("select", { groupId: "" }).catch(() => {});
+    }
+  }, [sidePage, sidebar, thread?.gid, listSel]);
+
+  // 主动选会话时，把它记到对应页签
+  const openChat = useCallback(
+    async (gid) => {
+      const k = kindOf(gid);
+      if (k) {
+        tabSelRef.current[tabOfKind(k)] = gid;
+        setSelKind(k);
+      }
+      await selectGroup(gid);
+    },
+    [kindOf, selectGroup]
+  );
+
+  // 会话分流：单（直聊）→ AI 页签；工（工作区会话）→ 工作区页签；群聊页签只留群
+  const allGroups = sidebar?.items || [];
+  const workChats = allGroups.filter((g) => g.kind === "work");
+
+  // 由数据库里绑定过真实目录的会话派生出工作区卡片（同一路径只出现一张卡）
+  const workspaces = useMemo(() => {
+    const byPath = new Map();
+    const hidden = new Set((wsHidden || []).map((p) => String(p).toLowerCase()));
+    const lastSeg = (p) => String(p).split(/[\\/]/).filter(Boolean).pop() || p;
+    for (const g of workChats) {
+      const path = String(g.ws || "").trim();
+      if (!path) continue;
+      const key = path.toLowerCase();
+      if (hidden.has(key) || byPath.has(key)) continue;
+      byPath.set(key, { id: "ws:" + key, path, name: lastSeg(path) });
+    }
+    for (const w of wsExtra || []) {
+      const path = String(w.path || "").trim();
+      if (!path) continue;
+      const key = path.toLowerCase();
+      if (hidden.has(key) || byPath.has(key)) continue;
+      byPath.set(key, { id: "ws:" + key, path, name: w.name || lastSeg(path) });
+    }
+    return [...byPath.values()];
+  }, [workChats, wsExtra, wsHidden]);
+  // 工会话归属：后端 groups 数据带 ws（WorkspacePath）时按路径匹配工作区卡片；
+  // 匹配不上（含「默认工作区」这种无路径卡）就全部归第一个工作区
+  // 只按真实路径归属；路径不在任何卡片里就返回 null（不再一股脑塞进第一张卡）
+  const wsIdOf = (g) => {
+    const p = String(g.ws || "").trim().toLowerCase();
+    if (!p) return null;
+    const hit = workspaces.find((w) => String(w.path || "").toLowerCase() === p);
+    return hit ? hit.id : null;
+  };
+  const directChats = allGroups.filter((g) => g.kind === "direct");
+  const groupChats = allGroups.filter((g) => g.kind !== "work" && g.kind !== "direct");
+
+  const groupItem = (g) => (
+    <button
+      key={g.id}
+      className={"side-item" + (sidebar.current === g.id ? " on" : "")}
+      style={
+        sidebar.current === g.id
+          ? { background: "rgba(47,107,255,0.05)", borderColor: "rgba(47,107,255,0.22)" }
+          : undefined
+      }
+      onClick={() => openChat(g.id)}
+      title={g.name}
+    >
+      {g.kind === "direct" ? (
+        <span className="side-badge">单</span>
+      ) : (
+        <GroupAvatar members={g.avatars || []} size={30} />
+      )}
+      <span className="side-name">{g.name}</span>
+      <span className="side-count">{g.members}</span>
+      <span
+        className="side-del"
+        title="从工作区移除（不删除团队）"
+        onClick={async (e) => {
+          e.stopPropagation();
+          const msg =
+            `从工作区移出「${g.name}」并结束这一轮？\n\n` +
+            `它的对话记录与记忆库会被清空（回到初始状态），` +
+            `团队成员与身份卡绑定会保留，之后可在「选择群聊/团队」里重新加入。`;
+          if (await appConfirm(msg)) {
+            ask("unbindTeam", { groupId: g.id }).then(() => {
+          // 解绑后立刻把聊天区清空，别等下一次刷新还显示旧对话
+          setThread(null);
+          setListSel(null);
+          return pull();
+        });
+          }
+        }}
+      >
+        ✕
+      </span>
+    </button>
+  );
+
+  // 删除 AI：单聊行的名字就是 AI 名，先查 agents 拿到真实 id 再删
+  const deleteCard = async (c) => {
+    if (!(await appConfirm(`删除 AI「${c.name}」？`))) return;
+    const r = await ask("agents");
+    const found = (r?.data || []).find((a) => a.name === c.name);
+    if (found) await ask("deleteAgent", { agentId: found.id });
+    setAiEditOpen(null);
+    pull();
+  };
+
+  // 「汇流」背景：以当前会话 id 为种子 → 每个会话拥有独一无二的场。
+  // 黑白单色体系：不传 colors，GenBackdrop 使用主题各自的灰阶丝迹带（纸上墨 / 暗夜银）
+  return (
+    <div className="app" onMouseDown={onChromeMouseDown} onDoubleClick={onChromeDoubleClick}>
+      <GenBackdrop seedKey={sidebar?.current || "app"} />
+      <ConfirmHost />
+      {/* 悬浮控制簇：功能行（向左生长）+ 箭头 + 窗口控制（无边框壳的标题栏职责），卡片区域直通到顶 */}
+      <div className="float-ctrl">
+        <div className="bar-menu" ref={menuRef}>
+          <div className={"fc-row" + (menuOpen ? " open" : "")}>
+            <div className="fc-clip">
+              <div className="fc-in">
+                <button className="send ghost" onClick={() => setShowGroup(true)}>
+                  {/* 会话设置：三道滑杆 */}
+                  <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M2.2 4.4h11.6M2.2 8h11.6M2.2 11.6h11.6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    <circle cx="6.2" cy="4.4" r="1.7" fill="currentColor" />
+                    <circle cx="10.2" cy="8" r="1.7" fill="currentColor" />
+                    <circle cx="5.4" cy="11.6" r="1.7" fill="currentColor" />
+                  </svg>会话设置
+                </button>
+                <button
+                  className={"send ghost" + (stagePane === "files" ? " on" : "")}
+                  onClick={() => setStagePane(stagePane === "files" ? null : "files")}
+                >
+                  {/* 文件：文件夹 */}
+                  <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+                    <path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.6 3.9a1 1 0 0 0-.8-.4H2.5a1 1 0 0 0-1 1z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+                  </svg>文件
+                </button>
+                <button className="send ghost" onClick={() => setShowTeam(true)}>
+                  <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+                    <circle cx="5.8" cy="5.3" r="2.3" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                    <path d="M1.7 13.2c.4-2.4 2-3.7 4.1-3.7s3.7 1.3 4.1 3.7" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                    <path d="M10.5 3.4a2.3 2.3 0 0 1 0 3.8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                    <path d="M11.7 9.8c1.4.5 2.3 1.7 2.6 3.4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                  </svg>团队
+                </button>
+                <button className="send ghost" onClick={() => setShowIdentity(true)}>
+                  身份库
+                </button>
+              </div>
+            </div>
+          </div>
+          <button className={"mini chev" + (menuOpen ? " on" : "")}
+            style={{ transform: menuOpen ? "translateX(26px)" : "translateX(0)" }}
+            onClick={() => setMenuOpen((v) => !v)} title="功能菜单">
+            {/* 向左箭头：展开后转 180° 指向右侧（收回） */}
+            <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </div>
+
+        {/* 窗口控制：无边框壳的系统级最小化 / 最大化 / 关闭（Electron IPC / WPF 桥） */}
+        <div className="win-ctrl">
+          <button className="wbtn" onClick={() => winCmd("min")} title="最小化">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+              <rect x="1.5" y="5.2" width="9" height="1.6" rx="0.8" fill="currentColor" />
+            </svg>
+          </button>
+          <button className="wbtn" onClick={toggleMax} title={maxed ? "向下还原" : "最大化"}>
+            {maxed ? (
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                <rect x="1.2" y="3.6" width="6.4" height="6.4" rx="1.4" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                <path d="M4 3.4V2.6a1.4 1.4 0 0 1 1.4-1.4h4A1.4 1.4 0 0 1 10.8 2.6v4A1.4 1.4 0 0 1 9.4 8h-.8" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              </svg>
+            ) : (
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                <rect x="1.8" y="1.8" width="8.4" height="8.4" rx="1.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
+              </svg>
+            )}
+          </button>
+          <button className="wbtn close" onClick={() => winCmd("close")} title="关闭">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M2.5 2.5l7 7m0-7l-7 7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div className="layout">
+        <aside className="side">
+          <div className="side-head">
+            <span className="side-title" key={sidePage}>{SIDE_TITLES[sidePage]}</span>
+            {sidePage === "home" && (
+              <button className="mini" onClick={addWorkspace} title="新建工作区">＋</button>
+            )}
+            {sidePage === "chat" && (
+              <button className="mini" onClick={() => setShowNew(true)} title="新建群聊">＋</button>
+            )}
+            {sidePage === "ai" && (
+              <button className="mini" onClick={() => { setAgentPick(null); setShowAgents(true); }} title="新增成员">＋</button>
+            )}
+          </div>
+
+          {/* 工作区页签：工作区 / AI / 群聊，点击在侧边栏内切换对应页面 */}
+          <div className="ws-tabs" role="tablist">
+            <button
+              className={"ws-tab" + (sidePage === "home" ? " on" : "")}
+              onClick={() => switchTab("home")}
+            >
+              工作区
+            </button>
+            <button
+              className={"ws-tab" + (sidePage === "ai" ? " on" : "")}
+              onClick={() => switchTab("ai")}
+            >
+              AI
+            </button>
+            <button
+              className={"ws-tab" + (sidePage === "chat" ? " on" : "")}
+              onClick={() => switchTab("chat")}
+            >
+              群聊
+            </button>
+          </div>
+
+          
+          {sidePage === "home" ? (
+            <>
+              {/* 工作区主页：工作区卡片（初始长条形，点击向下展开为完整大卡片，内嵌该工作区的会话） */}
+              <div className="ws-cards">
+              {workspaces.map((w) => {
+                const kids = workChats.filter((g) => g.hasIdentity && wsIdOf(g) === w.id);
+                return (
+                <div key={w.id} className={"ws-card" + (openWs === w.id ? " open" : "")}>
+                  <button
+                    className="ws-card-head"
+                    onClick={() => setOpenWs(openWs === w.id ? null : w.id)}
+                    title={w.name}
+                  >
+                    <svg className={"ws-caret" + (openWs === w.id ? " open" : "")} width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                      <path d="M3 1.5 6.5 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.6 3.9a1 1 0 0 0-.8-.4H2.5a1 1 0 0 0-1 1z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                    </svg>
+                    <span className="ws-card-name">{w.name}</span>
+                    <span className="ws-card-count">{kids.length} 项</span>
+                  </button>
+                  <div className="ws-card-kids">
+                    <div className="ws-card-clip">
+                      <div className="ws-card-inner">
+                        {w.path ? <div className="ws-card-path" title={w.path}>{w.path}</div> : null}
+                        {/* 按钮行（换位）：删除工作区在左、选择群聊（小号胶囊）在右 */}
+                        <div className="ws-card-acts">
+                          <button
+                            className="ws-pick sm del"
+                            onClick={async () => {
+                              const p = String(w.path || "").toLowerCase();
+                              const teams = workChats.filter(
+                                (g) => (g.members || 0) > 0 && String(g.ws || "").toLowerCase() === p
+                              );
+                              const n = teams.length;
+                              const msg =
+                                `把工作区「${w.name}」从列表里移除？\n\n` +
+                                `该工作区下的 ${n} 个团队会保留（只是解绑），` +
+                                `仍可在「团队」面板里看到并重新加入工作区。\n` +
+                                `消息与记忆不会丢失；磁盘上的文件夹也不会被删除。`;
+                              if (!(await appConfirm(msg))) return;
+                              const r = await ask("deleteWorkspace", { workspacePath: w.path });
+                              if (r?.data?.ok) {
+                                setWsHidden((list) => [...new Set([...list, p])]);
+                                setWsExtra((list) => list.filter((x) => String(x.path || "").toLowerCase() !== p));
+                                if (openWs === w.id) setOpenWs(null);
+                                await pull();
+                              }
+                            }}
+                            title="移除工作区卡片（不影响磁盘上的文件夹）"
+                          >
+                            删除工作区
+                          </button>
+                          <button className="ws-pick sm" onClick={() => pickGroup(w)} title="选择群聊或团队进入这个工作区">
+                            选择群聊/团队
+                          </button>
+                        </div>
+                        {/* 该工作区名下的工会话：嵌在卡片里，不再平铺在侧栏底部 */}
+                        {kids.length ? (
+                          <div className="ws-card-sessions">
+                            {kids.map((g) => groupItem(g))}
+                          </div>
+                        ) : (
+                          <div className="ws-empty">
+                            <span>这个工作区还没有团队</span>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                );
+              })}
+              {!workspaces.length && <div className="empty">点击右上角 ＋ 新建工作区</div>}
+              </div>
+            </>
+          ) : sidePage === "chat" ? (
+            <>
+              {/* 群聊页签：群行 = 工作区卡片式——点击向下展开，里面「设置」在左、「删除」在右（红） */}
+              {groupChats.map((g) => (
+                <div key={g.id} className={"ws-card" + (grpEditOpen === g.id ? " open" : "")}>
+                  {/* 点卡片主体 = 进入群聊；点箭头 = 展开 设置/删除 */}
+                  <button
+                    className="ws-card-head group-head"
+                    onClick={() => openChat(g.id)}
+                    title={"进入群聊：" + g.name}
+                  >
+                    <span
+                      className="ws-caret-hit"
+                      onClick={(e) => { e.stopPropagation(); setGrpEditOpen(grpEditOpen === g.id ? null : g.id); }}
+                      title="设置 / 删除"
+                    >
+                      <svg className={"ws-caret" + (grpEditOpen === g.id ? " open" : "")} width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                        <path d="M3 1.5 6.5 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </span>
+                    <span className="gc-main">
+                      {g.avatar ? (
+                        <Avatar name={g.name} src={g.avatar} />
+                      ) : (
+                        <span className="gc-initial">{(g.name || "#").trim().charAt(0).toUpperCase()}</span>
+                      )}
+                    </span>
+                    <span className="gc-name">{g.name}</span>
+                    <span className="ws-card-count">{g.members} 人</span>
+                  </button>
+                  <div className="ws-card-kids">
+                    <div className="ws-card-clip">
+                      <div className="gc-member-line">
+                        <span className="gc-mlabel">成员</span>
+                        <span className="gc-members">
+                          {(g.avatars || []).map((m, i) => (
+                            <span className="gc-mini" key={(m.name || "") + i}>
+                              <Avatar name={m.name} src={m.avatar} />
+                            </span>
+                          ))}
+                          {!(g.avatars || []).length && <span className="hint">暂无</span>}
+                        </span>
+                      </div>
+                      <div className="ai-card-actions">
+                        {/* 换位：删除在左、设置在右 */}
+                        <button className="ws-pick del" onClick={async () => {
+                          if (!(await appConfirm("删除群聊「" + g.name + "」？"))) return;
+                          await ask("deleteGroup", { groupId: g.id });
+                          setGrpEditOpen(null);
+                          await pull();
+                        }}>删除</button>
+                        <button className="ws-pick" onClick={() => { selectGroup(g.id); setShowGroup(true); setGrpEditOpen(null); }}>设置</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {!groupChats.length && (
+                <div className="empty">
+                  还没有群聊
+                  <br />
+                  <span className="hint">群聊 = 多个 AI 一起回答</span>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {/* AI 页签：单聊行 = 工作区卡片式——点击向下展开，里面「编辑」在左、「删除」在右（红） */}
+              {agentList.map((a) => (
+                <div key={a.id} className={"ws-card" + (aiEditOpen === a.id ? " open" : "")}>
+                  <button
+                    className="ws-card-head"
+                    onClick={() => openDirect(a)}
+                    title={"和 " + a.name + " 对话"}
+                  >
+                    <svg
+                      className={"ws-caret" + (aiEditOpen === a.id ? " open" : "")}
+                      width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"
+                      onClick={(e) => { e.stopPropagation(); setAiEditOpen(aiEditOpen === a.id ? null : a.id); }}
+                      style={{ cursor: "pointer" }}
+                    n="true">
+                      <path d="M3 1.5 6.5 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    <Avatar name={a.name} src={a.avatar} />
+                    <span className="ws-card-name">{a.name}</span>
+                    <span className="ws-card-count">{a.model || "未配模型"}</span>
+                  </button>
+                  <div className="ws-card-kids">
+                    <div className="ws-card-clip">
+                      <div className="ai-card-actions">
+                        <button className="ws-pick" onClick={() => { openDirect(a); setAiEditOpen(null); }}>对话</button>
+                        <button className="ws-pick" onClick={() => { setAgentPick(a.name); setShowAgents(true); setAiEditOpen(null); }}>编辑</button>
+                        <button className="ws-pick del" onClick={async () => {
+                          if (!(await appConfirm("删除 AI「" + a.name + "」？"))) return;
+                          await ask("deleteAgent", { agentId: a.id });
+                          setAiEditOpen(null);
+                          await pull();
+                        }}>删除</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {!agentList.length && <div className="empty">还没有 AI，点右上角 ＋ 新增成员</div>}
+            </>
+          )}
+
+          {/* 侧边栏底部角落：概览入口 + 设置入口（概览按钮旁边） */}
+          <div className="side-foot">
+            <button
+              className={"side-ov" + (showOverview ? " src-hidden" : "")}
+              onClick={(ev) => {
+                const r = ev.currentTarget.getBoundingClientRect();
+                setOvFrom({ left: r.left, top: r.top, width: r.width, height: r.height });
+                setShowOverview(true);
+              }}
+              title="模型用量概览"
+            >
+              {/* 信号图标：三根信号柱，模拟实时用量脉冲 */}
+              <svg className="sig-ico" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <rect x="1.6" y="9.6" width="2.6" height="4.4" rx="1.3" fill="currentColor" />
+                <rect x="6.7" y="6.4" width="2.6" height="7.6" rx="1.3" fill="currentColor" />
+                <rect x="11.8" y="3.2" width="2.6" height="10.8" rx="1.3" fill="currentColor" />
+              </svg>
+            </button>
+            {/* 设置入口：侧边栏底部另一角（右下），浮动手感与弹出动效与概览按钮一致 */}
+            <button
+              className={"side-set" + (showSettings ? " src-hidden" : "")}
+              onClick={(ev) => {
+                const r = ev.currentTarget.getBoundingClientRect();
+                setSettingsFrom({ left: r.left, top: r.top, width: r.width, height: r.height });
+                setShowSettings(true);
+              }}
+              title="设置"
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                <path d="M8 1.6v1.9M8 12.5v1.9M1.6 8h1.9M12.5 8h1.9M3.5 3.5l1.35 1.35M11.15 11.15l1.35 1.35M12.5 3.5l-1.35 1.35M4.85 11.15 3.5 12.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+              </svg>
+            </button>
+          </div>
+        </aside>
+
+        {/* AI 卡片舞台：一张大卡 = 滚动卡墙 + 底部左下角的输入坞 */}
+        <main className="stage">
+          <div className="grid">
+            <div className="stage-main">
+            <div className={"grid-scroll" + (stageMode === "list" ? " as-list" : "")}>
+              {!sidebar?.current && (
+                <div className="empty" style={{ padding: 40, textAlign: "center" }}>
+                  <p style={{ fontSize: 15, marginBottom: 8 }}>
+                    {sidePage === "home"
+                      ? "点左侧工作区卡片进入会话"
+                      : sidePage === "ai"
+                        ? "点左侧 AI 卡片开始对话"
+                        : "点左侧群卡片进入群聊"}
+                  </p>
+                  <p className="hint">
+                    {sidePage === "home"
+                      ? "左侧「＋」新建工作区（绑定一个真实文件夹）"
+                      : sidePage === "ai"
+                        ? "左侧点任意 AI 的「对话」"
+                        : "左侧右上角「＋」新建群聊，把多个 AI 拉进来"}
+                  </p>
+                </div>
+              )}
+              {stageMode === "list" ? (
+                /* 列表模式（微信式）：左侧会话行 + 右侧当前会话的消息气泡 */
+                <div className="list-wrap">
+                  <div className="thread-pane">
+                    {listSel ? (
+                      <>
+                        <div className="thread-head">
+                          {/* 群名放最前，后面才是「群成员 + 头像」 */}
+                          {isMulti ? (
+                            <span className="thread-title">
+                              {curName || (curKind === "work" ? "团队" : "群聊")}
+                            </span>
+                          ) : (
+                            <span className="chat-ava sm">
+                              {(listSel || "?").trim().charAt(0).toUpperCase()}
+                            </span>
+                          )}
+                          {isMulti ? (
+                            <span className="thread-members">
+                              <span className="tm-label">成员</span>
+                              {(thread?.members || []).map((m, i) => (
+                                <span className="tm-ava" key={(m.name || "") + i} title={m.name}>
+                                  <Avatar name={m.name} src={m.avatar} />
+                                </span>
+                              ))}
+                            </span>
+                          ) : (
+                            <span className="thread-title">{listSel}</span>
+                          )}
+                          {isMulti ? (
+                            <>
+                            <span className="chip">{cards.length} 人</span>
+                            {thread?.busy ? (
+                              <span className="chip working-chip">
+                                <i className="work-dot" aria-hidden="true" />
+                                正在工作
+                              </span>
+                            ) : null}
+                            <ModelCheck />
+                            <ModePicker
+                              groupId={sidebar?.current}
+                              mode={curMode}
+                              onSaved={pull}
+                            />
+                            {/* 执行中 / 工单 / 工作流程：三个小卡片从输入框挪到标题栏，
+                                和「清空」按钮绑成一组（不拆行），不再挤占输入区 */}
+                            <div className="thread-tools">
+                              <button
+                                className="thread-clear"
+                                title="清空这个会话的聊天记录（不动记忆与工单）"
+                                onClick={async () => {
+                                  if (!(await appConfirm("清空这个会话的聊天记录？\n\n只删消息，记忆与工单不受影响；不可恢复。"))) return;
+                                  const r = await ask("clearMessages", { groupId: sidebar?.current });
+                                  await pull();
+                                  void r;
+                                }}
+                              >
+                                清空
+                              </button>
+                              <MiniDock
+                                thread={thread}
+                                members={thread?.members}
+                                workerNames={workerNames}
+                                onTicketAct={async (kind, ticketId, patch) => {
+                                  if (kind === "assign") {
+                                    await ask("ticketAssign", { ticketId, ...patch });
+                                  } else {
+                                    await ask("ticketStatus", { ticketId, ...patch });
+                                  }
+                                  await pull();
+                                }}
+                              />
+                            </div>
+                            </>
+                          ) : (
+                            <span className="chip">
+                              {(cards.find((c) => c.name === listSel)?.status) || "待命"}
+                            </span>
+                          )}
+                        </div>
+                        {(() => {
+                          const wd = thread?.watchdog;
+                          if (!wd) return null;
+                          const runs = wd.runs || [];
+                          const evs = (wd.events || []).slice(-3).reverse();
+                          const now = Date.now();
+                          if (!runs.length && !evs.length) return null;
+                          return (
+                            <div className="watchdog-bar" title={`卡死判定：${Math.round((wd.stallMs || 25000) / 1000)} 秒无进展`}>
+                              <span className="wd-title">
+                                <i className={"wd-dot" + (runs.length ? " live" : "")} aria-hidden="true" />
+                                巡检
+                              </span>
+                              {runs.map((r) => {
+                                const idle = Math.round((now - r.lastProgressAt) / 1000);
+                                const phaseText =
+                                  r.phase === "starting" ? "等待首字"
+                                  : r.phase === "thinking" ? "思考中"
+                                  : r.phase === "tooling" ? "调用工具"
+                                  : r.phase === "streaming" ? "输出中"
+                                  : r.phase === "stalled" ? "卡住"
+                                  : r.phase === "done" ? "完成"
+                                  : r.phase === "failed" ? "失败"
+                                  : r.phase;
+                                return (
+                                  <span className={"wd-run" + (r.phase === "stalled" ? " bad" : "")} key={r.member}>
+                                    <b>{r.member}</b>
+                                    <span className="wd-phase">{phaseText}</span>
+                                    {idle >= 3 ? <span className="wd-idle">{idle}s</span> : null}
+                                  </span>
+                                );
+                              })}
+                              {evs.map((e, i) => (
+                                <span className={"wd-ev k-" + e.kind} key={i}>
+                                  {e.kind === "stall" ? "卡死" : e.kind === "retry" ? "重试" : e.kind === "recover" ? "恢复" : e.kind === "end" ? "结束" : "开始"}
+                                  ·{e.member}
+                                </span>
+                              ))}
+                            </div>
+                          );
+                        })()}
+                        <div className="thread-body" ref={threadBodyRef}>
+                          {(() => {
+                            const all = thread?.messages || [];
+                            const msgs = isMulti
+                              ? all                                   // 群聊/团队：全流水
+                              : all.filter((m) => m.role === "user" || m.author === listSel);
+                            if (!msgs.length) {
+                              return <p className="hint">这个 AI 还没有消息，在下面输入框里说点什么</p>;
+                            }
+                            return msgs.map((m) => (
+                              <div key={m.id} className={"bubble " + (m.role === "user" ? "me" : "ai")}>
+                                {m.role !== "user" ? (
+                                  <div className="bubble-who">
+                                    {(() => {
+                                      const mem = (thread?.members || []).find((x) => x.name === m.author);
+                                      return (
+                                        <>
+                                          <Avatar name={m.author} src={mem?.avatar} />
+                                          <span>{m.author}</span>
+                                        </>
+                                      );
+                                    })()}
+                                  </div>
+                                ) : null}
+                                {m.role !== "user" && m.html ? (
+                                  <div
+                                    className="bubble-text md"
+                                    dangerouslySetInnerHTML={{ __html: highlightHtmlBlocks(m.html) }}
+                                  />
+                                ) : (
+                                  <div className="bubble-text">{m.text}</div>
+                                )}
+                                {m.time ? <div className="bubble-time">{m.time}</div> : null}
+                              </div>
+                            ));
+                          })()}
+                          {/* 思考框：规划书等内部输出只在这里出现 */}
+                          <ThinkingBox thinking={thread?.thinking} reasoning={thread?.reasoning} busy={!!thread?.busy} />
+
+                          {/* 工作流程：收进输入框上方的「工作流程」小卡片里，不再占聊天区 */}
+
+                          {thread?.busy ? (
+                            <>
+
+                              {/* 流式气泡：接活的成员不在聊天区单独占一条，他们在"执行中"卡片里 */}
+                              {Object.entries(thread?.streams || {})
+                                .map(([rawNm, txt]) => ({ nm: String(rawNm).split("::").pop(), txt }))
+                                .filter((x) => !workerNames.has(x.nm))
+                                .map((x) => <StreamBubble key={x.nm} text={x.txt} name={x.nm} />)}
+                              <ThinkingBubbles
+                                activity={(thread?.activity || []).filter((a) => {
+                                  // 该成员已经有流式文本了，就别再显示“正在思考”占位
+                                  const nm = String(a.text || "").split(" ")[0];
+                                  return !(thread?.streams && thread.streams[nm]);
+                                })}
+                              />
+                            </>
+                          ) : null}
+                        </div>
+                        {sbThumb.show ? (
+                          <div className="tsb" aria-hidden="true">
+                            <div className="tsb-thumb" style={{ top: sbThumb.top + "px", height: sbThumb.height + "px" }} />
+                          </div>
+                        ) : null}
+                      </>
+                    ) : (
+                      <p className="hint" style={{ padding: 20 }}>
+                        {sidePage === "home"
+                          ? "这个工作区里还没有团队 —— 在上面点「选择群聊/团队」把一个团队加进来"
+                          : sidePage === "ai"
+                            ? "左边选一个 AI 开始对话"
+                            : "群聊页签里还没有群"}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                cards.map((c) => (
+                  <div key={c.id} className="slot">
+                    <Card card={c} onOpen={open} hidden={zoom?.id === c.id && zoomSrc === "grid"} />
+                  </div>
+                ))
+              )}
+            </div>
+            {/* 执行中 / 工单：收成一条挂在输入框上方，点开才展开 */}
+            <div className="composer-wrap">
+              {/* 活动流 + 执行中/工单：浮在输入框上边，聊天文字从下面穿过去 */}
+              <div className="chat-overlay">
+                {thread?.activity && thread.activity.length ? (
+                  <ActivityStrip items={thread.activity} busy={!!thread?.busy} />
+                ) : null}
+              </div>
+              <Composer
+                busy={!!thread?.busy}
+                pendingRun={thread?.pendingRun}
+                onSend={send}
+                onStop={() => ask("stop")}
+                mode={stageMode}
+                onMode={setStageMode}
+                workDir={thread?.workDir}
+                sandbox={thread?.sandbox}
+              />
+            </div>
+            </div>
+            {/* 右侧面板：文件 / 代码。关闭时用等宽占位，保证聊天区宽度不变、间距为 0 */}
+            {!stagePane ? <div className="stage-pane-spacer" aria-hidden="true" /> : null}
+            {stagePane ? (
+              <div className="stage-pane">
+                <div className="pane-head">
+                  <span>{stagePane === "files" ? "文件" : "代码"}</span>
+                  <button className="x" onClick={() => setStagePane(null)} title="收起">✕</button>
+                </div>
+                <div className="pane-split">
+                  <div className="pane-code">
+                    <div className="code-tabs">
+                      {codeTabs.map((t) => (
+                        <button
+                          key={t.path}
+                          className={"code-tab" + (codeFile?.path === t.path ? " on" : "")}
+                          onClick={() => setCodeFile(t)}
+                          title={t.path}
+                        >
+                          {(() => {
+                            const fm = fileMeta(t.name);
+                            return (
+                              <>
+                                <span className="ft-icon" style={{ color: fm.color }}>
+                                  <FileGlyph kind={fm.kind} color={fm.color} size={14} />
+                                </span>
+                                <span className="code-tab-name" style={{ color: fm.color }}>{t.name}</span>
+                              </>
+                            );
+                          })()}
+                          <span
+                            className="code-tab-x"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setCodeTabs((ts) => {
+                                const rest = ts.filter((x) => x.path !== t.path);
+                                if (codeFile?.path === t.path) setCodeFile(rest[rest.length - 1] || null);
+                                return rest;
+                              });
+                            }}
+                          >✕</span>
+                        </button>
+                      ))}
+                    </div>
+                    {writeError ? (
+                      <div className="code-write-error" role="status">
+                        {writeError}
+                        <button className="cwe-x" onClick={() => setWriteError("")}>✕</button>
+                      </div>
+                    ) : null}
+                    <CodePane
+      rev={filesRev}
+      file={codeFile}
+      onOpenFile={(f) => {
+        setCodeFile(f);
+        setCodeTabs((ts) =>
+          ts.some((t) => t.path === f.path) ? ts.map((t) => (t.path === f.path ? f : t)) : [...ts, f],
+        );
+      }}
+    />
+                  </div>
+                  <div
+                    className="pane-splitter"
+                    ref={splitterRef}
+                    title="拖动调整代码区与文件区的宽度"
+                  />
+                  <div
+                    className={"pane-files" + (stagePane === "code" && !showTree ? " is-hidden" : "")}
+                  >
+                    <FilesPane
+        rev={filesRev}
+        workDir={thread?.workDir || ""}
+        sandbox={!!thread?.sandbox}
+        livePaths={thread?.livePaths || null}
+        onOpenCode={(f) => {
+          setCodeFile(f);
+          setCodeTabs((ts) =>
+            ts.some((t) => t.path === f.path) ? ts.map((t) => (t.path === f.path ? f : t)) : [...ts, f],
+          );
+        }}
+      />
+                  </div>
+                  
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </main>
+      </div>
+
+      {!showFlow ? (
+        <button className="flow-toggle" onClick={() => setShowFlow(true)} title="打开工作流程看板">
+          <span className="ft-dot" />
+          看板
+        </button>
+      ) : null}
+      {showFlow ? (
+        <FlowBoard
+          members={cards.length ? cards : thread?.members}
+          messages={thread?.messages}
+          steps={thread?.steps}
+          tickets={thread?.tickets}
+          onTicketAct={async (kind, ticketId, patch) => {
+            if (kind === "assign") {
+              await ask("ticketAssign", { ticketId, ...patch });
+            } else {
+              await ask("ticketStatus", { ticketId, ...patch });
+            }
+            await pull();
+          }}
+          onClose={() => setShowFlow(false)}
+        />
+      ) : null}
+      {zoom ? (
+          <ZoomLayer
+            card={zoom}
+            from={from}
+            onClose={() => setZoom(null)}
+            messages={(thread?.messages || []).filter((m) => m.author === zoom?.name)}
+          />
+        ) : null}
+      {showSettings ? <SettingsPanel onClose={() => setShowSettings(false)} from={settingsFrom} /> : null}
+      {showFiles ? <FilePanel onClose={() => setShowFiles(false)} /> : null}
+      {showTeam ? (
+        <TeamPanel
+          workspaces={workspaces}
+          teams={workChats.filter((g) => g.hasIdentity)}
+          onOpenTeam={(id) => openChat(id)}
+          onCreated={() => pull()}
+          onClose={() => setShowTeam(false)}
+        />
+      ) : null}
+      {showIdentity ? <IdentityPanel onClose={() => setShowIdentity(false)} onRefresh={pull} /> : null}
+      {newTeamFor ? (
+        <NewTeamPanel
+          workspace={newTeamFor}
+          onClose={() => setNewTeamFor(null)}
+          onCreated={() => { setNewTeamFor(null); pull(); }}
+        />
+      ) : null}
+      {showOverview ? (
+        <OverviewCard cards={cards} from={ovFrom} onClose={() => setShowOverview(false)} />
+      ) : null}
+      <DialogQueue />
+      {showNew ? <NewGroupPanel onClose={() => setShowNew(false)} onCreated={pull} /> : null}
+      {showPick ? (
+        <PickGroupPanel
+          onDeleted={() => pull()}
+          groups={sidebar?.items || []}
+          agents={agentList}
+          current={sidebar?.current}
+          onPick={async (gid) => {
+            // 已经分配身份卡的团队：直接把这条会话绑到工作区（单向选择，不复制）
+            const picked = (sidebar?.items || []).find((x) => x.id === gid);
+            const pickedIsTeam = !!(picked && (picked.hasIdentity || (picked.identityCount || 0) > 0));
+            if (pickWs?.path && pickedIsTeam) {
+              const b = await ask("bindTeam", { groupId: gid, workspacePath: pickWs.path });
+              if (b?.data?.ok) {
+                // 后端每次加入工作区都会复制出一个全新实例 → 打开的是实例 id
+                await openChat(b.data.id || gid);
+                setShowPick(false);
+                pull();
+                return;
+              }
+            }
+            // 工作区里的群聊 = 独立的「团队」会话（记忆与群聊隔离）
+            if (pickWs?.path) {
+              const r = await ask("ensureTeam", { groupId: gid, workspacePath: pickWs.path });
+              const teamId = r?.data?.id;
+              if (teamId) {
+                await openChat(teamId);
+                setShowPick(false);
+                pull();
+                return;
+              }
+            }
+            await openChat(gid);
+            setShowPick(false);
+          }}
+          onPickAgent={async (a) => {
+            await openDirect(a);
+            setShowPick(false);
+          }}
+          onClose={() => setShowPick(false)}
+        />
+      ) : null}
+      {showAgents ? <AgentPanel onClose={() => setShowAgents(false)} pickName={agentPick} /> : null}
+      {showGroup ? (
+        <GroupPanel
+          onClose={() => setShowGroup(false)}
+          onSaved={() => pull()}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+
+export default AgentPanel;

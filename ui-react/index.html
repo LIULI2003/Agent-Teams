@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Agent Teams</title>
+    <meta name="color-scheme" content="light dark" />
+    <!--
+      首屏主题：照 DeepSeek Harness 的 boot-theme.ts ——
+        1) head 里的样式在脚本/样式表之前给文档画布上色（避免深色模式白闪）
+        2) body 脚本挂开关：<html data-ds-theme-source=偏好>，<body data-ds-dark-theme=是否深色>
+      偏好镜像在 localStorage（DB 是异步的，赶不上首屏），由应用在保存时写入。
+    -->
+    <style>
+      :root { color-scheme: light; }
+      body { background-color: #fff; --dsh-boot-bg: #fff; }
+      @media (prefers-color-scheme: dark) {
+        :root { color-scheme: dark; }
+        body { background-color: #151517; --dsh-boot-bg: #151517; }
+      }
+    </style>
+    <script>
+      (function () {
+        var preference = 'system';
+        try { preference = localStorage.getItem('at.theme') || 'system'; } catch (e) {}
+        var systemDark = preference === 'system' && typeof matchMedia !== 'undefined'
+          && matchMedia('(prefers-color-scheme: dark)').matches;
+        var dark = preference === 'dark' || systemDark;
+        document.documentElement.dataset.dsThemeSource = preference;
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+        document.documentElement.style.backgroundColor = dark ? '#151517' : '#fff';
+        document.addEventListener('DOMContentLoaded', function () {
+          document.body.toggleAttribute('data-ds-dark-theme', dark);
+        });
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

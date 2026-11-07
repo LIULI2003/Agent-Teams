@@ -1,0 +1,867 @@
+[
+ {
+  "name": "help",
+  "aliases": [],
+  "summary": "Show available slash commands",
+  "hint": null
+ },
+ {
+  "name": "status",
+  "aliases": [],
+  "summary": "Show current session status",
+  "hint": null
+ },
+ {
+  "name": "sandbox",
+  "aliases": [],
+  "summary": "Show sandbox isolation status",
+  "hint": null
+ },
+ {
+  "name": "compact",
+  "aliases": [],
+  "summary": "Compact local session history",
+  "hint": null
+ },
+ {
+  "name": "model",
+  "aliases": [],
+  "summary": "Show or switch the active model",
+  "hint": "[model]"
+ },
+ {
+  "name": "permissions",
+  "aliases": [],
+  "summary": "Show or switch the active permission mode",
+  "hint": "[read-only|workspace-write|danger-full-access]"
+ },
+ {
+  "name": "clear",
+  "aliases": [],
+  "summary": "Start a fresh local session",
+  "hint": "[--confirm]"
+ },
+ {
+  "name": "cost",
+  "aliases": [],
+  "summary": "Show cumulative token usage for this session",
+  "hint": null
+ },
+ {
+  "name": "resume",
+  "aliases": [],
+  "summary": "Load a saved session into the REPL",
+  "hint": "<session-path>"
+ },
+ {
+  "name": "config",
+  "aliases": [],
+  "summary": "Inspect Claude config files or merged sections",
+  "hint": "[env|hooks|model|plugins]"
+ },
+ {
+  "name": "mcp",
+  "aliases": [],
+  "summary": "Inspect configured MCP servers",
+  "hint": "[list|show <server>|help]"
+ },
+ {
+  "name": "memory",
+  "aliases": [],
+  "summary": "Show instruction files and persistent auto memory",
+  "hint": null
+ },
+ {
+  "name": "init",
+  "aliases": [],
+  "summary": "Create a starter CLAUDE.md for this repo",
+  "hint": null
+ },
+ {
+  "name": "diff",
+  "aliases": [],
+  "summary": "Show git diff for current workspace changes",
+  "hint": null
+ },
+ {
+  "name": "version",
+  "aliases": [],
+  "summary": "Show CLI version and build information",
+  "hint": null
+ },
+ {
+  "name": "tools",
+  "aliases": [],
+  "summary": "List available tools and their descriptions",
+  "hint": null
+ },
+ {
+  "name": "info",
+  "aliases": [],
+  "summary": "Show runtime information about claw-code",
+  "hint": null
+ },
+ {
+  "name": "bughunter",
+  "aliases": [],
+  "summary": "Inspect the codebase for likely bugs",
+  "hint": "[scope]"
+ },
+ {
+  "name": "commit",
+  "aliases": [],
+  "summary": "Generate a commit message and create a git commit",
+  "hint": null
+ },
+ {
+  "name": "pr",
+  "aliases": [],
+  "summary": "Draft or create a pull request from the conversation",
+  "hint": "[context]"
+ },
+ {
+  "name": "issue",
+  "aliases": [],
+  "summary": "Draft or create a GitHub issue from the conversation",
+  "hint": "[context]"
+ },
+ {
+  "name": "ultraplan",
+  "aliases": [],
+  "summary": "Run a deep planning prompt with multi-step reasoning",
+  "hint": "[task]"
+ },
+ {
+  "name": "teleport",
+  "aliases": [],
+  "summary": "Jump to a file or symbol by searching the workspace",
+  "hint": "<symbol-or-path>"
+ },
+ {
+  "name": "debug-tool-call",
+  "aliases": [],
+  "summary": "Replay the last tool call with debug details",
+  "hint": null
+ },
+ {
+  "name": "export",
+  "aliases": [],
+  "summary": "Export the current conversation to a file",
+  "hint": "[file]"
+ },
+ {
+  "name": "session",
+  "aliases": [],
+  "summary": "List, check, switch, fork, or delete managed local sessions",
+  "hint": "[list|exists <session-id>|switch <session-id>|fork [branch-name]|delete <session-id> [--force]]"
+ },
+ {
+  "name": "plugin",
+  "aliases": [
+   "plugins",
+   "marketplace"
+  ],
+  "summary": "Manage Claw Code plugins",
+  "hint": "[list|install <path>|enable <name>|disable <name>|uninstall <id>|update <id>]"
+ },
+ {
+  "name": "agents",
+  "aliases": [],
+  "summary": "List, show, or create configured agents",
+  "hint": "[list|show <name>|create <name>|help]"
+ },
+ {
+  "name": "skills",
+  "aliases": [
+   "skill"
+  ],
+  "summary": "List, install, uninstall, or invoke available skills",
+  "hint": "[list|show <name>|install <path>|uninstall <name>|help|<skill> [args]]"
+ },
+ {
+  "name": "doctor",
+  "aliases": [],
+  "summary": "Diagnose setup issues and environment health",
+  "hint": null
+ },
+ {
+  "name": "plan",
+  "aliases": [],
+  "summary": "Toggle or inspect planning mode",
+  "hint": "[on|off]"
+ },
+ {
+  "name": "review",
+  "aliases": [],
+  "summary": "Run a code review on current changes",
+  "hint": "[scope]"
+ },
+ {
+  "name": "tasks",
+  "aliases": [],
+  "summary": "List and manage background tasks",
+  "hint": "[list|get <id>|stop <id>]"
+ },
+ {
+  "name": "theme",
+  "aliases": [],
+  "summary": "Switch the terminal color theme",
+  "hint": "[theme-name]"
+ },
+ {
+  "name": "vim",
+  "aliases": [],
+  "summary": "Toggle vim keybinding mode",
+  "hint": null
+ },
+ {
+  "name": "voice",
+  "aliases": [],
+  "summary": "Toggle voice input mode",
+  "hint": "[on|off]"
+ },
+ {
+  "name": "upgrade",
+  "aliases": [],
+  "summary": "Check for and install CLI updates",
+  "hint": null
+ },
+ {
+  "name": "usage",
+  "aliases": [],
+  "summary": "Show detailed API usage statistics",
+  "hint": null
+ },
+ {
+  "name": "stats",
+  "aliases": [],
+  "summary": "Show workspace and session statistics",
+  "hint": null
+ },
+ {
+  "name": "rename",
+  "aliases": [],
+  "summary": "Rename the current session",
+  "hint": "<name>"
+ },
+ {
+  "name": "copy",
+  "aliases": [],
+  "summary": "Copy conversation or output to clipboard",
+  "hint": "[last|all]"
+ },
+ {
+  "name": "share",
+  "aliases": [],
+  "summary": "Share the current conversation",
+  "hint": null
+ },
+ {
+  "name": "feedback",
+  "aliases": [],
+  "summary": "Submit feedback about the current session",
+  "hint": null
+ },
+ {
+  "name": "hooks",
+  "aliases": [],
+  "summary": "List and manage lifecycle hooks",
+  "hint": "[list|run <hook>]"
+ },
+ {
+  "name": "files",
+  "aliases": [],
+  "summary": "List files in the current context window",
+  "hint": null
+ },
+ {
+  "name": "context",
+  "aliases": [],
+  "summary": "Inspect or manage the conversation context",
+  "hint": "[show|clear]"
+ },
+ {
+  "name": "color",
+  "aliases": [],
+  "summary": "Configure terminal color settings",
+  "hint": "[scheme]"
+ },
+ {
+  "name": "effort",
+  "aliases": [],
+  "summary": "Set the effort level for responses",
+  "hint": "[low|medium|high]"
+ },
+ {
+  "name": "fast",
+  "aliases": [],
+  "summary": "Toggle fast/concise response mode",
+  "hint": null
+ },
+ {
+  "name": "exit",
+  "aliases": [],
+  "summary": "Exit the REPL session",
+  "hint": null
+ },
+ {
+  "name": "branch",
+  "aliases": [],
+  "summary": "Create or switch git branches",
+  "hint": "[name]"
+ },
+ {
+  "name": "rewind",
+  "aliases": [],
+  "summary": "Rewind the conversation to a previous state",
+  "hint": "[steps]"
+ },
+ {
+  "name": "summary",
+  "aliases": [],
+  "summary": "Generate a summary of the conversation",
+  "hint": null
+ },
+ {
+  "name": "desktop",
+  "aliases": [],
+  "summary": "Open or manage the desktop app integration",
+  "hint": null
+ },
+ {
+  "name": "ide",
+  "aliases": [],
+  "summary": "Open or configure IDE integration",
+  "hint": "[vscode|cursor]"
+ },
+ {
+  "name": "tag",
+  "aliases": [],
+  "summary": "Tag the current conversation point",
+  "hint": "[label]"
+ },
+ {
+  "name": "brief",
+  "aliases": [],
+  "summary": "Toggle brief output mode",
+  "hint": null
+ },
+ {
+  "name": "advisor",
+  "aliases": [],
+  "summary": "Toggle advisor mode for guidance-only responses",
+  "hint": null
+ },
+ {
+  "name": "stickers",
+  "aliases": [],
+  "summary": "Browse and manage sticker packs",
+  "hint": null
+ },
+ {
+  "name": "insights",
+  "aliases": [],
+  "summary": "Show AI-generated insights about the session",
+  "hint": null
+ },
+ {
+  "name": "thinkback",
+  "aliases": [],
+  "summary": "Replay the thinking process of the last response",
+  "hint": null
+ },
+ {
+  "name": "release-notes",
+  "aliases": [],
+  "summary": "Generate release notes from recent changes",
+  "hint": null
+ },
+ {
+  "name": "security-review",
+  "aliases": [],
+  "summary": "Run a security review on the codebase",
+  "hint": "[scope]"
+ },
+ {
+  "name": "keybindings",
+  "aliases": [],
+  "summary": "Show or configure keyboard shortcuts",
+  "hint": null
+ },
+ {
+  "name": "privacy-settings",
+  "aliases": [],
+  "summary": "View or modify privacy settings",
+  "hint": null
+ },
+ {
+  "name": "output-style",
+  "aliases": [],
+  "summary": "Switch output formatting style",
+  "hint": "[style]"
+ },
+ {
+  "name": "add-dir",
+  "aliases": [],
+  "summary": "Add an additional directory to the context",
+  "hint": "<path>"
+ },
+ {
+  "name": "allowed-tools",
+  "aliases": [],
+  "summary": "Show or modify the allowed tools list",
+  "hint": "[add|remove|list] [tool]"
+ },
+ {
+  "name": "api-key",
+  "aliases": [],
+  "summary": "Show or set the Anthropic API key",
+  "hint": "[key]"
+ },
+ {
+  "name": "approve",
+  "aliases": [
+   "yes",
+   "y"
+  ],
+  "summary": "Approve a pending tool execution",
+  "hint": null
+ },
+ {
+  "name": "deny",
+  "aliases": [
+   "no",
+   "n"
+  ],
+  "summary": "Deny a pending tool execution",
+  "hint": null
+ },
+ {
+  "name": "undo",
+  "aliases": [],
+  "summary": "Undo the last file write or edit",
+  "hint": null
+ },
+ {
+  "name": "stop",
+  "aliases": [],
+  "summary": "Stop the current generation",
+  "hint": null
+ },
+ {
+  "name": "retry",
+  "aliases": [],
+  "summary": "Retry the last failed message",
+  "hint": null
+ },
+ {
+  "name": "paste",
+  "aliases": [],
+  "summary": "Paste clipboard content as input",
+  "hint": null
+ },
+ {
+  "name": "screenshot",
+  "aliases": [],
+  "summary": "Take a screenshot and add to conversation",
+  "hint": null
+ },
+ {
+  "name": "image",
+  "aliases": [],
+  "summary": "Add an image file to the conversation",
+  "hint": "<path>"
+ },
+ {
+  "name": "terminal-setup",
+  "aliases": [],
+  "summary": "Configure terminal integration settings",
+  "hint": null
+ },
+ {
+  "name": "search",
+  "aliases": [],
+  "summary": "Search files in the workspace",
+  "hint": "<query>"
+ },
+ {
+  "name": "listen",
+  "aliases": [],
+  "summary": "Listen for voice input",
+  "hint": null
+ },
+ {
+  "name": "speak",
+  "aliases": [],
+  "summary": "Read the last response aloud",
+  "hint": null
+ },
+ {
+  "name": "language",
+  "aliases": [],
+  "summary": "Set the interface language",
+  "hint": "[language]"
+ },
+ {
+  "name": "profile",
+  "aliases": [],
+  "summary": "Show or switch user profile",
+  "hint": "[name]"
+ },
+ {
+  "name": "max-tokens",
+  "aliases": [],
+  "summary": "Show or set the max output tokens",
+  "hint": "[count]"
+ },
+ {
+  "name": "temperature",
+  "aliases": [],
+  "summary": "Show or set the sampling temperature",
+  "hint": "[value]"
+ },
+ {
+  "name": "system-prompt",
+  "aliases": [],
+  "summary": "Show the active system prompt",
+  "hint": null
+ },
+ {
+  "name": "tool-details",
+  "aliases": [],
+  "summary": "Show detailed info about a specific tool",
+  "hint": "<tool-name>"
+ },
+ {
+  "name": "format",
+  "aliases": [],
+  "summary": "Format the last response in a different style",
+  "hint": "[markdown|plain|json]"
+ },
+ {
+  "name": "pin",
+  "aliases": [],
+  "summary": "Pin a message to persist across compaction",
+  "hint": "[message-index]"
+ },
+ {
+  "name": "unpin",
+  "aliases": [],
+  "summary": "Unpin a previously pinned message",
+  "hint": "[message-index]"
+ },
+ {
+  "name": "bookmarks",
+  "aliases": [],
+  "summary": "List or manage conversation bookmarks",
+  "hint": "[add|remove|list]"
+ },
+ {
+  "name": "workspace",
+  "aliases": [
+   "cwd"
+  ],
+  "summary": "Show or change the working directory",
+  "hint": "[path]"
+ },
+ {
+  "name": "history",
+  "aliases": [],
+  "summary": "Show conversation history summary",
+  "hint": "[count]"
+ },
+ {
+  "name": "tokens",
+  "aliases": [],
+  "summary": "Show token count for the current conversation",
+  "hint": null
+ },
+ {
+  "name": "cache",
+  "aliases": [],
+  "summary": "Show prompt cache statistics",
+  "hint": null
+ },
+ {
+  "name": "providers",
+  "aliases": [],
+  "summary": "List available model providers",
+  "hint": null
+ },
+ {
+  "name": "setup",
+  "aliases": [],
+  "summary": "Run the interactive provider setup wizard",
+  "hint": null
+ },
+ {
+  "name": "notifications",
+  "aliases": [],
+  "summary": "Show or configure notification settings",
+  "hint": "[on|off|status]"
+ },
+ {
+  "name": "changelog",
+  "aliases": [],
+  "summary": "Show recent changes to the codebase",
+  "hint": "[count]"
+ },
+ {
+  "name": "test",
+  "aliases": [],
+  "summary": "Run tests for the current project",
+  "hint": "[filter]"
+ },
+ {
+  "name": "lint",
+  "aliases": [],
+  "summary": "Run linting for the current project",
+  "hint": "[filter]"
+ },
+ {
+  "name": "build",
+  "aliases": [],
+  "summary": "Build the current project",
+  "hint": "[target]"
+ },
+ {
+  "name": "run",
+  "aliases": [],
+  "summary": "Run a command in the project context",
+  "hint": "<command>"
+ },
+ {
+  "name": "git",
+  "aliases": [],
+  "summary": "Run a git command in the workspace",
+  "hint": "<subcommand>"
+ },
+ {
+  "name": "stash",
+  "aliases": [],
+  "summary": "Stash or unstash workspace changes",
+  "hint": "[pop|list|apply]"
+ },
+ {
+  "name": "blame",
+  "aliases": [],
+  "summary": "Show git blame for a file",
+  "hint": "<file> [line]"
+ },
+ {
+  "name": "log",
+  "aliases": [],
+  "summary": "Show git log for the workspace",
+  "hint": "[count]"
+ },
+ {
+  "name": "cron",
+  "aliases": [],
+  "summary": "Manage scheduled tasks",
+  "hint": "[list|add|remove]"
+ },
+ {
+  "name": "team",
+  "aliases": [],
+  "summary": "Manage agent teams",
+  "hint": "[list|create|delete]"
+ },
+ {
+  "name": "benchmark",
+  "aliases": [],
+  "summary": "Run performance benchmarks",
+  "hint": "[suite]"
+ },
+ {
+  "name": "migrate",
+  "aliases": [],
+  "summary": "Run pending data migrations",
+  "hint": null
+ },
+ {
+  "name": "reset",
+  "aliases": [],
+  "summary": "Reset configuration to defaults",
+  "hint": "[section]"
+ },
+ {
+  "name": "telemetry",
+  "aliases": [],
+  "summary": "Show or configure telemetry settings",
+  "hint": "[on|off|status]"
+ },
+ {
+  "name": "env",
+  "aliases": [],
+  "summary": "Show environment variables visible to tools",
+  "hint": null
+ },
+ {
+  "name": "project",
+  "aliases": [],
+  "summary": "Show project detection info",
+  "hint": null
+ },
+ {
+  "name": "templates",
+  "aliases": [],
+  "summary": "List or apply prompt templates",
+  "hint": "[list|apply <name>]"
+ },
+ {
+  "name": "explain",
+  "aliases": [],
+  "summary": "Explain a file or code snippet",
+  "hint": "<path> [line-range]"
+ },
+ {
+  "name": "refactor",
+  "aliases": [],
+  "summary": "Suggest refactoring for a file or function",
+  "hint": "<path> [scope]"
+ },
+ {
+  "name": "docs",
+  "aliases": [],
+  "summary": "Generate or show documentation",
+  "hint": "[path]"
+ },
+ {
+  "name": "fix",
+  "aliases": [],
+  "summary": "Fix errors in a file or project",
+  "hint": "[path]"
+ },
+ {
+  "name": "perf",
+  "aliases": [],
+  "summary": "Analyze performance of a function or file",
+  "hint": "<path>"
+ },
+ {
+  "name": "chat",
+  "aliases": [],
+  "summary": "Switch to free-form chat mode",
+  "hint": null
+ },
+ {
+  "name": "focus",
+  "aliases": [],
+  "summary": "Focus context on specific files or directories",
+  "hint": "<path> [path...]"
+ },
+ {
+  "name": "unfocus",
+  "aliases": [],
+  "summary": "Remove focus from files or directories",
+  "hint": "[path...]"
+ },
+ {
+  "name": "web",
+  "aliases": [],
+  "summary": "Fetch and summarize a web page",
+  "hint": "<url>"
+ },
+ {
+  "name": "map",
+  "aliases": [],
+  "summary": "Show a visual map of the codebase structure",
+  "hint": "[depth]"
+ },
+ {
+  "name": "symbols",
+  "aliases": [],
+  "summary": "List symbols (functions, classes, etc.) in a file",
+  "hint": "<path>"
+ },
+ {
+  "name": "references",
+  "aliases": [],
+  "summary": "Find all references to a symbol",
+  "hint": "<symbol>"
+ },
+ {
+  "name": "definition",
+  "aliases": [],
+  "summary": "Go to the definition of a symbol",
+  "hint": "<symbol>"
+ },
+ {
+  "name": "hover",
+  "aliases": [],
+  "summary": "Show hover information for a symbol",
+  "hint": "<symbol>"
+ },
+ {
+  "name": "diagnostics",
+  "aliases": [],
+  "summary": "Show LSP diagnostics for a file",
+  "hint": "[path]"
+ },
+ {
+  "name": "autofix",
+  "aliases": [],
+  "summary": "Auto-fix all fixable diagnostics",
+  "hint": "[path]"
+ },
+ {
+  "name": "multi",
+  "aliases": [],
+  "summary": "Execute multiple slash commands in sequence",
+  "hint": "<commands>"
+ },
+ {
+  "name": "macro",
+  "aliases": [],
+  "summary": "Record or replay command macros",
+  "hint": "[record|stop|play <name>]"
+ },
+ {
+  "name": "alias",
+  "aliases": [],
+  "summary": "Create a command alias",
+  "hint": "<name> <command>"
+ },
+ {
+  "name": "parallel",
+  "aliases": [],
+  "summary": "Run commands in parallel subagents",
+  "hint": "<count> <prompt>"
+ },
+ {
+  "name": "agent",
+  "aliases": [],
+  "summary": "Manage sub-agents and spawned sessions",
+  "hint": "[list|spawn|kill]"
+ },
+ {
+  "name": "subagent",
+  "aliases": [],
+  "summary": "Control active subagent execution",
+  "hint": "[list|steer <target> <msg>|kill <id>]"
+ },
+ {
+  "name": "reasoning",
+  "aliases": [],
+  "summary": "Toggle extended reasoning mode",
+  "hint": "[on|off|stream]"
+ },
+ {
+  "name": "budget",
+  "aliases": [],
+  "summary": "Show or set token budget limits",
+  "hint": "[show|set <limit>]"
+ },
+ {
+  "name": "rate-limit",
+  "aliases": [],
+  "summary": "Configure API rate limiting",
+  "hint": "[status|set <rpm>]"
+ },
+ {
+  "name": "metrics",
+  "aliases": [],
+  "summary": "Show performance and usage metrics",
+  "hint": null
+ }
+]

@@ -1,0 +1,159 @@
+Slash commands
+  Start here        /status, /diff, /agents, /skills, /commit
+  [resume]          also works with --resume SESSION.jsonl
+
+Session
+  /help                                                              Show available slash commands [resume]
+  /status                                                            Show current session status [resume]
+  /compact                                                           Compact local session history [resume]
+  /clear [--confirm]                                                 Start a fresh local session [resume]
+  /cost                                                              Show cumulative token usage for this session [resume]
+  /resume <session-path>                                             Load a saved session into the REPL
+  /version                                                           Show CLI version and build information [resume]
+  /session [list|exists <session-id>|switch <session-id>|fork [branch-name]|delete <session-id> [--force]] List, check, switch, fork, or delete managed local sessions [resume]
+  /usage                                                             Show detailed API usage statistics [resume]
+  /stats                                                             Show workspace and session statistics [resume]
+  /rename <name>                                                     Rename the current session
+  /copy [last|all]                                                   Copy conversation or output to clipboard [resume]
+  /share                                                             Share the current conversation
+  /feedback                                                          Submit feedback about the current session
+  /files                                                             List files in the current context window [resume]
+  /context [show|clear]                                              Inspect or manage the conversation context [resume]
+  /exit                                                              Exit the REPL session
+  /rewind [steps]                                                    Rewind the conversation to a previous state
+  /summary                                                           Generate a summary of the conversation [resume]
+  /tag [label]                                                       Tag the current conversation point [resume]
+  /thinkback                                                         Replay the thinking process of the last response [resume]
+  /undo                                                              Undo the last file write or edit
+  /stop                                                              Stop the current generation
+  /retry                                                             Retry the last failed message
+  /pin [message-index]                                               Pin a message to persist across compaction
+  /unpin [message-index]                                             Unpin a previously pinned message
+  /bookmarks [add|remove|list]                                       List or manage conversation bookmarks [resume]
+  /history [count]                                                   Show conversation history summary [resume]
+  /tokens                                                            Show token count for the current conversation [resume]
+  /cache                                                             Show prompt cache statistics [resume]
+  /focus <path> [path...]                                            Focus context on specific files or directories
+  /unfocus [path...]                                                 Remove focus from files or directories
+
+Tools
+  /mcp [list|show <server>|help]                                     Inspect configured MCP servers [resume]
+  /init                                                              Create a starter CLAUDE.md for this repo [resume]
+  /diff                                                              Show git diff for current workspace changes [resume]
+  /tools                                                             List available tools and their descriptions [resume]
+  /info                                                              Show runtime information about claw-code [resume]
+  /bughunter [scope]                                                 Inspect the codebase for likely bugs
+  /commit                                                            Generate a commit message and create a git commit
+  /pr [context]                                                      Draft or create a pull request from the conversation
+  /issue [context]                                                   Draft or create a GitHub issue from the conversation
+  /ultraplan [task]                                                  Run a deep planning prompt with multi-step reasoning
+  /teleport <symbol-or-path>                                         Jump to a file or symbol by searching the workspace
+  /export [file]                                                     Export the current conversation to a file [resume]
+  /plugin [list|install <path>|enable <name>|disable <name>|uninstall <id>|update <id>] Manage Claw Code plugins (aliases: /plugins, /marketplace)
+  /agents [list|show <name>|create <name>|help]                      List, show, or create configured agents [resume]
+  /skills [list|show <name>|install <path>|uninstall <name>|help|<skill> [args]] List, install, uninstall, or invoke available skills (aliases: /skill) [resume]
+  /plan [on|off]                                                     Toggle or inspect planning mode [resume]
+  /review [scope]                                                    Run a code review on current changes
+  /tasks [list|get <id>|stop <id>]                                   List and manage background tasks [resume]
+  /hooks [list|run <hook>]                                           List and manage lifecycle hooks [resume]
+  /branch [name]                                                     Create or switch git branches
+  /advisor                                                           Toggle advisor mode for guidance-only responses [resume]
+  /insights                                                          Show AI-generated insights about the session [resume]
+  /release-notes                                                     Generate release notes from recent changes
+  /security-review [scope]                                           Run a security review on the codebase
+  /add-dir <path>                                                    Add an additional directory to the context
+  /allowed-tools [add|remove|list] [tool]                            Show or modify the allowed tools list [resume]
+  /approve                                                           Approve a pending tool execution (aliases: /yes, /y)
+  /deny                                                              Deny a pending tool execution (aliases: /no, /n)
+  /paste                                                             Paste clipboard content as input
+  /screenshot                                                        Take a screenshot and add to conversation
+  /image <path>                                                      Add an image file to the conversation
+  /search <query>                                                    Search files in the workspace
+  /listen                                                            Listen for voice input
+  /speak                                                             Read the last response aloud
+  /format [markdown|plain|json]                                      Format the last response in a different style
+  /test [filter]                                                     Run tests for the current project
+  /lint [filter]                                                     Run linting for the current project
+  /build [target]                                                    Build the current project
+  /run <command>                                                     Run a command in the project context
+  /git <subcommand>                                                  Run a git command in the workspace
+  /stash [pop|list|apply]                                            Stash or unstash workspace changes
+  /blame <file> [line]                                               Show git blame for a file [resume]
+  /log [count]                                                       Show git log for the workspace [resume]
+  /cron [list|add|remove]                                            Manage scheduled tasks [resume]
+  /team [list|create|delete]                                         Manage agent teams [resume]
+  /benchmark [suite]                                                 Run performance benchmarks
+  /migrate                                                           Run pending data migrations
+  /templates [list|apply <name>]                                     List or apply prompt templates
+  /explain <path> [line-range]                                       Explain a file or code snippet
+  /refactor <path> [scope]                                           Suggest refactoring for a file or function
+  /docs [path]                                                       Generate or show documentation
+  /fix [path]                                                        Fix errors in a file or project
+  /perf <path>                                                       Analyze performance of a function or file
+  /chat                                                              Switch to free-form chat mode
+  /web <url>                                                         Fetch and summarize a web page
+  /map [depth]                                                       Show a visual map of the codebase structure [resume]
+  /symbols <path>                                                    List symbols (functions, classes, etc.) in a file [resume]
+  /references <symbol>                                               Find all references to a symbol
+  /definition <symbol>                                               Go to the definition of a symbol
+  /hover <symbol>                                                    Show hover information for a symbol [resume]
+  /autofix [path]                                                    Auto-fix all fixable diagnostics
+  /multi <commands>                                                  Execute multiple slash commands in sequence
+  /macro [record|stop|play <name>]                                   Record or replay command macros
+  /alias <name> <command>                                            Create a command alias [resume]
+  /parallel <count> <prompt>                                         Run commands in parallel subagents
+  /agent [list|spawn|kill]                                           Manage sub-agents and spawned sessions [resume]
+  /subagent [list|steer <target> <msg>|kill <id>]                    Control active subagent execution [resume]
+
+Config
+  /model [model]                                                     Show or switch the active model
+  /permissions [read-only|workspace-write|danger-full-access]        Show or switch the active permission mode
+  /config [env|hooks|model|plugins]                                  Inspect Claude config files or merged sections [resume]
+  /memory                                                            Show instruction files and persistent auto memory [resume]
+  /theme [theme-name]                                                Switch the terminal color theme [resume]
+  /vim                                                               Toggle vim keybinding mode [resume]
+  /voice [on|off]                                                    Toggle voice input mode
+  /upgrade                                                           Check for and install CLI updates
+  /color [scheme]                                                    Configure terminal color settings [resume]
+  /effort [low|medium|high]                                          Set the effort level for responses [resume]
+  /fast                                                              Toggle fast/concise response mode [resume]
+  /desktop                                                           Open or manage the desktop app integration
+  /ide [vscode|cursor]                                               Open or configure IDE integration
+  /brief                                                             Toggle brief output mode [resume]
+  /stickers                                                          Browse and manage sticker packs [resume]
+  /keybindings                                                       Show or configure keyboard shortcuts [resume]
+  /privacy-settings                                                  View or modify privacy settings [resume]
+  /output-style [style]                                              Switch output formatting style [resume]
+  /api-key [key]                                                     Show or set the Anthropic API key
+  /terminal-setup                                                    Configure terminal integration settings [resume]
+  /language [language]                                               Set the interface language [resume]
+  /profile [name]                                                    Show or switch user profile
+  /max-tokens [count]                                                Show or set the max output tokens [resume]
+  /temperature [value]                                               Show or set the sampling temperature [resume]
+  /system-prompt                                                     Show the active system prompt [resume]
+  /workspace [path]                                                  Show or change the working directory (aliases: /cwd) [resume]
+  /providers                                                         List available model providers [resume]
+  /setup                                                             Run the interactive provider setup wizard
+  /notifications [on|off|status]                                     Show or configure notification settings [resume]
+  /reset [section]                                                   Reset configuration to defaults
+  /telemetry [on|off|status]                                         Show or configure telemetry settings [resume]
+  /env                                                               Show environment variables visible to tools [resume]
+  /project                                                           Show project detection info [resume]
+  /reasoning [on|off|stream]                                         Toggle extended reasoning mode [resume]
+  /budget [show|set <limit>]                                         Show or set token budget limits [resume]
+  /rate-limit [status|set <rpm>]                                     Configure API rate limiting [resume]
+
+Debug
+  /sandbox                                                           Show sandbox isolation status [resume]
+  /debug-tool-call                                                   Replay the last tool call with debug details
+  /doctor                                                            Diagnose setup issues and environment health [resume]
+  /tool-details <tool-name>                                          Show detailed info about a specific tool [resume]
+  /changelog [count]                                                 Show recent changes to the codebase [resume]
+  /diagnostics [path]                                                Show LSP diagnostics for a file [resume]
+  /metrics                                                           Show performance and usage metrics [resume]
+
+Keyboard shortcuts
+  Up/Down              Navigate prompt history
+  Tab                  Complete commands, modes, and recent sessions
+  Ctrl-C               Clear input (or exit on empty prompt)
+  Shift+Enter/Ctrl+J   Insert a newline

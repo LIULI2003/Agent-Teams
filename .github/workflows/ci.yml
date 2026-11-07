@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore
+        run: dotnet restore AgentTeams/AgentTeams.csproj
+
+      - name: Build (Debug)
+        run: dotnet build AgentTeams/AgentTeams.csproj -c Debug --no-restore
+
+      - name: Publish (Release, win-x64, single file)
+        run: >
+          dotnet publish AgentTeams/AgentTeams.csproj -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -o out
+
+      - name: Self test (--selftest)
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "out/AgentTeams.exe" -ArgumentList "--selftest" -PassThru -Wait
+          Get-Content "out/selftest-result.txt" -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) {
+            Write-Error "自检失败（退出码 $($p.ExitCode)）"
+            exit 1
+          }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AgentTeams-win-x64
+          path: out/AgentTeams.exe
+          if-no-files-found: error

@@ -1,0 +1,238 @@
+/**
+ * 工作模式的任务规划：把模型给的 JSON 变成一份"谁做什么、先后怎么排"的可执行清单。
+ *
+ * 为什么抽成独立模块：
+ * 这段逻辑以前内联在 server.ts 的 runMode 里，出过两个**静默丢活**的 bug，
+ * 而且从外面完全看不出来：
+ *   ① "一个成员只保留第一个任务" —— 同一人的后续任务被悄悄丢掉。
+ *      模型规划"先搭脚手架、再写业务页面"时，只剩前者，
+ *      真正写业务代码的那部分根本没人接，成员写了个占位页就交差。
+ *   ② 依赖归一化时 `.filter(d => knownIds.has(d))` —— 对不上的依赖全被扔掉，
+ *      本该"等后端定好接口再写前端"就变成了两边同时开跑，最后谁也合不上。
+ *
+ * 抽成纯函数之后就能直接测：丢没丢活、依赖怎么解析、顺序对不对，一眼看得见。
+ */
+
+/** 模型给的原始任务对象（字段名很随意，都兼容） */
+export type RawTask = Record<string, unknown>
+
+/** 规划后的任务 */
+export interface PlannedTask {
+  id: string
+  owner: string
+  ask: string
+  deliverable: string[]
+  deps: string[]
+  verify?: string
+  /** 里程碑（M1/M2…）。同一里程碑内并行，跨里程碑串行（闸门：上一阶段不全过，下一阶段不开工） */
+  milestone?: string
+  /** 阶段内的角色：dev=开发（默认） / test=测试。同一里程碑内先全开发，再测试 */
+  phase?: 'dev' | 'test'
+}
+
+/** 文件级依赖的前缀：file:xxx 表示"等这个文件落盘就行"，不必等上游整个任务跑完 */
+export const FILE_DEP_PREFIX = 'file:'
+
+/** 从一句描述里抠出像路径的词（模型没写 deliverable 时的兜底） */
+export function extractPaths(text: string): string[] {
+  const out: string[] = []
+  const re = /[A-Za-z0-9_\-./\\]+\.(js|ts|jsx|tsx|vue|html|css|json|java|xml|md|py|yml|yaml|sql|go|rs)\b/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(text)) && out.length < 12) {
+    const p = m[0].replace(/^[./\\]+/, '')
+    if (!p.includes('node_modules') && !out.includes(p)) out.push(p)
+  }
+  return out
+}
+
+function asList(v: unknown): string[] {
+  if (Array.isArray(v)) return v.map((x) => String(x ?? '').trim()).filter(Boolean)
+  const s = String(v ?? '').trim()
+  if (!s) return []
+  return s
+    .split(/[、,，;\s]+/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+}
+
+/**
+ * 把模型给的原始任务变成"谁做什么"。
+ *
+ * 关键：**同一个成员可以接多个任务**，全部保留。
+ * （以前这里是 `if (tasks.some(x => x.member.id === m.id)) continue`，后面的全被丢掉。）
+ * 找不到人的任务单独返回，不静默吞掉。
+ *
+ * @param resolveOwner 名字 → 成员名；返回 null 表示找不到这个人
+ */
+export function planTasks(
+  rawTasks: RawTask[],
+  resolveOwner: (name: string) => string | null,
+): { tasks: PlannedTask[]; unmatched: Array<{ to: string; ask: string }> } {
+  const tasks: PlannedTask[] = []
+  const unmatched: Array<{ to: string; ask: string }> = []
+
+  for (const raw of rawTasks) {
+    const to = String(raw.to ?? raw.owner ?? raw.member ?? raw.assignee ?? '').trim()
+    // 模型有时用 task / prompt / detail 而不是 ask，都要认
+    const ask = String(raw.ask ?? raw.task ?? raw.prompt ?? raw.detail ?? '').trim()
+    if (!ask) continue
+    const owner = resolveOwner(to)
+    if (!owner) {
+      unmatched.push({ to: to || '(未指派)', ask: ask.slice(0, 40) })
+      continue
+    }
+    const decl = raw.deliverable ?? raw.deliverables ?? raw.files
+    const deliverable = Array.isArray(decl) || (decl && String(decl).trim())
+      ? asList(decl)
+      : extractPaths(ask)
+    tasks.push({
+      id: String(raw.id ?? raw.task_id ?? `t${tasks.length + 1}`),
+      owner,
+      ask,
+      deliverable,
+      deps: asList(raw.deps ?? raw.depends_on ?? raw.dependsOn),
+      verify: String(raw.verify ?? raw.accept ?? '').trim() || undefined,
+      milestone: String(raw.milestone ?? raw.stage ?? '').trim() || undefined,
+      phase: (() => {
+        const v = String(raw.phase ?? raw.role ?? raw.kind ?? '').trim().toLowerCase()
+        if (v === 'test' || v === 'testing' || v === '测试') return 'test' as const
+        return 'dev' as const
+      })(),
+    })
+  }
+  return { tasks, unmatched }
+}
+
+/**
+ * 依赖归一化。返回没解析出来的依赖（不再静默丢弃）。
+ *
+ * 规则：
+ *   · 成员名 → 该成员的任务 id（模型爱写 deps:["GLM"]）
+ *   · 已知的 task id → 原样保留
+ *   · 像路径的 → 文件级依赖（file: 前缀）：文件落盘即放行，
+ *     不用等上游任务跑完 + 验收 —— 这是效率的关键
+ *   · 其余 → 记进 unresolved，由上层报警
+ */
+export function normalizeDeps(tasks: PlannedTask[]): { unresolved: string[] } {
+  const idOfOwner = new Map<string, string>()
+  for (const t of tasks) {
+    // 一个成员多个任务时，deps 写成员名只能指向"该成员的第一个任务"
+    if (!idOfOwner.has(t.owner)) idOfOwner.set(t.owner, t.id)
+  }
+  const knownIds = new Set(tasks.map((t) => t.id))
+  const unresolved: string[] = []
+
+  for (const t of tasks) {
+    const mapped: string[] = []
+    for (const raw of t.deps) {
+      const d = String(raw ?? '').trim()
+      if (!d || d === t.id) continue
+      const byOwner = idOfOwner.get(d)
+      if (byOwner) {
+        mapped.push(byOwner)
+        continue
+      }
+      if (knownIds.has(d)) {
+        mapped.push(d)
+        continue
+      }
+      if (/[./\\]/.test(d)) {
+        mapped.push(`${FILE_DEP_PREFIX}${d}`)
+        continue
+      }
+      unresolved.push(`${t.id}→${d}`)
+    }
+    t.deps = [...new Set(mapped)]
+  }
+  return { unresolved }
+}
+
+/**
+ * 同一个成员不能并发调（inproc 引擎按成员配置算签名，并发会互相把引擎踢掉重启），
+ * 所以同一人接的多个任务按顺序串起来 —— 宁可慢一点，也不能让引擎打架。
+ */
+export function serializeSameOwner(tasks: PlannedTask[]): void {
+  const lastOfOwner = new Map<string, string>()
+  for (const t of tasks) {
+    const prev = lastOfOwner.get(t.owner)
+    if (prev && !t.deps.includes(prev)) t.deps.push(prev)
+    lastOfOwner.set(t.owner, t.id)
+  }
+}
+
+/** 里程碑排序：M1 < M2 < ... ；没有序号（或没写）的排最后 */
+function milestoneRank(m: string): number {
+  const hit = String(m ?? '').match(/(\d+)/)
+  return hit ? Number(hit[1]) : Number.MAX_SAFE_INTEGER
+}
+
+/**
+ * 里程碑闸门：把"阶段"变成真正的依赖。
+ *
+ * 负责人的计划里每个任务可以带 milestone（M1/M2…）。
+ * 规则是「上一阶段不全过，下一阶段不开工」，而调度器本来就懂 deps ——
+ * 所以这里不去改调度器，而是给后一阶段的每个任务补齐"依赖前一阶段全部任务"。
+ *
+ * 效果：
+ *   · 同一里程碑内：并发（受 concurrency 与同人串行约束）
+ *   · 跨里程碑：严格串行
+ *   · 前一阶段有任务 blocked（根本没产出）→ 后一阶段被连坐跳过，原因写在结果里
+ *   · 前一阶段只是"验收命令没过"→ 不算 blocked，不连坐（沿用既有语义）
+ */
+export function applyMilestoneGates(tasks: PlannedTask[]): {
+  batches: Array<{ milestone: string; ids: string[] }>
+  /** 每个里程碑的"开发全做完"才算待测 —— 测试任务依赖的就是这一批 */
+  devIds: Map<string, string[]>
+  testIds: Map<string, string[]>
+} {
+  const byMs = new Map<string, PlannedTask[]>()
+  for (const t of tasks) {
+    const key = String(t.milestone ?? '').trim() || '__none__'
+    if (!byMs.has(key)) byMs.set(key, [])
+    byMs.get(key)!.push(t)
+  }
+  const keys = [...byMs.keys()].sort((a, b) => {
+    if (a === '__none__') return -1
+    if (b === '__none__') return 1
+    return milestoneRank(a) - milestoneRank(b) || a.localeCompare(b)
+  })
+
+  const devIds = new Map<string, string[]>()
+  const testIds = new Map<string, string[]>()
+  for (const k of keys) {
+    const group = byMs.get(k)!
+    devIds.set(k, group.filter((t) => (t.phase ?? 'dev') === 'dev').map((t) => t.id))
+    testIds.set(k, group.filter((t) => t.phase === 'test').map((t) => t.id))
+  }
+
+  // ① 同一里程碑内：测试任务依赖该阶段**全部开发任务**
+  //    （"开发做完、在板上标阶段完成，测试才能开始"）
+  for (const k of keys) {
+    const devs = devIds.get(k) ?? []
+    for (const t of byMs.get(k)!) {
+      if (t.phase !== 'test') continue
+      for (const d of devs) {
+        if (d !== t.id && !t.deps.includes(d)) t.deps.push(d)
+      }
+    }
+  }
+
+  // ② 跨里程碑：后一阶段依赖前一阶段的**测试任务**（没有测试任务则依赖全部任务）
+  //    （"测试通过才进行下一阶段"）
+  for (let i = 1; i < keys.length; i++) {
+    const prevTests = testIds.get(keys[i - 1]) ?? []
+    const prevAll = byMs.get(keys[i - 1])!.map((t) => t.id)
+    const gateOn = prevTests.length ? prevTests : prevAll
+    for (const t of byMs.get(keys[i])!) {
+      for (const d of gateOn) {
+        if (d !== t.id && !t.deps.includes(d)) t.deps.push(d)
+      }
+    }
+  }
+
+  const batches = keys.map((k) => ({
+    milestone: k === '__none__' ? '' : k,
+    ids: byMs.get(k)!.map((t) => t.id),
+  }))
+  return { batches, devIds, testIds }
+}
