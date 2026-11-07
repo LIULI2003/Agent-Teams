@@ -13961,3 +13961,24 @@ body[data-ds-dark-theme] .dock .dock-box:focus-within {
     0 12px 28px rgba(16, 24, 40, 0.10) !important;
   transform: translateY(-2px);
 }
+
+/* set-nav-dark-readable-v1 */
+/* 设置左侧导航：深色模式下选中项底色太暗、字看不清（2026-11-08）
+   只改深色主题，不动浅色。
+   原因：选中态用了半透明强调色，叠加在深底上对比度不足。 */
+body[data-ds-dark-theme] .set-nav-item,
+body[data-ds-dark-theme] .set-nav-item.on {
+  color: #e5e7eb !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  font-weight: 600;
+}
+body[data-ds-dark-theme] .set-nav-item:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: #ffffff !important;
+}
+body[data-ds-dark-theme] .set-nav-item.on {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  color: #ffffff !important;
+}
