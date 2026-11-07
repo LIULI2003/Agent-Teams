@@ -13804,3 +13804,17 @@ html body[data-ds-dark-theme] select option {
   background: #ffffff !important;
   color: #111827 !important;
 }
+
+/* sh-inline-transparent-v1 */
+/* 蓝色其实是 .sh-inline 这个外层 span 的背景（#4176E6），不是 select。
+   把它变透明，让里面白底灰边的 select 直接显示（2026-11-08 定位完成） */
+.sh-inline,
+.team-grid .sh-inline,
+body[data-ds-dark-theme] .sh-inline {
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+}
