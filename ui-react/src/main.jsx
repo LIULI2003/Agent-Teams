@@ -8554,6 +8554,9 @@ function App() {
                           const wd = thread?.watchdog;
                           if (!wd) return null;
                           const runs = wd.runs || [];
+                          // 巡检条只在「真的卡住」时才显示（2026-11-07）
+                          // 平时它是纯噪音：一排绿块用户看不懂，还挡视线。
+                          if (!runs.some((r) => r.phase === 'stalled')) return null;
                           const evs = (wd.events || []).slice(-3).reverse();
                           const now = Date.now();
                           if (!runs.length && !evs.length) return null;
