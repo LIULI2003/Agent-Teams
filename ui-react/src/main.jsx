@@ -3485,12 +3485,13 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                 // 于是「团队（3）」下面只显示 1 个（2026-11-08 修复）
                 // 壳子必须是"像团队"的：有成员 + 有身份卡 + 没绑工作区 + 不是克隆
                 // ——空工作区(0/0)、没发卡的群聊、克隆实例都不算壳子
+                // 壳子 = 没绑工作区 + 不是克隆实例 + 有成员
+                // （不再要求"有身份卡"：刚建好还没发卡的团队也要能出现在这里）
                 const shells = list.filter(
                   (g) =>
                     !String(g.templateId || "").trim() &&
                     !String(g.ws || "").trim() &&
-                    (g.members || 0) > 0 &&
-                    ((g.identityCount || 0) > 0 || g.hasIdentity),
+                    (g.members || 0) > 0,
                 );
                 // 子团队 = 已经绑到工作区的克隆实例；未绑定的孤儿克隆不算（否则会出现一堆同名空子团队）
     // 子团队 = 克隆实例（templateId 指回壳子）
