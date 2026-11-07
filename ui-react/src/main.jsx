@@ -8680,7 +8680,8 @@ function App() {
                         })()}
                         <div
                           className={
-                            "thread-body" + (sidePage === "ai" || sidePage === "chat" ? " chat-mode" : "")
+                            // 气泡版式只在「群聊」用；单聊(AI)与工作区保持原来的消息流
+                            "thread-body" + (sidePage === "chat" ? " chat-mode" : "")
                           }
                           ref={threadBodyRef}
                         >
