@@ -4665,12 +4665,13 @@ function ActivityStrip({ items, busy }) {
   );
 }
 
-function StreamBubble({ text, name }) {
+function StreamBubble({ text, name, showTag = false }) {
   const body = String(text || "");
   if (!body.trim()) return null;
   return (
     <div className="bubble ai streaming">
-      <div className="bubble-who">{name || "AI"}<span className="stream-tag">生成中</span></div>
+      {/* 「生成中」蓝块只在工作区显示；群聊/单聊就是普通气泡，不挂标签（2026-11-07） */}
+      <div className="bubble-who">{name || "AI"}{showTag ? <span className="stream-tag">生成中</span> : null}</div>
       <div className="bubble-text stream-text">{body.slice(-2000)}<span className="stream-caret" /></div>
     </div>
   );
@@ -8638,14 +8639,19 @@ function App() {
                               {Object.entries(thread?.streams || {})
                                 .map(([rawNm, txt]) => ({ nm: String(rawNm).split("::").pop(), txt }))
                                 .filter((x) => !workerNames.has(x.nm))
-                                .map((x) => <StreamBubble key={x.nm} text={x.txt} name={x.nm} />)}
-                              <ThinkingBubbles
-                                activity={(thread?.activity || []).filter((a) => {
-                                  // 该成员已经有流式文本了，就别再显示“正在思考”占位
-                                  const nm = String(a.text || "").split(" ")[0];
-                                  return !(thread?.streams && thread.streams[nm]);
-                                })}
-                              />
+                                .map((x) => (
+                                  <StreamBubble key={x.nm} text={x.txt} name={x.nm} showTag={sidePage === "home"} />
+                                ))}
+                              {/* 「正在思考…（2s，无新内容）」这种占位只在工作区出现（2026-11-07）
+                                  AI / 群聊就是纯聊天：没内容就空着，有内容直接流进气泡 */}
+                              {sidePage === "home" ? (
+                                <ThinkingBubbles
+                                  activity={(thread?.activity || []).filter((a) => {
+                                    const nm = String(a.text || "").split(" ")[0];
+                                    return !(thread?.streams && thread.streams[nm]);
+                                  })}
+                                />
+                              ) : null}
                             </>
                           ) : null}
                         </div>
