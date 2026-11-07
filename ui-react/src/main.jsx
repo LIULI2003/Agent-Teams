@@ -6763,7 +6763,7 @@ function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDelete
                       <GroupAvatar members={g.avatars || []} size={26} />
                       <span className="pt-name">{g.name}</span>
                       <span className="pt-sub">{(g.identityCount || 0)} 卡 · {(g.members || 0)} AI</span>
-                      {g.ws ? <span className="pt-ws">{String(g.ws).split("\\").pop()}</span> : <span className="pt-ws none">未绑定</span>}
+                      {/* 工作区 / 未绑定 标签只出现在「团队」页，弹窗里不显示（2026-11-08） */}
                     </button>
                     <button
                       className="pick-del"
