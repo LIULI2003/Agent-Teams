@@ -13573,3 +13573,39 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
 .pick-cols { grid-template-columns: 1fr !important; }
 .pick-cols > .pick-col:not(:first-child) { display: none !important; }
 .pick-col h4 { margin-bottom: 8px !important; }
+
+
+/* ============================================================================
+ * 团队面板 / 会话卡片：去掉蓝底和绿块（2026-11-08 用户要求）
+ * 涉及：负责人下拉（蓝）、成员计数胶囊（蓝）、子团队行（蓝底+绿块）
+ * ========================================================================== */
+.sh-select,
+.sh-select:focus {
+  background: var(--card) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: none !important;
+}
+.ws-card-count,
+.sh-count,
+[class*="count"] {
+  background: var(--inner) !important;
+  color: var(--subtle) !important;
+  border: 1px solid var(--line) !important;
+}
+.kid-row,
+.side-item.team-item.kid-row,
+.kid-row:hover {
+  background: var(--inner) !important;
+  color: var(--text) !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+/* 子团队行右侧那个绿块（状态条）一律中性 */
+.kid-row [class*="badge"],
+.kid-row [class*="status"],
+.kid-row [class*="pill"] {
+  background: var(--line) !important;
+  color: transparent !important;
+  border: 0 !important;
+}
