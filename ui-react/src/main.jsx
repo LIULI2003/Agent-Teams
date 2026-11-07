@@ -2810,7 +2810,7 @@ function SettingsPanel({ onClose, from }) {
             <nav className="set-nav">
               {[
                 ["appearance", "外观"],
-                ["engine", "引擎"],
+                ["engine", "扩展"],
                 ["providers", "供应商"],
                 ["models", "模型"],
                 ["usage", "用量"],
@@ -2849,55 +2849,10 @@ function SettingsPanel({ onClose, from }) {
             {sec === "engine" && (
             <>
             <section>
-              <h4>对话引擎</h4>
-              <label className="row">
-                <span>引擎</span>
-                <select value={engine} onChange={(e) => switchEngine(e.target.value)}>
-                  <option value="claw">claw（他的引擎：工具循环 + 权限）</option>
-                  <option value="local">本地客户端（我们自己的实现）</option>
-                </select>
-              </label>
-              <p className="hint">
-                {probe?.ok
-                  ? "claw 已就绪：" + String(probe.output || "").split("\n")[1]
-                  : "claw 未就绪：" + (probe?.output || "找不到 claw.exe")}
-              </p>
-              {probe?.exe ? (
-                <div className="row">
-                  <span className="hint" style={{ flex: 1 }}>{probe.exe}</span>
-                  <button className="send ghost tiny" onClick={() => reveal(probe.exe)}>打开位置</button>
-                </div>
-              ) : null}
-            </section>
-
-            <section>
-              <h4>模块状态</h4>
-              <div className="mods">
-                {mods ? (
-                  [
-                    ["会话持久化", mods.session?.enabled, `他的 runtime::session，已写 ${mods.session?.files ?? 0} 份`],
-                    ["插件", mods.plugins?.enabled, mods.plugins?.enabled ? `发现 ${mods.plugins.found.length} 个` : "未发现（data\\plugins 下放 .claw-plugin/plugin.json）"],
-                    ["Hooks", mods.hooks?.enabled, mods.hooks?.enabled ? "已配置" : "未配置"],
-                    ["MCP", mods.mcp?.enabled, mods.mcp?.enabled ? `${mods.mcp.servers} 个服务器` : "未配置（settings.mcp_servers）"],
-                    ["Telemetry", mods.telemetry?.enabled, (mods.telemetry?.note || "已初始化") + (mods.telemetry?.enabled ? ` · ${mods.telemetry.events} 条` : "")],
-                    ["斜杠命令", mods.commands?.enabled, mods.commands?.note || "已接"],
-                    ["SDK", mods.sdk?.enabled, mods.sdk?.note || "已接"],
-                    ["离线演示（mock）", mods.mock?.enabled, mods.mock?.note || "已接"],
-                  ].map(([name, on, detail]) => (
-                    <div className="mod-row" key={name}>
-                      <span className={"mod-dot" + (on ? " on" : "")} />
-                      <span className="mod-name">{name}</span>
-                      <span className="mod-detail">{detail}</span>
-                    </div>
-                  ))
-                ) : (
-                  <p className="hint">读取中…</p>
-                )}
-              </div>
-              <p className="hint">绿灯 = 已经在后端里真实运行；灰灯 = 代码在，但入口还没接上。</p>
-            </section>
-
-            <section>
+              {/* 引擎选择器 / claw 就绪状态 / 模块状态列表已移除（2026-11-08）
+                  原因：claw 是早期 Rust 引擎，包里根本没有 claw.exe；
+                  真正跑的是 inproc（DSH 引擎），这些条目只会误导。
+                  下面只保留真正有效的两块：MCP 服务器 + 插件。 */}
               <h4>MCP 服务器</h4>
               <textarea
                 className="prompt-area"
