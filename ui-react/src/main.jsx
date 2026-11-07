@@ -3317,7 +3317,9 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
     (async () => {
       try {
         const r = await ask("groups");
-        if (alive) setOwnTeams((r?.data?.items || []).filter((g) => g.kind === "work"));
+        // 后端可能返回 { items } 也可能直接是数组，两种都接住
+        const arr = r?.data?.items || (Array.isArray(r?.data) ? r.data : []);
+        if (alive) setOwnTeams(arr.filter((g) => g.kind === "work"));
       } catch {
         /* 拉不到就用外部传的 */
       }
