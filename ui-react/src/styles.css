@@ -13982,3 +13982,22 @@ body[data-ds-dark-theme] .set-nav-item.on {
   border: 1px solid rgba(255, 255, 255, 0.18) !important;
   color: #ffffff !important;
 }
+
+/* set-nav-dark-readable-v2 */
+/* 深色设置导航选中项：压掉紫色底 + 深色字（2026-11-08）
+   原规则是 body[data-ds-dark-theme] .set-card .set-nav-item.on，
+   必须带上 .set-card 才有同等优先级。 */
+body[data-ds-dark-theme] .set-card .set-nav-item.on,
+body[data-ds-dark-theme] .set-page .set-nav-item.on,
+html body[data-ds-dark-theme] .set-nav-item.on {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.20) !important;
+  box-shadow: none !important;
+}
+body[data-ds-dark-theme] .set-card .set-nav-item,
+html body[data-ds-dark-theme] .set-nav-item {
+  color: #d1d5db !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+}
