@@ -2064,6 +2064,32 @@ async function runMode(params: {
       )
     }
   }
+  // ★ 先把项目骨架搭出来（2026-11-07 用户要求）
+  //   把所有任务的 deliverable 目录**先建好**，文件树立刻就有结构，
+  //   用户不用等第一个文件写完才看见目录。空目录不含内容，不构成"假交付"：
+  //   验收仍然按文件是否存在 + 内容判定。
+  try {
+    const dirs = new Set<string>()
+    for (const t of tasks) {
+      for (const rel of t.deliverable || []) {
+        const clean = String(rel || '').replace(/^[./\\]+/, '').trim()
+        if (!clean) continue
+        const seg = clean.split(/[\\/]+/).slice(0, -1)
+        if (seg.length) dirs.add(seg.join('/'))
+      }
+    }
+    for (const d of dirs) {
+      try {
+        mkdirSync(resolvePath(workspace, d), { recursive: true })
+      } catch {
+        /* 建不了就算了，写文件时还会再建一次 */
+      }
+    }
+    if (dirs.size) runTrace(`skeleton dirs=${dirs.size} ${[...dirs].slice(0, 8).join(',')}`)
+  } catch {
+    /* 骨架失败不影响派活 */
+  }
+
   // ── 用任务图调度器执行：按依赖顺序、并发受限、每步都有验收门 ──
   const handoffs = new Map<string, string>()
   const graphTasks: GraphTask[] = tasks.map((t) => ({
