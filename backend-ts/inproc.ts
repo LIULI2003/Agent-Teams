@@ -735,6 +735,21 @@ export async function ensureBooted(configs: AgentConfig[], maxTokens = 16384, wo
     const hl = liveWriteHandlers.get(sid)
     if (!h && !hr && !hl) return
     const frame = payload.frame
+    // ★ 诊断（AT_INPROC_DEBUG=1）：把每帧的类型记下来
+    //    GLM 在 inproc 下"没有产出"就是靠这个查出帧类型对不上
+    if (process.env.AT_INPROC_DEBUG) {
+      try {
+        const dir = 'D:/AAAA------workspace/DeepSeek--space/Agent teams/Release/data'
+        const line =
+          `${new Date().toISOString()} frame=${String(frame?.type)} ` +
+          `chunk=${String(frame?.chunk?.type)} ` +
+          `keys=${frame?.chunk ? Object.keys(frame.chunk).join(',') : ''} ` +
+          `textLen=${String(frame?.chunk?.text ?? '').length} sid=${sid}\n`
+        require('node:fs').appendFileSync(`${dir}/inproc-debug.log`, line)
+      } catch {
+        /* 诊断失败不影响主流程 */
+      }
+    }
     if (frame?.type !== 'chunk') return
     const chunk = frame.chunk
     if (!chunk) return

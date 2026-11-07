@@ -4548,7 +4548,9 @@ async function callMember(
       let realIn = 0
       let realOut = 0
       let realReason = 0
-      const ip = await inprocTurn({
+      // ★ 同进程偶发空产出时重试一次（2026-11-07 实测 GLM 有 19 秒返回空正文的情况，
+      //   同样的参数过一会儿就正常 —— 属于网关抖动，不该直接掉到 headless）
+      let ip = await inprocTurn({
         agentId: member.id,
         sessionId: `ip-${sess.id}`,
         prompt: toSend,
@@ -4661,6 +4663,27 @@ async function callMember(
           }
         },
       })
+      if (!ip.ok) {
+        runTrace(`inproc-retry ${member.name} ${String(ip.error ?? '').slice(0, 80)}`)
+        ip = await inprocTurn({
+          agentId: member.id,
+          sessionId: `ip-${sess.id}-r`,
+          prompt: toSend,
+          cwd: workspace,
+          maxTokens: Math.min(maxTokens * 2, 32768),
+          timeoutMs: channel === 'headless' ? 900000 : 180000,
+          onUsage: (u) => {
+            realIn += Math.max(0, Number(u.input) || 0)
+            realOut += Math.max(0, Number(u.output) || 0)
+            realReason += Math.max(0, Number(u.reasoning) || 0)
+          },
+          onDelta: (d) => {
+            acc += d
+            r.streams.set(tag, acc)
+            markProgress(gid, member.name, 'streaming')
+          },
+        })
+      }
       sess.turns += 1
       endRun(gid, member.name, ip.ok)
       if (silent) r.thinking.delete(tag)
