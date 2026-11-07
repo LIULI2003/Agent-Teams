@@ -13381,3 +13381,26 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   margin-right: 0 !important;
   max-width: 82% !important;
 }
+
+
+/* 继续贴边（2026-11-07 第二轮）：内边距归零、头像与气泡间距收窄、气泡更宽 */
+.thread-body.chat-mode {
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+.thread-body.chat-mode .bubble.ai {
+  gap: 6px !important;
+  margin-left: 0 !important;
+  margin-right: auto !important;
+}
+.thread-body.chat-mode .bubble.ai .bubble-text {
+  max-width: 86% !important;
+}
+.thread-body.chat-mode .bubble.me {
+  margin-left: auto !important;
+  margin-right: 0 !important;
+}
+.thread-body.chat-mode .bubble.me .bubble-text {
+  margin-right: 0 !important;
+  max-width: 86% !important;
+}
