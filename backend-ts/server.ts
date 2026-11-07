@@ -3372,6 +3372,11 @@ function withIdentity(
 ): string {
   // 不是团队任务 → 什么都不掺（用户要求：群聊就是一个单独的聊天）
   if (!teamContext) return prompt
+  // ★ 文件模式（2026-11-07）：学 DSH 的做法 —— 每轮只发用户/任务的正文，
+  //   身份、规则、名册、路径全在 AGENTS.md + .agentctx/*.md 里，由 agent-instructions
+  //   和模型自己的 read 工具去拿。好处：前缀稳定（能命中厂商缓存）、每轮 token 大减。
+  //   AT_CONTEXT_MODE=file 时才启用，默认仍是"塞满 prompt"的老行为，方便对比。
+  if (String(process.env.AT_CONTEXT_MODE ?? '') === 'file') return prompt
   const card = identityOf(gid, agentId)
   if (!card) return prompt
   const role = card.name || '成员'
