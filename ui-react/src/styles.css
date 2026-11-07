@@ -13763,3 +13763,20 @@ body .sh-inline .mode-select {
 }
 .menu-select-item:hover { background: #f3f4f6 !important; }
 .menu-select-item.on { background: #f3f4f6 !important; color: #111827 !important; }
+
+/* select-focus-ring-kill-v1 */
+/* 所有 select 的聚焦环全部清掉（系统强调色画的那圈蓝） */
+select,
+select:hover,
+select:focus,
+select:focus-visible,
+select:active {
+  outline: none !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
+  border-color: #e5e7eb !important;
+  background-color: #ffffff !important;
+  background-image: none !important;
+  accent-color: #ffffff !important;
+}
+select::-ms-expand { display: none; }
