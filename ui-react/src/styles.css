@@ -13497,3 +13497,68 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   color: var(--subtle) !important;
   opacity: .8;
 }
+
+
+/* ============================================================================
+ * 选择会话弹窗：卡片加宽、文字不出框、去掉绿底（2026-11-08 修正版）
+ * 上一轮我写错类名了（写成 .pick-card），实际是 .pick-tile —— 所以没生效。
+ * ========================================================================== */
+.pick-cols {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(260px, 1fr)) !important;
+  gap: 18px !important;
+  align-items: start !important;
+}
+.pick-col { min-width: 0 !important; }
+.pick-tiles {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+}
+.pick-tile {
+  width: 100% !important;
+  min-height: 74px !important;
+  padding: 12px 14px !important;
+  border-radius: 12px !important;
+  background: var(--card) !important;
+  border: 1px solid var(--line) !important;
+  color: var(--text) !important;
+  display: grid !important;
+  grid-template-columns: 34px 1fr !important;
+  column-gap: 10px !important;
+  row-gap: 3px !important;
+  align-items: center !important;
+  text-align: left !important;
+  overflow: hidden !important;
+}
+/* 选中不再用绿底：只加粗 + 更深的边 + 左侧竖线 */
+.pick-tile.on {
+  background: var(--inner) !important;
+  border-color: var(--line-strong) !important;
+  box-shadow: inset 3px 0 0 var(--line-strong) !important;
+}
+.pick-tile:hover { border-color: var(--line-strong) !important; }
+.pick-tile .pt-name {
+  font-size: 13.5px !important;
+  font-weight: 650 !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+.pick-tile .pt-sub {
+  font-size: 11.5px !important;
+  color: var(--subtle) !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+.pick-tile .pt-ws {
+  grid-column: 1 / -1 !important;
+  font-size: 10.5px !important;
+  color: var(--subtle) !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
