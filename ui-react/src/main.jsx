@@ -3052,7 +3052,7 @@ function SettingsPanel({ onClose, from }) {
                  以前它是个独立弹层，用户点侧栏的「编辑」才看到；
                  现在设置里有独立一页，改完直接保存。 */
               <div className="set-embed">
-                <AgentPanel onClose={() => {}} />
+                <AgentPanel onClose={() => {}} embedded />
               </div>
             )}
 
@@ -6885,7 +6885,7 @@ function NewGroupPanel({ onClose, onCreated }) {
 }
 
 /** AI 管理（v24.2）：列表 + 编辑表单 */
-function AgentPanel({ onClose, pickName }) {
+function AgentPanel({ onClose, pickName, embedded = false }) {
   const [list, setList] = useState([]);
   const [cur, setCur] = useState(null);
   const [msg, setMsg] = useState("");
@@ -7145,12 +7145,21 @@ function AgentPanel({ onClose, pickName }) {
   };
 
   return (
-    <div className="sheet-mask" onClick={onClose}>
-      <div className="sheet wide" onClick={(e) => e.stopPropagation()}>
-        <header className="sheet-head">
-          <span>AI 管理（{list.length}）</span>
-          <button className="x" onClick={onClose}>✕</button>
-        </header>
+    <div className={embedded ? "agent-embed" : "sheet-mask"} onClick={embedded ? undefined : onClose}>
+      <div className={embedded ? "agent-embed-inner" : "sheet wide"} onClick={(e) => e.stopPropagation()}>
+        {embedded ? (
+          <div className="agent-embed-head">
+            <span>AI 管理（{list.length}）</span>
+            <button className="send tiny" onClick={() => setCur(null)}>
+              + 新建 AI
+            </button>
+          </div>
+        ) : (
+          <header className="sheet-head">
+            <span>AI 管理（{list.length}）</span>
+            <button className="x" onClick={onClose}>✕</button>
+          </header>
+        )}
 
         <div className="agent-body">
           <aside className="agent-list">
