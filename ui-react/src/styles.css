@@ -13895,3 +13895,37 @@ body[data-ds-dark-theme] .sh-inline {
   background: #000000 !important;
   transform: translateY(-1px);
 }
+
+/* composer-focus-mono-v1 */
+/* 输入框聚焦：不要任何彩色光晕/彩色边框（2026-11-08）
+   之前是这几条在画蓝圈：
+     body:not([data-ds-dark-theme]) .dock .dock-box:focus-within  (蓝边+蓝光圈, !important)
+     .dock-box:focus-within  (accent 色)
+     :focus-visible          (outline accent)
+   这里用同等权重 + !important 全部压成灰色 */
+.dock .dock-box:focus-within,
+.composer-wrap .dock-box:focus-within,
+.dock-box:focus-within,
+body:not([data-ds-dark-theme]) .dock .dock-box:focus-within,
+body[data-ds-dark-theme] .dock .dock-box:focus-within {
+  border-color: #9ca3af !important;
+  box-shadow:
+    0 2px 4px rgba(16, 24, 40, 0.08),
+    0 16px 36px rgba(16, 24, 40, 0.14) !important;
+  outline: none !important;
+  --at-dock-shadow: 0 2px 4px rgba(16, 24, 40, 0.08), 0 16px 36px rgba(16, 24, 40, 0.14);
+}
+.dock .dock-box:focus-within::after,
+.composer-wrap .dock-box:focus-within::after {
+  content: none !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+.dock textarea:focus,
+.composer textarea:focus,
+.dock textarea:focus-visible,
+.composer textarea:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
