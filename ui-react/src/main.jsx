@@ -6701,12 +6701,19 @@ function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDelete
   // 只列壳子（没绑工作区的模板）：已绑定的实例不出现，避免同一个团队重复显示
   // 团队壳子 = 工作区/群组里没绑工作区、也不是克隆实例的
   // 不再要求"必须有身份卡"——否则刚建好还没发卡的团队在弹窗里根本看不到
-  const teamGroups = (groups || []).filter(
-    (g) =>
-      (g.kind === "work" || g.kind === "group") &&
-      !String(g.ws || "").trim() &&
-      !String(g.templateId || "").trim(),
-  );
+  // 团队（壳子）：同名只出现一张卡；已经绑到**当前工作区**的不再出现，
+  // 绑到别的工作区仍然可以选（选中会给当前工作区克隆一份，互不影响）。
+  const here = String(pickWs?.path || "").trim().toLowerCase();
+  const byName = new Map();
+  for (const g of groups || []) {
+    if (g.kind !== "work" && g.kind !== "group") continue;
+    if (String(g.templateId || "").trim()) continue; // 克隆实例不算壳子
+    const wsOf = String(g.ws || "").trim().toLowerCase();
+    if (here && wsOf && wsOf === here) continue;     // 已经在当前工作区里了
+    const key = String(g.name || "").trim() || String(g.id);
+    if (!byName.has(key)) byName.set(key, g);
+  }
+  const teamGroups = [...byName.values()];
   const chatGroups = (groups || []).filter((g) => g.kind === "group" && !isTeam(g));
   const workGroups = (groups || []).filter((g) => g.kind === "work" && !isTeam(g));
   const directGroups = (groups || []).filter((g) => g.kind === "direct");
