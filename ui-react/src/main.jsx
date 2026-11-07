@@ -6698,7 +6698,10 @@ function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDelete
   // 团队 = 群组里已分配身份卡的；群聊 = 没有身份卡的普通群；单聊 = direct
   const isTeam = (g) =>
     (g.kind === "group" || g.kind === "work") && (g.hasIdentity || (g.identityCount || 0) > 0);
-  const teamGroups = (groups || []).filter(isTeam);
+  // 只列壳子（没绑工作区的模板）：已绑定的实例不出现，避免同一个团队重复显示
+  const teamGroups = (groups || []).filter(
+    (g) => isTeam(g) && !String(g.ws || "").trim() && !String(g.templateId || "").trim(),
+  );
   const chatGroups = (groups || []).filter((g) => g.kind === "group" && !isTeam(g));
   const workGroups = (groups || []).filter((g) => g.kind === "work" && !isTeam(g));
   const directGroups = (groups || []).filter((g) => g.kind === "direct");
