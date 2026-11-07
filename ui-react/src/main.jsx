@@ -6703,13 +6703,17 @@ function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDelete
   // 不再要求"必须有身份卡"——否则刚建好还没发卡的团队在弹窗里根本看不到
   // 团队（壳子）：同名只出现一张卡；已经绑到**当前工作区**的不再出现，
   // 绑到别的工作区仍然可以选（选中会给当前工作区克隆一份，互不影响）。
+  // 团队 = 有成员 + 有身份卡 + 不是克隆实例（这才是"团队面板里的团队"）
+  // 排掉：空工作区壳子(0卡0AI)、普通群聊(0卡)、克隆子团队(templateId)
   const here = String(current || "").trim().toLowerCase();
   const byName = new Map();
   for (const g of groups || []) {
     if (g.kind !== "work" && g.kind !== "group") continue;
-    if (String(g.templateId || "").trim()) continue; // 克隆实例不算壳子
+    if (String(g.templateId || "").trim()) continue;
+    if ((g.members || 0) <= 0) continue;
+    if ((g.identityCount || 0) <= 0) continue;
     const wsOf = String(g.ws || "").trim().toLowerCase();
-    if (here && wsOf && wsOf === here) continue;     // 已经在当前工作区里了
+    if (here && wsOf && wsOf === here) continue;
     const key = String(g.name || "").trim() || String(g.id);
     if (!byName.has(key)) byName.set(key, g);
   }
