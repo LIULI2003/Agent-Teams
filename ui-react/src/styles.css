@@ -14001,3 +14001,48 @@ html body[data-ds-dark-theme] .set-nav-item {
   background: transparent !important;
   border: 1px solid transparent !important;
 }
+
+/* composer-dark-glow-v1 */
+/* 深色模式：输入框聚焦恢复「呼吸灯」效果（2026-11-08）
+   之前我把两种主题一起改成了灰边 → 深色下出现一条白线，很难看。
+   这里只针对深色：暗底 + 柔和光晕 + 呼吸动画，浅色模式完全不受影响。 */
+body[data-ds-dark-theme] .dock .dock-box,
+body[data-ds-dark-theme] .composer-wrap .dock-box,
+body[data-ds-dark-theme] .dock-box {
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+  transform: none;
+}
+body[data-ds-dark-theme] .dock .dock-box:hover,
+body[data-ds-dark-theme] .composer-wrap .dock-box:hover {
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.5),
+    0 0 18px rgba(139, 92, 246, 0.12) !important;
+}
+body[data-ds-dark-theme] .dock .dock-box:focus-within,
+body[data-ds-dark-theme] .composer-wrap .dock-box:focus-within,
+body[data-ds-dark-theme] .dock-box:focus-within {
+  border-color: rgba(139, 92, 246, 0.45) !important;
+  box-shadow:
+    0 10px 28px rgba(0, 0, 0, 0.5),
+    0 0 22px rgba(139, 92, 246, 0.28) !important;
+  outline: none !important;
+}
+/* 呼吸：聚焦时那一圈光晕缓慢明暗（只在深色） */
+body[data-ds-dark-theme] .dock .dock-box:focus-within::after,
+body[data-ds-dark-theme] .composer-wrap .dock-box:focus-within::after {
+  content: "" !important;
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 26px 2px rgba(139, 92, 246, 0.26) !important;
+  animation: composer-breath 3.6s ease-in-out infinite !important;
+}
+@keyframes composer-breath {
+  0%, 100% { opacity: 0.35; }
+  50%      { opacity: 0.8; }
+}
