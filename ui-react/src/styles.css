@@ -13138,3 +13138,43 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   border-radius: 10px !important;
 }
 .thread-body.chat-mode .bubble.ai { grid-template-columns: 48px 1fr !important; column-gap: 10px !important; }
+
+
+/* ============================================================================
+ * 头像裁切修正（2026-11-07）
+ * 上一版把 <img> 也固定成 44px，但外层 .avatar.img 只有 36px 且 overflow:hidden
+ * → 图片比容器大，被裁掉下半截，看起来"被遮挡"。
+ * 规则：容器定尺寸，img 永远 100% 填满容器，两者绝不同时写死 px。
+ * ========================================================================== */
+.avatar,
+.avatar.img {
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 0;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  border-radius: 9px !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+.avatar img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  border-radius: 9px !important;
+  display: block !important;
+}
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar {
+  width: 40px !important;
+  height: 40px !important;
+}
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar img {
+  width: 100% !important;
+  height: 100% !important;
+}
+.thread-body.chat-mode .bubble.ai {
+  grid-template-columns: 44px 1fr !important;
+  column-gap: 9px !important;
+}
