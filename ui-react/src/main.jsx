@@ -7603,6 +7603,8 @@ function App() {
   const [showGroup, setShowGroup] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [sidePage, setSidePage] = useState("home"); // 工作区页签：home | ai | chat
+  // 当前右侧打开的是不是"群聊"（决定要不要用气泡版式）
+  const [chatSel, setChatSel] = useState(false);
   const [selKind, setSelKind] = useState(null); // 当前会话的类型：work | direct | group
   // 工作区卡片（底层 = 绑定真实文件夹的 work 群组）：初始长条形，点击向下展开
   // 工作区卡片：真实来源是数据库里 kind=work 且有 workspace_path 的会话（按路径去重）
@@ -8043,6 +8045,8 @@ function App() {
   // 就清掉它——否则会出现"工作区里没有团队，聊天区还挂着旧群聊"的错位
   const switchTab = (page) => {
     setSidePage(page);
+    // 只有"打开的是群聊"才套气泡；切到工作区/AI 一律取消
+    if (page !== "chat") setChatSel(false);
     if (page !== "home") return;
     const items = sidebar?.items || [];
     const cur = items.find((x) => x.id === (listSel || sidebar?.current));
@@ -8392,7 +8396,10 @@ function App() {
                   {/* 点卡片主体 = 进入群聊；点箭头 = 展开 设置/删除 */}
                   <button
                     className="ws-card-head group-head"
-                    onClick={() => openChat(g.id)}
+                    onClick={() => {
+                      setChatSel(true);
+                      openChat(g.id);
+                    }}
                     title={"进入群聊：" + g.name}
                   >
                     <span
@@ -8680,8 +8687,9 @@ function App() {
                         })()}
                         <div
                           className={
-                            // 气泡版式只在「群聊」用；单聊(AI)与工作区保持原来的消息流
-                            "thread-body" + (sidePage === "chat" ? " chat-mode" : "")
+                            // 气泡版式：群聊页签 + 当前打开的确实是群聊
+                            // （点页签本身不切换内容，所以不能只看页签）
+                            "thread-body" + (sidePage === "chat" && chatSel ? " chat-mode" : "")
                           }
                           ref={threadBodyRef}
                         >
