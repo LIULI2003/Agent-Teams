@@ -7478,6 +7478,15 @@ function App() {
   // 工作流程里出现「写入/修改」成功后，让文件树 + 代码面板自动重读
   const [showFlow, setShowFlow] = useState(false);   // 工作流程看板
   const [filesRev, setFilesRev] = useState(0);
+
+  // ★ 跑任务期间持续刷新文件树（2026-11-07 用户反馈"文件夹比代码慢"）
+  //   以前只有"写入步骤完成"才刷一次 → 代码区已经在流式显示内容，
+  //   文件树还是空的。现在只要有任务在跑，每秒重列一次目录。
+  useEffect(() => {
+    if (!thread?.busy) return undefined;
+    const t = setInterval(() => setFilesRev((v) => v + 1), 1000);
+    return () => clearInterval(t);
+  }, [thread?.busy]);
   const lastTouchRef = useRef("");
   const [zoomSrc, setZoomSrc] = useState("grid"); // 放大来源表面：grid | side
   const [stageMode, setStageMode] = useState("list"); // 固定为对话列表模式（卡片墙已去掉）
