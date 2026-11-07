@@ -3583,21 +3583,18 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                               title="这个团队的负责人（会继承给所有子团队）"
                             >
                               <span className="sh-label">负责人</span>
-                              <select
-                                className="sh-select"
+                              <MenuSelect
                                 value={g.host || ""}
-                                onClick={(e) => e.stopPropagation()}
-                                onChange={async (e) => {
-                                  e.stopPropagation();
-                                  await ask("saveTeam", { groupId: g.id, host: e.target.value });
+                                minWidth={86}
+                                options={[
+                                  { value: "", label: "自动" },
+                                  ...(g.memberList || []).map((m) => ({ value: m.id, label: m.name })),
+                                ]}
+                                onChange={async (v) => {
+                                  await ask("saveTeam", { groupId: g.id, host: v });
                                   onCreated?.();
                                 }}
-                              >
-                                <option value="">自动</option>
-                                {(g.memberList || []).map((m) => (
-                                  <option key={m.id} value={m.id}>{m.name}</option>
-                                ))}
-                              </select>
+                              />
                             </span>
                           </button>
 
