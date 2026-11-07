@@ -13178,3 +13178,64 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   grid-template-columns: 44px 1fr !important;
   column-gap: 9px !important;
 }
+
+
+/* ============================================================================
+ * 群聊消息排版：改用 flex 列（2026-11-07 最终版）
+ *
+ * 之前用 grid（头像跨两行 + 气泡第二行），头像被行高裁切，改了几次都没根治。
+ * 现在改成最朴素的结构，不再依赖行高：
+ *     [头像] 名字        ← 一行 flex
+ *     [气泡]             ← 独占一行
+ * ========================================================================== */
+.thread-body.chat-mode .bubble.ai {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 5px !important;
+  padding: 0 !important;
+  margin: 14px 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+.thread-body.chat-mode .bubble.ai .bubble-who {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 6px !important;
+  grid-row: auto !important;
+  grid-column: auto !important;
+}
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar,
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar.img {
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  max-width: 36px !important;
+  min-height: 36px !important;
+  max-height: 36px !important;
+  flex: 0 0 36px !important;
+  border-radius: 9px !important;
+  overflow: hidden !important;
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+}
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar img {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+  border-radius: 9px !important;
+}
+.thread-body.chat-mode .bubble.ai .bubble-text {
+  grid-column: auto !important;
+  max-width: 78% !important;
+}
