@@ -8509,8 +8509,8 @@ function App() {
                               mode={curMode}
                               onSaved={pull}
                             />
-                            {/* 执行中 / 工单 / 工作流程：三个小卡片从输入框挪到标题栏，
-                                和「清空」按钮绑成一组（不拆行），不再挤占输入区 */}
+                            {/* 执行中 / 工单 / 工作流程：只在工作区显示（2026-11-07）
+                                AI / 群聊是纯聊天，不显示工单、工作流程、执行中 */}
                             <div className="thread-tools">
                               <button
                                 className="thread-clear"
@@ -8524,6 +8524,7 @@ function App() {
                               >
                                 清空
                               </button>
+                              {sidePage === "home" && (
                               <MiniDock
                                 thread={thread}
                                 members={thread?.members}
@@ -8537,6 +8538,7 @@ function App() {
                                   await pull();
                                 }}
                               />
+                              )}
                             </div>
                             </>
                           ) : (
@@ -8623,7 +8625,9 @@ function App() {
                             ));
                           })()}
                           {/* 思考框：规划书等内部输出只在这里出现 */}
-                          <ThinkingBox thinking={thread?.thinking} reasoning={thread?.reasoning} busy={!!thread?.busy} />
+                          {sidePage === "home" ? (
+                            <ThinkingBox thinking={thread?.thinking} reasoning={thread?.reasoning} busy={!!thread?.busy} />
+                          ) : null}
 
                           {/* 工作流程：收进输入框上方的「工作流程」小卡片里，不再占聊天区 */}
 

@@ -3306,6 +3306,23 @@ function memoryHint(gid: string): string {
  * 工作区/团队那套（身份卡、技能、工作区快照、记忆池、看板信箱）一律不要掺进去。
  * 之前群聊里成员张口就是"我先查一下板子和信箱"，纯属被团队上下文带偏。
  */
+/**
+ * 聊天专用目录（2026-11-07）
+ *
+ * AI / 群聊页签必须和团队彻底隔离：不能读项目文件、不能吃 AGENTS.md 里的团队规则、
+ * 不能带上任何工作区的上下文。做法就是给它一个**空目录**当 cwd ——
+ * DSH 的 agent-instructions 找不到 AGENTS.md，自然就不会注入团队身份。
+ */
+function chatCwd(): string {
+  const dir = resolvePath(ROOT_DIR, 'Release/data/chat')
+  try {
+    mkdirSync(dir, { recursive: true })
+  } catch {
+    /* ignore */
+  }
+  return dir
+}
+
 function groupIsWork(gid: string): boolean {
   if (!db) return false
   try {
@@ -4442,6 +4459,8 @@ async function callMember(
    */
   rawError?: string
 }> {
+  // 聊天（非团队）用空目录：不吃 AGENTS.md、不碰项目文件、不带任何团队痕迹
+  if (!team) workspace = chatCwd()
   const r = rt(gid)
   const tag = member.name
   r.streams.set(tag, '')

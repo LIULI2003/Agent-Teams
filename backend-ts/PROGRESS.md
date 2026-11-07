@@ -4066,3 +4066,39 @@ server.ts 的 send 命令**没有分支**：不管从哪个页签发，一律 aw
 ```
 
 核验：后端启动 ✅（48380~48382）；UI 构建 + 同步 ✅。
+
+### 群聊彻底隔离（2026-11-07 18:00）
+
+用户要求：AI 群聊就是一个纯粹的聊天群 —— 没有思考框、没有工单/任务/工作流程、
+不具备团队任何数据与记忆、不加载身份卡。截图里 GLM 自称"我是这个团队的负责人"，
+MiniMax 还把英文思考过程当正文吐出来。
+
+**四个根因**
+```
+① 聊天用的是分组的工作区当 cwd → DSH 的 agent-instructions 读到 AGENTS.md
+   （里面写着"你是 Agent Teams 团队成员/负责人"）→ 成员就有了团队身份
+② 思考框：虽然已按 team 开关不收集 reasoning，但 UI 仍在渲染 ThinkingBox
+③ 工单/工作流程卡片：MiniDock 对所有页签都渲染
+④ 部分网关（MiniMax）把 reasoning_content 当正文回，正文里就出现英文思考
+```
+
+**改动**
+```
+① 聊天专用空目录 chatCwd() = Release/data/chat
+   callMember 里 `if (!team) workspace = chatCwd()`
+   → 没有 AGENTS.md、没有项目文件、没有 .agentctx，团队身份无从注入
+② 思考框只在工作区渲染：{sidePage === "home" ? <ThinkingBox …/> : null}
+③ MiniDock（执行中/工单/工作流程）只在工作区渲染
+④ 会话本来就是分开的（chat 用 `${gid}-${member}-chat`），记忆不共享
+```
+
+**实测（真实分组、chatOnly=true、4 个成员）**
+```
+[GLM]      你好呀～有人找我聊吗？
+[Qwen]     你好呀，有啥需要帮忙的？
+[deepseek] 你们好👋
+[kimi]     大家好呀，有啥事儿？
+```
+没有"我是负责人"，没有任务板，没有思考过程。
+
+核验：后端 ✅（48383~48385）；UI 构建 index-Cx2xiW4g.js + 同步 ✅。
