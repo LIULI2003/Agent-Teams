@@ -2585,7 +2585,6 @@ function SettingsPanel({ onClose, from }) {
   const [provList, setProvList] = useState([]);
   const [balMap, setBalMap] = useState({});
   const [usage, setUsage] = useState(null);
-  const [stageText, setStageText] = useState("");
   const [dataMsg, setDataMsg] = useState("");
   const [mcpRaw, setMcpRaw] = useState("[]");
   const [mcpProbe, setMcpProbe] = useState([]);
@@ -2609,10 +2608,6 @@ function SettingsPanel({ onClose, from }) {
     ask("modules").then((r) => r?.data && setMods(r.data));
     ask("plugins").then((r) => r?.data && setPlugs(r.data));
     ask("providerInventory").then((r) => r?.data && setProvList(r.data.items || []));
-    ask("stageTemplate").then((r) => {
-      const items = r?.data?.items || [];
-      setStageText(items.map((x) => (x.hint ? `${x.name} ${x.hint}` : x.name)).join("\n"));
-    });
     ask("usageReport").then((r) => r?.data && setUsage(r.data));
     ask("mcp").then((r) => {
       if (r?.data) { setMcpRaw(r.data.raw || "[]"); setMcpProbe(r.data.probe || []); }
@@ -2802,7 +2797,6 @@ function SettingsPanel({ onClose, from }) {
                 ["engine", "引擎"],
                 ["providers", "供应商"],
                 ["usage", "用量"],
-                ["stages", "阶段"],
                 ["data", "数据"],
                 ["privacy", "权限"],
                 ["knowledge", "知识"],
@@ -3069,39 +3063,6 @@ function SettingsPanel({ onClose, from }) {
             </section>
             )}
 
-            {sec === "stages" && (
-            <section>
-              <h4>阶段流程模板</h4>
-              <p className="hint">负责人的计划会按这里的阶段名依次排里程碑。留空恢复默认 M1~M5。</p>
-              <textarea
-                className="prompt-area"
-                style={{ minHeight: 110, fontFamily: "Consolas, monospace", fontSize: 12 }}
-                value={stageText}
-                onChange={(e) => setStageText(e.target.value)}
-                placeholder={"一行一个阶段，例如：\nM1 骨架\nM2 接口\nM3 页面\nM4 测试\nM5 交付"}
-              />
-              <div className="row">
-                <button
-                  className="send tiny"
-                  onClick={async () => {
-                    const items = stageText
-                      .split("\n")
-                      .map((x) => x.trim())
-                      .filter(Boolean)
-                      .map((x) => {
-                        const i2 = x.indexOf(" ");
-                        return i2 > 0 ? { name: x.slice(0, i2), hint: x.slice(i2 + 1) } : { name: x, hint: "" };
-                      });
-                    const r = await ask("saveStageTemplate", { items });
-                    setStageText((r?.data?.items || []).map((x) => (x.hint ? `${x.name} ${x.hint}` : x.name)).join("\n"));
-                  }}
-                >
-                  保存
-                </button>
-                <span className="hint" style={{ flex: 1 }}>改完保存，下一轮规划就会用</span>
-              </div>
-            </section>
-            )}
 
             {sec === "data" && (
             <section>
