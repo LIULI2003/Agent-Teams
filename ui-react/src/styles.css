@@ -13239,3 +13239,49 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   grid-column: auto !important;
   max-width: 78% !important;
 }
+
+
+/* ============================================================================
+ * 群聊排版：头像在左，名字在头像下面，气泡在头像右边（2026-11-07 定稿）
+ *
+ *     [头像]   ┌────────────┐
+ *     [名字]   │  气泡内容   │
+ *              └────────────┘
+ * ========================================================================== */
+.thread-body.chat-mode .bubble.ai {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start !important;
+  gap: 8px !important;
+  max-width: 100% !important;
+  padding: 0 !important;
+  margin: 16px 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+.thread-body.chat-mode .bubble.ai .bubble-who {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 3px !important;
+  width: 44px !important;
+  min-width: 44px !important;
+  max-width: 44px !important;
+  flex: 0 0 44px !important;
+}
+.thread-body.chat-mode .bubble.ai .bubble-who > span {
+  font-size: 10.5px !important;
+  line-height: 1.2 !important;
+  text-align: center !important;
+  width: 100% !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+  color: var(--subtle) !important;
+}
+.thread-body.chat-mode .bubble.ai .bubble-text {
+  max-width: calc(100% - 60px) !important;
+  align-self: flex-start !important;
+  margin-top: 2px !important;
+}
