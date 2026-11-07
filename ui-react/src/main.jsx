@@ -3487,12 +3487,30 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                 // ——空工作区(0/0)、没发卡的群聊、克隆实例都不算壳子
                 // 壳子 = 没绑工作区 + 不是克隆实例 + 有成员
                 // （不再要求"有身份卡"：刚建好还没发卡的团队也要能出现在这里）
-                const shells = list.filter(
-                  (g) =>
-                    !String(g.templateId || "").trim() &&
-                    !String(g.ws || "").trim() &&
-                    (g.members || 0) > 0,
-                );
+                // 判定（写死，别再凭感觉加条件）：
+                //   团队  = 有成员 + 不是克隆 +（有身份卡 或 已经有工作区实例）
+                //   同名只留一条，优先留"没绑工作区"的那条（壳子）
+                //   空工作区(成员0)、纯群聊(无卡且无实例)、克隆实例都不算
+                const hasKid = (g) =>
+                  list.some(
+                    (x) =>
+                      x.id !== g.id &&
+                      String(x.ws || "").trim() !== "" &&
+                      String(x.name || "").trim() === String(g.name || "").trim(),
+                  );
+                const byName = new Map();
+                for (const g of list) {
+                  if (String(g.templateId || "").trim()) continue;
+                  if ((g.members || 0) <= 0) continue;
+                  if (!(g.hasIdentity || (g.identityCount || 0) > 0 || hasKid(g))) continue;
+                  const key = String(g.name || "").trim() || g.id;
+                  const prev = byName.get(key);
+                  // 优先保留没有 workspace 的那条（壳子）
+                  if (!prev || (String(prev.ws || "").trim() && !String(g.ws || "").trim())) {
+                    byName.set(key, g);
+                  }
+                }
+                const shells = [...byName.values()];
                 // 子团队 = 已经绑到工作区的克隆实例；未绑定的孤儿克隆不算（否则会出现一堆同名空子团队）
     // 子团队 = 克隆实例（templateId 指回壳子）
     // ⚠ 但历史数据里有些"直接绑定"的团队没有 templateId（早期 bindTeam 留下的），
