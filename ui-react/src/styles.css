@@ -14249,3 +14249,28 @@ body[data-ds-dark-theme] .ws-card-path,
 body[data-ds-dark-theme] .ws-card-head:hover {
   background: transparent !important;
 }
+
+/* composer-static-glow-v5 */
+/* 输入框聚焦：静态光晕，彻底不呼吸、不缩放（2026-11-08）
+   用户明确表示"阴影在缩放"无法接受，所以这里关掉一切动画。 */
+body[data-ds-dark-theme] .dock-box,
+body[data-ds-dark-theme] .composer-wrap .dock-box,
+body[data-ds-dark-theme] .dock .dock-box {
+  animation: none !important;
+  transform: none !important;
+  transition: border-color 160ms ease, box-shadow 160ms ease !important;
+}
+body[data-ds-dark-theme] .dock-box:focus-within,
+body[data-ds-dark-theme] .composer-wrap .dock-box:focus-within {
+  animation: none !important;
+  transform: none !important;
+  border-color: rgba(167, 139, 250, 0.5) !important;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.35),
+    0 0 14px rgba(139, 92, 246, 0.18) !important;
+}
+body[data-ds-dark-theme] .dock-box::after,
+body[data-ds-dark-theme] .dock-box::before {
+  content: none !important;
+  animation: none !important;
+}
