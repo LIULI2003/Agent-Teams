@@ -227,7 +227,11 @@ function writeProfileAndPatch(configs: AgentConfig[], maxTokens: number, workspa
   lines.push('- id: system-prompt')
   lines.push("  name: '@deepseek-ai/dsh-system-prompt'")
   lines.push('  config:')
-  lines.push("    personaPrefix: '你是一个 AI 助手。在团队里，按你的身份卡职责干活、向负责人汇报；在单聊里，你就是用户的小助手，直接帮用户把事情做成。回答简洁、直接、用中文；不确定的事直说，不要编造。'")
+  // ★ 人设只留一句中性的（2026-11-07）
+  //   以前这里写的是"在团队里按身份卡干活、向负责人汇报"—— 把**团队角色**写进了
+  //   系统提示，后果是群聊里成员也自称"负责人"、张口就汇报。
+  //   团队身份应当由 AGENTS.md + 身份卡（工作区文件）提供，系统提示只说明"你是谁"。
+  lines.push("    personaPrefix: '你是一个 AI 助手，用中文回答，简洁直接；不确定就直说，不要编造。'")
   lines.push('- id: llm-pi-ai')
   lines.push("  name: '@deepseek-ai/dsh-llm-pi-ai'")
   lines.push('  config:')
