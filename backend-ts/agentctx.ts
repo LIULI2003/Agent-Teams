@@ -152,7 +152,15 @@ export function buildAgentsBlock(members: RosterMember[], facts: WorkspaceFacts)
   lines.push('## 本工作区约定（Agent Teams 自动维护，请勿删除本块）')
   lines.push('')
   lines.push('### 工作目录规则')
-  lines.push('- 当前工作目录就是项目根目录：文件直接写在根下（index.html、server.js、src/…），不要再新建 web/、app/、project/ 之类的子目录当项目根。')
+  lines.push(
+    '- **目录结构以计划/契约为准**：契约里写了 `backend/`、`frontend/` 就照它写，' +
+      '不要另建 web/、app/、project/ 这类多余层级；契约没写清楚时才默认写在根下。',
+  )
+  lines.push(
+    '- **命令的工作目录是项目根**：要跑 backend 的构建，必须显式指过去，' +
+      '例如 `mvn -f backend/pom.xml` 或 `cd backend && mvn ...`；' +
+      '直接 `mvn` 会在根目录找 pom.xml 然后报 "POM not found" —— 那不是文件没写成功。',
+  )
   lines.push('- 缓存/依赖目录（.pnpm-store、.npm-cache、node_modules）不要建在项目里；安装时不要把 --cache 指到项目目录里。')
   lines.push(`- 依赖状态：${depLine}`)
   lines.push('')
