@@ -3264,15 +3264,37 @@ function bumpSessionEpoch(gid: string): string {
   return next
 }
 
+function hashOf(input: string): number {
+  let h = 0
+  for (let i = 0; i < input.length; i += 1) {
+    h = (h * 31 + input.charCodeAt(i)) | 0
+  }
+  return Math.abs(h) % 100000
+}
+
 function sessionFor(gid: string, member: string, scope: 'work' | 'chat' = 'work'): SessState {
   // ★ 群聊与工作区必须用不同会话（2026-11-07）
   // 同一个 session 的话，群聊会继承工作区那一整段"派活/看板/产物"的历史，
   // 于是成员在群里也满口"请派活""等任务"。
-  const key = `${gid}::${member}::${scope}`
+  // ★ 会话再按"工作区"分一层（2026-11-08）
+  //   同一个团队被两个工作区绑定时，两边的对话记忆必须互不相通。
+  const wsTag = (() => {
+    try {
+      const row = db
+        ?.prepare('SELECT COALESCE(workspace_path,\'\') AS ws FROM groups WHERE id=?1')
+        .get(gid) as { ws?: string } | undefined
+      const p = String(row?.ws || '').trim().replace(/[:\\/]+/g, '_')
+      return p ? String(hashOf(p)) : 'nows'
+    } catch {
+      return 'nows'
+    }
+  })()
+  const key = `${gid}::${member}::${scope}::${wsTag}`
   let st = SESSIONS.get(key)
   if (!st) {
     const ep = sessionEpoch(gid)
-    st = { id: ep ? `${gid}-${member}-${scope}-${ep}` : `${gid}-${member}-${scope}`, turns: 0 }
+    const base = `${gid}-${member}-${scope}-${wsTag}`
+    st = { id: ep ? `${base}-${ep}` : base, turns: 0 }
     SESSIONS.set(key, st)
   }
   return st
