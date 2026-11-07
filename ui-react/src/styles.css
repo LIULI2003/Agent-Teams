@@ -13929,3 +13929,35 @@ body[data-ds-dark-theme] .dock .dock-box:focus-within {
   box-shadow: none !important;
   border-color: transparent !important;
 }
+
+/* composer-no-focus-ring-v2 */
+/* 输入框：聚焦时不要任何可见变化（用户要求"不要圈"）
+   边框保持原灰、阴影保持静止态、outline 全关（2026-11-08） */
+.dock .dock-box,
+.composer-wrap .dock-box,
+.dock-box,
+.dock .dock-box:focus,
+.dock .dock-box:focus-within,
+.composer-wrap .dock-box:focus,
+.composer-wrap .dock-box:focus-within,
+.dock-box:focus,
+.dock-box:focus-within,
+body:not([data-ds-dark-theme]) .dock .dock-box:focus-within,
+body[data-ds-dark-theme] .dock .dock-box:focus-within {
+  border: 1px solid #e5e7eb !important;
+  outline: none !important;
+  outline-offset: 0 !important;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, 0.04),
+    0 6px 16px rgba(16, 24, 40, 0.06) !important;
+}
+/* 悬停仍然抬起来（保留手感），但不改变边框颜色 */
+.dock .dock-box:hover,
+.composer-wrap .dock-box:hover,
+.dock-box:hover {
+  border: 1px solid #e5e7eb !important;
+  box-shadow:
+    0 2px 4px rgba(16, 24, 40, 0.06),
+    0 12px 28px rgba(16, 24, 40, 0.10) !important;
+  transform: translateY(-2px);
+}
