@@ -14106,3 +14106,34 @@ body[data-ds-dark-theme] .dock-box {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+
+/* composer-glow-honest-v1 */
+/* 输入框聚焦：真·光晕，不要位移、不要缩放、不要伪元素（2026-11-08）
+   之前那圈"呼吸"是 ::after 伪元素 + translateY 位移造成的错觉，
+   看起来像磨砂层在缩放。现在只用 box-shadow 本身做明暗。 */
+.dock .dock-box,
+.composer-wrap .dock-box,
+.dock-box {
+  transform: none !important;          /* 任何状态下都不位移 */
+}
+.dock .dock-box:focus-within::after,
+.composer-wrap .dock-box:focus-within::after,
+.dock-box:focus-within::after {
+  content: none !important;            /* 删掉伪元素光晕 */
+  animation: none !important;
+  box-shadow: none !important;
+}
+/* 深色聚焦：只让外发光明暗变化 */
+body[data-ds-dark-theme] .dock-box:focus-within,
+body[data-ds-dark-theme] .composer-wrap .dock-box:focus-within {
+  border-color: rgba(167, 139, 250, 0.55) !important;
+  animation: dock-glow 2.6s ease-in-out infinite !important;
+}
+@keyframes dock-glow {
+  0%, 100% {
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 10px rgba(139, 92, 246, 0.16) !important;
+  }
+  50% {
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 26px rgba(139, 92, 246, 0.42) !important;
+  }
+}
