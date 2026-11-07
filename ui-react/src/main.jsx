@@ -2796,6 +2796,7 @@ function SettingsPanel({ onClose, from }) {
                 ["appearance", "外观"],
                 ["engine", "引擎"],
                 ["providers", "供应商"],
+                ["models", "模型"],
                 ["usage", "用量"],
                 ["data", "数据"],
                 ["privacy", "权限"],
@@ -3028,6 +3029,15 @@ function SettingsPanel({ onClose, from }) {
                 {!(provList || []).length && <p className="hint">还没有配置任何 AI</p>}
               </div>
             </section>
+            )}
+
+            {sec === "models" && (
+              /* 模型：把原来「编辑 AI」那个面板搬进设置里（2026-11-07）
+                 以前它是个独立弹层，用户点侧栏的「编辑」才看到；
+                 现在设置里有独立一页，改完直接保存。 */
+              <div className="set-embed">
+                <AgentPanel onClose={() => {}} />
+              </div>
             )}
 
             {sec === "usage" && (
