@@ -4727,6 +4727,25 @@ async function callMember(
       // ★ 记住同进程这一层的原始错误：万一后面所有通道都失败，
       //   要靠它判断"是这个网关坏了"还是"模型这次没产出"。
       inprocRawError = rawErrorOf({ ok: ip.ok, error: ip.error, text: ip.text })
+      // ★★ 团队任务只允许主通道（2026-11-07 用户要求）
+      //   以前这里会继续往下走到 headless（每次新进程、没有会话、非常贵）。
+      //   现在团队任务在 inproc 重试之后仍失败时**直接报错**，不再降级。
+      //   需要临时放行时设 AT_ALLOW_HEADLESS=1。
+      if (team && String(process.env.AT_ALLOW_HEADLESS ?? '') !== '1') {
+        runTrace(`work-inproc-only fail ${member.name} ${String(ip.error ?? '').slice(0, 120)}`)
+        r.streams.clear()
+        return {
+          agent: member.name,
+          agentId: member.id,
+          text: '',
+          ok: false,
+          error: `主通道（inproc）调用失败，团队任务不降级：${String(ip.error ?? '未知原因').slice(0, 200)}`,
+          elapsedMs: Date.now() - startedAt,
+          firstTextMs: null,
+          channel: 'inproc',
+          usage: null,
+        }
+      }
     }
 
   // 聊天走常驻通道：冷启动只付一次，热路径 1.4–2.2s（但没有工具事件）
