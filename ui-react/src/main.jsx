@@ -7319,10 +7319,15 @@ function AgentPanel({ onClose, pickName, embedded = false }) {
                     </span>
                   </div>
                 </section>
+                {/* 系统提示已移除（2026-11-07）
+                    这个字段（agents.system_prompt）从没被任何提示词拼装读过：
+                    成员的提示来自「身份库」里的身份卡（规则 + 技能文档）。
+                    留着只会让人以为写了有效，实际完全无效。 */}
                 <section>
-                  <h4>系统提示</h4>
-                  <textarea className="prompt-area" value={cur.systemPrompt || ""}
-                            onChange={(e) => setCur({ ...cur, systemPrompt: e.target.value })} />
+                  <p className="hint">
+                    这个 AI 的行为由「身份库」里的身份卡决定（规则文档 + 技能）。
+                    想改它的说话方式或工作规范，去身份库里改那张卡。
+                  </p>
                 </section>
                 <div className="row">
                   <span className="hint">
