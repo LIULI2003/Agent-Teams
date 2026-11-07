@@ -5415,7 +5415,7 @@ const handlers: Record<string, Handler> = {
       sessionId: `selftest-${Date.now()}`,
       prompt: '只回复两个字：收到',
       cwd: ws,
-      maxTokens: 512,
+      maxTokens: Number(body.maxTokens ?? 0) > 0 ? Number(body.maxTokens) : 512,
     })
     runTrace(`selftest turn end ok=${turn.ok} ${Date.now() - started}ms`)
     return {

@@ -3886,3 +3886,39 @@ backups/backend-ts-<时间戳>.zip  （每次大改后都打一份）
 · 身份卡落盘成 AGENTS.md（现在由 profile 的 agent-instructions 决定，可能没写）
 ```
 核验：后端启动 ✅；backups/ 又打了一份带时间戳的 zip。
+
+### 收尾：三个优化 + git 基线 + GLM 已知问题（2026-11-07）
+
+**① 补回两项省 token 的优化**
+```
+fixMode：修缺陷轮（prompt 含【缺陷】/测试失败原文/按报错）
+         身份卡截断到 1200 字（AT_FIX_CARD_CHARS），并加一句"技术必读不展开"
+提示词体积记账：每次调用写 prompt <成员> total=<字数>(~<tok>) fresh=<bool>
+         （分项拆分仍缺，需要 contextParts 那套）
+```
+
+**② git 基线（以后不用裸奔）**
+```
+git init 完成，一个提交：8c27b1a / 59dd811（清理后）
+.gitignore 排除 node_modules、vendor、Release、Setup/bin、*.exe *.dll、数据与日志
+跟踪 322 个文件（backend-ts 64 个源码），仓库 80 MB
+以后改坏了：git checkout -- backend-ts/server.ts 一条命令回滚
+```
+
+**③ 已知问题：GLM 走 inproc 空产出**
+```
+inprocSelfTest：
+  deepseek  ok=True  2297ms  text=收到
+  kimi      ok=True  2297ms  text=收到
+  MiniMax   ok=True  3597ms  text=收到
+  GLM       ok=False 19~20s   error=模型没有产出任何内容（maxTokens 512/4096/16384 都一样）
+→ GLM 在 inproc 通道下拿不到正文（很可能全部进了 reasoning_content），
+  于是自动回退 headless —— GLM 走 headless 是正常的。
+下一步要查的是 inproc 的流解析对 GLM（zai 风格）的处理，不是模型的问题。
+```
+
+**当前各通道结论**
+```
+主通道 inproc：deepseek / kimi / Qwen / MiniMax 可用，GLM 待修
+回退 headless：全部可用（就是慢、没有参数流）
+```
