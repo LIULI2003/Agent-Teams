@@ -2819,17 +2819,18 @@ function SettingsPanel({ onClose, from }) {
               <h4>外观</h4>
               <label className="row">
                 <span>主题</span>
-                <select
+                <MenuSelect
                   value={cfg.theme || "system"}
-                  onChange={(e) => {
-                    applyTheme(e.target.value);
-                    save("theme", e.target.value);
+                  options={[
+                    { value: "light", label: "浅色" },
+                    { value: "dark", label: "深色" },
+                    { value: "system", label: "跟随系统" },
+                  ]}
+                  onChange={(v) => {
+                    applyTheme(v);
+                    save("theme", v);
                   }}
-                >
-                  <option value="light">浅色</option>
-                  <option value="dark">深色</option>
-                  <option value="system">跟随系统</option>
-                </select>
+                />
               </label>
             </section>
             )}
@@ -7383,6 +7384,57 @@ function DialogQueue() {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * 下拉选择：不用原生 <select>（原生选项是系统样式，蓝色高亮，跟界面格格不入）
+ * 这里做成工作区文件树/菜单那种卡片弹出层（2026-11-07）。
+ */
+function MenuSelect({ value, options, onChange, minWidth = 140 }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  const cur = options.find((o) => o.value === value) || options[0];
+  return (
+    <div className="menu-select" ref={ref} style={{ minWidth }}>
+      <button type="button" className={"menu-select-btn" + (open ? " on" : "")} onClick={() => setOpen((v) => !v)}>
+        <span>{cur ? cur.label : ""}</span>
+        <span className="menu-select-caret">▾</span>
+      </button>
+      {open ? (
+        <div className="menu-select-pop">
+          {options.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              className={"menu-select-item" + (o.value === value ? " on" : "")}
+              onClick={() => {
+                onChange(o.value);
+                setOpen(false);
+              }}
+            >
+              <span className="menu-select-check">{o.value === value ? "✓" : ""}</span>
+              <span>{o.label}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
