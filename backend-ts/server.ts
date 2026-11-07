@@ -4715,8 +4715,19 @@ async function callMember(
             tool: ev.tool,
             at: Date.now(),
           }
-          // 文件树增量：记住"正在写"的路径，让文件一个个长出来
+          // 文件树增量：记住"正在写"的路径
           if (treePath && !r.livePaths.includes(treePath)) r.livePaths.push(treePath)
+          // ★ 立即把文件和目录建出来（2026-11-07 用户要求）
+          //   写工具是"参数收完才落盘"，所以大文件生成期间目录里什么都没有。
+          //   这里在**第一次看到这个路径时**就 mkdir + touch 一个空文件，
+          //   文件树因此能立刻显示"这里有个文件正在写"；写完后工具会整体覆盖它。
+          try {
+            const dir = resolvePath(treePath, '..')
+            mkdirSync(dir, { recursive: true })
+            if (!existsSync(treePath)) writeFileSync(treePath, '', 'utf8')
+          } catch {
+            /* 建不出来就等它自己落盘 */
+          }
           markProgress(gid, member.name, 'tooling')
         },
         onReasoning: (delta) => {
