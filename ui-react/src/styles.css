@@ -13609,3 +13609,14 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   color: transparent !important;
   border: 0 !important;
 }
+
+/* worktag-neutral-v1 */
+/* 工作区胶囊：原来 color 和 background 用的是**同一个绿色 token** → 字看不见，
+   整块显示成绿条。这里改成灰底 + 正常文字色。 */
+.side-tag,
+.side-tag.ok {
+  color: var(--subtle) !important;
+  background: var(--inner) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: none !important;
+}
