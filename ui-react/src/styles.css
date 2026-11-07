@@ -13819,7 +13819,6 @@ body[data-ds-dark-theme] .sh-inline {
   box-shadow: none !important;
 }
 
-/* dock-box-neutral-ring-v1 */
 /* 输入框外围那圈淡紫 = 蓝调投影 + 毛玻璃 + 主题色边框。
    改成纯白底 + 中性灰投影 + 细灰边（2026-11-08 用户要求黑白主题） */
 .composer-wrap .dock-box,
@@ -13836,7 +13835,6 @@ body[data-ds-dark-theme] .sh-inline {
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.06) !important;
 }
 
-/* composer-float-card-v2 */
 /* 输入框 = 悬浮卡片（2026-11-08 重做）
    静止：淡淡抬起；悬停：抬更高 + 边框加深；聚焦：再深一点。
    注意：不要再写 .dock * { box-shadow: none } —— 那会把卡片自己的阴影清掉。 */
@@ -13896,7 +13894,6 @@ body[data-ds-dark-theme] .sh-inline {
   transform: translateY(-1px);
 }
 
-/* composer-focus-mono-v1 */
 /* 输入框聚焦：不要任何彩色光晕/彩色边框（2026-11-08）
    之前是这几条在画蓝圈：
      body:not([data-ds-dark-theme]) .dock .dock-box:focus-within  (蓝边+蓝光圈, !important)
@@ -13930,7 +13927,6 @@ body[data-ds-dark-theme] .dock .dock-box:focus-within {
   border-color: transparent !important;
 }
 
-/* composer-no-focus-ring-v2 */
 /* 输入框：聚焦时不要任何可见变化（用户要求"不要圈"）
    边框保持原灰、阴影保持静止态、outline 全关（2026-11-08） */
 .dock .dock-box,
@@ -14002,7 +13998,6 @@ html body[data-ds-dark-theme] .set-nav-item {
   border: 1px solid transparent !important;
 }
 
-/* composer-dark-glow-v1 */
 /* 深色模式：输入框聚焦恢复「呼吸灯」效果（2026-11-08）
    之前我把两种主题一起改成了灰边 → 深色下出现一条白线，很难看。
    这里只针对深色：暗底 + 柔和光晕 + 呼吸动画，浅色模式完全不受影响。 */
@@ -14047,7 +14042,6 @@ body[data-ds-dark-theme] .composer-wrap .dock-box:focus-within::after {
   50%      { opacity: 0.8; }
 }
 
-/* composer-dark-card-v2 */
 /* 深色输入框：只留一层磨砂卡片 + 真正会呼吸的光晕（2026-11-08）
    问题来源：我之前写的 .dock-box { background:#fff } 是全局的，
    深色下白底卡片压在外面 → 看起来"两层"、边缘一条白线。 */
@@ -14090,7 +14084,6 @@ body[data-ds-dark-theme] .dock-box:focus-within::after {
   100% { opacity: 0.18; }
 }
 
-/* composer-no-glass-v1 */
 /* 去掉输入框的磨砂玻璃（2026-11-08 用户要求）
    深色下改成实心深卡片，不再做背景模糊。 */
 body[data-ds-dark-theme] .dock-box {
@@ -14107,7 +14100,6 @@ body[data-ds-dark-theme] .dock-box {
   -webkit-backdrop-filter: none !important;
 }
 
-/* composer-glow-honest-v1 */
 /* 输入框聚焦：真·光晕，不要位移、不要缩放、不要伪元素（2026-11-08）
    之前那圈"呼吸"是 ::after 伪元素 + translateY 位移造成的错觉，
    看起来像磨砂层在缩放。现在只用 box-shadow 本身做明暗。 */
@@ -14136,4 +14128,47 @@ body[data-ds-dark-theme] .composer-wrap .dock-box:focus-within {
   50% {
     box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 26px rgba(139, 92, 246, 0.42) !important;
   }
+}
+
+/* composer-dark-only-v3 */
+/* 输入框：只做深色模式（2026-11-08）
+   ★ 用户多次强调：不要动浅色模式。所以这一整块全部带
+     body[data-ds-dark-theme] 前缀，浅色模式完全不受影响。
+   设计：单层实心深卡片 + 聚焦时外发光缓慢呼吸（不改尺寸、不位移）。 */
+body[data-ds-dark-theme] .dock-box,
+body[data-ds-dark-theme] .composer-wrap .dock-box,
+body[data-ds-dark-theme] .dock .dock-box {
+  position: relative !important;
+  background: #1b1f27 !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  border-radius: 16px !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45) !important;
+  transform: none !important;
+  transition: border-color 200ms ease, box-shadow 200ms ease !important;
+}
+body[data-ds-dark-theme] .dock-box:hover {
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5) !important;
+}
+body[data-ds-dark-theme] .dock-box:focus-within {
+  border-color: rgba(167, 139, 250, 0.55) !important;
+  animation: dock-glow-dark 2.6s ease-in-out infinite !important;
+}
+@keyframes dock-glow-dark {
+  0%, 100% {
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 10px rgba(139, 92, 246, 0.14) !important;
+  }
+  50% {
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 26px rgba(139, 92, 246, 0.40) !important;
+  }
+}
+/* 深色下输入区不要再有第二层背景 */
+body[data-ds-dark-theme] .composer,
+body[data-ds-dark-theme] .composer-wrap,
+body[data-ds-dark-theme] .dock {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
