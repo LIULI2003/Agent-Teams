@@ -206,15 +206,31 @@ async function startTsBackend(db) {
     },
   );
   tsBackend = child;
+  // ★ 把 TS 后端的启动输出写进文件（2026-11-08）
+  //   Electron 的 console.log 在打包后看不到，导致"TS 后端为什么没起来"永远查不到，
+  //   只能看到界面上一句"后端版本较旧"（其实是回退到 C# 后端了）。
+  const tsLogPath = pathMod.join(pathMod.join(__dirname, ".."), "Release", "data", "ts-backend.log");
+  const tsLog = (tag, text) => {
+    try {
+      fs.appendFileSync(
+        tsLogPath,
+        `[${new Date().toISOString()}] ${tag} ${String(text).slice(0, 800)}\n`,
+        "utf8",
+      );
+    } catch {
+      /* ignore */
+    }
+  };
+
   child.stdout.on("data", (d) => {
     const line = String(d).trim();
-    if (line) log("[ts]", line.slice(0, 300));
+    if (line) { log("[ts]", line.slice(0, 300)); tsLog("[out]", line); }
   });
   child.stderr.on("data", (d) => {
     const line = String(d).trim();
-    if (line && !line.includes("ExperimentalWarning")) log("[ts!]", line.slice(0, 300));
+    if (line && !line.includes("ExperimentalWarning")) { log("[ts!]", line.slice(0, 300)); tsLog("[err]", line); }
   });
-  child.on("exit", (code) => log("TS 后端退出", code));
+  child.on("exit", (code) => { log("TS 后端退出", code); tsLog("[exit]", String(code)); });
 
   log("TS 后端监听", port);
   for (let i = 0; i < 60; i++) {
