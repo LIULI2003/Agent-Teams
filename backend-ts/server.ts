@@ -7643,7 +7643,7 @@ const handlers: Record<string, Handler> = {
    * 命中的全部启动：前端一个进程、后端一个进程，各自写日志。
    * pid 与日志索引都落盘，App 重启后还能把孤儿进程收掉、还能翻历史输出。
    */
-  fileRun: (body) => {
+  fileRun: async (body) => {
     const dir = buildDirPath(body)
     const specs: Array<{ cwd: string; prog: string; args: string[]; label: string }> = []
     const fe = join(dir, 'frontend')
@@ -7676,6 +7676,46 @@ const handlers: Record<string, Handler> = {
     }
 
     const started: Array<{ pid: number; label: string }> = []
+
+    // ★ 先补依赖再启动（2026-11-08）
+    //   用户根本没有终端可以敲 npm install —— App 里点「运行」就必须自己装。
+    //   缺 node_modules 或 node_modules/.bin 里没有可执行文件，就先跑一次 npm install。
+    const needInstall = specs.filter((sp) => {
+      if (sp.prog !== 'npm') return false
+      const binDir = join(sp.cwd, 'node_modules', '.bin')
+      if (!existsSync(join(sp.cwd, 'node_modules'))) return true
+      try {
+        return readdirSync(binDir).length === 0
+      } catch {
+        return true
+      }
+    })
+    for (const sp of needInstall) {
+      const logPath = join(logDir, `install-${sp.label.replace(/[^\w]+/g, '_')}.log`)
+      runTrace(`install-start ${sp.label}`)
+      try {
+        const inst = spawn('npm', ['install', '--no-audit', '--no-fund'], {
+          cwd: sp.cwd,
+          windowsHide: true,
+          shell: process.platform === 'win32',
+          stdio: ['ignore', 'pipe', 'pipe'],
+        })
+        const w = (d: Buffer) => {
+          try {
+            appendFileSync(logPath, d.toString('utf8'), 'utf8')
+          } catch {
+            /* ignore */
+          }
+        }
+        inst.stdout?.on('data', w)
+        inst.stderr?.on('data', w)
+        await new Promise<void>((res) => inst.on('exit', () => res()))
+        runTrace(`install-done ${sp.label}`)
+      } catch (e) {
+        runTrace(`install-fail ${sp.label} ${String((e as Error)?.message ?? e).slice(0, 80)}`)
+      }
+    }
+
     for (const sp of specs) {
       const logPath = join(logDir, `run-${sp.label.replace(/[^\w]+/g, '_')}.log`)
       try {
