@@ -9025,6 +9025,51 @@ const server = createServer((req, res) => {
   }
 
 server.listen(PORT, '127.0.0.1', () => {
+  // ★ Maven 依赖预热（2026-11-08）
+  //   成员第一次构建要下载全部插件/依赖，往往卡 2~5 分钟，看起来像"卡死"。
+  //   这里在启动后**后台**跑一次，把 Maven 核心插件与常用依赖拉进 Release/data/m2repo。
+  //   不阻塞启动，失败也只是少一层缓存。
+  try {
+    const repo = resolvePath(ROOT_DIR, 'Release/data/m2repo')
+    const warmLog = resolvePath(ROOT_DIR, 'Release/data/m2-warm.log')
+    const marker = resolvePath(repo, '.warmed')
+    if (!existsSync(marker)) {
+      mkdirSync(repo, { recursive: true })
+      const mvn = resolveExecutable('mvn')
+      if (mvn) {
+        console.log('[mvn-warm] 后台预热 Maven 依赖（首次约 2~5 分钟）…')
+        const child = spawn(mvn, ['-B', '-q', '-Dmaven.repo.local=' + repo, 'dependency:help'], {
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          shell: process.platform === 'win32',
+        })
+        const out = (d: Buffer) => {
+          try {
+            appendFileSync(warmLog, d.toString('utf8'))
+          } catch {
+            /* ignore */
+          }
+        }
+        child.stdout?.on('data', out)
+        child.stderr?.on('data', out)
+        child.on('exit', (code) => {
+          try {
+            if (code === 0) {
+              writeFileSync(marker, new Date().toISOString(), 'utf8')
+              console.log('[mvn-warm] 预热完成')
+            } else {
+              console.warn('[mvn-warm] 预热退出码', code, '（不影响使用，只是没有缓存）')
+            }
+          } catch {
+            /* ignore */
+          }
+        })
+      }
+    }
+  } catch (e) {
+    console.warn('[mvn-warm] 预热启动失败：', String((e as Error)?.message ?? e))
+  }
+
   // 团队×工作区 绑定表（第一步：只建表 + 迁移现有分组，不改变读写行为）
   try {
     ensureBindingTable()
