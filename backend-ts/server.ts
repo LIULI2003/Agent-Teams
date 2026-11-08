@@ -1842,7 +1842,8 @@ async function runMode(params: {
     `12) 规则优先级（从高到低）：本轮消息 > 本段规划要求 > 技能/身份卡里的通用流程。` +
     `冲突时按高的那条执行，不要权衡、不要在思考里讨论该听谁的。\n` +
     // ★ 思考范围收死（2026-11-07）：只准想三件事，长度上限 12 行
-    `13) **思考只允许写这三件事，总计不超过 12 行**：\n` +
+    `13) **不要在思考里写 JSON、不要先起草再输出** —— 想清楚直接写最终 JSON。\n` +
+    `    思考只允许写这三件事，总计不超过 10 行：\n` +
     `    ① 这个系统要有哪些功能（列条目，一句话一条）；\n` +
     `    ② 用什么技术栈（前端 / 后端 / 数据库，各一行）；\n` +
     `    ③ 这些功能怎么分给谁（谁做什么，一句话一条）。\n` +
@@ -1878,7 +1879,9 @@ async function runMode(params: {
     // 整轮工作结束，用户只看到一句"模型调用失败"，团队里另外 4 个成员一个都没动。
     // 规划是整个工作模式的**第一道门**：它一死，后面全都没了。
     // 所以这里必须允许换人顶上。
-    const pt = await callWithFailover(host, planPrompt, false, true, planBudget)
+    // 规划轮不应该长篇思考：把思考档位压到最低（只影响这一次调用）
+    const planHost = { ...host, thinking: String(process.env.AT_PLAN_THINKING ?? 'low') }
+    const pt = await callWithFailover(planHost, planPrompt, false, true, planBudget)
     planTurn = pt
     if (pt.failoverNote) {
       try {
