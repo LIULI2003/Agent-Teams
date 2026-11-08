@@ -2362,6 +2362,23 @@ async function runMode(params: {
           tookOver: false,
         }
       }
+      // ★ 关卡 ①：环境就绪（2026-11-08）
+      //   不装依赖、不编译就进测试 = 假验收。
+      //   这里真的跑一遍，失败直接打回开发，并把报错原文带回去。
+      if (attempt === 1) {
+        const rd = readinessGate(workspace)
+        if (!rd.ok) {
+          const report0 =
+            `环境未就绪，无法进入功能测试。\n` +
+            `失败命令：${rd.cmd}\n` +
+            `输出（最后 20 行）：\n${rd.out}\n\n` +
+            `请开发修正上述错误后重新提交（不要改测试代码绕过）。`
+          const tk0 = ticketOf.get(t.id)
+          if (tk0) moveTicket(tk0, 'fixing', tester.name)
+          return { pass: false, report: report0, tookOver: false }
+        }
+      }
+
       const devTk = ticketOf.get(t.id)
       // 开发工单先转入「测试中」，让看板上看得出卡在哪一关
       if (devTk) moveTicket(devTk, 'testing', tester.name)
@@ -3227,6 +3244,57 @@ function bindingIdOf(gid: string): string {
  *   .npmrc              cache=.cache/npm
  * 这两个文件不改项目代码，只影响构建缓存位置。
  */
+/**
+ * 环境就绪关卡（2026-11-08）
+ *
+ * 为什么必须有：以前开发写完文件就直接进"测试关卡"，
+ * 而测试是模型自评 —— 项目根本没装依赖、没编译过，它也能说"通过"。
+ * 这就是假验收：用户点运行时才发现编译错误。
+ *
+ * 这里在测试之前**真的跑一遍**：装依赖 + 编译。
+ * 失败就把原始报错（最后 20 行）带回给开发返工，不进入测试。
+ */
+function readinessGate(workspace: string): { ok: boolean; cmd: string; out: string } {
+  const runs: Array<{ cmd: string; args: string[]; cwd: string }> = []
+  const has = (rel: string) => existsSync(resolvePath(workspace, rel))
+  // 前端
+  if (has('frontend/package.json')) {
+    runs.push({ cmd: 'npm', args: ['install', '--no-audit', '--no-fund', '--loglevel', 'error'], cwd: resolvePath(workspace, 'frontend') })
+  } else if (has('package.json')) {
+    runs.push({ cmd: 'npm', args: ['install', '--no-audit', '--no-fund', '--loglevel', 'error'], cwd: workspace })
+  }
+  // 后端
+  if (has('backend/pom.xml')) {
+    runs.push({ cmd: 'mvn', args: ['-B', '-q', '-DskipTests', 'compile'], cwd: resolvePath(workspace, 'backend') })
+  } else if (has('pom.xml')) {
+    runs.push({ cmd: 'mvn', args: ['-B', '-q', '-DskipTests', 'compile'], cwd: workspace })
+  }
+  if (!runs.length) return { ok: true, cmd: '', out: '（没有可识别的构建文件，跳过环境关卡）' }
+
+  for (const r of runs) {
+    const shown = `${r.cmd} ${r.args.join(' ')}`
+    try {
+      const res = spawnSync(r.cmd, r.args, {
+        cwd: r.cwd,
+        encoding: 'utf8',
+        timeout: 12 * 60 * 1000,
+        shell: process.platform === 'win32',
+        env: Object.assign({}, process.env),
+      })
+      const text = `${res.stdout ?? ''}\n${res.stderr ?? ''}`.trim()
+      if (res.status !== 0) {
+        const tail = text.split(/\r?\n/).filter(Boolean).slice(-20).join('\n')
+        runTrace(`readiness fail ${shown}`)
+        return { ok: false, cmd: shown, out: tail || `退出码 ${res.status}` }
+      }
+      runTrace(`readiness ok ${shown}`)
+    } catch (e) {
+      return { ok: false, cmd: shown, out: String((e as Error)?.message ?? e).slice(0, 800) }
+    }
+  }
+  return { ok: true, cmd: runs.map((r) => r.cmd).join(' + '), out: '依赖已安装、编译通过' }
+}
+
 function ensureCacheRedirects(workspace: string): void {
   const dir = String(workspace ?? '').trim()
   if (!dir) return
