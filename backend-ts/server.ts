@@ -2443,9 +2443,17 @@ async function runMode(params: {
       if (testTk) moveTicket(testTk, pass ? 'verify' : 'fixing', host.name, { evidence: report.slice(-500) })
       // 开发工单：通过 → 待负责人验收；未通过 → 打回开发
       if (devTk) {
-        moveTicket(devTk, pass ? 'verify' : 'fixing', tester.name, {
-          evidence: (pass ? '【测试通过】' : '【测试未通过】') + report.slice(-400),
-        })
+        // ★ 打回时必须带"可照着改"的证据（2026-11-08）：
+        //   失败命令 + 输出尾部 + 报告里的复现步骤。
+        //   以前只塞 report 末尾 400 字，开发拿到的信息常常是"未通过"三个字。
+        const ev =
+          pass
+            ? '【测试通过】' + report.slice(-400)
+            : `【测试未通过·需返工】\n` +
+              `失败命令：${(report.match(/【执行命令】([\s\S]{0,200}?)(?=\n【|$)/)?.[1] ?? '(报告里没写)').trim()}\n` +
+              `输出尾部：\n${(report.match(/【命令输出】([\s\S]{0,1200})/)?.[1] ?? report.slice(-800)).trim()}\n` +
+              `缺陷描述：\n${report.slice(-600)}`
+        moveTicket(devTk, pass ? 'verify' : 'fixing', tester.name, { evidence: ev })
       }
       // 测试员把结论交回负责人 —— 又一条 AI→AI 交接
       pushDispatchStep(steps, tester.name, host.name, pass, 0, report.slice(0, 400))
