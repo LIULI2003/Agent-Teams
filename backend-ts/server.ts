@@ -2595,6 +2595,33 @@ async function runMode(params: {
     }
   }
 
+  // ★ 全部通过后，自动把项目跑起来给用户看（2026-11-08 用户要求）
+  //   "开发+测试完成后，负责人要展示项目运行出来"——
+  //   以前收口只给一段文字；现在收口前先真的启动，并把地址/日志位置写进汇报。
+  let runNote = ''
+  try {
+    const allOk = outcomes.length > 0 && outcomes.every((o) => o.ok)
+    const hasApp =
+      existsSync(resolvePath(workspace, 'package.json')) ||
+      existsSync(resolvePath(workspace, 'frontend/package.json')) ||
+      existsSync(resolvePath(workspace, 'backend/pom.xml')) ||
+      existsSync(resolvePath(workspace, 'pom.xml'))
+    if (allOk && hasApp) {
+      const r = handlers.fileRun({ path: workspace })
+      if (r?.ok) {
+        const labels = (r.items || []).map((x) => x.label).join('、') || r.cmd || '已启动'
+        runNote = `已在后台启动：${labels}。日志见 Release/data/run-*.log，端口访问失败时先看日志。`
+        insertMessage(gid, 2, host.id, host.name, '项目已启动，正在运行 —— 下面是我这轮的收口结论。')
+        runTrace(`auto-run ok ${labels}`)
+      } else {
+        runNote = `自动启动失败：${r?.error ?? '未知原因'}（产物仍在工作区，可手动点「运行」）`
+        runTrace(`auto-run fail ${String(r?.error ?? '').slice(0, 120)}`)
+      }
+    }
+  } catch (e) {
+    runNote = `自动启动异常：${String((e as Error)?.message ?? e).slice(0, 120)}`
+  }
+
   // ★ 三种结局，负责人看到的摘要要如实区分
   const results = outcomes.map((o) => {
     const mark = !o.ok ? '⛔' : o.verified ? '✅' : '🟡'
@@ -2662,6 +2689,7 @@ async function runMode(params: {
           ? `验收待复核：${pendingReview} 个任务产物已落盘但验收命令没过或无法执行。` +
             `请在答复里区分"代码没写完"和"验收环境受限"，不要混为一谈。\n\n`
           : '') +
+        (runNote ? `运行状态：${runNote}\n\n` : '') +
         (tested
           ? `测试关卡：${verified}/${outcomes.length} 个任务已由测试人员实测通过。` +
             `只有测试通过的成果才可以进入验收，未通过的必须先让开发返工、再交给测试复测。\n\n`
