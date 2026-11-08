@@ -394,9 +394,6 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
     //   实测一次成员调用输入 47,981 token，大半是整份契约。
     //   一个任务只碰几个文件，没必要把整本书塞给它。
     const contractForThisTask = filterContractForTask(deps.contract ?? '', t)
-    // ★ 把本任务的验收命令带进 ask（2026-11-08）
-    //   server 侧的 call 回调拿不到 task 对象，只能从 ask 里取出这条命令来执行。
-    const verifyLine = t.verify ? `\n\n【验收命令（系统会执行）】${t.verify}` : ''
     const deliver = t.deliverable.length
       ? `必须产出这些文件：${t.deliverable.join('、')}`
       : '必须把代码真的写进工作区（这次没指定具体文件名，但一定要落盘产出文件，不接受只写说明、只装依赖、只跑测试）'
@@ -424,7 +421,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       `【第一步：先用 write 工具把文件写出来】再考虑其它。\n` +
       (contractForThisTask ? `${contractForThisTask}\n\n` : '') +
       (upstream ? `${upstream}\n\n` : '') +
-      `${t.ask}${testGuide}\n\n【交付要求】${deliver}；不要只写文档、只装依赖、只跑测试。${verifyLine}\n` +
+      `${t.ask}${testGuide}\n\n【交付要求】${deliver}；不要只写文档、只装依赖、只跑测试。\n` +
       // ★ 汇报格式（2026-11-06）
       //
       // 实测：成员爱写"11 个文件 × 要点"的大表格，每行还塞长句，
