@@ -5694,10 +5694,17 @@ const handlers: Record<string, Handler> = {
         `   · 失败：明确写出失败的**原始报错最后 3 行**，并说清是依赖没装、编译错误还是端口占用。\n\n` +
         `不要写计划书，不要问用户要授权，直接动手。`
       try {
+        // permission 变量在下面才声明，这里必须自己算一份（否则 TDZ 报错）
+        const permRaw = setting(`perm.${gid}`) ?? 'workspace-write'
+        const perm0 = (['read-only', 'workspace-write', 'danger-full-access'] as const).includes(
+          permRaw as 'read-only' | 'workspace-write' | 'danger-full-access',
+        )
+          ? (permRaw as 'read-only' | 'workspace-write' | 'danger-full-access')
+          : 'workspace-write'
         const res = await callMember(
           gid,
           wsDir,
-          permission,
+          perm0,
           { ...hostAgent, contextWindow: Number(hostAgent.contextWindow) || 131072 },
           runPrompt,
           16384,
