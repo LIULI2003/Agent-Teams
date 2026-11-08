@@ -2247,6 +2247,19 @@ async function runMode(params: {
           { maxSteps: Number(process.env.AT_MAX_STEPS ?? 18) },
           true,
         )
+        // ★ 完成判据由系统执行（2026-11-08）
+        //   以前"模型说完成"就算完成；现在只要任务带了 verify 命令，
+        //   系统自己跑一遍，退出码不为 0 就打回（输出尾部作为证据）。
+        const vcmd = String((m as { verify?: string }).verify ?? '').trim()
+        if (res.ok && vcmd) {
+          const [vok, vout] = runVerifyCmd(workspace, vcmd)
+          runTrace(`task-verify ${res.ok ? '' : ''}${vok ? 'ok' : 'fail'} ${vcmd.slice(0, 60)}`)
+          if (!vok) {
+            res.ok = false
+            res.error = `验收命令未通过：${vcmd}\n${String(vout ?? '').split(/\r?\n/).filter(Boolean).slice(-20).join('\n')}`
+          }
+        }
+
         // ★ 代码必须写进工作区（2026-11-07 重建）
         //   ① 回复里出现代码块 → 判没交付（门槛式会留余地，实测一次能贴 800 行）
         //   ② 这一轮没有任何 write 调用 → 判没交付（空话回话也不行）
