@@ -5593,6 +5593,19 @@ const handlers: Record<string, Handler> = {
     const text = String(body.text ?? '')
     if (!text.trim()) throw new Error('消息为空')
 
+    // ★ 「运行 / run」直接执行，不交给模型规划（2026-11-08）
+    //   以前用户打"运行"，负责人要先推理一轮"我该不该派活"（1152 字思考），
+    //   再调工具 80 多秒。这本来是我们的按钮功能，不该让模型想。
+    if (/^(运行|run|\/run)\s*$/i.test(text.trim())) {
+      try {
+        const r = handlers.fileRun({ path: workspaceFor(gid, group.workspace_path || '') })
+        insertMessage(gid, 2, null, '系统', r?.ok ? `已启动：${(r.items || []).map((x) => x.label).join('、') || r.cmd}` : `启动失败：${r?.error ?? '未知原因'}`)
+        return { ok: true, ran: true, result: r }
+      } catch (e) {
+        return { ok: false, error: String((e as Error)?.message ?? e) }
+      }
+    }
+
     const group = db
       .prepare("SELECT id, workspace_path, kind, COALESCE(mode,'Parallel') AS mode FROM groups WHERE id=?1")
       .get(gid) as { id: string; workspace_path?: string; kind?: string; mode?: string } | undefined
