@@ -20,6 +20,10 @@ contextBridge.exposeInMainWorld("agentTeams", {
     importFiles: (files) => ipcRenderer.invoke("skills:import", files),
   },
   // 文件系统：选文件夹（返回真实绝对路径）、在资源管理器里显示、用默认程序打开
+  // 用系统浏览器打开链接（dev server 地址）
+  app: {
+    openExternal: (url) => ipcRenderer.invoke("app:openExternal", url),
+  },
   fs: {
     pickFolder: () => ipcRenderer.invoke("fs:pickFolder"),
     // 选文件（可多选）+ 读文本：给「导入规则文档 / 导入 Skill」用

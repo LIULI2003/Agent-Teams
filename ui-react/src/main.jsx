@@ -5733,13 +5733,27 @@ function DockTerminal({ onClose }) {
   const heightRef = useRef(height);
   heightRef.current = height;
 
+  // 打开过的地址记下来，避免每次轮询都弹浏览器
+  const openedUrls = useRef(new Set());
   const pull = async () => {
     const r = await ask("runStatus");
     if (r?.error) {
       setMsg("当前后端版本较旧，重启应用后这里才能显示运行输出");
       return;
     }
-    setItems((r?.data?.items || []).slice());
+    const list = (r?.data?.items || []).slice();
+    setItems(list);
+    // ★ 发现 dev server 地址就自动开浏览器（2026-11-08）
+    for (const it of list) {
+      const u = String(it?.url || "").trim();
+      if (!u || openedUrls.current.has(u)) continue;
+      openedUrls.current.add(u);
+      try {
+        window.agentTeams?.app?.openExternal?.(u);
+      } catch {
+        /* 浏览器打不开就算了 */
+      }
+    }
   };
 
   useEffect(() => {

@@ -909,6 +909,7 @@ let runPid: number | null = null
 /** 运行中的进程（多进程版，2026-11-07 重建） */
 let runPids: Array<{ pid: number; label: string }> = []
 /** label → 日志路径；停止后仍保留，便于回看输出 */
+const runUrls = new Map<string, string>()
 const runLogs = new Map<string, string>()
 const RUN_PIDS_FILE = join(ROOT_DIR, 'Release/data/run-pids.json')
 const RUN_LOGS_FILE = join(ROOT_DIR, 'Release/data/run-logs.json')
@@ -6165,6 +6166,7 @@ const handlers: Record<string, Handler> = {
       log: string
       size: number
       tail: string
+      url?: string
     }> = []
     const push = (label: string, pid: number, logPath: string) => {
       if (!label || seen.has(label)) return
@@ -7481,8 +7483,19 @@ const handlers: Record<string, Handler> = {
           stdio: ['ignore', 'pipe', 'pipe'],
         })
         const onData = (d: Buffer) => {
+          const text = d.toString('utf8')
           try {
-            appendFileSync(logPath, d.toString('utf8'), 'utf8')
+            appendFileSync(logPath, text, 'utf8')
+          } catch {
+            /* ignore */
+          }
+          // 抓 dev server 地址（Vite/Next/Spring 都会打印 localhost:端口）
+          try {
+            const m = text.match(/https?:\/\/(?:localhost|127\.0\.0\.1):\d+/i)
+            if (m && !runUrls.has(sp.label)) {
+              runUrls.set(sp.label, m[0])
+              runTrace(`run-url ${sp.label} ${m[0]}`)
+            }
           } catch {
             /* ignore */
           }

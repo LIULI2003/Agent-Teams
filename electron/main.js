@@ -358,6 +358,14 @@ ipcMain.handle("win:close", () => win?.close());
 
 // ★ v37.0：文件夹选择 / 资源管理器 —— 后端的 pickFolder 在无窗口模式下不工作，
 //   Electron 有原生对话框，直接把**真实路径**交给 React（工作区必须绑定真实路径）
+ipcMain.handle("app:openExternal", async (_e, url) => {
+  const { shell } = require("electron");
+  const u = String(url || "");
+  if (!/^https?:\/\//i.test(u)) return false;
+  await shell.openExternal(u);
+  return true;
+});
+
 ipcMain.handle("fs:pickFolder", async () => {
   const { dialog } = require("electron");
   const r = await dialog.showOpenDialog(win, {
