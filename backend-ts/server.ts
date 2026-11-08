@@ -1823,7 +1823,10 @@ async function runMode(params: {
     `1) 先判断这件事你自己答就行，还是需要成员分工去做；\n` +
     `2) 需要分工就拆成具体任务派下去，成员做完由你收口；\n` +
     `3) 你自己能一句话讲清的，就直接回答，别为了分工而分工；\n` +
-    `4) 每个任务必须小到"一轮能写完 1~3 个文件"，并给出产出文件路径（deliverable）与验收方式（verify）；\n` +
+    `4) 每个任务必须小到"一轮能写完 1~3 个文件"，并给出产出文件路径（deliverable）；\n` +
+    `4.1) **verify 字段必填**，必须是一条能在项目根目录直接执行、退出码 0 代表通过的 shell 命令，` +
+    `例如 \`node --check frontend/src/main.js\`、\`mvn -q -DskipTests compile\`、\`curl -sf http://localhost:8080/api/health\`。` +
+    `写"人工检查""看代码"这种不算 —— 系统会真的执行它，执行不了就等于这个任务没做完。\n` +
     `5) tasks 之间如果有先后关系，用 deps 指明依赖的任务 id（前端依赖后端契约、测试依赖前后端完成）。\n` +
     // ★ ask 要短。分工列表会把 ask 原样展示给用户，长的描述既难读，
     //   又是输出预算被吃光的主因（实测一次规划 4 个任务就超预算截断）。
@@ -1866,7 +1869,7 @@ async function runMode(params: {
     `只输出一个 JSON，不要别的内容：\n` +
     `{"reply":"（能直接回答才写）",` +
     `"tasks":[{"id":"t1","to":"成员名","ask":"任务描述","deliverable":["src/server.js"],` +
-    `"deps":[],"verify":"可选，如 node src/server.js"}]}`
+    `"deps":[],"verify":"必填：能直接执行、退出码 0 即通过的命令"}]}`
 
   // 记一笔步骤游标：规划轮里负责人亲手写下的文档，就是这一轮的契约来源
   const planStepMark = rt(gid).steps.length
@@ -2251,6 +2254,10 @@ async function runMode(params: {
         //   以前"模型说完成"就算完成；现在只要任务带了 verify 命令，
         //   系统自己跑一遍，退出码不为 0 就打回（输出尾部作为证据）。
         const vcmd = String((m as { verify?: string }).verify ?? '').trim()
+        if (res.ok && !vcmd) {
+          // 规划没有给验证命令：产物算落地，但不算"已验证"
+          runTrace(`task-no-verify ${String((m as { title?: string }).title ?? '').slice(0, 40)}`)
+        }
         if (res.ok && vcmd) {
           const [vok, vout] = runVerifyCmd(workspace, vcmd)
           runTrace(`task-verify ${res.ok ? '' : ''}${vok ? 'ok' : 'fail'} ${vcmd.slice(0, 60)}`)
