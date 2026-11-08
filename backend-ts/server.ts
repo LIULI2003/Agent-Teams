@@ -6091,6 +6091,29 @@ const handlers: Record<string, Handler> = {
     }
   },
 
+  /**
+   * 强制复位某个会话的运行状态（2026-11-08）
+   *
+   * 背景：「停止」有时停不下来（inproc 轮次以前没注册 abort），
+   * 界面一直处在 busy 状态 → 发送按钮被换成停止键 → 用户"连发送都点不了"。
+   * 这个命令无条件清掉 busy / 流式残留，给用户一条退路。
+   */
+  resetRun: (body) => {
+    const gid = currentGroupId(body)
+    if (!gid) throw new Error('还没有选中会话')
+    const r = rt(gid)
+    r.busy = false
+    r.streams.clear()
+    r.steps = []
+    try {
+      settleOpenRuns(gid, '强制复位')
+    } catch {
+      /* ignore */
+    }
+    runTrace(`reset-run ${gid}`)
+    return { ok: true }
+  },
+
   runStatus: () => {
     const seen = new Set<string>()
     const items: Array<{
