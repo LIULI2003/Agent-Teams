@@ -5858,7 +5858,9 @@ const handlers: Record<string, Handler> = {
         `按这个顺序做，用 shell 工具（pws），不要派活给别的成员：\n` +
         `1) 先看项目里有什么（package.json / pom.xml），判断前端后端各自的启动命令；\n` +
         `2) 依赖没装就先装（npm install / mvn -q -DskipTests compile），装依赖可能要好几分钟，命令超时就说明还没装完，再跑一次；\n` +
-        `3) 启动服务（npm run dev / mvn spring-boot:run），用持久 shell 让它常驻；\n` +
+        `3) 启动服务（npm run dev / mvn spring-boot:run）：**必须 run_in_background:true 后台启动**；\n` +
+        `   前台启动会一直卡到进程结束，等于死等（实测 169 秒无输出）。\n` +
+        `   启动后立刻返回，用 job_output 读输出，确认端口在监听；\n` +
         `4) 从输出里找出访问地址（http://localhost:端口），或确认端口在监听；\n` +
         `5) 最后回一段话给用户：\n` +
         `   · 成功：一句"已启动" + 访问地址 + 一句话说明这是什么页面；\n` +
