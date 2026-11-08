@@ -101,6 +101,12 @@ try {
 const ROOT_DIR = resolvePath(process.env.AT_ROOT ?? resolvePath(process.cwd(), '..'))
 
 // npm / pip 的缓存目录别落在工作区里（否则 AI 一装依赖就在项目里生成 .npm-cache 一堆垃圾）
+// Maven 本地仓库默认在 C:\Users\<你>\.m2，而成员被限制在工作区内写不了那里，
+// 结果 mvn 一跑就"写入被拒绝"，任务只能报"未能本地验证"（2026-11-08 实测）。
+// 这里重定向到我们自己的缓存目录。
+process.env.MAVEN_ARGS ??= `-Dmaven.repo.local=${resolvePath(ROOT_DIR, 'Release/data/m2repo')}`
+process.env.M2_HOME ??= resolvePath(ROOT_DIR, 'Release/data/m2repo')
+
 process.env.npm_config_cache ??= resolvePath(ROOT_DIR, 'Release/data/npm-cache')
 process.env.NPM_CONFIG_CACHE ??= process.env.npm_config_cache
 process.env.PIP_CACHE_DIR ??= resolvePath(ROOT_DIR, 'Release/data/pip-cache')
