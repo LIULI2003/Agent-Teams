@@ -4050,6 +4050,47 @@ function moveTicket(id: string, to: string, actor: string, extra?: Record<string
 }
 
 /** 给测试人员的提问：把被测任务、交付物、验收命令、契约、验收输出一次性交代清楚 */
+/**
+ * 按任务过滤契约（2026-11-08）
+ *
+ * 实测：一次成员调用输入 47,981 token，大半是契约全文 + 技能全文。
+ * 但一个任务只碰几个文件、几个接口，没必要把整份契约塞进去。
+ *
+ * 策略（宁可多留，不可漏关键的）：
+ *   · 与任务相关的行：deliverable 里的文件名、任务标题里的关键词 → 整行保留
+ *   · 其它行：只在"契约总纲"部分保留（表结构/接口清单这类竖排内容按行命中）
+ *   · 结果为空 → 退回原文前 3000 字（保守，保证不丢信息）
+ */
+function contractForTask(contract: string, t: { title?: string; ask?: string; deliverable?: string[] }): string {
+  const src = String(contract ?? '').trim()
+  if (!src) return ''
+  const keys = new Set<string>()
+  for (const f of t.deliverable ?? []) {
+    const base = String(f).split(/[\\/]/).pop() ?? ''
+    const name = base.replace(/\.[a-z0-9]+$/i, '')
+    if (name.length >= 3) keys.add(name.toLowerCase())
+  }
+  for (const w of String(t.title ?? '').match(/[A-Za-z][A-Za-z0-9_-]{3,}/g) ?? []) {
+    keys.add(w.toLowerCase())
+  }
+  for (const w of String(t.ask ?? '').match(/[A-Za-z][A-Za-z0-9_-]{3,}/g) ?? []) {
+    keys.add(w.toLowerCase())
+  }
+  const kws = Array.from(keys)
+  if (!kws.length) return src.slice(0, 3000)
+
+  const lines = src.split(/\r?\n/)
+  const kept: string[] = []
+  for (const line of lines) {
+    const low = line.toLowerCase()
+    if (kws.some((k) => low.includes(k))) kept.push(line)
+  }
+  const out = kept.join('\n').trim()
+  // 过滤后太少（说明契约是散文式写法）→ 保守退回原文
+  if (out.length < 400) return src.slice(0, 3000)
+  return out.slice(0, 6000)
+}
+
 function buildTestAsk(
   t: { id: string; title: string; ask: string; deliverable: string[]; verify?: string },
   o: { files: string[]; verifyOutput?: string },

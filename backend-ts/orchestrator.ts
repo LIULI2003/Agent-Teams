@@ -390,6 +390,10 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       })
       .filter(Boolean)
       .join('\n\n')
+    // ★ 契约按任务过滤（2026-11-08）
+    //   实测一次成员调用输入 47,981 token，大半是整份契约。
+    //   一个任务只碰几个文件，没必要把整本书塞给它。
+    const contractForThisTask = filterContractForTask(deps.contract ?? '', t)
     const deliver = t.deliverable.length
       ? `必须产出这些文件：${t.deliverable.join('、')}`
       : '必须把代码真的写进工作区（这次没指定具体文件名，但一定要落盘产出文件，不接受只写说明、只装依赖、只跑测试）'
@@ -415,7 +419,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
         : ''
     return (
       `【第一步：先用 write 工具把文件写出来】再考虑其它。\n` +
-      (deps.contract ? `${deps.contract}\n\n` : '') +
+      (contractForThisTask ? `${contractForThisTask}\n\n` : '') +
       (upstream ? `${upstream}\n\n` : '') +
       `${t.ask}${testGuide}\n\n【交付要求】${deliver}；不要只写文档、只装依赖、只跑测试。\n` +
       // ★ 汇报格式（2026-11-06）
@@ -943,4 +947,40 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
   }
 
   return tasks.map((t) => outcomes.get(t.id)).filter(Boolean) as TaskOutcome[]
+}
+
+/**
+ * 按任务裁剪契约（2026-11-08）
+ *
+ * 问题：一次成员调用输入 47,981 token，其中大半是整份契约 + 技能。
+ * 一个任务只写 1~6 个文件，没必要知道整个项目的接口书。
+ *
+ * 保守策略：
+ *   · 命中的行（文件名 / 任务里出现的英文标识符）整行保留
+ *   · 过滤后少于 400 字 → 认为契约是散文式写法，退回原文前 3000 字（不怕多，只怕漏）
+ */
+export function filterContractForTask(
+  contract: string,
+  t: { title?: string; ask?: string; deliverable?: string[] },
+): string {
+  const src = String(contract ?? '').trim()
+  if (!src) return ''
+  const keys = new Set<string>()
+  for (const f of t.deliverable ?? []) {
+    const base = String(f).split(/[\\/]/).pop() ?? ''
+    const name = base.replace(/\.[a-z0-9]+$/i, '')
+    if (name.length >= 3) keys.add(name.toLowerCase())
+  }
+  for (const w of String(t.title ?? '').match(/[A-Za-z][A-Za-z0-9_-]{3,}/g) ?? []) keys.add(w.toLowerCase())
+  for (const w of String(t.ask ?? '').match(/[A-Za-z][A-Za-z0-9_-]{3,}/g) ?? []) keys.add(w.toLowerCase())
+  const kws = Array.from(keys)
+  if (!kws.length) return src.slice(0, 3000)
+  const kept: string[] = []
+  for (const line of src.split(/\r?\n/)) {
+    const low = line.toLowerCase()
+    if (kws.some((k) => low.includes(k))) kept.push(line)
+  }
+  const out = kept.join('\n').trim()
+  if (out.length < 400) return src.slice(0, 3000)
+  return out.slice(0, 6000)
 }
