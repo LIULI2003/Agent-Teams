@@ -6191,9 +6191,11 @@ const handlers: Record<string, Handler> = {
       items.push({ pid, label, alive, log: logPath ? logPath.split(/[\\/]/).pop() ?? '' : '', size, tail })
     }
     for (const p of runPids) push(p.label, p.pid, runLogs.get(p.label) ?? '')
-    for (const [label, logPath] of readRunLogs()) {
-      const live = runPids.find((x) => x.label === label)
-      push(label, live?.pid ?? 0, logPath)
+    // readRunLogs() 返回的是 [{label, log}] 对象数组（不是 [k,v] 元组），
+    // 之前按元组解构 → TypeError: .for is not iterable → runStatus 一直报错
+    for (const rec of readRunLogs()) {
+      const live = runPids.find((x) => x.label === rec.label)
+      push(rec.label, live?.pid ?? 0, rec.log)
     }
     return { ok: true, items }
   },
