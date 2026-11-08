@@ -406,6 +406,19 @@ function writeProfileAndPatch(configs: AgentConfig[], maxTokens: number, workspa
     }  }
   // 成员真正干活的根目录（fs-local 的 cwd 默认是 process.cwd()，必须显式指到工作区）
   const wsDir = workspacePath.replace(/\\/g, '/').replace(/'/g, '')
+  // ★ 常驻终端 + 持久 shell（2026-11-08 用户要求）
+  //   普通 shell 工具一次调用结束就杀进程，dev server 起不来、起来了也马上死。
+  //   这两个插件提供：terminals 服务（PTY）+ 模型可用的持久 shell 工具。
+  lines.push('- id: terminal')
+  lines.push("  name: '@deepseek-ai/dsh-terminal'")
+  lines.push('- id: terminal-bash')
+  lines.push("  name: '@deepseek-ai/dsh-terminal-bash'")
+  lines.push('- id: tool-pwsh-persistent')
+  lines.push("  name: '@deepseek-ai/dsh-tool-pwsh-persistent'")
+  lines.push('  config:')
+  lines.push('    timeoutMs: 900000')
+  lines.push('    maxOutputChars: 16000')
+
   lines.push('- id: fs-sandbox')
   lines.push("  name: '@deepseek-ai/dsh-fs-sandbox'")
   lines.push('  config:')
