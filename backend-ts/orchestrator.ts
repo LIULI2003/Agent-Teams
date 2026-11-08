@@ -424,7 +424,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       `【第一步：先用 write 工具把文件写出来】再考虑其它。\n` +
       (contractForThisTask ? `${contractForThisTask}\n\n` : '') +
       (upstream ? `${upstream}\n\n` : '') +
-      `${t.ask}${testGuide}\n\n【交付要求】${deliver}；不要只写文档、只装依赖、只跑测试。\n` +
+      `${t.ask}${testGuide}\n\n【交付要求】${deliver}；不要只写文档、只装依赖、只跑测试。${verifyLine}\n` +
       // ★ 汇报格式（2026-11-06）
       //
       // 实测：成员爱写"11 个文件 × 要点"的大表格，每行还塞长句，
