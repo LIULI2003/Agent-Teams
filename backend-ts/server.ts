@@ -5681,6 +5681,17 @@ const handlers: Record<string, Handler> = {
         insertMessage(gid, 2, null, '系统', '这个会话还没有负责人，先在团队里指定一个。')
         return { ok: true, ran: false }
       }
+      // ★ api_key 在库里是 DPAPI 加密的，必须走 agentKeys 解密，
+      //   直接塞密文会被网关判"Key 无效"（2026-11-08 实测）
+      try {
+        const ks = await agentKeys(
+          [{ id: hostAgent.id, api_key: hostAgent.apiKey }],
+          hostAgent.apiKey,
+        )
+        hostAgent.apiKey = ks.get(hostAgent.id) ?? hostAgent.apiKey
+      } catch {
+        /* 解密失败就用原值，让报错更直白 */
+      }
       const wsDir = workspaceFor(gid, group.workspace_path || '')
       const runPrompt =
         `用户要你把「${group.workspace_path || '当前项目'}」跑起来，让用户能亲眼看到效果。\n\n` +
