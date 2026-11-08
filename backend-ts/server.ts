@@ -2253,7 +2253,8 @@ async function runMode(params: {
         // ★ 完成判据由系统执行（2026-11-08）
         //   以前"模型说完成"就算完成；现在只要任务带了 verify 命令，
         //   系统自己跑一遍，退出码不为 0 就打回（输出尾部作为证据）。
-        const vcmd = String((m as { verify?: string }).verify ?? '').trim()
+        // 从 ask 里取验收命令（task 对象在这一层拿不到）
+        const vcmd = (String(ask).match(/【验收命令（系统会执行）】([^\n`]+)/)?.[1] ?? '').trim()
         if (res.ok && !vcmd) {
           // 规划没有给验证命令：产物算落地，但不算"已验证"
           runTrace(`task-no-verify ${String((m as { title?: string }).title ?? '').slice(0, 40)}`)

@@ -394,6 +394,9 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
     //   实测一次成员调用输入 47,981 token，大半是整份契约。
     //   一个任务只碰几个文件，没必要把整本书塞给它。
     const contractForThisTask = filterContractForTask(deps.contract ?? '', t)
+    // ★ 把本任务的验收命令带进 ask（2026-11-08）
+    //   server 侧的 call 回调拿不到 task 对象，只能从 ask 里取出这条命令来执行。
+    const verifyLine = t.verify ? `\n\n【验收命令（系统会执行）】${t.verify}` : ''
     const deliver = t.deliverable.length
       ? `必须产出这些文件：${t.deliverable.join('、')}`
       : '必须把代码真的写进工作区（这次没指定具体文件名，但一定要落盘产出文件，不接受只写说明、只装依赖、只跑测试）'
