@@ -3187,6 +3187,39 @@ function bindingIdOf(gid: string): string {
   }
 }
 
+/**
+ * 把依赖缓存重定向到**工作区内**（2026-11-08）
+ *
+ * 成员在沙箱里只能写工作区，写用户目录（~/.m2、~/.npm）会被拒绝 ——
+ * 实测 Qwen 因此报"Maven/npm 无法写入外部缓存，需提供离线脚本"。
+ *
+ * 做法：在项目根放两个配置文件，让 mvn / npm 自己把缓存放进工作区：
+ *   .mvn/maven.config   -Dmaven.repo.local=.cache/m2
+ *   .npmrc              cache=.cache/npm
+ * 这两个文件不改项目代码，只影响构建缓存位置。
+ */
+function ensureCacheRedirects(workspace: string): void {
+  const dir = String(workspace ?? '').trim()
+  if (!dir) return
+  try {
+    const mvnDir = resolvePath(dir, '.mvn')
+    mkdirSync(mvnDir, { recursive: true })
+    const mvnCfg = resolvePath(mvnDir, 'maven.config')
+    if (!existsSync(mvnCfg)) {
+      writeFileSync(mvnCfg, '-Dmaven.repo.local=.cache/m2\n', 'utf8')
+    }
+    const npmrc = resolvePath(dir, '.npmrc')
+    if (!existsSync(npmrc)) {
+      writeFileSync(npmrc, 'cache=.cache/npm\n', 'utf8')
+    }
+    mkdirSync(resolvePath(dir, '.cache/m2'), { recursive: true })
+    mkdirSync(resolvePath(dir, '.cache/npm'), { recursive: true })
+    runTrace(`cache-redirect ${dir}`)
+  } catch {
+    /* 建不出来就靠成员自己解决 */
+  }
+}
+
 function ensureWorkspaceSession(gid: string, workspace: string): void {
   if (!db) return
   const key = `ws_${gid}`
@@ -5650,6 +5683,7 @@ const handlers: Record<string, Handler> = {
   // 工作区换了/被清空 → 换会话，别让模型拿旧记忆干活
   try {
     ensureWorkspaceSession(gid, workspace)
+    ensureCacheRedirects(workspace)
   } catch {
     /* 换会话失败不阻塞主流程 */
   }
