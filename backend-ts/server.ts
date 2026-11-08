@@ -4888,6 +4888,13 @@ async function callMember(
         },
         onTool: (ev) => {
           markProgress(gid, member.name, 'tooling')
+          // ★ 工具级记账（2026-11-08）：以前界面显示"正在调用工具 157s"，
+          //   但日志里查不到是哪个工具、在干什么。这里把调用和结果都写进 trace。
+          try {
+            runTrace(`tool ${member.name} ${String(ev.name ?? '')} ${ev.phase} ${String(ev.detail ?? '').replace(/\s+/g, ' ').slice(0, 120)}`)
+          } catch {
+            /* 记账失败不影响调用 */
+          }
           if (ev.phase === 'call') {
             let turn: number | undefined
             let stepNo: number | undefined
