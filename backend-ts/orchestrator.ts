@@ -694,8 +694,28 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       //   这样开发不必自己写验收命令，也不会出现"我测我自己"。
       //   runVerify 仍保留在文件里，供阶段测试任务（测试成员）调用。
       const verified = filesOk
-      const verifyUnknown = false
-      const verifyOutput = ''
+      let verifyUnknown = false
+      let verifyOutput = ''
+      // ★ 测试任务必须真的跑了命令（2026-11-09）
+      //   实测：测试员（GLM）只写了 playwright 测试文件，没跑 npx playwright test 就 task_complete。
+      //   提示词里说了"要跑"它也不跑，所以这里做系统侧硬校验：
+      //   测试任务必须留下 tests/last-run.log（testGuide 第 5 条要求把命令输出重定向进去）。
+      //   文件不存在或为空 → 判"未验证"，不能算通过。
+      if (t.phase === 'test') {
+        const runLog = join(deps.workspace, 'tests', 'last-run.log')
+        try {
+          const st = statSync(runLog)
+          if (st.size > 0) {
+            verifyOutput = `tests/last-run.log 存在（${st.size} 字节）`
+          } else {
+            verifyUnknown = true
+            verifyOutput = '测试任务没有留下 tests/last-run.log（未真的跑测试）'
+          }
+        } catch {
+          verifyUnknown = true
+          verifyOutput = '测试任务没有运行任何测试（缺 tests/last-run.log）'
+        }
+      }
 
       last = {
         id: t.id,
