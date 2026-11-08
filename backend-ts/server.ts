@@ -104,7 +104,9 @@ const ROOT_DIR = resolvePath(process.env.AT_ROOT ?? resolvePath(process.cwd(), '
 // Maven 本地仓库默认在 C:\Users\<你>\.m2，而成员被限制在工作区内写不了那里，
 // 结果 mvn 一跑就"写入被拒绝"，任务只能报"未能本地验证"（2026-11-08 实测）。
 // 这里重定向到我们自己的缓存目录。
-process.env.MAVEN_ARGS ??= `-Dmaven.repo.local=${resolvePath(ROOT_DIR, 'Release/data/m2repo')}`
+// 路径含空格（"Agent teams"），必须加引号，否则 Maven 会把后半段当成另一个参数
+const m2RepoPath = resolvePath(ROOT_DIR, 'Release/data/m2repo')
+process.env.MAVEN_ARGS ??= `-Dmaven.repo.local="${m2RepoPath}"`
 process.env.M2_HOME ??= resolvePath(ROOT_DIR, 'Release/data/m2repo')
 
 process.env.npm_config_cache ??= resolvePath(ROOT_DIR, 'Release/data/npm-cache')
