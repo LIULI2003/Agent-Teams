@@ -5670,13 +5670,12 @@ const handlers: Record<string, Handler> = {
         const wsDir = workspaceFor(gid, group.workspace_path || '')
         const r = handlers.fileRun({ path: wsDir })
         const labels = (r?.items || []).map((x) => x.label).join('、')
-        insertMessage(
-          gid,
-          2,
-          null,
-          '系统',
-          r?.ok ? `已启动：${labels || r.cmd || '进程'}` : `启动失败：${r?.error ?? '未知原因'}`,
-        )
+        // 成功不再往聊天里塞"系统"消息（用户要求去掉，2026-11-08）；
+        // 状态去「终端」面板看，日志在 Release/data/run-*.log。
+        // 只有失败才留一条提示，否则用户不知道"点了没反应"是失败还是没执行。
+        if (!r?.ok) {
+          insertMessage(gid, 2, null, '系统', `启动失败：${r?.error ?? '未知原因'}`)
+        }
         runTrace(`run-cmd ${r?.ok ? 'ok' : 'fail'} ${labels}`)
         return { ok: true, ran: true, result: r }
       } catch (e) {
