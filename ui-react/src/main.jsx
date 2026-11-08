@@ -2455,6 +2455,15 @@ function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandb
               const note = await onStop();
               // 后端回来说明停了几个 → 告诉用户"确实停了"
               if (note) setStopNote(note);
+              // ★ 兜底：3 秒后如果本地还认为在跑，强制复位（2026-11-08）
+              //   以前停止没生效时，界面会一直 busy → 发送键变成停止键 → 发不出去。
+              setTimeout(async () => {
+                try {
+                  await ask("resetRun");
+                } catch {
+                  /* 后端不在就算了 */
+                }
+              }, 3000);
             }}
             disabled={stopping}
             title={stopping ? "正在停止…" : "停止生成（所有任务）"}
