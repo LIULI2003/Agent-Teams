@@ -4797,6 +4797,16 @@ async function callMember(
       // 工作区变了就换引擎根目录（成员就在这个目录里干活）
       await ensureInproc(maxTokens, workspace).catch(() => false)
       beginRun(gid, member.name, 'inproc')
+      // ★ 让「终止」能真的停掉同进程会话（2026-11-08）
+      //   以前 inproc 轮次没有注册 kill 句柄 → 点终止只是打了标记，
+      //   当前这一轮会一直跑到模型自己结束（实测 197s+ 停不下来）。
+      const unregInproc = registerRun(gid, () => {
+        try {
+          abortSession(`ip-${sess.id}`)
+        } catch {
+          /* ignore */
+        }
+      })
       let acc = ''
       // 真实 token 用量：上游 assistant/message 事件带 usage。
       // 之前这里没接（onUsage 一次都没传），导致面板上的数字全是
