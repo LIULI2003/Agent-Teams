@@ -100,23 +100,17 @@ try {
 
 const ROOT_DIR = resolvePath(process.env.AT_ROOT ?? resolvePath(process.cwd(), '..'))
 
-// npm / pip 的缓存目录别落在工作区里（否则 AI 一装依赖就在项目里生成 .npm-cache 一堆垃圾）
-// Maven 本地仓库默认在 C:\Users\<你>\.m2，而成员被限制在工作区内写不了那里，
-// 结果 mvn 一跑就"写入被拒绝"，任务只能报"未能本地验证"（2026-11-08 实测）。
-// 这里重定向到我们自己的缓存目录。
-// 路径含空格（"Agent teams"），必须加引号，否则 Maven 会把后半段当成另一个参数
-const m2RepoPath = resolvePath(ROOT_DIR, 'Release/data/m2repo')
-process.env.MAVEN_ARGS ??= `-Dmaven.repo.local="${m2RepoPath}"`
-process.env.M2_HOME ??= resolvePath(ROOT_DIR, 'Release/data/m2repo')
-
-process.env.npm_config_cache ??= resolvePath(ROOT_DIR, 'Release/data/npm-cache')
-process.env.NPM_CONFIG_CACHE ??= process.env.npm_config_cache
-process.env.PIP_CACHE_DIR ??= resolvePath(ROOT_DIR, 'Release/data/pip-cache')
-// 优先用本地缓存（第二次装同一个包几乎瞬间完成）
-// pnpm 的 store 默认会落到"项目所在盘的根"或项目里（.pnpm-store），必须指走
-process.env.npm_config_store_dir ??= resolvePath(ROOT_DIR, 'Release/data/pnpm-store')
-// Playwright 的浏览器也放全局，别把几个 G 塞进项目目录
-process.env.PLAYWRIGHT_BROWSERS_PATH ??= resolvePath(ROOT_DIR, 'Release/data/pw-browsers')
+// ★ 缓存目录的归属权：必须交给**项目内配置文件**，不能设全局环境变量（2026-11-09）
+//
+// 事故复现：Qwen 报 "surefire 需写入外部仓库被沙箱拒绝"。
+// 根因是两个重定向打架：
+//   · 这里曾经设 MAVEN_ARGS / npm_config_cache 指向 Release/data/...（工作区外）
+//   · 而 ensureCacheRedirects 又在项目里写了 .mvn/maven.config、.npmrc（工作区内）
+//   环境变量优先级更高 → 成员最终用了**工作区外**的路径 → 被沙箱拒绝。
+//
+// 现在：这里一个都不设。缓存位置由项目内的 .mvn/maven.config 与 .npmrc 决定
+// （见 ensureCacheRedirects），这样成员的写入永远落在自己能写的工作区内。
+// 应用自己（后台预热等）需要全局仓库时，显式传参即可，不污染子进程环境。
 process.env.npm_config_prefer_offline ??= 'true'
 process.env.npm_config_audit ??= 'false'
 process.env.npm_config_fund ??= 'false'
@@ -3286,11 +3280,15 @@ function readinessGate(workspace: string): { ok: boolean; cmd: string; out: stri
   } else if (has('package.json')) {
     runs.push({ cmd: 'npm', args: ['install', '--no-audit', '--no-fund', '--loglevel', 'error'], cwd: workspace })
   }
-  // 后端
+  // 后端：显式指定仓库到工作区内的 .cache/m2（2026-11-09）
+  // Maven 只认 basedir/.mvn/maven.config，cwd=backend 时看不到工作区根的那份，
+  // 于是会退回 ~/.m2 被沙箱拒绝。这里用命令行参数钉死，不依赖配置文件的查找路径。
+  const m2Local = resolvePath(workspace, '.cache/m2')
+  const mvnArgs = ['-B', '-q', '-DskipTests', `-Dmaven.repo.local=${m2Local}`, 'compile']
   if (has('backend/pom.xml')) {
-    runs.push({ cmd: 'mvn', args: ['-B', '-q', '-DskipTests', 'compile'], cwd: resolvePath(workspace, 'backend') })
+    runs.push({ cmd: 'mvn', args: [...mvnArgs], cwd: resolvePath(workspace, 'backend') })
   } else if (has('pom.xml')) {
-    runs.push({ cmd: 'mvn', args: ['-B', '-q', '-DskipTests', 'compile'], cwd: workspace })
+    runs.push({ cmd: 'mvn', args: [...mvnArgs], cwd: workspace })
   }
   if (!runs.length) return { ok: true, cmd: '', out: '（没有可识别的构建文件，跳过环境关卡）' }
 
@@ -3321,19 +3319,42 @@ function readinessGate(workspace: string): { ok: boolean; cmd: string; out: stri
 function ensureCacheRedirects(workspace: string): void {
   const dir = String(workspace ?? '').trim()
   if (!dir) return
+  // 写一份配置文件到指定目录（已存在就不覆盖，尊重成员/用户自己的设置）
+  const writeIfAbsent = (target: string, body: string) => {
+    try {
+      if (!existsSync(target)) writeFileSync(target, body, 'utf8')
+    } catch {
+      /* ignore */
+    }
+  }
+  const ensureDir = (p: string) => {
+    try {
+      mkdirSync(p, { recursive: true })
+    } catch {
+      /* ignore */
+    }
+  }
   try {
-    const mvnDir = resolvePath(dir, '.mvn')
-    mkdirSync(mvnDir, { recursive: true })
-    const mvnCfg = resolvePath(mvnDir, 'maven.config')
-    if (!existsSync(mvnCfg)) {
-      writeFileSync(mvnCfg, '-Dmaven.repo.local=.cache/m2\n', 'utf8')
+    // 工作区根
+    ensureDir(resolvePath(dir, '.mvn'))
+    writeIfAbsent(resolvePath(dir, '.mvn/maven.config'), '-Dmaven.repo.local=.cache/m2\n')
+    writeIfAbsent(resolvePath(dir, '.npmrc'), 'cache=.cache/npm\n')
+    ensureDir(resolvePath(dir, '.cache/m2'))
+    ensureDir(resolvePath(dir, '.cache/npm'))
+
+    // 后端子目录：成员常 `cd backend && mvn ...`，
+    // Maven 只认 basedir/.mvn/maven.config，根目录那份它看不到（2026-11-09 实测踩坑）。
+    if (existsSync(resolvePath(dir, 'backend/pom.xml'))) {
+      ensureDir(resolvePath(dir, 'backend/.mvn'))
+      writeIfAbsent(resolvePath(dir, 'backend/.mvn/maven.config'), '-Dmaven.repo.local=../.cache/m2\n')
     }
-    const npmrc = resolvePath(dir, '.npmrc')
-    if (!existsSync(npmrc)) {
-      writeFileSync(npmrc, 'cache=.cache/npm\n', 'utf8')
+
+    // 前端子目录：npm 只读 cwd 下的 .npmrc，不会往上找（2026-11-09 实测踩坑）。
+    for (const sub of ['frontend', 'web', 'client']) {
+      if (existsSync(resolvePath(dir, `${sub}/package.json`))) {
+        writeIfAbsent(resolvePath(dir, `${sub}/.npmrc`), 'cache=../.cache/npm\n')
+      }
     }
-    mkdirSync(resolvePath(dir, '.cache/m2'), { recursive: true })
-    mkdirSync(resolvePath(dir, '.cache/npm'), { recursive: true })
     runTrace(`cache-redirect ${dir}`)
   } catch {
     /* 建不出来就靠成员自己解决 */
