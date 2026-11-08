@@ -4735,6 +4735,14 @@ async function callMember(
    */
   rawError?: string
 }> {
+  // ★ 团队任务的思考档位统一压到 low（2026-11-08）
+  //   实测四个成员合计 2.4 万字思考，其中大部分是"先把代码在脑子里写一遍"。
+  //   需要更高档位时用 AT_TASK_THINKING 覆盖。
+  if (team) {
+    const forced = String(process.env.AT_TASK_THINKING ?? 'low').trim()
+    if (forced) member = { ...member, thinking: forced }
+  }
+
   // 聊天（非团队）用空目录：不吃 AGENTS.md、不碰项目文件、不带任何团队痕迹
   if (!team) workspace = chatCwd()
   const r = rt(gid)
