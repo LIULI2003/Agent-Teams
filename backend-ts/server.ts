@@ -5660,31 +5660,63 @@ const handlers: Record<string, Handler> = {
       .get(gid) as { id: string; workspace_path?: string; kind?: string; mode?: string } | undefined
     if (!group) throw new Error('找不到这个会话')
 
-    // ★ 「运行 / run」：直接执行，不交给模型（2026-11-08）
-    //   注意两点（上一版都错了）：
-    //     ① 必须先落用户的这条消息，否则输入框清空、界面什么都不显示
-    //     ② group 变量要在它之后才存在，不能提前用
+    // ★ 「运行 / run」交给**负责人自己**执行（2026-11-08 用户要求）
+    //   以前是我在后台直接 spawn，用户看不到负责人参与，也装不了依赖。
+    //   现在：让负责人用 shell 工具真的把项目跑起来（装依赖 → 启动 → 报地址）。
     if (/^(运行|run|\/run)\s*$/i.test(text.trim())) {
       insertMessage(gid, 1, null, null, text)
+      const hostRow0 = db
+        .prepare('SELECT host_agent_id AS host FROM groups WHERE id=?1')
+        .get(gid) as { host?: string | null } | undefined
+      const hostAgent = hostRow0?.host
+        ? (db
+            .prepare(
+              'SELECT id, name, model, base_url AS baseUrl, api_key AS apiKey, COALESCE(thinking,\'low\') AS thinking, COALESCE(context_window,131072) AS contextWindow FROM agents WHERE id=?1',
+            )
+            .get(String(hostRow0.host)) as
+            | { id: string; name: string; model: string; baseUrl: string; apiKey: string; thinking: string; contextWindow: number }
+            | undefined)
+        : undefined
+      if (!hostAgent) {
+        insertMessage(gid, 2, null, '系统', '这个会话还没有负责人，先在团队里指定一个。')
+        return { ok: true, ran: false }
+      }
+      const wsDir = workspaceFor(gid, group.workspace_path || '')
+      const runPrompt =
+        `用户要你把「${group.workspace_path || '当前项目'}」跑起来，让用户能亲眼看到效果。\n\n` +
+        `按这个顺序做，用 shell 工具（pws），不要派活给别的成员：\n` +
+        `1) 先看项目里有什么（package.json / pom.xml），判断前端后端各自的启动命令；\n` +
+        `2) 依赖没装就先装（npm install / mvn -q -DskipTests compile），装依赖可能要好几分钟，命令超时就说明还没装完，再跑一次；\n` +
+        `3) 启动服务（npm run dev / mvn spring-boot:run），用持久 shell 让它常驻；\n` +
+        `4) 从输出里找出访问地址（http://localhost:端口），或确认端口在监听；\n` +
+        `5) 最后回一段话给用户：\n` +
+        `   · 成功：一句"已启动" + 访问地址 + 一句话说明这是什么页面；\n` +
+        `   · 失败：明确写出失败的**原始报错最后 3 行**，并说清是依赖没装、编译错误还是端口占用。\n\n` +
+        `不要写计划书，不要问用户要授权，直接动手。`
       try {
-        const wsDir = workspaceFor(gid, group.workspace_path || '')
-        const r = handlers.fileRun({ path: wsDir })
-        const labels = (r?.items || []).map((x) => x.label).join('、')
-        // 成功不再往聊天里塞"系统"消息（用户要求去掉，2026-11-08）；
-        // 状态去「终端」面板看，日志在 Release/data/run-*.log。
-        // 只有失败才留一条提示，否则用户不知道"点了没反应"是失败还是没执行。
-        if (!r?.ok) {
-          insertMessage(gid, 2, null, '系统', `启动失败：${r?.error ?? '未知原因'}`)
+        const res = await callMember(
+          gid,
+          wsDir,
+          permission,
+          { ...hostAgent, contextWindow: Number(hostAgent.contextWindow) || 131072 },
+          runPrompt,
+          16384,
+          'headless',
+          true,
+          false,
+          false,
+          true,
+        )
+        if (!String(res.text ?? '').trim()) {
+          insertMessage(gid, 2, hostAgent.id, hostAgent.name, `运行失败：${res.error ?? '模型没有返回内容'}`)
         }
-        runTrace(`run-cmd ${r?.ok ? 'ok' : 'fail'} ${labels}`)
-        return { ok: true, ran: true, result: r }
+        return { ok: true, ran: res.ok }
       } catch (e) {
         const msg = String((e as Error)?.message ?? e)
-        insertMessage(gid, 2, null, '系统', `启动失败：${msg}`)
+        insertMessage(gid, 2, hostAgent.id, hostAgent.name, `运行失败：${msg}`)
         return { ok: false, error: msg }
       }
     }
-
 
     const perms = setting(`perm.${gid}`) ?? 'workspace-write'
     const permission = (['read-only', 'workspace-write', 'danger-full-access'] as const).includes(
