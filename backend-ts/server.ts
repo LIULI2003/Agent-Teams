@@ -7009,6 +7009,16 @@ const handlers: Record<string, Handler> = {
       // （成员不再接收身份卡与技能，见 2026-11-09 的 withIdentity 改动）
       throw new Error('至少给负责人选一张身份卡（其余成员可以不选）')
     }
+    // ★ 一个团队里，同一种身份卡（=角色标签）只能给一个人（2026-11-09 用户约定）
+    //   标签是"派活时找谁"的唯一依据，同一个标签挂两个人就没法判断该派给谁。
+    {
+      const cardIds = members.map((m) => String(m.cardId ?? '').trim()).filter(Boolean)
+      const seen = new Set<string>()
+      for (const cid of cardIds) {
+        if (seen.has(cid)) throw new Error('同一种身份卡（角色标签）只能给团队里的一个人')
+        seen.add(cid)
+      }
+    }
     if (ws && !(existsSync(ws) && statSync(ws).isDirectory())) {
       try {
         mkdirSync(ws, { recursive: true })
