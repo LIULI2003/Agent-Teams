@@ -3597,7 +3597,18 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                                 onClick={(e) => e.stopPropagation()}
                                 onChange={async (e) => {
                                   e.stopPropagation();
-                                  await ask("saveTeam", { groupId: g.id, host: e.target.value });
+                                  const want = e.target.value;
+                                  const r = await ask("saveTeam", { groupId: g.id, host: want });
+                                  if (r?.error || (r?.data && r.data.ok === false)) {
+                                    setMsg("保存负责人失败：" + String(r?.error || r?.data?.error || "未知原因"));
+                                  } else {
+                                    setMsg("负责人已更新");
+                                    setTimeout(() => setMsg(""), 2000);
+                                  }
+                                  // ★ 必须重拉自己这份列表（2026-11-09）
+                                  //   以前只调 onCreated()（父组件的 pull），
+                                  //   TeamPanel 里的 ownTeams 还是旧快照 → 下拉框看起来"选了没反应"。
+                                  await loadTeams();
                                   onCreated?.();
                                 }}
                               >
