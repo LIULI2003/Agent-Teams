@@ -1832,14 +1832,9 @@ async function runMode(params: {
   // 让负责人在规划时就能把任务派给对的人；没卡的人明确标"未指定角色"，
   // 负责人知道这是未知项，会在 ask 里写清要求而不是假设他会。
   const rosterOf = (m: { id: string; name: string }): string => {
-    const card = identityOf(gid, m.id)
-    if (!card?.name) return `${m.name}（角色未指定）`
-    const brief = String(card.prompt ?? '')
-      .replace(/[#*`>\-]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 100)
-    return brief ? `${m.name}（${card.name}｜${brief}…）` : `${m.name}（${card.name}）`
+    // 标签制：role 里存的就是标签本身（老数据里是卡 id，tagOf 会自动换算成卡名）
+    const tag = tagOf(gid, m.id)
+    return tag ? `${m.name}（${tag}）` : `${m.name}（未打标签）`
   }
   const roster = others.map(rosterOf).join('、') || '（没有其他成员）'
 
@@ -1892,8 +1887,8 @@ async function runMode(params: {
   const planPrompt =
     `你是本会话的负责人，现在是【工作模式】。用户说：${text}\n\n` +
     `团队成员：${roster}\n` +
-    `（括号里是每个人的身份与专长，来自团队的「身份库」；派活要按它来。` +
-    `标着"角色未指定"的人你不了解他的能力，派给他的任务要在 ask 里写清具体要求和产出。\n` +
+    `（括号里是每个人的角色标签，派活时 \`to\` 可以直接写标签，例如"后端"、"测试"。` +
+    `标着"未打标签"的人，派给他的任务要在 ask 里写清具体要求和产出。\n` +
     `工作模式的要求：\n` +
     `1) 先判断这件事你自己答就行，还是需要成员分工去做；\n` +
     `2) 需要分工就拆成具体任务派下去，成员做完由你收口；\n` +
@@ -2094,8 +2089,7 @@ async function runMode(params: {
     if (!want) return null
     return (
       allForPick.find((x) => {
-        const card = identityOf(gid, x.id)
-        const role = String(card?.name ?? '').trim()
+        const role = tagOf(gid, x.id)
         if (!role) return false
         return role === want || role.includes(want) || want.includes(role)
       }) ?? null
@@ -3743,6 +3737,29 @@ interface MemberCard {
 }
 
 /** 取某个成员在本会话里绑定的身份卡（group_agents.role 存的就是卡 id） */
+/**
+ * 成员的「角色标签」（2026-11-09 精简身份库）
+ *
+ * 模型变了：团队成员不再绑身份卡，只打一个**标签**（后端 / 前端 / 测试…）。
+ * 但老数据里 role 存的是身份卡 id，所以这里做兼容：
+ *   · role 看起来像卡 id，且库里真有这张卡 → 用卡名当标签（老团队照常工作）
+ *   · 否则 role 本身就是标签
+ */
+function tagOf(gid: string, agentId: string): string {
+  if (!db) return ''
+  const row = db
+    .prepare("SELECT COALESCE(role,'') AS role FROM group_agents WHERE group_id=?1 AND agent_id=?2")
+    .get(gid, agentId) as { role?: string } | undefined
+  const raw = String(row?.role ?? '').trim()
+  if (!raw) return ''
+  // 24 位十六进制 = 老的身份卡 id
+  if (/^[0-9a-f]{16,}$/i.test(raw)) {
+    const hit = loadCards().find((c) => String(c.Id ?? c.id ?? '') === raw)
+    if (hit) return String(hit.Name ?? hit.name ?? '').trim()
+  }
+  return raw
+}
+
 function identityOf(gid: string, agentId: string): MemberCard | null {
   if (!db) return null
   const row = db
@@ -3888,8 +3905,7 @@ function withIdentity(
   //   和模型自己的 read 工具去拿。好处：前缀稳定（能命中厂商缓存）、每轮 token 大减。
   //   AT_CONTEXT_MODE=file 时才启用，默认仍是"塞满 prompt"的老行为，方便对比。
   if (String(process.env.AT_CONTEXT_MODE ?? '') === 'file') return prompt
-  const card = identityOf(gid, agentId)
-  const role = card?.name || '成员'
+  const role = tagOf(gid, agentId) || '成员'
   // ★ 成员不再灌身份卡与技能全文（2026-11-09 用户决定）
   //
   // 理由：技能正文（最多 4000 字）只有"定规范"的价值，
@@ -3924,22 +3940,17 @@ function withIdentity(
       `${prompt}`
     )
   }
-  if (!card) return prompt
-  // 首次/轮换：给完整身份卡；之后只提醒一句
+  // ★ AT_MEMBER_CARD=full 的旧分支已废弃（2026-11-09 精简身份库）
+  //   成员不再绑身份卡，只保留标签；技能交给负责人，规范写进契约。
   const snap = snapshotHint(currentWorkspaceOf(gid) || '')
-  // ★ 修缺陷轮不灌整套技能（2026-11-07 重建）
-  // 修 bug 需要的是报错原文 + 相关文件，不是技术栈规范；
-  // 每轮返工都带几千字技能，纯属多付一次输入费。
-  const fixMode = /【缺陷】|测试失败原文|按报错/.test(String(prompt ?? ''))
-  if (fresh && card.prompt.trim()) {
-    const cap = fixMode ? Number(process.env.AT_FIX_CARD_CHARS ?? 1200) : Number(process.env.AT_CARD_CHARS ?? 4000)
-    const body = card.prompt.length > cap ? `${card.prompt.slice(0, cap)}\n…（身份卡过长，已截断）` : card.prompt
-    const mem1 = memoryHint(gid)
-    const fixNote = fixMode ? '\n\n（这一轮是修缺陷：技术必读不再展开，按报错直接改。）' : ''
-    return `【你的身份卡：${role}】\n${body}${fixNote}\n\n${envHint(gid)}${snap ? `\n\n${snap}` : ''}${mem1 ? `\n\n${mem1}` : ''}\n\n【当前任务】\n${prompt}`
-  }
   const mem2 = memoryHint(gid)
-  return `（你是本团队的「${role}」，按你的身份卡与技能文档行事。）\n\n${envHint(gid)}${snap ? `\n\n${snap}` : ''}${mem2 ? `\n\n${mem2}` : ''}\n\n${prompt}`
+  return (
+    `【你是本团队的「${role}」】\n` +
+    `· 只做下面这一个任务，不要探索无关文件；\n` +
+    `· 代码必须用 write 写进工作区，不要贴在回复里；\n` +
+    `· 规范与字段以【契约】为准。${teamRuleBlock}\n\n` +
+    `${envHint(gid)}${snap ? `\n\n${snap}` : ''}${mem2 ? `\n\n${mem2}` : ''}\n\n${prompt}`
+  )
 }
 
 
@@ -4151,8 +4162,8 @@ function finishDispatchTicket(id: string, ok: boolean, text: string): void {
  */
 function testerOf(gid: string, members: ModeMember[]): ModeMember | null {
   const byCard = members.find((m) => {
-    const card = identityOf(gid, m.id)
-    return !!card?.name && /测试/.test(card.name)
+    const tag = tagOf(gid, m.id)
+    return !!tag && /测试|测试员|QA|qa/.test(tag)
   })
   if (byCard) return byCard
   return members.find((m) => /测试|test/i.test(m.name)) ?? null
