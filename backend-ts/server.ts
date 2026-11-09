@@ -4624,29 +4624,22 @@ function storeCards(cards: Array<Record<string, unknown>>): void {
 }
 
 /** 负责人推断：谁绑了「产品负责人/项目总负责人」身份卡（对应 Rust infer_host） */
+/**
+ * 推断负责人（2026-11-09 改成标签制）
+ *
+ * 以前靠"谁绑了含 product-lead 的身份卡"来推断。
+ * 现在成员只有标签 → 谁标着「负责人」谁就是；
+ * 兼容老团队：标签含"负责人 / 产品 / PM / lead"都算。
+ */
 function inferHost(gid: string): string | null {
   if (!db) return null
-  let cards: Array<Record<string, unknown>> = []
-  try {
-    cards = JSON.parse(setting('identity_cards') ?? '[]') as Array<Record<string, unknown>>
-  } catch {
-    cards = []
-  }
   const rows = db
     .prepare("SELECT agent_id AS id, COALESCE(role,'') AS role FROM group_agents WHERE group_id=?1 ORDER BY rowid")
     .all(gid) as Array<{ id: string; role: string }>
   for (const row of rows) {
-    const cardId = row.role
-    if (!cardId) continue
-    const card = cards.find((c) => String(c.Id ?? c.id ?? '') === cardId)
-    const prompt = String(card?.Prompt ?? card?.prompt ?? '')
-    if (
-      prompt.includes('## Skill: product-lead') ||
-      prompt.includes('产品负责人') ||
-      prompt.includes('项目总负责人')
-    ) {
-      return row.id
-    }
+    const tag = String(row.role ?? '').trim()
+    if (!tag) continue
+    if (/负责人|产品|PM|pm|lead|Lead/.test(tag)) return row.id
   }
   return null
 }
@@ -6227,9 +6220,10 @@ const handlers: Record<string, Handler> = {
       )
       .get(gid, name) as { id?: string } | undefined
     // group_agents.role 存的是**身份卡 id**，MCP 需要的是卡名（负责人 / 后端 / 测试…）
-    const card = row?.id ? identityOf(gid, String(row.id)) : null
+    // 标签制（2026-11-09）：role 里存的就是标签本身，直接返回，MCP 用它做工具过滤
+    const tag = row?.id ? tagOf(gid, String(row.id)) : ''
     return {
-      role: String(card?.name ?? ''),
+      role: String(tag ?? ''),
       isHost: Boolean(row?.id && host?.host && String(host.host) === String(row.id)),
     }
   },
