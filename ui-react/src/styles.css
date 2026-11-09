@@ -13415,11 +13415,14 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
  * 截图问题："项目组"名字和"4 卡·4 AI"都溢出了卡片。
  * 处理：卡片最小高度加大、列宽加大、所有文字一律单行省略，布局用 flex 撑开。
  * ========================================================================== */
-.pick-grid {
+/* ★ 这一组只给「会话卡片」用（.pick-grid 不带 .vert）。
+   之前写成了通用 .pick-card，把「新增团队」里的 AI 成员卡也撑成 88px 高、
+   12px 内边距 —— 用户看到的"AI 卡片太大、头像显示不全"就是这个原因（2026-11-09）。 */
+.pick-grid:not(.vert) {
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)) !important;
   gap: 12px !important;
 }
-.pick-card {
+.pick-grid:not(.vert) .pick-card {
   min-height: 88px !important;
   padding: 12px 14px !important;
   border-radius: 12px !important;
@@ -13428,6 +13431,30 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   justify-content: center !important;
   gap: 4px !important;
   overflow: hidden !important;
+}
+
+/* AI 成员卡：一行一个，高度贴合 24px 头像，不要被上面那组牵连 */
+.pick-grid.vert .pick-card,
+.pick-grid.vert .pick-card:not(.open) {
+  min-height: 0 !important;
+  height: auto !important;
+  padding: 6px 10px !important;
+  border-radius: 10px !important;
+  display: block !important;
+  overflow: visible !important;
+}
+.pick-grid.vert .pick-row {
+  height: 28px !important;
+  min-height: 28px !important;
+  align-items: center !important;
+}
+.pick-grid.vert .pick-card .avatar {
+  width: 24px !important;
+  height: 24px !important;
+  flex: 0 0 24px !important;
+  border-radius: 50% !important;
+  overflow: hidden !important;
+  object-fit: cover !important;
 }
 .pick-card .pick-name,
 .pick-card .pick-sub,
