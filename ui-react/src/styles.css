@@ -7027,17 +7027,19 @@ body { background: var(--bg) !important; }
 }
 
 /* == pane-fixed-column == */
-/* 右侧固定 560px 一栏：打开=面板，关闭=占位，聊天区宽度恒定；分隔线就是面板左边框，间隔 0 */
+/* 右侧面板：**吃掉聊天列之外的全部宽度**（2026-11-10 修正）。
+   以前这里固定 560px，而聊天列又是固定 488px —— 两者加起来只有 1048px，
+   在更宽的窗口里右边就会留一大片空白，面板也就贴不到右边缘。 */
 .grid { display: flex !important; gap: 0 !important; }
 .grid > .stage-main { flex: 1 1 auto !important; min-width: 0 !important; }
 
 .grid > .stage-pane,
 .grid > .stage-pane-spacer {
-  flex: 0 0 560px !important;
-  width: 560px !important;
-  min-width: 560px !important;
-  max-width: 560px !important;
-  margin: 0 !important;
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 320px !important;
+  max-width: none !important;
+  margin: 0 0 0 0 !important;
 }
 .grid > .stage-pane {
   position: static !important;
