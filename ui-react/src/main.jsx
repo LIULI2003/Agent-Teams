@@ -7635,33 +7635,46 @@ function App() {
   const [showFiles, setShowFiles] = useState(false);
   const [showTeam, setShowTeam] = useState(false);
   const [showIdentity, setShowIdentity] = useState(false); // 身份库独立面板
-  // ★ 布局诊断（2026-11-10）：把真实测量值发回后端 trace，用来定位面板宽度问题
+  // ★ 布局诊断（2026-11-10）：每 2 秒把真实测量值发回后端 trace，
+  //   连续 30 次（约 1 分钟），覆盖"打开面板 / 点代码"等各种状态。
   useEffect(() => {
-    const t = setTimeout(() => {
+    let n = 0;
+    const report = () => {
       try {
-        const q = (sel) => {
+        const info = (sel) => {
           const el = document.querySelector(sel);
           if (!el) return null;
           const r = el.getBoundingClientRect();
-          return { x: Math.round(r.x), w: Math.round(r.width) };
+          const cs = getComputedStyle(el);
+          return {
+            x: Math.round(r.x), w: Math.round(r.width),
+            flex: cs.flex, order: cs.order, pos: cs.position,
+            disp: cs.display, mw: cs.minWidth, xw: cs.maxWidth,
+          };
         };
         ask("diagLayout", {
           data: {
+            n: n,
             win: window.innerWidth,
-            grid: q(".grid"),
-            main: q(".grid > .stage-main"),
-            pane: q(".grid > .stage-pane"),
-            split: q(".stage-pane .pane-split"),
-            code: q(".stage-pane .pane-code"),
-            files: q(".stage-pane .pane-files"),
-            codeOpen: true,
+            grid: info(".grid"),
+            main: info(".grid > .stage-main"),
+            pane: info(".grid > .stage-pane"),
+            split: info(".stage-pane .pane-split"),
+            code: info(".stage-pane .pane-code"),
+            files: info(".stage-pane .pane-files"),
           },
         });
       } catch {
         /* ignore */
       }
-    }, 1200);
-    return () => clearTimeout(t);
+    };
+    const id = setInterval(() => {
+      report();
+      n += 1;
+      if (n > 30) clearInterval(id);
+    }, 2000);
+    report();
+    return () => clearInterval(id);
   }, []);
   const [codeOpen, setCodeOpen] = useState(true);     // 代码区域是否展开
   const [filesOpen, setFilesOpen] = useState(true);   // 文件区域是否展开
