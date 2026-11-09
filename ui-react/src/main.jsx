@@ -3136,6 +3136,9 @@ function SettingsPanel({ onClose, from }) {
               </div>
             </section>
 
+            {/* 身份卡知识库已下线（2026-11-09 去身份卡）：角色用「项目技能 + 负责人派活」，
+               知识库功能合并到下面的「知识库」节。保留代码块，需要时放开即可。 */}
+            {false ? (
             <section>
               <h4>身份卡知识库</h4>
               <label className="row">
@@ -3182,6 +3185,7 @@ function SettingsPanel({ onClose, from }) {
                 <p className="hint">先选一张身份卡，再往它的知识库里放文档</p>
               )}
             </section>
+            ) : null}
 
             <section>
               <h4>知识库（他的 claw-rag-service）</h4>
@@ -3342,13 +3346,12 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
   const [prompt, setPrompt] = useState("");
   const [agents, setAgents] = useState([]);
   const [agentAvatar, setAgentAvatar] = useState({});
-  const [cards, setCards] = useState([]);
   const [picked, setPicked] = useState({});     // agentId -> true（只记"选没选"）
-  // ★ 标签制（2026-11-09）：成员不再选身份卡，改为打一个标签
+  // ★ 去身份卡（2026-11-09）：成员只记录"选了谁"；负责人/技能在左侧选
   const [skill, setSkill] = useState("");       // 项目技能（单选，只给负责人）
   const [skills, setSkills] = useState([]);     // 技能库清单
   const [hostId, setHostId] = useState("");     // 负责人（可留空=第一个成员）
-  const [chooseFor, setChooseFor] = useState(null); // 正在给谁选身份卡
+  const [chooseFor, setChooseFor] = useState(null); // 展开/收起（现在没用，保留占位）
   const [msg, setMsg] = useState("");
   const [btnEnter, setBtnEnter] = useState(false); // 取消后按钮淡入
   const [cardOpen, setCardOpen] = useState(false);  // FLIP：静默态 → 展开态
@@ -3358,17 +3361,15 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
   const [btnRect, setBtnRect] = useState(null);     // 占位元素（按钮外形）的矩形
   const [slotReady, setSlotReady] = useState(false); // 面板入场动画结束后再显示按钮
 
-  // 加载 AI 成员与身份卡（这段之前被改漏了，导致面板里一直显示「还没有 AI」）
+  // 加载 AI 成员与技能（2026-11-09 去身份卡：不再拉 identityCards）
   useEffect(() => {
     if (!creating) return;
     (async () => {
-      const [a, c, sk] = await Promise.all([ask("agents"), ask("identityCards"), ask("skillList")]);
+      const [a, sk] = await Promise.all([ask("agents"), ask("skillList")]);
       const list = (a?.data?.items || a?.data || []).map((x) => ({ id: x.id, name: x.name, avatar: x.avatar }));
       setAgents(list);
       setAgentAvatar(Object.fromEntries(list.map((x) => [x.id, x.avatar || ""])));
       setSkills((sk?.data?.items || []).slice());
-      const raw = c?.data?.items || [];
-      setCards(raw.map((x) => ({ id: x.Id || x.id, name: x.Name || x.name || "未命名", prompt: x.Prompt || x.prompt || "" })));
     })();
   }, [creating]);
 
@@ -6807,9 +6808,8 @@ function GroupPanel({ onClose, onSaved }) {
 
 /** 群聊选择弹窗：从工作区卡片直接点选群聊（点选即完成，无需跳转页签） */
 function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDeleted, onClose }) {
-  // 团队 = 群组里已分配身份卡的；群聊 = 没有身份卡的普通群；单聊 = direct
-  const isTeam = (g) =>
-    (g.kind === "group" || g.kind === "work") && (g.hasIdentity || (g.identityCount || 0) > 0);
+  // 团队 = kind==='work'（2026-11-09 去身份卡：不再用 hasIdentity 判断）
+  const isTeam = (g) => g.kind === "work";
   // 只列壳子（没绑工作区的模板）：已绑定的实例不出现，避免同一个团队重复显示
   // 团队壳子 = 工作区/群组里没绑工作区、也不是克隆实例的
   // 不再要求"必须有身份卡"——否则刚建好还没发卡的团队在弹窗里根本看不到
@@ -6824,7 +6824,6 @@ function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDelete
     if (g.kind !== "work" && g.kind !== "group") continue;
     if (String(g.templateId || "").trim()) continue; // 克隆实例不是壳子
     if ((g.members || 0) <= 0) continue;
-    if ((g.identityCount || 0) <= 0) continue;
     const key = String(g.name || "").trim() || String(g.id);
     if (!byName.has(key)) byName.set(key, g);
   }
@@ -6865,7 +6864,7 @@ function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDelete
                     >
                       <GroupAvatar members={g.avatars || []} size={26} />
                       <span className="pt-name">{g.name}</span>
-                      <span className="pt-sub">{(g.identityCount || 0)} 卡 · {(g.members || 0)} AI</span>
+                      <span className="pt-sub">{(g.members || 0)} AI</span>
                       {/* 工作区 / 未绑定 标签只出现在「团队」页，弹窗里不显示（2026-11-08） */}
                     </button>
                     <button
@@ -6916,7 +6915,7 @@ function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDelete
                   >
                     <GroupAvatar members={g.avatars || []} size={26} />
                     <span className="pt-name">{g.name}</span>
-                    <span className="pt-sub">{(g.members || 0)} AI · 无身份卡</span>
+                    <span className="pt-sub">{(g.members || 0)} AI</span>
                   </button>
                 ))}
                 {!chatGroups.length ? <p className="hint">还没有群聊</p> : null}
@@ -7418,14 +7417,12 @@ function AgentPanel({ onClose, pickName, embedded = false }) {
                     </span>
                   </div>
                 </section>
-                {/* 系统提示已移除（2026-11-07）
-                    这个字段（agents.system_prompt）从没被任何提示词拼装读过：
-                    成员的提示来自「身份库」里的身份卡（规则 + 技能文档）。
-                    留着只会让人以为写了有效，实际完全无效。 */}
+                {/* 系统提示已移除（2026-11-07）；身份卡已废弃（2026-11-09）
+                    这个 AI 在团队里的分工由负责人派活决定，规范来自「项目技能 + 契约」，
+                    不再由一张身份卡决定。 */}
                 <section>
                   <p className="hint">
-                    这个 AI 的行为由「身份库」里的身份卡决定（规则文档 + 技能）。
-                    想改它的说话方式或工作规范，去身份库里改那张卡。
+                    这个 AI 在团队里的角色由负责人在规划时按人数派定；技术规范来自团队选定的「项目技能」。
                   </p>
                 </section>
                 <div className="row">
@@ -8373,7 +8370,7 @@ function App() {
               {/* 工作区主页：工作区卡片（初始长条形，点击向下展开为完整大卡片，内嵌该工作区的会话） */}
               <div className="ws-cards">
               {workspaces.map((w) => {
-                const kids = workChats.filter((g) => g.hasIdentity && wsIdOf(g) === w.id);
+                const kids = workChats.filter((g) => g.kind === "work" && wsIdOf(g) === w.id);
                 return (
                 <div key={w.id} className={"ws-card" + (openWs === w.id ? " open" : "")}>
                   <button
@@ -9029,9 +9026,9 @@ function App() {
           agents={agentList}
           current={sidebar?.current}
           onPick={async (gid) => {
-            // 已经分配身份卡的团队：直接把这条会话绑到工作区（单向选择，不复制）
+            // 团队（kind=work）：直接把这条会话绑到工作区（单向选择，不复制）
             const picked = (sidebar?.items || []).find((x) => x.id === gid);
-            const pickedIsTeam = !!(picked && (picked.hasIdentity || (picked.identityCount || 0) > 0));
+            const pickedIsTeam = !!(picked && picked.kind === "work");
             if (pickWs?.path && pickedIsTeam) {
               const b = await ask("bindTeam", { groupId: gid, workspacePath: pickWs.path });
               if (b?.data?.ok) {
