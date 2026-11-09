@@ -14339,3 +14339,38 @@ body[data-ds-dark-theme] .dock-box::after {
   transition: none !important;
   transform: none !important;
 }
+
+/* == team-del-v1 (2026-11-09) == */
+/* 团队卡片右上角的删除键：悬停才显形，避免误触。
+   团队卡片以前**没有删除入口**，用户只能在「选择群聊/团队」里删，
+   找不到就以为"不能删除团队"。 */
+.ws-card.team-shell { position: relative; }
+.ws-card.team-shell .ws-card-head { padding-right: 34px !important; }
+.team-del {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--subtle);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, color 120ms ease, background 120ms ease;
+}
+.ws-card.team-shell:hover .team-del { opacity: 1; }
+.team-del:hover {
+  color: #dc2626;
+  border-color: var(--line);
+  background: var(--inner);
+}
+body[data-ds-dark-theme] .team-del:hover {
+  color: #f87171;
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+}

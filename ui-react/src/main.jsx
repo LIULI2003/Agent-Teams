@@ -3620,6 +3620,32 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                             </span>
                           </button>
 
+                          {/* ★ 删除团队（2026-11-09）
+                              以前团队卡片上**没有删除入口**，只能在「选择群聊/团队」里删，
+                              用户找不到就以为"不能删团队"。这里补一个，悬停显形。 */}
+                          <button
+                            className="team-del"
+                            title="彻底删除这个团队（含对话、工单、记忆）"
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              const okDel = await appConfirm(
+                                `彻底删除团队「${g.name}」？\n\n它的对话、工单、记忆都会被清空，无法恢复。`,
+                              );
+                              if (!okDel) return;
+                              const r = await ask("deleteGroup", { groupId: g.id });
+                              if (r?.error || (r?.data && r.data.ok === false)) {
+                                setMsg("删除失败：" + String(r?.error || r?.data?.error || "未知原因"));
+                                return;
+                              }
+                              setMsg("已删除团队「" + g.name + "」");
+                              await loadTeams();
+                              onCreated?.();
+                              setTimeout(() => setMsg(""), 2400);
+                            }}
+                          >
+                            ✕
+                          </button>
+
                           <div className="ws-card-kids">
                             <div className="ws-card-clip">
                               <div className="ws-card-inner">
