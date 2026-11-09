@@ -1823,13 +1823,25 @@ async function runMode(params: {
 
   // ───────── Team（团队）与 Router（调度）是两种模式，提示词与产出都不一样 ─────────
   const others = members.filter((m) => m.id !== host.id)
-  const roster =
-    others
-      .map((m) => {
-        const card = identityOf(gid, m.id)
-        return card?.name ? `${m.name}（${card.name}）` : m.name
-      })
-      .join('、') || '（没有其他成员）'
+  // ★ 名册里带上"身份"（2026-11-09）
+  //
+  // 以前只写「名字（角色名）」。但成员现在可以不选身份卡，
+  // 没卡的人就只剩一个名字 —— 负责人完全不知道谁能干什么，只能瞎派。
+  //
+  // 现在：角色名 + 一小段专长摘录（来自身份卡的正文开头），
+  // 让负责人在规划时就能把任务派给对的人；没卡的人明确标"未指定角色"，
+  // 负责人知道这是未知项，会在 ask 里写清要求而不是假设他会。
+  const rosterOf = (m: { id: string; name: string }): string => {
+    const card = identityOf(gid, m.id)
+    if (!card?.name) return `${m.name}（角色未指定）`
+    const brief = String(card.prompt ?? '')
+      .replace(/[#*`>\-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 100)
+    return brief ? `${m.name}（${card.name}｜${brief}…）` : `${m.name}（${card.name}）`
+  }
+  const roster = others.map(rosterOf).join('、') || '（没有其他成员）'
 
   // 本轮的账本 id：续跑时复用上一轮的 id（新开一轮才生成新的）
   let runId = `wr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
@@ -1880,6 +1892,8 @@ async function runMode(params: {
   const planPrompt =
     `你是本会话的负责人，现在是【工作模式】。用户说：${text}\n\n` +
     `团队成员：${roster}\n` +
+    `（括号里是每个人的身份与专长，来自团队的「身份库」；派活要按它来。` +
+    `标着"角色未指定"的人你不了解他的能力，派给他的任务要在 ask 里写清具体要求和产出。\n` +
     `工作模式的要求：\n` +
     `1) 先判断这件事你自己答就行，还是需要成员分工去做；\n` +
     `2) 需要分工就拆成具体任务派下去，成员做完由你收口；\n` +
