@@ -14390,3 +14390,26 @@ body[data-ds-dark-theme] .team-del:hover {
   outline: none;
 }
 .tag-input:focus { border-color: var(--line-strong); }
+
+/* == tag-chip-del-v1 (2026-11-09) == */
+/* 自定义标签也是按钮；鼠标移上去，右上角出现删除按钮 */
+.tag-chip-wrap { position: relative; display: inline-flex; }
+.tag-chip-del {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--subtle);
+  font-size: 9px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+.tag-chip-wrap:hover .tag-chip-del { opacity: 1; }
+.tag-chip-del:hover { color: #dc2626; border-color: #dc2626; }

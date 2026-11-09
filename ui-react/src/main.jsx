@@ -3346,6 +3346,8 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
   const [picked, setPicked] = useState({});     // agentId -> true（只记"选没选"）
   // ★ 标签制（2026-11-09）：成员不再选身份卡，改为打一个标签
   const [tags, setTags] = useState({});         // agentId -> 标签文本
+  const [customTags, setCustomTags] = useState([]); // 自己写的标签（以按钮出现，可删）
+  const [tagDraft, setTagDraft] = useState("");     // 输入框草稿（回车才变成标签）
   const [skill, setSkill] = useState("");       // 项目技能（单选，只给负责人）
   const [skills, setSkills] = useState([]);     // 技能库清单
   const [hostId, setHostId] = useState("");     // 负责人（可留空=按标签自动）
@@ -3788,7 +3790,7 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                       </div>
                       <div className="pick-more">
                         <div className="pick-more-in">
-                          {/* 标签：预设几个 + 允许自定义输入（2026-11-09 标签制） */}
+                          {/* 标签：预设 + 自定义（自定义也会变成按钮，鼠标悬停右上角可删）（2026-11-09） */}
                           <div className="pick-cards">
                             {TAG_PRESETS.map((t) => (
                               <button
@@ -3798,6 +3800,30 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                                 title={`把「${a.name}」标成 ${t}`}
                               >{t}</button>
                             ))}
+                            {/* 自己写过的标签：以按钮形式出现，可复用、可删除 */}
+                            {customTags.map((t) => (
+                              <span className="tag-chip-wrap" key={"c-" + t}>
+                                <button
+                                  className={"pick-card-chip" + (tag === t ? " on" : "")}
+                                  onClick={() => setTags((m) => ({ ...m, [a.id]: tag === t ? "" : t }))}
+                                  title={`把「${a.name}」标成 ${t}`}
+                                >{t}</button>
+                                <button
+                                  className="tag-chip-del"
+                                  title="删除这个自定义标签"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setCustomTags((arr) => arr.filter((x) => x !== t));
+                                    // 用到这个标签的成员一并清掉，避免留下悬空标签
+                                    setTags((m) => {
+                                      const n = { ...m };
+                                      for (const k of Object.keys(n)) if (n[k] === t) n[k] = "";
+                                      return n;
+                                    });
+                                  }}
+                                >✕</button>
+                              </span>
+                            ))}
                             <button
                               className={"pick-card-chip" + (!tag ? " on" : "")}
                               onClick={() => setTags((m) => ({ ...m, [a.id]: "" }))}
@@ -3806,9 +3832,20 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                           </div>
                           <input
                             className="tag-input"
-                            placeholder="或自己写一个标签（如：数据库 / UI 设计）"
-                            value={TAG_PRESETS.includes(tag) ? "" : tag}
-                            onChange={(e) => setTags((m) => ({ ...m, [a.id]: e.target.value.slice(0, 12) }))}
+                            placeholder="写一个新标签，回车变成按钮（如：数据库 / UI 设计）"
+                            value={tagDraft}
+                            onChange={(e) => setTagDraft(e.target.value.slice(0, 12))}
+                            onKeyDown={(e) => {
+                              if (e.key !== "Enter") return;
+                              e.preventDefault();
+                              const v = String(tagDraft || "").trim();
+                              if (!v) return;
+                              if (!TAG_PRESETS.includes(v)) {
+                                setCustomTags((arr) => (arr.includes(v) ? arr : [...arr, v]));
+                              }
+                              setTags((m) => ({ ...m, [a.id]: v }));
+                              setTagDraft("");
+                            }}
                           />
                         </div>
                       </div>
