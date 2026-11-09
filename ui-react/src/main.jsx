@@ -4626,13 +4626,6 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
             <FpIcon kind="dag" size={16} />
           </button>
           <button
-            className={"icon-btn fp-btn" + (codeOpen ? " on" : "")}
-            title={codeOpen ? "收起代码区" : "打开代码区"}
-            onClick={() => onToggleCode && onToggleCode()}
-          >
-            <FpIcon kind="code" size={16} />
-          </button>
-          <button
             className={"icon-btn fp-btn" + (termOpen ? " on" : "")}
             title={termOpen ? "收起终端" : "在下方打开终端"}
             onClick={() => onToggleTerm && onToggleTerm()}
@@ -8894,8 +8887,6 @@ function App() {
                 ) : (
                   <>
                 <div className="pane-split">
-                  {stagePane === "code" ? (
-                    <React.Fragment key="code">
                   <div className="pane-code">
                     <div className="code-tabs">
                       {codeTabs.map((t) => (
@@ -8952,11 +8943,8 @@ function App() {
                     ref={splitterRef}
                     title="拖动调整代码区与文件区的宽度"
                   />
-                    </React.Fragment>
-                  ) : null}
                   <div
-                    key="files"
-                    className={"pane-files" + (stagePane === "code" && !showTree ? " is-hidden" : "")}
+                    className="pane-files"
                   >
                     <FilesPane
         rev={filesRev}
