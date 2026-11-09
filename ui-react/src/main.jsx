@@ -6522,29 +6522,27 @@ function IdentityPanel({ onClose, onRefresh }) {
   );
 }
 
-/** 新建团队：名称 / 头像 / 用途（提示词）/ 成员 + 每人的身份卡 */
+/** 新建团队（工作区快捷入口）：名称 / 头像 / 用途 / 成员（去身份卡，2026-11-09） */
 function NewTeamPanel({ workspace, onClose, onCreated }) {
   const [agents, setAgents] = useState([]);
-  const [cards, setCards] = useState([]);
   const [name, setName] = useState("");
   const [avatar, setAvatar] = useState("👥");
   const [prompt, setPrompt] = useState("");
-  const [picked, setPicked] = useState({});   // agentId -> cardId
+  const [picked, setPicked] = useState({});   // agentId -> true
   const [msg, setMsg] = useState("");
 
   useEffect(() => {
     (async () => {
-      const [a, c] = await Promise.all([ask("agents"), ask("identityCards")]);
+      const a = await ask("agents");
       const list = (a?.data?.items || a?.data || []).map((x) => ({ id: x.id, name: x.name }));
       setAgents(list);
-      const raw = c?.data?.items || [];
-      setCards(raw.map((x) => ({ id: x.Id || x.id, name: x.Name || x.name || "未命名", prompt: x.Prompt || x.prompt || "" })));
     })();
   }, []);
 
   const create = async () => {
     if (!name.trim()) { setMsg("先给团队起个名字"); return; }
-    const members = Object.keys(picked).map((agentId) => ({ agentId, cardId: picked[agentId] || "" }));
+    const ids = Object.keys(picked);
+    const members = ids.map((agentId) => ({ agentId }));
     if (!members.length) { setMsg("至少选一个成员"); return; }
     const r = await ask("createTeam", {
       workspacePath: workspace?.path || "",
@@ -6552,6 +6550,7 @@ function NewTeamPanel({ workspace, onClose, onCreated }) {
       avatar: avatar.trim() || "👥",
       prompt: prompt.trim(),
       members,
+      hostAgentId: ids[0] || "",
     });
     if (r?.data?.ok) {
       onCreated?.();
@@ -6588,7 +6587,7 @@ function NewTeamPanel({ workspace, onClose, onCreated }) {
             />
           </section>
           <section>
-            <h4>成员与身份卡（{Object.keys(picked).length}）</h4>
+            <h4>成员（{Object.keys(picked).length} 人，第一个为负责人）</h4>
             <div className="member-picker">
               {agents.map((a) => (
                 <label className="pick" key={a.id} style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -6599,22 +6598,12 @@ function NewTeamPanel({ workspace, onClose, onCreated }) {
                       setPicked((p) => {
                         const n = { ...p };
                         if (Object.prototype.hasOwnProperty.call(n, a.id)) delete n[a.id];
-                        else n[a.id] = "";
+                        else n[a.id] = true;
                         return n;
                       });
                     }}
                   />
-                  <span style={{ minWidth: 64 }}>{a.name}</span>
-                  <select
-                    value={picked[a.id] || ""}
-                    disabled={!Object.prototype.hasOwnProperty.call(picked, a.id)}
-                    onChange={(e) => setPicked((p) => ({ ...p, [a.id]: e.target.value }))}
-                  >
-                    <option value="">（不配身份卡）</option>
-                    {cards.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
+                  <span>{a.name}</span>
                 </label>
               ))}
               {!agents.length && <span className="hint">还没有 AI，先去 AI 页签添加</span>}
