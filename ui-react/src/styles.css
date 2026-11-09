@@ -14725,3 +14725,33 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
   min-width: 260px !important;
   max-width: 260px !important;
 }
+
+/* == GRID-FILL-FINAL (2026-11-10 定稿，实测数据驱动）================
+   实测：win=1521, grid=1279, main=488(写死), pane=260 → 右侧剩 514px 空白。
+   根因：.stage-main 被四条历史规则写死成 392/407/488/568px，它不会扩展，
+        面板自然贴不到窗口右边。
+   定稿：
+     · 聊天列 = 弹性，吃掉所有剩余宽度（满足"聊天区扩展过来"）
+     · 右侧面板 = 固定 560px（代码打开）/ 260px（代码关闭）
+     · 面板是最后一个 flex 项且聊天列会撑满 → 面板永远贴窗口右边缘
+     · 文件区在面板内部是绝对定位 right:0 → 屏幕位置恒定
+   ================================================================ */
+.grid > .stage-main {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+}
+.grid > .stage-pane,
+.grid > .stage-pane-spacer {
+  flex: 0 0 560px !important;
+  width: 560px !important;
+  min-width: 560px !important;
+  max-width: 560px !important;
+}
+.grid > .stage-pane.code-closed {
+  flex: 0 0 260px !important;
+  width: 260px !important;
+  min-width: 260px !important;
+  max-width: 260px !important;
+}
