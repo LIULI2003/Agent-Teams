@@ -8899,6 +8899,8 @@ function App() {
                   </div>
                 ) : null}
                 <div className="pane-split">
+                  {stagePane === "code" ? (
+                    <>
                   <div className="pane-code">
                     <div className="code-tabs">
                       {codeTabs.map((t) => (
@@ -8955,6 +8957,8 @@ function App() {
                     ref={splitterRef}
                     title="拖动调整代码区与文件区的宽度"
                   />
+                    </>
+                  ) : null}
                   <div
                     className={"pane-files" + (stagePane === "code" && !showTree ? " is-hidden" : "")}
                   >
@@ -8972,7 +8976,7 @@ function App() {
             ts.some((t) => t.path === f.path) ? ts.map((t) => (t.path === f.path ? f : t)) : [...ts, f],
           );
         }}
-        onToggleCode={() => setStagePane((v) => (v === "code" ? null : "code"))}
+        onToggleCode={() => setStagePane((v) => (v === "code" ? "files" : "code"))}
         onToggleBoard={() => setStagePane((v) => (v === "board" ? null : "board"))}
         codeOpen={stagePane === "code"}
         boardOpen={stagePane === "board"}
