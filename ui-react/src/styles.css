@@ -14718,3 +14718,46 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 }
 .stage-pane .pane-code.is-hidden { display: none !important; }
 .stage-pane .pane-splitter.is-hidden { display: none !important; }
+
+/* == FINAL-pane-order (2026-11-10 定稿) == */
+/* 需求：聊天 | 代码区 | 文件目录。点「代码」只关代码区，文件目录永远贴最右。
+   关键：文件目录用 margin-left:auto 推到最右 —— 即使代码区隐藏、它成了唯一子元素，
+   也不会跑到左边挨着聊天区。 */
+.stage-pane .pane-split {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: stretch !important;
+  position: relative !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  gap: 0 !important;
+}
+.stage-pane .pane-code {
+  position: static !important;
+  order: 1 !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+}
+.stage-pane .pane-splitter {
+  position: static !important;
+  order: 2 !important;
+  flex: 0 0 6px !important;
+  width: 6px !important;
+  margin: 0 !important;
+}
+.stage-pane .pane-files {
+  position: static !important;
+  order: 3 !important;
+  flex: 0 0 260px !important;
+  width: 260px !important;
+  min-width: 260px !important;
+  max-width: 260px !important;
+  margin: 0 0 0 auto !important;
+  border-left: 1px solid var(--line) !important;
+  border-right: 0 !important;
+  padding-left: 8px !important;
+}
+.stage-pane .pane-code.is-hidden { display: none !important; }
+.stage-pane .pane-splitter.is-hidden { display: none !important; }
