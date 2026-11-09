@@ -8032,6 +8032,54 @@ const handlers: Record<string, Handler> = {
     }
   },
 
+  /**
+   * 当前这一轮任务的进度（2026-11-09）——「任务图」面板的数据源。
+   *
+   * 团队干活走的是 work_runs / work_run_items 账本，不是 projects 那套模板项目。
+   * 所以这里读账本：把本轮全部任务（含已完成的）按依赖顺序列出来，
+   * 前端据此画"任务流程 + 进度"。
+   */
+  workRun: (body) => {
+    if (!db) throw new Error('数据库不可用')
+    const gid = currentGroupId(body)
+    const st = findUnfinishedRun(db as never, gid)
+    if (!st) return { ok: true, run: null }
+    // 推导"当前进行中的任务"：依赖全完成、自己没完成的那批里排最前的一个
+    const doneSet = new Set(st.tasks.filter((t) => t.done).map((t) => t.id))
+    let running = ''
+    for (const t of st.tasks) {
+      if (t.done) continue
+      const depsOk = (t.deps ?? []).every((d) => doneSet.has(String(d).replace(/^file:/, '')) || doneSet.has(d))
+      if (depsOk) { running = t.id; break }
+    }
+    const tasks = st.tasks.map((t, i) => {
+      const depsArr = (t.deps ?? []).map((d) => String(d).replace(/^file:/, ''))
+      let status = t.done ? 'done' : 'pending'
+      if (t.id === running) status = 'running'
+      return {
+        id: t.id,
+        seq: i,
+        who: t.who,
+        title: t.task.slice(0, 80),
+        deps: depsArr,
+        status,
+        output: String(t.output ?? '').slice(-160),
+      }
+    })
+    const doneCount = tasks.filter((t) => t.status === 'done').length
+    return {
+      ok: true,
+      run: {
+        runId: st.runId,
+        request: st.request.slice(0, 140),
+        status: st.status,
+        done: doneCount,
+        total: tasks.length,
+        tasks,
+      },
+    }
+  },
+
   projectStart: (body) => {
     if (!db) throw new Error('数据库不可用')
     const gid = currentGroupId(body)

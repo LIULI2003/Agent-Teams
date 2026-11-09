@@ -7,6 +7,7 @@ import GenBackdrop from "./GenBackdrop.jsx";
 import FilePanel from "./FilePanel.jsx";
 import { highlightCode, highlightHtmlBlocks } from "./highlight.js";
 import PtyTerminal from "./pty.jsx";
+import TaskFlow from "./taskflow.jsx";
 import "./styles.css";
 
 // 侧边栏标题随页签切换
@@ -8883,27 +8884,12 @@ function App() {
             {stagePane ? (
               <div className="stage-pane">
                 {stagePane === "board" ? (
-                  // ★ 任务图（2026-11-09）：原代码区位置改放"任务图"，
-                  //   把聊天里的任务卡片 + 看板的放射任务图合并成一块，常驻在这里。
+                  // ★ 任务流程图 + 进度（2026-11-09）：不是看板，是独立的任务流程进度图
                   <div className="pane-board">
                     <div className="pane-head">
                       <span>任务图</span>
                     </div>
-                    <FlowBoard
-                      members={cards.length ? cards : thread?.members}
-                      messages={thread?.messages}
-                      steps={thread?.steps}
-                      tickets={thread?.tickets}
-                      onTicketAct={async (kind, ticketId, patch) => {
-                        if (kind === "assign") {
-                          await ask("ticketAssign", { ticketId, ...patch });
-                        } else {
-                          await ask("ticketStatus", { ticketId, ...patch });
-                        }
-                        await pull();
-                      }}
-                      onClose={() => setStagePane(null)}
-                    />
+                    <TaskFlow gid={chatSel || ""} />
                   </div>
                 ) : (
                   <>
@@ -8986,8 +8972,8 @@ function App() {
             ts.some((t) => t.path === f.path) ? ts.map((t) => (t.path === f.path ? f : t)) : [...ts, f],
           );
         }}
-        onToggleCode={() => setStagePane((v) => (v === "code" ? "files" : "code"))}
-        onToggleBoard={() => setStagePane((v) => (v === "board" ? "code" : "board"))}
+        onToggleCode={() => setStagePane((v) => (v === "code" ? null : "code"))}
+        onToggleBoard={() => setStagePane((v) => (v === "board" ? null : "board"))}
         codeOpen={stagePane === "code"}
         boardOpen={stagePane === "board"}
       />

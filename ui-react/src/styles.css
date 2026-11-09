@@ -14610,3 +14610,38 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 }
 .pane-board .flow-body { flex: 1 1 auto; min-height: 0; }
 .pane-board .flow-canvas { flex: 1 1 auto; min-height: 0; }
+
+/* == taskflow-v1 (2026-11-09) == */
+/* 任务流程图 + 进度：纵向流程，节点带状态，连线表示依赖 */
+.pane-board { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.taskflow { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 4px 12px 14px; overflow: auto; }
+.tf-head { display: flex; align-items: baseline; gap: 10px; margin: 6px 0 2px; }
+.tf-title { font-size: 14px; font-weight: 600; color: var(--text); }
+.tf-count { font-size: 12px; color: var(--subtle); }
+.tf-request { font-size: 11.5px; color: var(--subtle); margin: 0 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tf-progress { height: 6px; border-radius: 3px; background: var(--inner); overflow: hidden; margin-bottom: 6px; }
+.tf-progress-fill { height: 100%; background: var(--accent, #4f7cff); border-radius: 3px; transition: width .4s ease; }
+.tf-current { font-size: 11.5px; color: var(--text); background: var(--inner); border-radius: 7px; padding: 6px 9px; margin-bottom: 10px; }
+.tf-current::before { content: "▶ "; color: var(--accent, #4f7cff); }
+
+.tf-flow { display: flex; flex-direction: column; }
+.tf-row { display: flex; gap: 8px; }
+.tf-rail { display: flex; flex-direction: column; align-items: center; width: 26px; flex: 0 0 auto; }
+.tf-node { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; border: 1.5px solid var(--line); color: var(--subtle); background: var(--card); flex: 0 0 auto; }
+.tf-node.s-done { background: #16a34a; border-color: #16a34a; color: #fff; }
+.tf-node.s-running { background: var(--accent, #4f7cff); border-color: var(--accent, #4f7cff); color: #fff; animation: tfpulse 1.2s ease-in-out infinite; }
+.tf-node.s-failed { background: #dc2626; border-color: #dc2626; color: #fff; }
+.tf-line { width: 2px; flex: 1 1 auto; min-height: 14px; background: var(--line); margin: 2px 0; }
+.tf-card { flex: 1 1 auto; min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; margin-bottom: 9px; }
+.tf-card.s-running { border-color: var(--accent, #4f7cff); box-shadow: 0 0 0 1px rgba(79,124,255,.15); }
+.tf-card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+.tf-who { font-size: 11.5px; font-weight: 600; color: var(--text); }
+.tf-deps { font-size: 10.5px; color: var(--subtle); }
+.tf-badge { font-size: 10px; margin-left: auto; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--subtle); }
+.tf-badge.s-done { background: rgba(22,163,74,.12); color: #16a34a; border-color: rgba(22,163,74,.35); }
+.tf-badge.s-running { background: rgba(79,124,255,.14); color: var(--accent, #4f7cff); border-color: rgba(79,124,255,.4); }
+.tf-badge.s-failed { background: rgba(220,38,38,.12); color: #dc2626; border-color: rgba(220,38,38,.35); }
+.tf-task { font-size: 12px; color: var(--text); line-height: 1.4; word-break: break-word; }
+.tf-empty { padding: 40px 20px; text-align: center; color: var(--subtle); font-size: 13px; }
+.tf-empty .tf-sub { margin-top: 6px; font-size: 12px; opacity: .8; }
+@keyframes tfpulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
