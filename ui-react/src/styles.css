@@ -14538,3 +14538,47 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .flow-rail-btn.closed {
   color: #ffffff !important;
 }
+
+/* == fr-tabs-mono-v1 (2026-11-09) == */
+/* 「AI 交互」面板的页签/筛选以前是品牌蓝，用户要黑白。
+   做法：选中态用「前景色当底、卡片色当字」——浅色主题是黑底白字，
+   深色主题自动变成白底黑字，两边都成立。 */
+.fr-tab,
+.fr-tab:hover,
+.fr-tab.on {
+  background: transparent !important;
+  color: var(--subtle) !important;
+  border-radius: 8px 8px 0 0 !important;
+}
+.fr-tab:hover { background: var(--inner) !important; }
+.fr-tab.on {
+  background: var(--text) !important;
+  color: var(--card) !important;
+  font-weight: 600 !important;
+}
+.fr-tab.on::after { content: none !important; background: none !important; }
+.fr-tab.on .fr-badge {
+  background: rgba(255, 255, 255, 0.20) !important;
+  color: inherit !important;
+  border-color: transparent !important;
+}
+
+.fr-chip,
+.fr-chip i {
+  color: var(--subtle) !important;
+  background: var(--inner) !important;
+  border: 1px solid var(--line) !important;
+}
+.fr-chip.on {
+  background: var(--text) !important;
+  color: var(--card) !important;
+  border-color: var(--text) !important;
+}
+.fr-chip.on i { color: var(--card) !important; background: transparent !important; border: 0 !important; }
+
+/* 分类标签（任务 / 缺陷 / AI / 状态）也不再抢眼：中性底 + 深字 */
+.fr-tag {
+  background: var(--inner) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--line) !important;
+}
