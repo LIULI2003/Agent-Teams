@@ -3343,7 +3343,13 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
   const [agents, setAgents] = useState([]);
   const [agentAvatar, setAgentAvatar] = useState({});
   const [cards, setCards] = useState([]);
-  const [picked, setPicked] = useState({});     // agentId -> cardId
+  const [picked, setPicked] = useState({});     // agentId -> true（只记"选没选"）
+  // ★ 标签制（2026-11-09）：成员不再选身份卡，改为打一个标签
+  const [tags, setTags] = useState({});         // agentId -> 标签文本
+  const [skill, setSkill] = useState("");       // 项目技能（单选，只给负责人）
+  const [skills, setSkills] = useState([]);     // 技能库清单
+  const [hostId, setHostId] = useState("");     // 负责人（可留空=按标签自动）
+  const TAG_PRESETS = ["负责人", "后端", "前端", "测试"];
   const [chooseFor, setChooseFor] = useState(null); // 正在给谁选身份卡
   const [msg, setMsg] = useState("");
   const [btnEnter, setBtnEnter] = useState(false); // 取消后按钮淡入
@@ -3358,10 +3364,11 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
   useEffect(() => {
     if (!creating) return;
     (async () => {
-      const [a, c] = await Promise.all([ask("agents"), ask("identityCards")]);
+      const [a, c, sk] = await Promise.all([ask("agents"), ask("identityCards"), ask("skillList")]);
       const list = (a?.data?.items || a?.data || []).map((x) => ({ id: x.id, name: x.name, avatar: x.avatar }));
       setAgents(list);
       setAgentAvatar(Object.fromEntries(list.map((x) => [x.id, x.avatar || ""])));
+      setSkills((sk?.data?.items || []).slice());
       const raw = c?.data?.items || [];
       setCards(raw.map((x) => ({ id: x.Id || x.id, name: x.Name || x.name || "未命名", prompt: x.Prompt || x.prompt || "" })));
     })();
@@ -3440,14 +3447,23 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
 
   const create = async () => {
     if (!name.trim()) { setMsg("先给团队起个名字"); return; }
-    const members = Object.keys(picked).map((agentId) => ({ agentId, cardId: picked[agentId] || "" }));
+    const members = Object.keys(picked).map((agentId) => ({ agentId, tag: String(tags[agentId] || "").trim() }));
     if (!members.length) { setMsg("至少选择一个 AI"); return; }
-    if (!members.some((m) => m.cardId)) { setMsg("至少给负责人选一张身份卡（点卡片上的 ⌄ 展开，其余成员可以不选）"); return; }
+    // 标签可选，但不许重复（一个标签只能对应一个人）
+    const used = new Set();
+    for (const m of members) {
+      if (!m.tag) continue;
+      const k = m.tag.toLowerCase();
+      if (used.has(k)) { setMsg(`标签「${m.tag}」重复了：一个标签只能给一个人`); return; }
+      used.add(k);
+    }
     const r = await ask("createTeam", {
       name: name.trim(),
       avatar: avatar.trim() || "👥",
       prompt: prompt.trim(),
       members,
+      hostAgentId: hostId || "",
+      projectSkill: skill || "",
     });
     if (r?.data?.ok) {
       // 创建成功后留在团队弹窗里（刷新列表即可），不跳到主窗口
@@ -3456,6 +3472,7 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
       await loadTeams();
       setMsg("团队「" + name.trim() + "」已创建");
       setName(""); setAvatar("👥"); setPrompt(""); setPicked({}); setChooseFor(null);
+      setTags({}); setSkill(""); setHostId("");
       closeMorph();
       setTimeout(() => setMsg(""), 2400);
     } else setMsg(r?.error || r?.data?.error || "创建失败");
@@ -3712,16 +3729,36 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                   </label>
                   <label className="row">
                     <span>用途</span>
-                    <input type="text" value={prompt} placeholder="这个团队用来做什么（团队共享提示）" onChange={(e) => setPrompt(e.target.value)} />
+                    <input type="text" value={prompt} placeholder="这个团队用来做什么 + 成员必须遵守的规矩（会发给每个成员）" onChange={(e) => setPrompt(e.target.value)} />
+                  </label>
+                  {/* 项目技能：单选，只发给负责人（它据此定规范、写契约） */}
+                  <label className="row">
+                    <span>项目技能</span>
+                    <select className="sh-select" value={skill} onChange={(e) => setSkill(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
+                      <option value="">不指定</option>
+                      {skills.map((s) => (
+                        <option key={s.name} value={s.name}>{s.name}{s.desc ? ` · ${s.desc}` : ""}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {/* 负责人：从已勾选的成员里挑 */}
+                  <label className="row">
+                    <span>负责人</span>
+                    <select className="sh-select" value={hostId} onChange={(e) => setHostId(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
+                      <option value="">按标签自动（标「负责人」的那个）</option>
+                      {agents.filter((a) => Object.prototype.hasOwnProperty.call(picked, a.id)).map((a) => (
+                        <option key={a.id} value={a.id}>{a.name}</option>
+                      ))}
+                    </select>
                   </label>
                 </div>
 
                 <div className="ts-right">
-                  <h4>选择 AI 成员（点卡选中=打勾；箭头展开可选身份卡或「不选」）</h4>
+                  <h4>选择 AI 成员（点一下选中；再点箭头给它打标签）</h4>
                   <div className="pick-grid vert">
                 {agents.map((a) => {
                   const on = Object.prototype.hasOwnProperty.call(picked, a.id);
-                  const cardName = (cards.find((c) => c.id === picked[a.id]) || {}).name;
+                  const tag = String(tags[a.id] || "");
                   const exp = chooseFor === a.id;
                   return (
                     <div className={"pick-card" + (on ? " on" : "") + (exp ? " open" : "")} key={a.id}>
@@ -3730,17 +3767,17 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                           className="pick-main"
                           onClick={() => setPicked((p) => {
                             const n = { ...p };
-                            if (on) delete n[a.id]; else n[a.id] = "";
+                            if (on) delete n[a.id]; else n[a.id] = true;
                             return n;
                           })}
                         >
                           <Avatar name={a.name} src={a.avatar} />
                           <span className="pick-name">{a.name}</span>
-                          {cardName ? <span className="pick-tag">{cardName}</span> : null}
+                          {tag ? <span className="pick-tag">{tag}</span> : null}
                         </button>
                         <button
                           className={"pick-chev" + (exp ? " open" : "")}
-                          title="展开 / 收起身份卡"
+                          title="展开 / 收起标签"
                           onClick={() => setChooseFor(exp ? null : a.id)}
                         >
                           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
@@ -3751,25 +3788,28 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                       </div>
                       <div className="pick-more">
                         <div className="pick-more-in">
-                          {/* 身份卡直接平铺在展开区里，不再套一层下拉框 */}
+                          {/* 标签：预设几个 + 允许自定义输入（2026-11-09 标签制） */}
                           <div className="pick-cards">
-                            <button
-                              className={"pick-card-chip" + (!picked[a.id] ? " on" : "")}
-                              onClick={() => setPicked((p) => ({ ...p, [a.id]: "" }))}
-                              title="不绑定身份卡"
-                            >不选</button>
-                            {cards.map((c) => (
+                            {TAG_PRESETS.map((t) => (
                               <button
-                                key={c.id}
-                                className={"pick-card-chip" + (picked[a.id] === c.id ? " on" : "")}
-                                onClick={() => setPicked((p) => ({ ...p, [a.id]: c.id }))}
-                                title={String(c.prompt || "").slice(0, 300)}
-                              >{c.name}</button>
+                                key={t}
+                                className={"pick-card-chip" + (tag === t ? " on" : "")}
+                                onClick={() => setTags((m) => ({ ...m, [a.id]: tag === t ? "" : t }))}
+                                title={`把「${a.name}」标成 ${t}`}
+                              >{t}</button>
                             ))}
-                            {!cards.length ? (
-                              <span className="hint">身份库里还没有卡，先去「身份库」建一张</span>
-                            ) : null}
+                            <button
+                              className={"pick-card-chip" + (!tag ? " on" : "")}
+                              onClick={() => setTags((m) => ({ ...m, [a.id]: "" }))}
+                              title="不打标签"
+                            >不标</button>
                           </div>
+                          <input
+                            className="tag-input"
+                            placeholder="或自己写一个标签（如：数据库 / UI 设计）"
+                            value={TAG_PRESETS.includes(tag) ? "" : tag}
+                            onChange={(e) => setTags((m) => ({ ...m, [a.id]: e.target.value.slice(0, 12) }))}
+                          />
                         </div>
                       </div>
                     </div>
@@ -8289,9 +8329,13 @@ function App() {
                     <path d="M11.7 9.8c1.4.5 2.3 1.7 2.6 3.4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
                   </svg>团队
                 </button>
-                <button className="send ghost" onClick={() => setShowIdentity(true)}>
-                  身份库
-                </button>
+                {/* 身份库已下线（2026-11-09 标签制）：角色改用「标签」，规范改用「项目技能 + 契约」。
+                    组件代码保留，需要时把这一行放开即可恢复入口。 */}
+                {false ? (
+                  <button className="send ghost" onClick={() => setShowIdentity(true)}>
+                    身份库
+                  </button>
+                ) : null}
               </div>
             </div>
           </div>

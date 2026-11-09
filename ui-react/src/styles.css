@@ -14374,3 +14374,19 @@ body[data-ds-dark-theme] .team-del:hover {
   border-color: rgba(255, 255, 255, 0.18);
   background: rgba(255, 255, 255, 0.08);
 }
+
+/* == tag-input-v1 (2026-11-09) == */
+/* 成员标签的自定义输入框 */
+.tag-input {
+  margin-top: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  outline: none;
+}
+.tag-input:focus { border-color: var(--line-strong); }

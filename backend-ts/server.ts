@@ -9492,6 +9492,31 @@ const handlers: Record<string, Handler> = {
    * board_msgs、team_bindings、ticket_events；删壳子时子团队还会变成
    * template_id 指向空气的野群。实测清一次团队就能翻出 28+83 行孤儿。
    */
+  /** 技能库清单（2026-11-09）：读 ~/.dsh/skills/<name>/SKILL.md 的目录名 */
+  skillList: () => {
+    const home = String(process.env.USERPROFILE ?? process.env.HOME ?? '').trim()
+    if (!home) return { items: [] }
+    const root = resolvePath(home, '.dsh', 'skills')
+    const items: Array<{ name: string; desc: string }> = []
+    try {
+      for (const d of readdirSync(root, { withFileTypes: true })) {
+        if (!d.isDirectory()) continue
+        let desc = ''
+        try {
+          const md = readFileSync(resolvePath(root, d.name, 'SKILL.md'), 'utf8')
+          const m = md.match(/^#\s+(.+)$/m)
+          desc = m ? String(m[1]).trim().slice(0, 60) : ''
+        } catch {
+          /* 没有 SKILL.md 就只给目录名 */
+        }
+        items.push({ name: d.name, desc })
+      }
+    } catch {
+      /* 目录不存在 */
+    }
+    return { items: items.sort((a, b) => a.name.localeCompare(b.name)) }
+  },
+
   deleteGroup: (body) => {
     if (!db) throw new Error('数据库不可用')
     const gid = String(body.groupId ?? '')
