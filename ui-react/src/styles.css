@@ -14413,3 +14413,25 @@ body[data-ds-dark-theme] .team-del:hover {
 }
 .tag-chip-wrap:hover .tag-chip-del { opacity: 1; }
 .tag-chip-del:hover { color: #dc2626; border-color: #dc2626; }
+
+/* == group-avatar-neutral-v2 (2026-11-09) == */
+/* 群/团队头像以前用 --dsw-alias-state-business-primary 当底（那是 DeepSeek 蓝），
+   26px 的小拼图里整块发蓝、格子又小，看着脏。改成中性底 + 细边 + 更圆的角。 */
+.g-ava {
+  background: var(--inner) !important;
+  border: 1px solid var(--line);
+  border-radius: 10px !important;
+  gap: 1px;
+  padding: 1px;
+  box-sizing: border-box;
+}
+.g-cell {
+  background: var(--card) !important;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.g-ava.one { padding: 0; border-radius: 10px !important; }
+.g-ava.one .g-cell { border-radius: 9px; }
+.g-cell .avatar { border-radius: 0 !important; }
+body[data-ds-dark-theme] .g-ava { background: rgba(255, 255, 255, 0.06) !important; border-color: rgba(255, 255, 255, 0.10); }
+body[data-ds-dark-theme] .g-cell { background: rgba(255, 255, 255, 0.04) !important; }

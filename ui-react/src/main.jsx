@@ -34,7 +34,9 @@ function Avatar({ name, src, big }) {
 
 /** 群聊头像：按微信规则用成员头像拼图（1 单图 / 2 并排 / 3 上一下二 / 4 田字 / 5+ 九宫格） */
 function GroupAvatar({ members = [], size = 36 }) {
-  const list = (members || []).filter(Boolean).slice(0, 9);
+  // 2026-11-09：最多拼 4 个（2×2）。以前取 9 个拼 3 列，
+  // 在 26px 的小尺寸下每个格子只剩 8px，看不清是谁，还显得脏。
+  const list = (members || []).filter(Boolean).slice(0, 4);
   if (!list.length) return <span className="chat-ava sm">#</span>;
   if (list.length === 1) {
     return (
@@ -43,11 +45,10 @@ function GroupAvatar({ members = [], size = 36 }) {
       </span>
     );
   }
-  const cols = list.length === 2 || list.length === 4 ? 2 : 3;
   return (
     <span
       className="g-ava"
-      style={{ width: size, height: size, gridTemplateColumns: `repeat(${cols}, 1fr)` }}
+      style={{ width: size, height: size, gridTemplateColumns: 'repeat(2, 1fr)' }}
     >
       {list.map((m, i) => (
         <span className="g-cell" key={(m.name || "") + i}>
@@ -6810,7 +6811,10 @@ function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDelete
   // 选中后弹窗内容不变，只在「团队」页里给这个团队增加一条工作区实例。
   const byName = new Map();
   for (const g of groups || []) {
-    if (g.kind !== "work" && g.kind !== "group") continue;
+    // 2026-11-09：只认 kind==='work'。
+    // 以前这里还带上了 kind==='group'（老数据团队也存 group），
+    // 结果普通群聊（比如 "Test"）也被当成团队列进来。
+    if (g.kind !== "work") continue;
     if (String(g.templateId || "").trim()) continue; // 克隆实例不是壳子
     if ((g.members || 0) <= 0) continue;
     const key = String(g.name || "").trim() || String(g.id);
