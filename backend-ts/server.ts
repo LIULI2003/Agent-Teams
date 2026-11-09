@@ -3851,7 +3851,7 @@ function findSkillFile(name: string): string | null {
  * 团队级技能：单选，只发给**负责人**（它据此定规范、把要点写进契约）。
  * 成员看不到技能正文 —— 他们看契约。
  */
-function projectSkillBlock(gid: string, cap = 6000): string {
+function projectSkillBlock(gid: string, cap = 9000): string {
   if (!db) return ''
   let name = ''
   try {
