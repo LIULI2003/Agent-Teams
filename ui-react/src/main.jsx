@@ -3345,13 +3345,10 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
   const [cards, setCards] = useState([]);
   const [picked, setPicked] = useState({});     // agentId -> true（只记"选没选"）
   // ★ 标签制（2026-11-09）：成员不再选身份卡，改为打一个标签
-  const [tags, setTags] = useState({});         // agentId -> 标签文本
-  const [customTags, setCustomTags] = useState([]); // 自己写的标签（以按钮出现，可删）
-  const [tagDraft, setTagDraft] = useState("");     // 输入框草稿（回车才变成标签）
   const [skill, setSkill] = useState("");       // 项目技能（单选，只给负责人）
   const [skills, setSkills] = useState([]);     // 技能库清单
-  const [hostId, setHostId] = useState("");     // 负责人（可留空=按标签自动）
-  const TAG_PRESETS = ["负责人", "后端", "前端", "测试"];
+  const [hostId, setHostId] = useState("");     // 负责人（可留空=第一个成员）
+  const [testerId, setTesterId] = useState("");  // 测试员（可选）
   const [chooseFor, setChooseFor] = useState(null); // 正在给谁选身份卡
   const [msg, setMsg] = useState("");
   const [btnEnter, setBtnEnter] = useState(false); // 取消后按钮淡入
@@ -3449,32 +3446,24 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
 
   const create = async () => {
     if (!name.trim()) { setMsg("先给团队起个名字"); return; }
-    const members = Object.keys(picked).map((agentId) => ({ agentId, tag: String(tags[agentId] || "").trim() }));
+    // 去标签（2026-11-09）：成员只记录"选了谁"，能力由负责人按人数拆活决定
+    const members = Object.keys(picked).map((agentId) => ({ agentId }));
     if (!members.length) { setMsg("至少选择一个 AI"); return; }
-    // 标签可选，但不许重复（一个标签只能对应一个人）
-    const used = new Set();
-    for (const m of members) {
-      if (!m.tag) continue;
-      const k = m.tag.toLowerCase();
-      if (used.has(k)) { setMsg(`标签「${m.tag}」重复了：一个标签只能给一个人`); return; }
-      used.add(k);
-    }
     const r = await ask("createTeam", {
       name: name.trim(),
       avatar: avatar.trim() || "👥",
       prompt: prompt.trim(),
       members,
       hostAgentId: hostId || "",
+      testerAgentId: testerId || "",
       projectSkill: skill || "",
     });
     if (r?.data?.ok) {
-      // 创建成功后留在团队弹窗里（刷新列表即可），不跳到主窗口
       onCreated?.();
-      // ★ 自己这份列表也要重拉，否则新团队要退出再进来才看得到
       await loadTeams();
       setMsg("团队「" + name.trim() + "」已创建");
       setName(""); setAvatar("👥"); setPrompt(""); setPicked({}); setChooseFor(null);
-      setTags({}); setSkill(""); setHostId("");
+      setSkill(""); setHostId(""); setTesterId("");
       closeMorph();
       setTimeout(() => setMsg(""), 2400);
     } else setMsg(r?.error || r?.data?.error || "创建失败");
@@ -3747,7 +3736,17 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                   <label className="row">
                     <span>负责人</span>
                     <select className="sh-select" value={hostId} onChange={(e) => setHostId(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
-                      <option value="">按标签自动（标「负责人」的那个）</option>
+                      <option value="">第一个成员</option>
+                      {agents.filter((a) => Object.prototype.hasOwnProperty.call(picked, a.id)).map((a) => (
+                        <option key={a.id} value={a.id}>{a.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {/* 测试员：可选；不选则跳过测试关卡 */}
+                  <label className="row">
+                    <span>测试员</span>
+                    <select className="sh-select" value={testerId} onChange={(e) => setTesterId(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
+                      <option value="">不设测试员（跳过测试关卡）</option>
                       {agents.filter((a) => Object.prototype.hasOwnProperty.call(picked, a.id)).map((a) => (
                         <option key={a.id} value={a.id}>{a.name}</option>
                       ))}
@@ -3756,14 +3755,12 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                 </div>
 
                 <div className="ts-right">
-                  <h4>选择 AI 成员（点一下选中；再点箭头给它打标签）</h4>
+                  <h4>选择 AI 成员（点一下选中；负责人与测试员在左边指定）</h4>
                   <div className="pick-grid vert">
                 {agents.map((a) => {
                   const on = Object.prototype.hasOwnProperty.call(picked, a.id);
-                  const tag = String(tags[a.id] || "");
-                  const exp = chooseFor === a.id;
                   return (
-                    <div className={"pick-card" + (on ? " on" : "") + (exp ? " open" : "")} key={a.id}>
+                    <div className={"pick-card" + (on ? " on" : "")} key={a.id}>
                       <div className="pick-row">
                         <button
                           className="pick-main"
@@ -3775,79 +3772,7 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                         >
                           <Avatar name={a.name} src={a.avatar} />
                           <span className="pick-name">{a.name}</span>
-                          {tag ? <span className="pick-tag">{tag}</span> : null}
                         </button>
-                        <button
-                          className={"pick-chev" + (exp ? " open" : "")}
-                          title="展开 / 收起标签"
-                          onClick={() => setChooseFor(exp ? null : a.id)}
-                        >
-                          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-                            <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.6"
-                              strokeLinecap="round" strokeLinejoin="round" />
-                          </svg>
-                        </button>
-                      </div>
-                      <div className="pick-more">
-                        <div className="pick-more-in">
-                          {/* 标签：预设 + 自定义（自定义也会变成按钮，鼠标悬停右上角可删）（2026-11-09） */}
-                          <div className="pick-cards">
-                            {TAG_PRESETS.map((t) => (
-                              <button
-                                key={t}
-                                className={"pick-card-chip" + (tag === t ? " on" : "")}
-                                onClick={() => setTags((m) => ({ ...m, [a.id]: tag === t ? "" : t }))}
-                                title={`把「${a.name}」标成 ${t}`}
-                              >{t}</button>
-                            ))}
-                            {/* 自己写过的标签：以按钮形式出现，可复用、可删除 */}
-                            {customTags.map((t) => (
-                              <span className="tag-chip-wrap" key={"c-" + t}>
-                                <button
-                                  className={"pick-card-chip" + (tag === t ? " on" : "")}
-                                  onClick={() => setTags((m) => ({ ...m, [a.id]: tag === t ? "" : t }))}
-                                  title={`把「${a.name}」标成 ${t}`}
-                                >{t}</button>
-                                <button
-                                  className="tag-chip-del"
-                                  title="删除这个自定义标签"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setCustomTags((arr) => arr.filter((x) => x !== t));
-                                    // 用到这个标签的成员一并清掉，避免留下悬空标签
-                                    setTags((m) => {
-                                      const n = { ...m };
-                                      for (const k of Object.keys(n)) if (n[k] === t) n[k] = "";
-                                      return n;
-                                    });
-                                  }}
-                                >✕</button>
-                              </span>
-                            ))}
-                            <button
-                              className={"pick-card-chip" + (!tag ? " on" : "")}
-                              onClick={() => setTags((m) => ({ ...m, [a.id]: "" }))}
-                              title="不打标签"
-                            >不标</button>
-                          </div>
-                          <input
-                            className="tag-input"
-                            placeholder="写一个新标签，回车变成按钮（如：数据库 / UI 设计）"
-                            value={tagDraft}
-                            onChange={(e) => setTagDraft(e.target.value.slice(0, 12))}
-                            onKeyDown={(e) => {
-                              if (e.key !== "Enter") return;
-                              e.preventDefault();
-                              const v = String(tagDraft || "").trim();
-                              if (!v) return;
-                              if (!TAG_PRESETS.includes(v)) {
-                                setCustomTags((arr) => (arr.includes(v) ? arr : [...arr, v]));
-                              }
-                              setTags((m) => ({ ...m, [a.id]: v }));
-                              setTagDraft("");
-                            }}
-                          />
-                        </div>
                       </div>
                     </div>
                   );

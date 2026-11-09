@@ -1832,11 +1832,12 @@ async function runMode(params: {
   // 让负责人在规划时就能把任务派给对的人；没卡的人明确标"未指定角色"，
   // 负责人知道这是未知项，会在 ask 里写清要求而不是假设他会。
   const rosterOf = (m: { id: string; name: string }): string => {
-    // 标签制：role 里存的就是标签本身（老数据里是卡 id，tagOf 会自动换算成卡名）
-    const tag = tagOf(gid, m.id)
-    return tag ? `${m.name}（${tag}）` : `${m.name}（未打标签）`
+    // 去标签（2026-11-09 用户决定）：名册只给名字，负责人按人数自己拆活。
+    // 成员能力由负责人通过任务描述约束（写什么文件、用什么技术栈）。
+    return m.name
   }
   const roster = others.map(rosterOf).join('、') || '（没有其他成员）'
+  const teamSize = others.length + 1
 
   // 本轮的账本 id：续跑时复用上一轮的 id（新开一轮才生成新的）
   let runId = `wr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
@@ -1889,6 +1890,13 @@ async function runMode(params: {
     `团队成员：${roster}\n` +
     `${projectSkillBlock(gid)}` +
     `\n` +
+    // ★ 去标签后：让负责人**按人数**决定拆分粒度（2026-11-09）
+    `团队一共 ${teamSize} 人（含你自己）。按人数决定拆几块，目标是"最小能完成这个项目"：\n` +
+    `· 1 人 → 不拆，你自己一个人做完；\n` +
+    `· 2 人 → 拆 2 块（例如 前端 / 后端）；\n` +
+    `· 3 人 → 拆 2~3 块（前后端 + 测试或联调）；\n` +
+    `· 4 人及以上 → 最多 4 块，别为了"人人有活"硬拆。\n` +
+    `拆多了只会更慢更贵；拆少了某个人会做很久。\n` +
     `（括号里是每个人的角色标签，派活时 \`to\` 可以直接写标签，例如"后端"、"测试"。` +
     `标着"未打标签"的人，派给他的任务要在 ask 里写清具体要求和产出。\n` +
     `工作模式的要求：\n` +
@@ -3314,6 +3322,10 @@ function ensureProjectSkillColumn(): void {
     if (!cols.has('project_skill')) {
       db.exec("ALTER TABLE groups ADD COLUMN project_skill TEXT DEFAULT ''")
     }
+    // 测试员（2026-11-09 去标签）：显式指定谁来跑测试关卡
+    if (!cols.has('tester_agent_id')) {
+      db.exec('ALTER TABLE groups ADD COLUMN tester_agent_id TEXT DEFAULT NULL')
+    }
   } catch {
     /* 列已存在或表被锁：都不能影响主流程 */
   }
@@ -4218,18 +4230,27 @@ function finishDispatchTicket(id: string, ok: boolean, text: string): void {
 // ───────────────────── 测试关卡（开发 → 测试 → 负责人验收）─────────────────────
 
 /**
- * 找出本会话里绑定了「测试」身份卡的成员。
+ * 找出这个团队的「测试员」（2026-11-09 去标签）
  *
- * 为什么按身份卡找而不是按名字找：身份卡是用户在界面上配置的
- * （"测试"卡里写死了"你只在每一个阶段完成的时候测试"），
- * 成员昵称可以随便改，角色不会。找不到卡时再退回按名字猜。
+ * 优先级：
+ *   ① 团队设置里显式指定的 tester_agent_id（创建团队时选的）
+ *   ② 成员名里含"测试/test"（老团队的兜底）
+ * 都没有 → 返回 null，测试关卡会被跳过（并在报告里说明原因）。
  */
 function testerOf(gid: string, members: ModeMember[]): ModeMember | null {
-  const byCard = members.find((m) => {
-    const tag = tagOf(gid, m.id)
-    return !!tag && /测试|测试员|QA|qa/.test(tag)
-  })
-  if (byCard) return byCard
+  let want = ''
+  try {
+    const row = db?.prepare('SELECT COALESCE(tester_agent_id,\'\') AS t FROM groups WHERE id=?1').get(gid) as
+      | { t?: string }
+      | undefined
+    want = String(row?.t ?? '').trim()
+  } catch {
+    want = ''
+  }
+  if (want) {
+    const hit = members.find((m) => m.id === want)
+    if (hit) return hit
+  }
   return members.find((m) => /测试|test/i.test(m.name)) ?? null
 }
 
@@ -7092,6 +7113,8 @@ const handlers: Record<string, Handler> = {
     const list = members
       .map((m) => ({ agentId: String(m.agentId ?? '').trim(), tag: pickTag(m) }))
       .filter((m) => m.agentId)
+    // 去标签（2026-11-09）：标签不再必须，只用于兼容旧数据；派活按成员名
+
 
     // 标签不能重复（一个标签只能对应一个人，派活才有唯一解）
     const seen = new Set<string>()
@@ -7101,6 +7124,8 @@ const handlers: Record<string, Handler> = {
       if (seen.has(key)) throw new Error(`标签「${m.tag}」重复了：一个标签只能对应一个人`)
       seen.add(key)
     }
+    // 测试员（可空）：显式指定谁来跑测试关卡
+    const testerId = String(body.testerAgentId ?? '').trim()
 
     if (ws && !(existsSync(ws) && statSync(ws).isDirectory())) {
       try {
@@ -7117,9 +7142,13 @@ const handlers: Record<string, Handler> = {
       list[0]?.agentId ||
       null
     db.prepare(
-      `INSERT INTO groups (id, name, description, group_system_prompt, created_at, mode, host_agent_id, kind, workspace_path, avatar, project_skill)
-       VALUES (?1, ?2, '', ?3, ?4, ?5, ?6, 'work', ?7, ?8, ?9)`,
-    ).run(id, name, prompt, stampIso(), mode, hostAgentId, ws, avatar, String(body.projectSkill ?? '').trim() || null)
+      `INSERT INTO groups (id, name, description, group_system_prompt, created_at, mode, host_agent_id, kind, workspace_path, avatar, project_skill, tester_agent_id)
+       VALUES (?1, ?2, '', ?3, ?4, ?5, ?6, 'work', ?7, ?8, ?9, ?10)`,
+    ).run(
+      id, name, prompt, stampIso(), mode, hostAgentId, ws, avatar,
+      String(body.projectSkill ?? '').trim() || null,
+      testerId && list.some((m) => m.agentId === testerId) ? testerId : null,
+    )
 
     const ins = db.prepare(
       'INSERT OR REPLACE INTO group_agents (group_id, agent_id, muted, nickname, role) VALUES (?1, ?2, 0, NULL, ?3)',
