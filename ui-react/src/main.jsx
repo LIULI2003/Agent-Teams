@@ -3522,9 +3522,9 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                 // 壳子 = 没绑工作区 + 不是克隆实例 + 有成员
                 // （不再要求"有身份卡"：刚建好还没发卡的团队也要能出现在这里）
                 // 判定（写死，别再凭感觉加条件）：
-                //   团队  = 有成员 + 不是克隆 +（有身份卡 或 已经有工作区实例）
+                //   团队 = 有成员 + 不是克隆实例（2026-11-09 去身份卡后不再要求 identity）
                 //   同名只留一条，优先留"没绑工作区"的那条（壳子）
-                //   空工作区(成员0)、纯群聊(无卡且无实例)、克隆实例都不算
+                //   空工作区(成员0)、克隆实例都不算
                 const hasKid = (g) =>
                   list.some(
                     (x) =>
@@ -3536,7 +3536,11 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                 for (const g of list) {
                   if (String(g.templateId || "").trim()) continue;
                   if ((g.members || 0) <= 0) continue;
-                  if (!(g.hasIdentity || (g.identityCount || 0) > 0 || hasKid(g))) continue;
+                  // ★ 这里以前还有一条 `hasIdentity || identityCount>0 || hasKid`
+                  //   身份卡已经废弃（2026-11-09 改标签→去标签），
+                  //   新建的团队 identityCount=0、也没有子团队 → 被这条条件整条过滤掉，
+                  //   表现就是"创建成功但列表里看不到"。现在只看"有没有成员"。
+                  void hasKid;
                   const key = String(g.name || "").trim() || g.id;
                   const prev = byName.get(key);
                   // 优先保留没有 workspace 的那条（壳子）
@@ -3681,7 +3685,7 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
               })()}
               </section>
             <div className="nt-add-row">
-              <p className="hint">新增团队：选 AI 组队；只有负责人需要身份卡，执行成员可以不选</p>
+              <p className="hint">新增团队：选 AI 组队 → 指定负责人与项目技能；不设测试员则跳过功能测试</p>
                 {/* 占位：保留按钮布局尺寸；真正的按钮由常驻元素扮演 */}
                 {!creating ? (
                   <button ref={btnRef} className="ws-pick new-team-btn" onClick={startCreate}>＋ 新增团队</button>
