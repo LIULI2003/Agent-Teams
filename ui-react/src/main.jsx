@@ -3919,15 +3919,26 @@ function FileGlyph({ kind, color = "#8B949E", size = 15 }) {
     );
   }
   if (kind === "folder") {
-    // 2026-11-10：原来是一整块填充色，15px 下看不出"文件夹"，就是个橙方块。
-    // 现在改成"带页签 + 中缝"的经典文件夹造型，小尺寸也能认出来。
+    // 2026-11-10：改成「开口文件夹」线性图标（和参考图一致）——
+    // 灰色描边是普通文件夹，淡蓝色描边表示正在展开。
     return (
-      <svg {...p}>
+      <svg {...p} width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
         <path
-          d="M1.5 12.3V4.3c0-.6.5-1.1 1.1-1.1h3.2l1.4 1.5h5.3c.6 0 1.1.5 1.1 1.1v6.5c0 .6-.5 1.1-1.1 1.1H2.6c-.6 0-1.1-.5-1.1-1.1z"
-          fill="#F5C24B"
+          d="M1.8 12.2V4.4c0-.5.4-.9.9-.9h3.1l1.3 1.5h6.2c.5 0 .9.4.9.9v6.3"
+          fill="none"
+          stroke={color}
+          strokeWidth="1.25"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         />
-        <path d="M1.5 6.5h12.6" stroke="#D9A22F" strokeWidth="0.9" fill="none" />
+        <path
+          d="M1.8 7.1h12.4v5.1c0 .5-.4.9-.9.9H2.7c-.5 0-.9-.4-.9-.9z"
+          fill="none"
+          stroke={color}
+          strokeWidth="1.25"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       </svg>
     );
   }
@@ -4131,7 +4142,9 @@ function TreeRows({ path, depth, tree, open, toggle, onOpenFile, probs }) {
               )}
               {e.dir ? (
                 <span className="tree-folder">
-                  <FileGlyph kind="folder" size={15} />
+                  {/* 2026-11-10：改成和参考图一致的「开口文件夹」线性图标。
+                      展开中的文件夹用淡蓝色，其余用灰色。 */}
+                  <FileGlyph kind="folder" size={15} color={isOpen ? "#3F7EF5" : "#9AA3B2"} />
                 </span>
               ) : (
                 <span className="ft-icon" style={{ color: m.color }}>
