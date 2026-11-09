@@ -3866,13 +3866,29 @@ function withIdentity(
   //
   // AT_MEMBER_CARD=full 可以退回旧行为做对比。
   const cardMode = String(process.env.AT_MEMBER_CARD ?? 'short').trim()
+  // ★ 团队规则：新建团队时填的「用途/共享提示」（groups.group_system_prompt）
+  //
+  // 之前这个字段只存不用 —— 成员既拿不到身份卡（含规则+技能），
+  // 也拿不到团队共享提示，等于**完全没有团队的规矩**（2026-11-09 用户指出）。
+  // 现在把"规则"这一层补回来：它比技能短，是"这个团队怎么干活"的约定。
+  let teamRule = ''
+  try {
+    const row = db
+      ?.prepare("SELECT COALESCE(group_system_prompt,'') AS sp FROM groups WHERE id=?1")
+      .get(gid) as { sp?: string } | undefined
+    const raw = String(row?.sp ?? '').trim()
+    if (raw) teamRule = raw.length > 1200 ? `${raw.slice(0, 1200)}\n…（团队规则过长已截断）` : raw
+  } catch {
+    /* 读不到就不加 */
+  }
+  const teamRuleBlock = teamRule ? `\n【团队规则】\n${teamRule}\n` : ''
   if (cardMode !== 'full') {
     return (
       `【你是本团队的「${role}」】\n` +
       `· 这一轮只做下面这一个任务，不要探索与本任务无关的文件；\n` +
       `· 代码必须用 write 写进工作区，不要贴在回复里；\n` +
       `· 想清楚就直接做，思考控制在 10 行以内；\n` +
-      `· 规范与字段以【契约】为准，契约没写的选最简单的做法并在汇报里注明。\n\n` +
+      `· 规范与字段以【契约】为准，契约没写的选最简单的做法并在汇报里注明。${teamRuleBlock}\n` +
       `${prompt}`
     )
   }
