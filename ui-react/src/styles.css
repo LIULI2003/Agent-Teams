@@ -14712,3 +14712,16 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 }
 .stage-pane .pane-code.is-hidden { display: none !important; }
 .stage-pane .pane-splitter { display: none !important; }
+
+/* == CODE-CLOSED-CHAT-EXPAND (2026-11-10) ==========================
+   关掉代码区后：面板收窄到 260px（正好一个文件区宽），聊天区吃掉腾出的宽度。
+   文件区是 FILES-PIN-NOFLOW 里的绝对定位，right:0 钉在这个面板的右边缘；
+   面板右边缘贴着窗口右边缘不动 → 面板收窄时文件区的**屏幕位置不变**。
+   所以"聊天区扩展"和"文件区不移动"可以同时成立。
+   ================================================================= */
+.grid > .stage-pane.code-closed {
+  flex: 0 0 260px !important;
+  width: 260px !important;
+  min-width: 260px !important;
+  max-width: 260px !important;
+}
