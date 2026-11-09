@@ -3348,7 +3348,6 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
   const [skill, setSkill] = useState("");       // 项目技能（单选，只给负责人）
   const [skills, setSkills] = useState([]);     // 技能库清单
   const [hostId, setHostId] = useState("");     // 负责人（可留空=第一个成员）
-  const [testerId, setTesterId] = useState("");  // 测试员（可选）
   const [chooseFor, setChooseFor] = useState(null); // 正在给谁选身份卡
   const [msg, setMsg] = useState("");
   const [btnEnter, setBtnEnter] = useState(false); // 取消后按钮淡入
@@ -3455,7 +3454,6 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
       prompt: prompt.trim(),
       members,
       hostAgentId: hostId || "",
-      testerAgentId: testerId || "",
       projectSkill: skill || "",
     });
     if (r?.data?.ok) {
@@ -3463,7 +3461,7 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
       await loadTeams();
       setMsg("团队「" + name.trim() + "」已创建");
       setName(""); setAvatar("👥"); setPrompt(""); setPicked({}); setChooseFor(null);
-      setSkill(""); setHostId(""); setTesterId("");
+      setSkill(""); setHostId("");
       closeMorph();
       setTimeout(() => setMsg(""), 2400);
     } else setMsg(r?.error || r?.data?.error || "创建失败");
@@ -3737,16 +3735,6 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                     <span>负责人</span>
                     <select className="sh-select" value={hostId} onChange={(e) => setHostId(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
                       <option value="">第一个成员</option>
-                      {agents.filter((a) => Object.prototype.hasOwnProperty.call(picked, a.id)).map((a) => (
-                        <option key={a.id} value={a.id}>{a.name}</option>
-                      ))}
-                    </select>
-                  </label>
-                  {/* 测试员：可选；不选则跳过测试关卡 */}
-                  <label className="row">
-                    <span>测试员</span>
-                    <select className="sh-select" value={testerId} onChange={(e) => setTesterId(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
-                      <option value="">不设测试员（跳过测试关卡）</option>
                       {agents.filter((a) => Object.prototype.hasOwnProperty.call(picked, a.id)).map((a) => (
                         <option key={a.id} value={a.id}>{a.name}</option>
                       ))}

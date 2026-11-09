@@ -1897,6 +1897,11 @@ async function runMode(params: {
     `· 3 人 → 拆 2~3 块（前后端 + 测试或联调）；\n` +
     `· 4 人及以上 → 最多 4 块，别为了"人人有活"硬拆。\n` +
     `拆多了只会更慢更贵；拆少了某个人会做很久。\n` +
+    // ★ 测试也由负责人派（2026-11-09）：用 phase 标记，系统会走测试提示 + 硬校验
+    `**测试也是你派的**：给最后一个任务加 "phase":"test"，deps 指向所有开发任务，` +
+    `ask 里写明"跑构建/测试/接口探测，并把输出写进 tests/last-run.log"。\n` +
+    `标了 phase:"test" 的任务会走测试提示（先跑命令、失败只读相关文件、最后给一行结论），` +
+    `系统还会检查它有没有真的留下 tests/last-run.log —— 没留就算"未验证"。\n` +
     `（括号里是每个人的角色标签，派活时 \`to\` 可以直接写标签，例如"后端"、"测试"。` +
     `标着"未打标签"的人，派给他的任务要在 ask 里写清具体要求和产出。\n` +
     `工作模式的要求：\n` +
@@ -1955,7 +1960,7 @@ async function runMode(params: {
     `只输出一个 JSON，不要别的内容：\n` +
     `{"reply":"（能直接回答才写）",` +
     `"tasks":[{"id":"t1","to":"成员名或角色标签（如 后端/前端/测试）","ask":"任务描述","deliverable":["src/server.js"],` +
-    `"deps":[],"verify":"可选，如 node src/server.js"}]}`
+    `"deps":[],"verify":"可选","phase":"dev 或 test"}]}`
 
   // 记一笔步骤游标：规划轮里负责人亲手写下的文档，就是这一轮的契约来源
   const planStepMark = rt(gid).steps.length
@@ -2214,6 +2219,10 @@ async function runMode(params: {
     deps: [...t.deps],
     deliverable: [...t.deliverable],
     verify: t.verify,
+    // ★ 把 phase 带进来（2026-11-09）：负责人现在自己派测试任务，
+    //   标了 "phase":"test" 的任务才会走测试提示 + 硬校验 last-run.log。
+    //   以前这里漏了 phase，导致 testGuide 永远不生效。
+    phase: t.phase,
   }))
 
   // 依赖归一化 + 同成员串行（都在 taskplan 里，方便单测）
@@ -2461,16 +2470,9 @@ async function runMode(params: {
      *   · 开发工单的状态被推进：testing → verify（通过）/ fixing（打回）。
      */
     testGate: async (t, o, attempt) => {
-      if (!tester) {
-        return {
-          pass: true,
-          report: '（本会话没有绑定「测试」身份卡的成员，本轮跳过测试关卡）',
-          tookOver: false,
-        }
-      }
-      // ★ 关卡 ①：环境就绪（2026-11-08）
-      //   不装依赖、不编译就进测试 = 假验收。
-      //   这里真的跑一遍，失败直接打回开发，并把报错原文带回去。
+      // ★ 环境就绪关卡不依赖"有没有测试员"（2026-11-09）
+      //   以前没测试员就直接 return，连 npm install / 编译都不跑了 ——
+      //   这是错的：环境关是最便宜的真相来源，必须永远跑。
       if (attempt === 1) {
         const rd = readinessGate(workspace)
         if (!rd.ok) {
@@ -2480,8 +2482,16 @@ async function runMode(params: {
             `输出（最后 20 行）：\n${rd.out}\n\n` +
             `请开发修正上述错误后重新提交（不要改测试代码绕过）。`
           const tk0 = ticketOf.get(t.id)
-          if (tk0) moveTicket(tk0, 'fixing', tester.name)
+          if (tk0) moveTicket(tk0, 'fixing', tester?.name ?? t.owner)
           return { pass: false, report: report0, tookOver: false }
+        }
+      }
+      // 没有测试员 → 只做环境关，功能测试交给"负责人派的测试任务"
+      if (!tester) {
+        return {
+          pass: true,
+          report: '（本团队没有固定的测试员：环境关已过，功能测试由负责人派的「测试任务」承担）',
+          tookOver: false,
         }
       }
 
