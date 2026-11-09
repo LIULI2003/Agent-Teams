@@ -6821,11 +6821,6 @@ function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDelete
     if (!byName.has(key)) byName.set(key, g);
   }
   const teamGroups = [...byName.values()];
-  const chatGroups = (groups || []).filter((g) => g.kind === "group" && !isTeam(g));
-  const workGroups = (groups || []).filter((g) => g.kind === "work" && !isTeam(g));
-  const directGroups = (groups || []).filter((g) => g.kind === "direct");
-  const hasDirect = (name) =>
-    directGroups.some((g) => g.name === name || g.name.indexOf(name) === 0);
 
   const Row = ({ id, name, sub, onPick: pick, isCur }) => (
     <button className={"pick-row" + (isCur ? " on" : "")} onClick={() => pick(id)}>
@@ -6843,7 +6838,7 @@ function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDelete
           <button className="x" onClick={onClose}>✕</button>
         </header>
         <div className="sheet-body">
-          {/* 三列：团队 / AI / 群聊，每个条目是一张小卡片 */}
+          {/* 只有团队可以放进工作区（2026-11-09）：AI 与群聊不再列在这里 */}
           <div className="pick-cols">
             <div className="pick-col">
               <h4>团队<span className="pick-n">{teamGroups.length}</span></h4>
@@ -6878,42 +6873,6 @@ function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDelete
               </div>
             </div>
 
-            <div className="pick-col">
-              <h4>AI<span className="pick-n">{(agents || []).length}</span></h4>
-              <div className="pick-tiles">
-                {(agents || []).map((a) => (
-                  <button
-                    key={a.id}
-                    className="pick-tile"
-                    onClick={() => onPickAgent(a)}
-                    title={a.model || ""}
-                  >
-                    <Avatar name={a.name} src={a.avatar} />
-                    <span className="pt-name">{a.name}</span>
-                    <span className="pt-sub">{a.model || "点开新建会话"}</span>
-                  </button>
-                ))}
-                {!(agents || []).length ? <p className="hint">还没有 AI</p> : null}
-              </div>
-            </div>
-
-            <div className="pick-col">
-              <h4>群聊<span className="pick-n">{chatGroups.length}</span></h4>
-              <div className="pick-tiles">
-                {chatGroups.map((g) => (
-                  <button
-                    key={g.id}
-                    className={"pick-tile" + (g.id === current ? " on" : "")}
-                    onClick={() => onPick(g.id)}
-                  >
-                    <GroupAvatar members={g.avatars || []} size={26} />
-                    <span className="pt-name">{g.name}</span>
-                    <span className="pt-sub">{(g.members || 0)} AI</span>
-                  </button>
-                ))}
-                {!chatGroups.length ? <p className="hint">还没有群聊</p> : null}
-              </div>
-            </div>
           </div>
         </div>
       </div>
