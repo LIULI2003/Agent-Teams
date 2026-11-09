@@ -5825,6 +5825,30 @@ const handlers: Record<string, Handler> = {
     //   现在：让负责人用 shell 工具真的把项目跑起来（装依赖 → 启动 → 报地址）。
     if (/^(运行|run|\/run)\s*$/i.test(text.trim())) {
       insertMessage(gid, 1, null, null, text)
+      // ★ 立刻回执（2026-11-09）
+      //   负责人要探索项目、装依赖、起服务，全程好几分钟且中途没有文字输出。
+      //   不先给一句"收到了"，用户看到的就是"发出去了，一点反应都没有"。
+      try {
+        if (rt(gid).busy) {
+          insertMessage(
+            gid,
+            2,
+            null,
+            '系统',
+            '上一轮还在跑（可能是「运行」或派活），先等它结束，或者点停止再重试。',
+          )
+          return { ok: true, ran: false, busy: true }
+        }
+        insertMessage(
+          gid,
+          2,
+          null,
+          '系统',
+          '收到，正在把项目跑起来：先看依赖、再启动服务，可能要几分钟，完成后我把访问地址发你。',
+        )
+      } catch {
+        /* 回执失败不影响主流程 */
+      }
       const hostRow0 = db
         .prepare('SELECT host_agent_id AS host FROM groups WHERE id=?1')
         .get(gid) as { host?: string | null } | undefined
