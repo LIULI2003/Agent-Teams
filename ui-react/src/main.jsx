@@ -8894,7 +8894,9 @@ function App() {
                 ) : (
                   <>
                 <div className="pane-split">
-                  <div className={"pane-code" + (stagePane === "code" ? "" : " is-hidden")}>
+                  {stagePane === "code" ? (
+                    <React.Fragment key="code">
+                  <div className="pane-code">
                     <div className="code-tabs">
                       {codeTabs.map((t) => (
                         <button
@@ -8946,12 +8948,15 @@ function App() {
     />
                   </div>
                   <div
-                    className={"pane-splitter" + (stagePane === "code" ? "" : " is-hidden")}
+                    className="pane-splitter"
                     ref={splitterRef}
                     title="拖动调整代码区与文件区的宽度"
                   />
+                    </React.Fragment>
+                  ) : null}
                   <div
-                    className="pane-files"
+                    key="files"
+                    className={"pane-files" + (stagePane === "code" && !showTree ? " is-hidden" : "")}
                   >
                     <FilesPane
         rev={filesRev}
