@@ -5777,7 +5777,7 @@ function OverviewCard({ cards, from, onClose }) {
 function DockTerminal({ onClose, wsPath = "" }) {
   const [items, setItems] = useState([]);
   const [sel, setSel] = useState(0);
-  const [showShell, setShowShell] = useState(true);   // 真终端（node-pty）默认展开
+  const [showShell, setShowShell] = useState(false);   // 真终端默认不自动开（先给日志，点 Shell 才连 PTY）
   const [msg, setMsg] = useState("");
   const [auto, setAuto] = useState(true);
   // ★ 可调高度（2026-11-06）：默认 300px，拖上边缘可以往上拉，记在 localStorage

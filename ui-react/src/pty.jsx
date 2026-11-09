@@ -19,29 +19,41 @@ export default function PtyTerminal({ cwd = "", apibase = "", height = 320 }) {
   const fitRef = useRef(null);
   const wsRef = useRef(null);
   const [status, setStatus] = useState("连接中…");
+  const [failed, setFailed] = useState("");
 
   useEffect(() => {
     if (!boxRef.current) return;
-    const term = new Terminal({
-      fontSize: 12.5,
-      fontFamily: 'ui-monospace, Menlo, Consolas, "Cascadia Mono", monospace',
-      cursorBlink: true,
-      convertEol: true,
-      scrollback: 5000,
-      theme: {
-        background: "#14171d",
-        foreground: "#d7dbe3",
-        cursor: "#d7dbe3",
-        selectionBackground: "#3b4354",
-      },
-    });
-    const fit = new FitAddon();
-    term.loadAddon(fit);
-    term.open(boxRef.current);
+    // ★ 初始化整体兜住（2026-11-10）：xterm 是外部编译产物，
+    //   一旦在当前环境里抛错，会顺着 React 渲染树把整个应用打白屏。
+    //   失败就降级成一行提示，其它界面照常可用。
+    let term;
+    let fit;
     try {
-      fit.fit();
-    } catch {
-      /* 还没布局好 */
+      term = new Terminal({
+        fontSize: 12.5,
+        fontFamily: 'ui-monospace, Menlo, Consolas, "Cascadia Mono", monospace',
+        cursorBlink: true,
+        convertEol: true,
+        scrollback: 5000,
+        theme: {
+          background: "#14171d",
+          foreground: "#d7dbe3",
+          cursor: "#d7dbe3",
+          selectionBackground: "#3b4354",
+        },
+      });
+      fit = new FitAddon();
+      term.loadAddon(fit);
+      term.open(boxRef.current);
+      try {
+        fit.fit();
+      } catch {
+        /* 还没布局好 */
+      }
+    } catch (e) {
+      setFailed(String((e && e.message) || e));
+      setStatus("终端不可用");
+      return () => {};
     }
     termRef.current = term;
     fitRef.current = fit;
@@ -149,7 +161,15 @@ export default function PtyTerminal({ cwd = "", apibase = "", height = 320 }) {
         <span className="pty-status">{status}</span>
         <span className="pty-cwd" title={cwd}>{cwd || "(默认目录)"}</span>
       </div>
-      <div className="pty-box" ref={boxRef} style={{ height }} />
+      {failed ? (
+        <div className="pty-fail">
+          <p>内置终端初始化失败，已降级为日志视图。</p>
+          <p className="pty-fail-msg">{failed}</p>
+          <p className="pty-fail-msg">可以点上面的进程标签查看运行日志。</p>
+        </div>
+      ) : (
+        <div className="pty-box" ref={boxRef} style={{ height }} />
+      )}
     </div>
   );
 }
