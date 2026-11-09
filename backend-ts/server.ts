@@ -3584,19 +3584,26 @@ function bindingIdOf(gid: string): string {
  * 失败就把原始报错（最后 20 行）带回给开发返工，不进入测试。
  */
 function readinessGate(workspace: string): { ok: boolean; cmd: string; out: string } {
+  // ★ 先保证缓存重定向存在（2026-11-09 修 Maven 报"本地仓库不可写"）
+  //
+  // 根因：工作区路径带空格（如 "D:\Agent test"）时，把 -Dmaven.repo.local=<带空格的路径>
+  // 直接拼进命令行，Windows 下会被空格拆成两截，Maven 拿到一个坏路径 → 报"不可写"。
+  // 修法：仓库路径改由 .mvn/maven.config 里的**相对路径**提供（没有空格），
+  //       命令行不再传任何含空格的仓库参数。
+  ensureCacheRedirects(workspace)
   const runs: Array<{ cmd: string; args: string[]; cwd: string }> = []
   const has = (rel: string) => existsSync(resolvePath(workspace, rel))
-  // 前端
+  // 前端：先装依赖，再真的 build（TS 类型/模块错误在这里就能拦住，并给出原文）
   if (has('frontend/package.json')) {
-    runs.push({ cmd: 'npm', args: ['install', '--no-audit', '--no-fund', '--loglevel', 'error'], cwd: resolvePath(workspace, 'frontend') })
+    const cwd = resolvePath(workspace, 'frontend')
+    runs.push({ cmd: 'npm', args: ['install', '--no-audit', '--no-fund', '--loglevel', 'error'], cwd })
+    runs.push({ cmd: 'npm', args: ['run', 'build', '--', '--loglevel', 'error'], cwd })
   } else if (has('package.json')) {
     runs.push({ cmd: 'npm', args: ['install', '--no-audit', '--no-fund', '--loglevel', 'error'], cwd: workspace })
+    runs.push({ cmd: 'npm', args: ['run', 'build', '--', '--loglevel', 'error'], cwd: workspace })
   }
-  // 后端：显式指定仓库到工作区内的 .cache/m2（2026-11-09）
-  // Maven 只认 basedir/.mvn/maven.config，cwd=backend 时看不到工作区根的那份，
-  // 于是会退回 ~/.m2 被沙箱拒绝。这里用命令行参数钉死，不依赖配置文件的查找路径。
-  const m2Local = resolvePath(workspace, '.cache/m2')
-  const mvnArgs = ['-B', '-q', '-DskipTests', `-Dmaven.repo.local=${m2Local}`, 'compile']
+  // 后端：仓库路径交给 maven.config（相对路径），命令行只带干净的参数
+  const mvnArgs = ['-B', '-q', '-DskipTests', 'compile']
   if (has('backend/pom.xml')) {
     runs.push({ cmd: 'mvn', args: [...mvnArgs], cwd: resolvePath(workspace, 'backend') })
   } else if (has('pom.xml')) {

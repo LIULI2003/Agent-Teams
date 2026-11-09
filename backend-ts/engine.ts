@@ -79,6 +79,13 @@ export function nodeRuntime(): { exe: string; electron: boolean } | null {
 /** Windows 上 bash 不在 PATH：把 Git Bash / PowerShell 目录补进去 */
 export function shellPaths(): string[] {
   const dirs: string[] = []
+  // ★ 优先随包工具（2026-11-09）：让"没有 DSH / 没装开发工具"的机器也能干活
+  //   装机版会把 JDK、Maven 放进 vendor/，这里把它们排到 PATH 最前面，
+  //   成员和系统侧的 mvn/java 就能直接命中，不再依赖用户机器上是否装过。
+  for (const rel of ['vendor/jdk/bin', 'vendor/maven/bin', 'vendor/git/cmd', 'vendor/python']) {
+    const p = join(ROOT, rel)
+    if (existsSync(p)) dirs.push(p)
+  }
   const candidates = [
     'C:\\Program Files\\Git\\bin',
     'C:\\Program Files\\Git\\usr\\bin',
