@@ -8947,7 +8947,7 @@ function App() {
                   <>
                 <div className="pane-split">
                   <div className={"pane-code" + (codeOpen ? "" : " is-hidden")}>
-                    <div className="code-tabs">
+                    <div className="code-tabs" style={codeTabs.length ? undefined : { display: "none" }}>
                       {codeTabs.map((t) => (
                         <button
                           key={t.path}
