@@ -14596,3 +14596,17 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .pty-box .xterm-viewport { background: transparent !important; }
 .dock-term-pty { flex: 1 1 auto; min-height: 0; display: flex; }
 .dock-term-pty > .pty-wrap { flex: 1 1 auto; }
+
+/* == pane-board-v1 (2026-11-09) == */
+/* 任务图搬到原代码区位置后，不再以"弹窗"形态出现，而是填满右侧面板。
+   覆盖 .flow-board 的弹窗尺寸限制。 */
+.pane-board { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.pane-board .flow-board {
+  flex: 1 1 auto; min-height: 0;
+  max-width: none; max-height: none;
+  border-radius: 0; box-shadow: none; padding: 8px 12px;
+  display: flex; flex-direction: column; overflow: hidden;
+  background: transparent;
+}
+.pane-board .flow-body { flex: 1 1 auto; min-height: 0; }
+.pane-board .flow-canvas { flex: 1 1 auto; min-height: 0; }

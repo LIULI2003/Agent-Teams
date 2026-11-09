@@ -4271,12 +4271,39 @@ function FpIcon({ kind, size = 14 }) {
       </svg>
     );
   }
+  /* 代码：一对尖括号 + 中间一道斜线，示意"代码编辑区" */
+  if (kind === "code") {
+    return (
+      <svg {...p} {...st}>
+        <path d="M5.4 4.4 2.6 8l2.8 3.6" />
+        <path d="M10.6 4.4 13.4 8l-2.8 3.6" />
+        <path d="M9 3.2l-2 9.6" />
+      </svg>
+    );
+  }
+  /* 任务图：三个节点用两条边连起来，示意依赖 DAG */
+  if (kind === "dag") {
+    return (
+      <svg {...p} {...st}>
+        <circle cx="3.2" cy="4.4" r="1.5" />
+        <circle cx="12.8" cy="4.4" r="1.5" />
+        <circle cx="8" cy="12.2" r="1.5" />
+        <path d="M4.6 5.2 11.4 5.2" />
+        <path d="M4.2 5.7 7.3 10.8" />
+        <path d="M11.8 5.7 8.7 10.8" />
+      </svg>
+    );
+  }
   return null;
 }
 
 function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePaths = null, onClose = null ,
   onToggleTerm,
-  termOpen}) {
+  termOpen,
+  onToggleCode,
+  onToggleBoard,
+  codeOpen,
+  boardOpen}) {
   const [moreOpen, setMoreOpen] = useState(false);   // 更多操作下拉
   const [root, setRoot] = useState("");
   const [tree, setTree] = useState({});
@@ -4589,6 +4616,20 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
             }}
           >
             <FpIcon kind="run" size={16} />
+          </button>
+          <button
+            className={"icon-btn fp-btn" + (boardOpen ? " on" : "")}
+            title={boardOpen ? "收起任务图" : "打开任务图（取代代码区）"}
+            onClick={() => onToggleBoard && onToggleBoard()}
+          >
+            <FpIcon kind="dag" size={16} />
+          </button>
+          <button
+            className={"icon-btn fp-btn" + (codeOpen ? " on" : "")}
+            title={codeOpen ? "收起代码区" : "打开代码区"}
+            onClick={() => onToggleCode && onToggleCode()}
+          >
+            <FpIcon kind="code" size={16} />
           </button>
           <button
             className={"icon-btn fp-btn" + (termOpen ? " on" : "")}
@@ -8841,10 +8882,31 @@ function App() {
             {!stagePane ? <div className="stage-pane-spacer" aria-hidden="true" /> : null}
             {stagePane ? (
               <div className="stage-pane">
-                {/* ⑲ 标题行：文件模式整行去掉 ——
-                    面板里已经是一片文件树，「文件」二字等于废话；
-                    代码模式留「代码」，因为那一侧是代码区，不是文件。
-                    收起按钮已移到文件区的目录框右边（见 FilesPane 里的 fp-close）。 */}
+                {stagePane === "board" ? (
+                  // ★ 任务图（2026-11-09）：原代码区位置改放"任务图"，
+                  //   把聊天里的任务卡片 + 看板的放射任务图合并成一块，常驻在这里。
+                  <div className="pane-board">
+                    <div className="pane-head">
+                      <span>任务图</span>
+                    </div>
+                    <FlowBoard
+                      members={cards.length ? cards : thread?.members}
+                      messages={thread?.messages}
+                      steps={thread?.steps}
+                      tickets={thread?.tickets}
+                      onTicketAct={async (kind, ticketId, patch) => {
+                        if (kind === "assign") {
+                          await ask("ticketAssign", { ticketId, ...patch });
+                        } else {
+                          await ask("ticketStatus", { ticketId, ...patch });
+                        }
+                        await pull();
+                      }}
+                      onClose={() => setStagePane(null)}
+                    />
+                  </div>
+                ) : (
+                  <>
                 {stagePane === "code" ? (
                   <div className="pane-head">
                     <span>代码</span>
@@ -8924,9 +8986,15 @@ function App() {
             ts.some((t) => t.path === f.path) ? ts.map((t) => (t.path === f.path ? f : t)) : [...ts, f],
           );
         }}
+        onToggleCode={() => setStagePane((v) => (v === "code" ? "files" : "code"))}
+        onToggleBoard={() => setStagePane((v) => (v === "board" ? "code" : "board"))}
+        codeOpen={stagePane === "code"}
+        boardOpen={stagePane === "board"}
       />
                   </div>
                 </div>
+                  </>
+                )}
                 {dockTerm ? <DockTerminal onClose={() => setDockTerm(false)} wsPath={(chats.find((g) => g.id === chatSel) || {}).ws || ""} /> : null}
               </div>
             ) : null}
