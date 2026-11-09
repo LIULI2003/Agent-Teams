@@ -14664,9 +14664,6 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .stage-pane .pane-splitter.is-hidden {
   display: none;
 }
-.grid > .stage-pane.code-closed {
-  flex: 0 0 260px;
-  width: 260px;
-  min-width: 260px;
-  max-width: 260px;
-}
+/* 注意：关闭代码区时**不改变面板宽度**。
+   面板尺寸一变，文件区就会被重新排布（之前反复出现"文件区跑位"）。
+   现在只隐藏代码区，面板宽度/文件区位置完全不变 —— 文件区物理上不可能移动。 */
