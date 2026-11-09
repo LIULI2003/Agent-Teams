@@ -1964,8 +1964,20 @@ async function runMode(params: {
     `不要评估工作量、不要纠结规则冲突、不要复述用户原话。想完直接输出 JSON。\n` +
     `只输出一个 JSON，不要别的内容：\n` +
     `{"reply":"（能直接回答才写）",` +
-    `"tasks":[{"id":"t1","to":"成员名或角色标签（如 后端/前端/测试）","ask":"任务描述","deliverable":["src/server.js"],` +
-    `"deps":[],"verify":"可选","phase":"dev 或 test"}]}`
+    `"tasks":[{"id":"t1","to":"成员名","ask":"任务描述","deliverable":["src/server.js"],` +
+    `"deps":[],"verify":"可选","phase":"dev 或 test"}],` +
+    `"contract":"统一响应体/业务码/接口路径/关键字段/命名约定"}\n` +
+    // ★ contract 必填（2026-11-09）
+    //   执行成员看不到技能文档，也拿不到计划书（规划轮禁止写文档），
+    //   如果这里不产出契约，成员就完全不知道接口长什么样 ——
+    //   实测就会各自发明字段，最后拼不起来（"本次全程未找到契约文件"）。
+    `**contract 必填**：紧凑写清 5 件事，1500 字以内：\n` +
+    `  ① 统一响应体（如 {code,message,data,timestamp}）与成功判定；\n` +
+    `  ② 业务码表（成功/参数错/未登录/不存在/冲突…）；\n` +
+    `  ③ 接口路径清单（方法 + 路径 + 一句话用途）；\n` +
+    `  ④ 关键字段（名称/类型/是否必填）；\n` +
+    `  ⑤ 目录与命名约定。\n` +
+    `系统会把 contract 原样下发给你派的每个人。`
 
   // 记一笔步骤游标：规划轮里负责人亲手写下的文档，就是这一轮的契约来源
   const planStepMark = rt(gid).steps.length
@@ -2135,9 +2147,23 @@ async function runMode(params: {
     .filter((s) => s.name === 'write_file' || s.name === 'edit_file')
     .map((s) => String(s.target || ''))
     .filter((p) => /\.(md|markdown|txt)$/i.test(p))
-  const contractBrief = readContractBrief(workspace, planDocs)
+  // ★ 契约来源（2026-11-09 重写）
+  //   ① 规划轮里负责人写进工作区的 md 文件（老路径）
+  //   ② 规划 JSON 里的 contract 字段（新路径，最可靠：不依赖"写文件"这一步）
+  //   以前只有 ①，而规划提示明确禁止"写文档、写计划书"，
+  //   于是契约永远不存在 —— 成员只能各自发明字段（实测就是这么拼不起来的）。
+  const inlineContract = String((plan as Record<string, unknown>).contract ?? '').trim()
+  const fromFile = readContractBrief(workspace, planDocs)
+  const contractBrief = fromFile
+    ? fromFile
+    : inlineContract
+      ? `【项目契约 —— 负责人已定稿，全员必须严格遵守，不得自行发挥】\n${inlineContract}\n\n` +
+        `（以上就是你的唯一技术基准：接口路径、字段命名、响应体、目录划分都以它为准。）`
+      : ''
   if (contractBrief) {
-    console.log(`[work-mode] 已把契约正文注入任务提示：${planDocs.join('、') || '约定文件名'}`)
+    runTrace(`contract ${fromFile ? 'file' : 'inline'} ${inlineContract.length}字`)
+  } else {
+    runTrace('contract none（本轮没有契约，成员将按最简约定各自处理）')
   }
 
   if (tasks.length === 0) {
