@@ -2478,6 +2478,30 @@ async function runMode(params: {
         //   · 全员都不行 → 给出"谁因为什么不行"的汇总
         const out = await failoverRun(m, (target) => doCall(target), busyNow)
         if (out.reason === 'ok') {
+          // ★ "连上了但什么都没产出" → 换同团队的另一个人再试一次（2026-11-09）
+          //
+          // 实测：kimi 的 Moonshot 账号余额耗尽，引擎 1 秒内返回空内容，
+          // 判成 no-write → 这个任务作废 → 整轮白跑，用户看到"kimi 没有产出任何文件"。
+          // 网关报错时 failoverRun 会自动换人，但"空返回"被归类为
+          // "模型自己没写好"，它不会换 —— 这里补一条：空产出也允许换人重试一次。
+          const firstRes = out.res as { ok?: boolean; text?: string }
+          const emptyOut = firstRes && firstRes.ok === false && !String(firstRes.text ?? '').trim()
+          if (emptyOut) {
+            const usedBy = String(out.actualOwner ?? m.name)
+            const alt = members.find((x) => x.name !== usedBy && !busyNow.has(x.name))
+            if (alt) {
+              runTrace(`task-reassign ${usedBy}->${alt.name}（原成员无产出，换人重试）`)
+              const out2 = await failoverRun(alt, (target) => doCall(target), busyNow)
+              if (out2.reason === 'ok' && out2.res.ok) {
+                return {
+                  text: out2.res.text,
+                  ok: true,
+                  actualOwner: out2.actualOwner ?? alt.name,
+                  failoverNote: `${usedBy} 没有产出（可能是网关余额或空返回），由 ${alt.name} 接手完成`,
+                }
+              }
+            }
+          }
           return {
             text: out.res.text,
             ok: true,
