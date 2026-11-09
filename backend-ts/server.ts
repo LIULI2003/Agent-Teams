@@ -9476,6 +9476,22 @@ const handlers: Record<string, Handler> = {
   },
 
   // ── 设置 / hooks / MCP 配置（DB-only，语义照搬 Rust）──
+  /**
+   * 前端布局诊断（2026-11-10）
+   *
+   * 右侧面板布局反复调不对，靠猜没有意义 —— 让前端把真实测量值写进 trace，
+   * 我直接看数字，而不是继续靠截图推断。
+   */
+  diagLayout: (body) => {
+    try {
+      const d = body.data ?? {}
+      runTrace(`layout ${JSON.stringify(d).slice(0, 600)}`)
+    } catch {
+      /* ignore */
+    }
+    return { ok: true }
+  },
+
   settings: () => {
     const theme = setting('theme') ?? 'light'
     const ragEnabled = setting('rag_enabled') ?? '1'

@@ -7635,6 +7635,34 @@ function App() {
   const [showFiles, setShowFiles] = useState(false);
   const [showTeam, setShowTeam] = useState(false);
   const [showIdentity, setShowIdentity] = useState(false); // 身份库独立面板
+  // ★ 布局诊断（2026-11-10）：把真实测量值发回后端 trace，用来定位面板宽度问题
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        const q = (sel) => {
+          const el = document.querySelector(sel);
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          return { x: Math.round(r.x), w: Math.round(r.width) };
+        };
+        ask("diagLayout", {
+          data: {
+            win: window.innerWidth,
+            grid: q(".grid"),
+            main: q(".grid > .stage-main"),
+            pane: q(".grid > .stage-pane"),
+            split: q(".stage-pane .pane-split"),
+            code: q(".stage-pane .pane-code"),
+            files: q(".stage-pane .pane-files"),
+            codeOpen: true,
+          },
+        });
+      } catch {
+        /* ignore */
+      }
+    }, 1200);
+    return () => clearTimeout(t);
+  }, []);
   const [codeOpen, setCodeOpen] = useState(true);     // 代码区域是否展开
   const [filesOpen, setFilesOpen] = useState(true);   // 文件区域是否展开
   const [dockTerm, setDockTerm] = useState(false);           // 终端（贴文件/代码区下方）
