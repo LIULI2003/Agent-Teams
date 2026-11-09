@@ -14663,3 +14663,14 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 }
 .grid > .stage-pane.mode-files .pane-split { height: 100% !important; }
 .grid > .stage-pane.mode-files .pane-files.is-hidden { display: flex !important; }
+
+/* == files-fixed-right-v1 (2026-11-10) == */
+/* 文件区恒定 260px 固定在最右侧，代码区在其左侧伸缩。
+   点「代码」只影响代码区：文件区不缩不放、不往左移。 */
+.stage-pane .pane-files {
+  flex: 0 0 260px !important;
+  width: 260px !important;
+  min-width: 260px !important;
+  max-width: 260px !important;
+}
+.stage-pane .pane-code { flex: 1 1 auto !important; min-width: 0 !important; }
