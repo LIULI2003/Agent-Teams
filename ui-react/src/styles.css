@@ -14644,3 +14644,12 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
   margin-left: auto;      /* 永远是这一行里最靠右的一块 */
   min-height: 0;
 }
+
+/* 文件区域可单独关闭（2026-11-10）：关掉后代码区占满整个面板 */
+.stage-pane .pane-files.is-closed { display: none !important; }
+
+/* 代码标签栏右侧的"恢复文件区"按钮 */
+.stage-pane .pane-code .code-tabs .code-files-restore {
+  margin-left: auto;
+  flex: 0 0 auto;
+}

@@ -4304,7 +4304,9 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
   onToggleCode,
   onToggleBoard,
   codeOpen,
-  boardOpen}) {
+  boardOpen,
+  filesOpen = true,
+  onToggleFiles}) {
   const [moreOpen, setMoreOpen] = useState(false);   // 更多操作下拉
   const [root, setRoot] = useState("");
   const [tree, setTree] = useState({});
@@ -4631,6 +4633,13 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
             onClick={() => onToggleTerm && onToggleTerm()}
           >
             <FpIcon kind="term" size={16} />
+          </button>
+          <button
+            className={"icon-btn fp-btn" + (filesOpen ? "" : " on")}
+            title={filesOpen ? "关闭文件区域" : "打开文件区域"}
+            onClick={() => onToggleFiles && onToggleFiles()}
+          >
+            <FpIcon kind="folder" size={16} />
           </button>
           {onClose ? (
             <button className="icon-btn fp-btn fp-close" title="收起面板" onClick={onClose}>
@@ -7619,6 +7628,7 @@ function App() {
   const [showFiles, setShowFiles] = useState(false);
   const [showTeam, setShowTeam] = useState(false);
   const [showIdentity, setShowIdentity] = useState(false); // 身份库独立面板
+  const [filesOpen, setFilesOpen] = useState(true);   // 文件区域是否展开
   const [dockTerm, setDockTerm] = useState(false);           // 终端（贴文件/代码区下方）
   const [stagePane, setStagePane] = useState(null); // 主区右侧面板："files" | "code" | null
   const [codeFile, setCodeFile] = useState(null);
@@ -8920,6 +8930,16 @@ function App() {
                           >✕</span>
                         </button>
                       ))}
+                      {/* 文件区关闭后，这里留一个恢复按钮 —— 否则关掉就找不回来了 */}
+                      {!filesOpen ? (
+                        <button
+                          className="icon-btn fp-btn code-files-restore"
+                          title="打开文件区域"
+                          onClick={() => setFilesOpen(true)}
+                        >
+                          <FpIcon kind="folder" size={14} />
+                        </button>
+                      ) : null}
                     </div>
                     {writeError ? (
                       <div className="code-write-error" role="status">
@@ -8944,7 +8964,7 @@ function App() {
                     title="拖动调整代码区与文件区的宽度"
                   />
                   <div
-                    className="pane-files"
+                    className={"pane-files" + (filesOpen ? "" : " is-closed")}
                   >
                     <FilesPane
         rev={filesRev}
@@ -8964,6 +8984,8 @@ function App() {
         onToggleBoard={() => setStagePane((v) => (v === "board" ? null : "board"))}
         codeOpen={stagePane === "code"}
         boardOpen={stagePane === "board"}
+        filesOpen={filesOpen}
+        onToggleFiles={() => setFilesOpen((v) => !v)}
       />
                   </div>
                 </div>
