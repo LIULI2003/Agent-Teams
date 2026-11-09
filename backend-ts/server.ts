@@ -5877,47 +5877,35 @@ const handlers: Record<string, Handler> = {
         /* 解密失败就用原值，让报错更直白 */
       }
       const wsDir = workspaceFor(gid, group.workspace_path || '')
-      const runPrompt =
-        `用户要你把「${group.workspace_path || '当前项目'}」跑起来，让用户能亲眼看到效果。\n\n` +
-        `按这个顺序做，用 shell 工具（pws），不要派活给别的成员：\n` +
-        `1) 先看项目里有什么（package.json / pom.xml），判断前端后端各自的启动命令；\n` +
-        `2) 依赖没装就先装（npm install / mvn -q -DskipTests compile），装依赖可能要好几分钟，命令超时就说明还没装完，再跑一次；\n` +
-        `3) 启动服务（npm run dev / mvn spring-boot:run）：**必须 run_in_background:true 后台启动**；\n` +
-        `   前台启动会一直卡到进程结束，等于死等（实测 169 秒无输出）。\n` +
-        `   启动后立刻返回，用 job_output 读输出，确认端口在监听；\n` +
-        `4) 从输出里找出访问地址（http://localhost:端口），或确认端口在监听；\n` +
-        `5) 最后回一段话给用户：\n` +
-        `   · 成功：一句"已启动" + 访问地址 + 一句话说明这是什么页面；\n` +
-        `   · 失败：明确写出失败的**原始报错最后 3 行**，并说清是依赖没装、编译错误还是端口占用。\n\n` +
-        `不要写计划书，不要问用户要授权，直接动手。`
+      // ★ 确定性启动（2026-11-09 实测后改回）
+      //
+      // 之前让负责人用 shell 自己跑，实际表现是：
+      //   "Start backend on port 8081 → 失败 → Remove H2 database → 再启动"
+      //   工具循环十几分钟、聊天区一行字都没有，用户完全看不到进展。
+      //
+      // 现在：启动交给系统（识别 package.json/pom.xml → 起进程 → 写日志 → 抓地址），
+      // 结果立刻落库。负责人不再参与"怎么启动"，用户几秒内就能看到结论。
       try {
-        // permission 变量在下面才声明，这里必须自己算一份（否则 TDZ 报错）
-        const permRaw = setting(`perm.${gid}`) ?? 'workspace-write'
-        const perm0 = (['read-only', 'workspace-write', 'danger-full-access'] as const).includes(
-          permRaw as 'read-only' | 'workspace-write' | 'danger-full-access',
-        )
-          ? (permRaw as 'read-only' | 'workspace-write' | 'danger-full-access')
-          : 'workspace-write'
-        const res = await callMember(
-          gid,
-          wsDir,
-          perm0,
-          { ...hostAgent, contextWindow: Number(hostAgent.contextWindow) || 131072 },
-          runPrompt,
-          16384,
-          'headless',
-          true,
-          false,
-          false,
-          true,
-        )
-        if (!String(res.text ?? '').trim()) {
-          insertMessage(gid, 2, hostAgent.id, hostAgent.name, `运行失败：${res.error ?? '模型没有返回内容'}`)
+        const r = await handlers.fileRun({ path: wsDir })
+        const items = (r?.items || []) as Array<{ label?: string; url?: string }>
+        if (r?.ok) {
+          const lines = items.map((x) => `· ${x.label ?? '进程'}${x.url ? ` → ${x.url}` : ''}`).join('\n')
+          insertMessage(
+            gid,
+            2,
+            null,
+            '系统',
+            `已启动（后台运行中）：\n${lines || '· 进程已拉起'}\n\n` +
+              `日志在 Release/data/run-*.log；地址出现后我会用浏览器打开。`,
+          )
+        } else {
+          insertMessage(gid, 2, null, '系统', `启动失败：${r?.error ?? '未知原因'}`)
         }
-        return { ok: true, ran: res.ok }
+        runTrace(`run-cmd ${r?.ok ? 'ok' : 'fail'} ${items.length}`)
+        return { ok: true, ran: !!r?.ok, result: r }
       } catch (e) {
         const msg = String((e as Error)?.message ?? e)
-        insertMessage(gid, 2, hostAgent.id, hostAgent.name, `运行失败：${msg}`)
+        insertMessage(gid, 2, null, '系统', `启动失败：${msg}`)
         return { ok: false, error: msg }
       }
     }
