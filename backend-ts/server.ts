@@ -6243,13 +6243,8 @@ const handlers: Record<string, Handler> = {
           )
           return { ok: true, ran: false, busy: true }
         }
-        insertMessage(
-          gid,
-          2,
-          null,
-          '系统',
-          '收到，正在把项目跑起来：先看依赖、再启动服务，可能要几分钟，完成后我把访问地址发你。',
-        )
+        // 不再往聊天区塞"收到…"（2026-11-09 用户嫌难看）：
+        // 运行进度看「终端」面板（有进程 + 地址 + 日志），完成后浏览器会自动打开。
       } catch {
         /* 回执失败不影响主流程 */
       }
@@ -6292,17 +6287,10 @@ const handlers: Record<string, Handler> = {
       try {
         const r = await handlers.fileRun({ path: wsDir })
         const items = (r?.items || []) as Array<{ label?: string; url?: string }>
-        if (r?.ok) {
-          const lines = items.map((x) => `· ${x.label ?? '进程'}${x.url ? ` → ${x.url}` : ''}`).join('\n')
-          insertMessage(
-            gid,
-            2,
-            null,
-            '系统',
-            `已启动（后台运行中）：\n${lines || '· 进程已拉起'}\n\n` +
-              `日志在 Release/data/run-*.log；地址出现后我会用浏览器打开。`,
-          )
-        } else {
+        // 成功也不再往聊天区发「系统」消息（2026-11-09 用户嫌难看）：
+        // 运行的进程与访问地址都在「终端」面板里，浏览器也会自动打开。
+        // 只有失败才留一条，否则用户不知道"点了没反应"是失败还是没执行。
+        if (!r?.ok) {
           insertMessage(gid, 2, null, '系统', `启动失败：${r?.error ?? '未知原因'}`)
         }
         runTrace(`run-cmd ${r?.ok ? 'ok' : 'fail'} ${items.length}`)
