@@ -8882,7 +8882,7 @@ function App() {
             {/* 右侧面板：文件 / 代码。关闭时用等宽占位，保证聊天区宽度不变、间距为 0 */}
             {!stagePane ? <div className="stage-pane-spacer" aria-hidden="true" /> : null}
             {stagePane ? (
-              <div className="stage-pane">
+              <div className={"stage-pane mode-" + stagePane}>
                 {stagePane === "board" ? (
                   // ★ 任务流程图 + 进度（2026-11-09）：不是看板，是独立的任务流程进度图
                   <div className="pane-board">
@@ -8893,11 +8893,6 @@ function App() {
                   </div>
                 ) : (
                   <>
-                {stagePane === "code" ? (
-                  <div className="pane-head">
-                    <span>代码</span>
-                  </div>
-                ) : null}
                 <div className="pane-split">
                   {stagePane === "code" ? (
                     <>

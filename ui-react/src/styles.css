@@ -14645,3 +14645,21 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .tf-empty { padding: 40px 20px; text-align: center; color: var(--subtle); font-size: 13px; }
 .tf-empty .tf-sub { margin-top: 6px; font-size: 12px; opacity: .8; }
 @keyframes tfpulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
+
+/* == code-collapse-v1 (2026-11-10) == */
+/* 代码区收起时：右侧面板只剩文件一列（240px），聊天区把腾出的宽度吃掉。
+   文件列原地不动。 */
+.grid > .stage-pane.mode-files {
+  flex: 0 0 260px !important;
+  width: 260px !important;
+  min-width: 260px !important;
+  max-width: 260px !important;
+}
+.grid > .stage-pane.mode-files .pane-files {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  border-left: 0 !important;
+}
+.grid > .stage-pane.mode-files .pane-split { height: 100% !important; }
+.grid > .stage-pane.mode-files .pane-files.is-hidden { display: flex !important; }
