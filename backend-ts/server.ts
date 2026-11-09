@@ -1823,6 +1823,11 @@ async function runMode(params: {
 
   // ───────── Team（团队）与 Router（调度）是两种模式，提示词与产出都不一样 ─────────
   const others = members.filter((m) => m.id !== host.id)
+  // ★ 本轮开始时刻（2026-11-09）
+  //   用来判断"用户是不是在这一轮开始之后点了终止"。
+  //   以前 stop 只打断当前那一次模型调用，任务图会接着派下一个 →
+  //   用户看到"点了终止，后台还在写文件"。
+  const roundStartedAt = Date.now()
   // ★ 名册里带上"身份"（2026-11-09）
   //
   // 以前只写「名字（角色名）」。但成员现在可以不选身份卡，
@@ -2317,6 +2322,13 @@ async function runMode(params: {
     // 整个等待时间就被乘上去了。4 个成员的组正好能一次跑完。
     concurrency: Number(process.env.AT_TASK_CONCURRENCY ?? 4),
     call: (owner, ask, persist, busy) => {
+      // ★ 每派一个任务前先看"用户是不是已经按了终止"（2026-11-09）
+      //   以前 stop 只打断正在跑的那一次调用，任务图会继续派下一个，
+      //   于是界面看着"停止了"，后台还在写文件、还在花钱。
+      if (stopRequestedSince(gid, roundStartedAt)) {
+        runTrace(`task-skip-stopped ${owner}`)
+        return Promise.resolve({ text: '', ok: false, error: '已被用户终止' })
+      }
       const m = members.find((x) => x.name === owner) ?? host
       // ★ 网关故障转移：原负责人（owner）的网关挂了时，换一个还活着的成员顶上。
       //
@@ -2745,6 +2757,32 @@ async function runMode(params: {
     } catch {
       /* ignore */
     }
+  }
+
+  // ★ 用户中途点了终止 → 不再跑自动启动、不再调收口模型（2026-11-09）
+  //   以前 stop 之后任务图照样往下走，最后还会自动起服务 + 花一次收口调用，
+  //   用户看到的就是"点了终止，后台还在动"。
+  if (stopRequestedSince(gid, roundStartedAt)) {
+    const doneCount = outcomes.filter((o) => o.ok).length
+    runTrace(`work-mode stopped-by-user done=${doneCount}/${outcomes.length}`)
+    try {
+      insertMessage(
+        gid,
+        2,
+        host.id,
+        host.name,
+        `已按你的要求停止。这一轮完成 ${doneCount}/${outcomes.length} 个任务，` +
+          `已完成的部分都保留在工作区和工单里；回复「继续」可以从断点接着干。`,
+      )
+    } catch {
+      /* ignore */
+    }
+    try {
+      settleOpenRuns(gid, '用户终止')
+    } catch {
+      /* ignore */
+    }
+    return { replies: [], mode }
   }
 
   // ★ 全部通过后，自动把项目跑起来给用户看（2026-11-08 用户要求）
