@@ -6229,25 +6229,6 @@ const handlers: Record<string, Handler> = {
     //   现在：让负责人用 shell 工具真的把项目跑起来（装依赖 → 启动 → 报地址）。
     if (/^(运行|run|\/run)\s*$/i.test(text.trim())) {
       insertMessage(gid, 1, null, null, text)
-      // ★ 立刻回执（2026-11-09）
-      //   负责人要探索项目、装依赖、起服务，全程好几分钟且中途没有文字输出。
-      //   不先给一句"收到了"，用户看到的就是"发出去了，一点反应都没有"。
-      try {
-        if (rt(gid).busy) {
-          insertMessage(
-            gid,
-            2,
-            null,
-            '系统',
-            '上一轮还在跑（可能是「运行」或派活），先等它结束，或者点停止再重试。',
-          )
-          return { ok: true, ran: false, busy: true }
-        }
-        // 不再往聊天区塞"收到…"（2026-11-09 用户嫌难看）：
-        // 运行进度看「终端」面板（有进程 + 地址 + 日志），完成后浏览器会自动打开。
-      } catch {
-        /* 回执失败不影响主流程 */
-      }
       const hostRow0 = db
         .prepare('SELECT host_agent_id AS host FROM groups WHERE id=?1')
         .get(gid) as { host?: string | null } | undefined
@@ -6264,6 +6245,21 @@ const handlers: Record<string, Handler> = {
         insertMessage(gid, 2, null, '系统', '这个会话还没有负责人，先在团队里指定一个。')
         return { ok: true, ran: false }
       }
+      // ★ 由**负责人**说这句（2026-11-09 用户要求）
+      //   以前是「系 系统」气泡，看着像多了一个假成员。
+      //   现在挂负责人的身份说话，语气也像人话；仍然是即时回执，不额外调用模型。
+      const sayHost = (body: string) => {
+        try {
+          insertMessage(gid, 2, hostAgent.id, hostAgent.name, body)
+        } catch {
+          /* ignore */
+        }
+      }
+      if (rt(gid).busy) {
+        sayHost('上一轮还在跑（可能是上次的运行或派活还没结束），等它结束，或者点停止再重试。')
+        return { ok: true, ran: false, busy: true }
+      }
+      sayHost('系统正在运行中 —— 我先看依赖，再把前后端起起来；起来后我把访问地址发你。')
       // ★ api_key 在库里是 DPAPI 加密的，必须走 agentKeys 解密，
       //   直接塞密文会被网关判"Key 无效"（2026-11-08 实测）
       try {
@@ -6287,17 +6283,23 @@ const handlers: Record<string, Handler> = {
       try {
         const r = await handlers.fileRun({ path: wsDir })
         const items = (r?.items || []) as Array<{ label?: string; url?: string }>
-        // 成功也不再往聊天区发「系统」消息（2026-11-09 用户嫌难看）：
-        // 运行的进程与访问地址都在「终端」面板里，浏览器也会自动打开。
-        // 只有失败才留一条，否则用户不知道"点了没反应"是失败还是没执行。
-        if (!r?.ok) {
-          insertMessage(gid, 2, null, '系统', `启动失败：${r?.error ?? '未知原因'}`)
+        if (r?.ok) {
+          // 成功：由负责人报一句结果（带地址），比「系统」气泡自然
+          const addr = items.map((x) => String(x.url ?? '').trim()).filter(Boolean)[0] ?? ''
+          const labels = items.map((x) => x.label ?? '').filter(Boolean).join('、')
+          sayHost(
+            addr
+              ? `已经跑起来了：${addr}${labels ? `（${labels}）` : ''}。浏览器应该已经自动打开。`
+              : `已经把进程起好了${labels ? `：${labels}` : ''}，地址一出来我就用浏览器打开。`,
+          )
+        } else {
+          sayHost(`启动失败了：${r?.error ?? '未知原因'}。产物在工作区里，可以改完再点运行。`)
         }
         runTrace(`run-cmd ${r?.ok ? 'ok' : 'fail'} ${items.length}`)
         return { ok: true, ran: !!r?.ok, result: r }
       } catch (e) {
         const msg = String((e as Error)?.message ?? e)
-        insertMessage(gid, 2, null, '系统', `启动失败：${msg}`)
+        sayHost(`启动失败了：${msg}`)
         return { ok: false, error: msg }
       }
     }
