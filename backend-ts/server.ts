@@ -1887,6 +1887,8 @@ async function runMode(params: {
   const planPrompt =
     `你是本会话的负责人，现在是【工作模式】。用户说：${text}\n\n` +
     `团队成员：${roster}\n` +
+    `${projectSkillBlock(gid)}` +
+    `\n` +
     `（括号里是每个人的角色标签，派活时 \`to\` 可以直接写标签，例如"后端"、"测试"。` +
     `标着"未打标签"的人，派给他的任务要在 ask 里写清具体要求和产出。\n` +
     `工作模式的要求：\n` +
@@ -3776,6 +3778,50 @@ function tagOf(gid: string, agentId: string): string {
     if (hit) return String(hit.Name ?? hit.name ?? '').trim()
   }
   return raw
+}
+
+/**
+ * 项目技能块（2026-11-09 标签制）
+ *
+ * 团队级技能：单选，只发给**负责人**（它据此定规范、把要点写进契约）。
+ * 成员看不到技能正文 —— 他们看契约。
+ *
+ * 来源：groups.project_skill 存技能名，正文从 ~/.dsh/skills/<name>/SKILL.md 读。
+ */
+function projectSkillBlock(gid: string, cap = 6000): string {
+  if (!db) return ''
+  let name = ''
+  try {
+    const row = db.prepare('SELECT COALESCE(project_skill,\'\') AS s FROM groups WHERE id=?1').get(gid) as
+      | { s?: string }
+      | undefined
+    name = String(row?.s ?? '').trim()
+  } catch {
+    return ''
+  }
+  if (!name) return ''
+  // 支持逗号分隔的多个技能名（虽然是单选，但留个余量）
+  const names = name
+    .split(/[,，、\s]+/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+  if (!names.length) return ''
+  const home = String(process.env.USERPROFILE ?? process.env.HOME ?? '').trim()
+  if (!home) return ''
+  const root = resolvePath(home, '.dsh', 'skills')
+  const blocks: string[] = []
+  for (const n of names) {
+    const p = resolvePath(root, n, 'SKILL.md')
+    try {
+      if (!existsSync(p)) continue
+      const text = readFileSync(p, 'utf8')
+      const body = text.length > cap ? `${text.slice(0, cap)}\n…（技能过长已截断）` : text
+      blocks.push(`【项目技能：${n}】\n${body}`)
+    } catch {
+      /* 读不到就跳过 */
+    }
+  }
+  return blocks.length ? `\n\n${blocks.join('\n\n')}` : ''
 }
 
 function identityOf(gid: string, agentId: string): MemberCard | null {
@@ -9438,40 +9484,73 @@ const handlers: Record<string, Handler> = {
   },
 
   /** 真正删除一个会话/团队：关系、消息、工单、记忆、会话库文件全部清掉 */
+  /**
+   * 彻底删除一个分组（2026-11-09 重写：级联清理）
+   *
+   * 以前只删 messages/group_agents/tickets/team_runs + groups 本体，
+   * 于是留下大量孤儿：work_runs、work_run_items、memory_pool、board_tasks、
+   * board_msgs、team_bindings、ticket_events；删壳子时子团队还会变成
+   * template_id 指向空气的野群。实测清一次团队就能翻出 28+83 行孤儿。
+   */
   deleteGroup: (body) => {
     if (!db) throw new Error('数据库不可用')
     const gid = String(body.groupId ?? '')
     if (!gid) throw new Error('groupId 为空')
-    // 先清会话库（文件 + 缓存句柄），再删主子表
-    let purged = 0
+
+    // 收集：自己 + 所有子团队（template_id 指向自己的）
+    const ids = new Set<string>([gid])
     try {
-      purged = purgeConvStore(gid)
+      const kids = db.prepare('SELECT id FROM groups WHERE template_id = ?1').all(gid) as Array<{ id: string }>
+      for (const k of kids) ids.add(String(k.id))
     } catch {
-      /* 老库可能没有 tickets 表 */
+      /* 老库没有 template_id 列 */
     }
-    for (const sql of [
-      'DELETE FROM messages WHERE group_id = ?1',
-      'DELETE FROM group_agents WHERE group_id = ?1',
-      'DELETE FROM tickets WHERE gid = ?1',
-      'DELETE FROM team_runs WHERE gid = ?1',
-    ]) {
+
+    let purged = 0
+    const del = (sql: string, ...args: unknown[]) => {
       try {
-        purged += Number(db.prepare(sql).run(gid).changes ?? 0)
+        purged += Number(db!.prepare(sql).run(...(args as never[])).changes ?? 0)
       } catch {
-        /* 表可能不存在 */
+        /* 表/列可能不存在 */
       }
     }
-    try {
-      db.prepare('DELETE FROM memory_pool WHERE gid = ?1').run(gid)
-    } catch {
-      /* 老库没有记忆池表 */
+
+    for (const id of ids) {
+      try {
+        purged += purgeConvStore(id)
+      } catch {
+        /* 会话库可能不存在 */
+      }
+      // 运行账本（先子后父）
+      del('DELETE FROM work_run_items WHERE run_id IN (SELECT id FROM work_runs WHERE gid = ?1)', id)
+      del('DELETE FROM work_runs WHERE gid = ?1', id)
+      del('DELETE FROM team_run_items WHERE run_id IN (SELECT id FROM team_runs WHERE gid = ?1)', id)
+      del('DELETE FROM team_runs WHERE gid = ?1', id)
+      // 工单（先事件后主表）
+      del('DELETE FROM ticket_events WHERE ticket_id IN (SELECT id FROM tickets WHERE gid = ?1)', id)
+      del('DELETE FROM tickets WHERE gid = ?1', id)
+      // 记忆 / 看板 / 总线 / 绑定
+      del('DELETE FROM memory_pool WHERE gid = ?1', id)
+      del('DELETE FROM board_tasks WHERE gid = ?1', id)
+      del('DELETE FROM board_msgs WHERE gid = ?1', id)
+      del('DELETE FROM team_bindings WHERE team_id = ?1', id)
+      // 成员与消息
+      del('DELETE FROM messages WHERE group_id = ?1', id)
+      del('DELETE FROM group_agents WHERE group_id = ?1', id)
+      // 这个分组的设置项（权限、当前会话标记等）
+      del('DELETE FROM settings WHERE key = ?1', `perm.${id}`)
+      del('DELETE FROM groups WHERE id = ?1', id)
     }
-    db.prepare('DELETE FROM groups WHERE id = ?1').run(gid)
+
     if (String(setting('current.group') ?? '') === gid) {
-      db.prepare("DELETE FROM settings WHERE key='current.group'").run()
+      try {
+        db.prepare("DELETE FROM settings WHERE key='current.group'").run()
+      } catch {
+        /* ignore */
+      }
     }
-    auditLog('deleteGroup', `gid=${gid} purged=${purged}`)
-    return { ok: true, id: gid, purged }
+    auditLog('deleteGroup', `gid=${gid} cascade=${ids.size} purged=${purged}`)
+    return { ok: true, id: gid, purged, cascade: ids.size }
   },
 
   restoreGroup: (body) => {
