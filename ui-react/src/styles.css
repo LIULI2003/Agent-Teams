@@ -14657,3 +14657,16 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 /* 终端初始化失败时的降级提示 */
 .pty-fail { padding: 20px 16px; color: var(--subtle); font-size: 12.5px; line-height: 1.7; }
 .pty-fail .pty-fail-msg { margin-top: 6px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; color: #b91c1c; word-break: break-all; }
+
+/* 代码区可单独关闭（2026-11-10）：关掉后只剩文件区，文件区仍贴最右、位置不变。
+   面板同时收窄到文件区宽度，聊天区吃掉腾出的空间。 */
+.stage-pane .pane-code.is-hidden,
+.stage-pane .pane-splitter.is-hidden {
+  display: none;
+}
+.grid > .stage-pane.code-closed {
+  flex: 0 0 260px;
+  width: 260px;
+  min-width: 260px;
+  max-width: 260px;
+}

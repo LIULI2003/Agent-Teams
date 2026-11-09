@@ -4628,6 +4628,13 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
             <FpIcon kind="dag" size={16} />
           </button>
           <button
+            className={"icon-btn fp-btn" + (codeOpen ? "" : " on")}
+            title={codeOpen ? "关闭代码区域" : "打开代码区域"}
+            onClick={() => onToggleCode && onToggleCode()}
+          >
+            <FpIcon kind="code" size={16} />
+          </button>
+          <button
             className={"icon-btn fp-btn" + (termOpen ? " on" : "")}
             title={termOpen ? "收起终端" : "在下方打开终端"}
             onClick={() => onToggleTerm && onToggleTerm()}
@@ -7628,6 +7635,7 @@ function App() {
   const [showFiles, setShowFiles] = useState(false);
   const [showTeam, setShowTeam] = useState(false);
   const [showIdentity, setShowIdentity] = useState(false); // 身份库独立面板
+  const [codeOpen, setCodeOpen] = useState(true);     // 代码区域是否展开
   const [filesOpen, setFilesOpen] = useState(true);   // 文件区域是否展开
   const [dockTerm, setDockTerm] = useState(false);           // 终端（贴文件/代码区下方）
   const [stagePane, setStagePane] = useState(null); // 主区右侧面板："files" | "code" | null
@@ -8885,7 +8893,7 @@ function App() {
             {/* 右侧面板：文件 / 代码。关闭时用等宽占位，保证聊天区宽度不变、间距为 0 */}
             {!stagePane ? <div className="stage-pane-spacer" aria-hidden="true" /> : null}
             {stagePane ? (
-              <div className={"stage-pane mode-" + stagePane}>
+              <div className={"stage-pane mode-" + stagePane + (codeOpen ? "" : " code-closed")}>
                 {stagePane === "board" ? (
                   // ★ 任务流程图 + 进度（2026-11-09）：不是看板，是独立的任务流程进度图
                   <div className="pane-board">
@@ -8897,7 +8905,7 @@ function App() {
                 ) : (
                   <>
                 <div className="pane-split">
-                  <div className="pane-code">
+                  <div className={"pane-code" + (codeOpen ? "" : " is-hidden")}>
                     <div className="code-tabs">
                       {codeTabs.map((t) => (
                         <button
@@ -8959,7 +8967,7 @@ function App() {
     />
                   </div>
                   <div
-                    className="pane-splitter"
+                    className={"pane-splitter" + (codeOpen ? "" : " is-hidden")}
                     ref={splitterRef}
                     title="拖动调整代码区与文件区的宽度"
                   />
@@ -8980,9 +8988,9 @@ function App() {
             ts.some((t) => t.path === f.path) ? ts.map((t) => (t.path === f.path ? f : t)) : [...ts, f],
           );
         }}
-        onToggleCode={() => setStagePane((v) => (v === "code" ? "files" : "code"))}
+        onToggleCode={() => setCodeOpen((v) => !v)}
         onToggleBoard={() => setStagePane((v) => (v === "board" ? null : "board"))}
-        codeOpen={stagePane === "code"}
+        codeOpen={codeOpen}
         boardOpen={stagePane === "board"}
         filesOpen={filesOpen}
         onToggleFiles={() => setFilesOpen((v) => !v)}
