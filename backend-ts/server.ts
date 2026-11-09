@@ -558,6 +558,16 @@ function resolveExecutable(cmd: string): string | null {
 /** 当前在跑的调用（用于 stop 打断）：gid → 一组 kill 函数 */
 const ACTIVE_RUNS = new Map<string, Set<() => void>>()
 
+/** 最近一次"停止"的时间戳：gid → ms（2026-11-09）
+ *  用途：终止不只是杀当前这次调用，还要让**重试逻辑**知道别再来一轮。 */
+const LAST_STOP = new Map<string, number>()
+
+/** 这次调用开始之后，用户有没有点过终止？ */
+function stopRequestedSince(gid: string, sinceMs: number): boolean {
+  const t = LAST_STOP.get(gid)
+  return typeof t === 'number' && t >= sinceMs
+}
+
 /** 登记一个可打断的调用，返回注销函数 */
 function registerRun(gid: string, kill: () => void): () => void {
   let set = ACTIVE_RUNS.get(gid)
@@ -5240,6 +5250,23 @@ async function callMember(
         },
       })
       if (!ip.ok) {
+        // ★ 用户已经点过终止 → 不要再自动重试（2026-11-09）
+        //   实测：kimi 连续空返回，代码每 20~40 秒自动重试一次，
+        //   用户点了终止之后仍在继续，看起来"终止无效"。
+        if (stopRequestedSince(gid, startedAt)) {
+          runTrace(`inproc-retry-skipped ${member.name}（已终止）`)
+          return {
+            agent: member.name,
+            agentId: member.id,
+            text: acc,
+            ok: false,
+            elapsedMs: Date.now() - startedAt,
+            firstTextMs: null,
+            channel: 'inproc',
+            error: '已被用户终止',
+            rawError: 'stopped-by-user',
+          }
+        }
         runTrace(`inproc-retry ${member.name} ${String(ip.error ?? '').slice(0, 80)}`)
         ip = await inprocTurn({
           agentId: member.id,
@@ -7148,6 +7175,11 @@ const handlers: Record<string, Handler> = {
   stop: (body) => {
     const gid = currentGroupId(body)
     if (!gid) return { ok: false, note: '当前没有在跑的引擎进程' }
+    // ★ 记下"这一刻被叫停了"（2026-11-09）
+    //   只 kill 当前这一次调用是不够的：失败后代码会自动重试一次，
+    //   重试又会起一轮全新调用 → 用户看到"点了终止，它还在继续跑"。
+    //   这里留一个时间戳，让后续的重试/循环能看见"已经叫停了"。
+    LAST_STOP.set(gid, Date.now())
     killActiveRuns(gid)
     const r = rt(gid)
     r.busy = false
