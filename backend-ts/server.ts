@@ -3299,6 +3299,24 @@ function condenseLog(text: string, maxChars = 800): string {
  *   ② 给每个现有分组补一条绑定（幂等）
  *   ③ 暴露 bindingIdOf()，后续步骤切键时用它
  */
+/**
+ * 给 groups 补 project_skill 列（2026-11-09 标签制）
+ * 团队级技能：单选、只发给负责人（它用来定规范、写契约）。
+ */
+function ensureProjectSkillColumn(): void {
+  if (!db) return
+  try {
+    const cols = new Set(
+      (db.prepare('PRAGMA table_info(groups)').all() as Array<{ name?: string }>).map((r) => String(r.name ?? '')),
+    )
+    if (!cols.has('project_skill')) {
+      db.exec("ALTER TABLE groups ADD COLUMN project_skill TEXT DEFAULT ''")
+    }
+  } catch {
+    /* 列已存在或表被锁：都不能影响主流程 */
+  }
+}
+
 function ensureBindingTable(): void {
   if (!db) return
   try {
@@ -6997,7 +7015,13 @@ const handlers: Record<string, Handler> = {
   },
 
 
-  /** 建团队：kind='work'，成员带身份卡（role=cardId），必须至少一人有卡 */
+  /**
+   * 建团队（2026-11-09 标签制）
+   *
+   * 成员不再绑身份卡，改为带一个**标签**（后端/前端/测试/负责人…）。
+   * 兼容老调用：如果只传了 cardId，就把那张卡的名字当标签。
+   * 负责人：body.hostAgentId 优先；否则"标签含负责人"的那个；再否则第一个成员。
+   */
   createTeam: async (body) => {
     if (!db) throw new Error('数据库不可用')
     const ws = String(body.workspacePath ?? '').trim()
@@ -7009,21 +7033,29 @@ const handlers: Record<string, Handler> = {
     const mode = normalizeMode(modeRaw)
     const members = Array.isArray(body.members) ? (body.members as Array<Record<string, unknown>>) : []
     if (members.length === 0) throw new Error('至少选择一个成员')
-    if (!members.some((m) => String(m.cardId ?? '').trim() !== '')) {
-      // 只需要一张卡：拿到卡的那个人当负责人，其余成员可以不选卡。
-      // （成员不再接收身份卡与技能，见 2026-11-09 的 withIdentity 改动）
-      throw new Error('至少给负责人选一张身份卡（其余成员可以不选）')
+
+    // 统一成 { agentId, tag }
+    const pickTag = (m: Record<string, unknown>): string => {
+      const t = String(m.tag ?? '').trim()
+      if (t) return t
+      const cid = String(m.cardId ?? '').trim()
+      if (!cid) return ''
+      const card = loadCards().find((c) => String(c.Id ?? c.id ?? '') === cid)
+      return String(card?.Name ?? card?.name ?? '').trim()
     }
-    // ★ 一个团队里，同一种身份卡（=角色标签）只能给一个人（2026-11-09 用户约定）
-    //   标签是"派活时找谁"的唯一依据，同一个标签挂两个人就没法判断该派给谁。
-    {
-      const cardIds = members.map((m) => String(m.cardId ?? '').trim()).filter(Boolean)
-      const seen = new Set<string>()
-      for (const cid of cardIds) {
-        if (seen.has(cid)) throw new Error('同一种身份卡（角色标签）只能给团队里的一个人')
-        seen.add(cid)
-      }
+    const list = members
+      .map((m) => ({ agentId: String(m.agentId ?? '').trim(), tag: pickTag(m) }))
+      .filter((m) => m.agentId)
+
+    // 标签不能重复（一个标签只能对应一个人，派活才有唯一解）
+    const seen = new Set<string>()
+    for (const m of list) {
+      if (!m.tag) continue
+      const key = m.tag.toLowerCase()
+      if (seen.has(key)) throw new Error(`标签「${m.tag}」重复了：一个标签只能对应一个人`)
+      seen.add(key)
     }
+
     if (ws && !(existsSync(ws) && statSync(ws).isDirectory())) {
       try {
         mkdirSync(ws, { recursive: true })
@@ -7032,27 +7064,22 @@ const handlers: Record<string, Handler> = {
       }
     }
     const id = newId()
-    // ★ 第一个"有身份卡"的成员 = 负责人（2026-11-09）
-    //   以前这里写死 NULL，新建团队的 host_agent_id 一直是空的，
-    //   结果进工作模式时找不到负责人。现在用"谁有卡谁是指挥"来定，
-    //   也让"只给负责人发卡"这种用法天然成立。
+    const wantHost = String(body.hostAgentId ?? '').trim()
     const hostAgentId =
-      String((members.find((m) => String(m.cardId ?? '').trim() !== '') ?? {}).agentId ?? '').trim() || null
+      (wantHost && list.some((m) => m.agentId === wantHost) ? wantHost : '') ||
+      list.find((m) => /负责人|产品|PM|lead/i.test(m.tag))?.agentId ||
+      list[0]?.agentId ||
+      null
     db.prepare(
-      `INSERT INTO groups (id, name, description, group_system_prompt, created_at, mode, host_agent_id, kind, workspace_path, avatar)
-       VALUES (?1, ?2, '', ?3, ?4, ?5, ?6, 'work', ?7, ?8)`,
-    ).run(id, name, prompt, stampIso(), mode, hostAgentId, ws, avatar)
+      `INSERT INTO groups (id, name, description, group_system_prompt, created_at, mode, host_agent_id, kind, workspace_path, avatar, project_skill)
+       VALUES (?1, ?2, '', ?3, ?4, ?5, ?6, 'work', ?7, ?8, ?9)`,
+    ).run(id, name, prompt, stampIso(), mode, hostAgentId, ws, avatar, String(body.projectSkill ?? '').trim() || null)
 
     const ins = db.prepare(
       'INSERT OR REPLACE INTO group_agents (group_id, agent_id, muted, nickname, role) VALUES (?1, ?2, 0, NULL, ?3)',
     )
-    for (const m of members) {
-      const aid = String(m.agentId ?? '')
-      const card = String(m.cardId ?? '')
-      if (!aid) continue
-      ins.run(id, aid, card)
-    }
-    return { ok: true, id }
+    for (const m of list) ins.run(id, m.agentId, m.tag)
+    return { ok: true, id, host: hostAgentId }
   },
 
   /** 存团队设置：mode（主团队会下发给子团队）/ roles / host；不动成员列表 */
@@ -9685,6 +9712,12 @@ server.listen(PORT, '127.0.0.1', () => {
     ensureBindingTable()
   } catch (e) {
     console.warn('[binding] 初始化失败：', String((e as Error)?.message ?? e))
+  }
+  // 团队级技能列（标签制）
+  try {
+    ensureProjectSkillColumn()
+  } catch (e) {
+    console.warn('[skill] 初始化失败：', String((e as Error)?.message ?? e))
   }
   console.log(
     `[ts-backend] listening ${PORT} | node=${process.versions.node} | db=${db ? 'ok' : 'missing'}`,
