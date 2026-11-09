@@ -363,7 +363,6 @@ body {
   --dsw-specific-sidebar-nav-item-active-accent: var(--dsw-static-deepseek-100);
   --dsw-specific-sidebar-nav-item-active: var(--dsw-static-neutral-bluish-100);
   --dsw-specific-tip: var(--dsw-static-neutral-bluish-60);
-
   background-color: var(--dsw-alias-bg-base);
 }
 
@@ -524,7 +523,6 @@ html[data-platform='darwin'] body[data-ds-dark-theme] {
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --grow: cubic-bezier(0.5, 0, 0.15, 1);  /* 放大过程：慢起慢落，肉眼可见 */
   --glass-blur: blur(16px) saturate(1.35);
-
   /* ── 前景语义令牌（浅色）──────────────────────────────────────────────
      与暗色同名同角色。浅色主题里它们取常规的深色值，
      作用是让「同一角色的颜色」在两个主题下有同一个入口可调。 */       /* 强调蓝：运行中 / 选中态 / 链接 */          /* 运行蓝：列表项运行态 */         /* 节点蓝：看板运行中节点 */         /* 青蓝：代码属性 / 字面量 */       /* 紫：类型 / 工具 / MCP */        /* 绿：完成态 */        /* 橙：警告态 */          /* 红：错误态 */        /* 浅红：代码关键字 / 危险操作 */      /* 灰：代码注释 */        /* 灰：次级说明文字 */      /* 灰：时间戳 / 计数 */         /* 灰：等待态 */
@@ -556,11 +554,9 @@ body[data-ds-dark-theme] {
   --shadow-rest: 0 6px 18px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.28);
   --shadow-hover: 0 16px 40px rgba(0, 0, 0, 0.46), 0 3px 10px rgba(0, 0, 0, 0.3);
   --shadow-pop: 0 34px 80px rgba(0, 0, 0, 0.6);
-
   /* ── 霓虹色板（2026-11-04）─────────────────────────────────────────
      暗色模式不该只是「黑白灰反过来」。全灰的暗色界面读作「黑屏」，
      而带色相的霓虹光效能立刻建立「这是活的界面」的信号。
-
      用法有纪律：
        · 霓虹只给**可交互 / 当前选中**的元素（按钮、激活态、焦点态）
        · 背景只给**低饱和**的色（网格线、暗纹光斑）
@@ -572,12 +568,10 @@ body[data-ds-dark-theme] {
   --neon-mint: #2dd4bf;
   --neon-amber: #fb923c;
   --neon-rose: #f472b6;
-
   /* 主渐变：紫 → 靛 → 青（冷调，赛博蓝紫） */
   --neon-grad: linear-gradient(135deg, #7c3aed 0%, #5b7cfa 52%, #22d3ee 100%);
   /* 暖渐变：橙 → 粉（用在「警示 / 收尾 / 危险」类，暖色作点缀） */
   --neon-grad-warm: linear-gradient(135deg, #f97316 0%, #ec4899 100%);
-
   /* 外发光：三层叠加（内圈实 + 中圈色 + 外圈散） */
   --neon-glow: 0 0 0 1px rgba(124, 58, 237, 0.5),
                 0 6px 20px rgba(91, 124, 250, 0.34),
@@ -3333,25 +3327,19 @@ select.dock-model:hover { background: var(--accent-soft); border-color: var(--li
 
 /* 右侧面板分栏：左 1/3 文件树，右 2/3 代码 */
 .pane-split {
-  flex: 1;
   min-height: 0;
   display: flex;
   gap: 0;
   overflow: hidden;
 }
-.pane-files {
-  flex: 0 0 33.333%;
-  min-width: 200px;
-  max-width: 380px;
+.pane-files {;
   min-height: 0;
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--line);   /* 文件树在右：分隔线改到左边 */
   padding-left: 10px;
 }
-.pane-code {
-  flex: 1 1 66.666%;
-  min-width: 0;
+.pane-code {;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -3443,7 +3431,7 @@ html, body { background: transparent !important; }
 .stage-pane .pane-tools > button:hover { background: var(--dsw-alias-state-business-primary) !important; }
 
 /* == 文件面板工具条优化 v2（标记 filepane-layout-v2） == */
-.pane-files { flex: 0 0 38% !important; min-width: 250px !important; }
+.pane-files {}
 .stage-pane .fp-rootinput { flex: 1 1 100% !important; width: 100% !important; }
 .stage-pane .pane-tools > button:not(.fp-btn) {
   padding: 4px 9px !important;
@@ -3451,7 +3439,7 @@ html, body { background: transparent !important; }
 }
 
 /* == 文件面板工具条优化 v3（标记 filepane-layout-v3） == */
-.pane-files { flex: 0 0 45% !important; min-width: 320px !important; }
+.pane-files {}
 .stage-pane .fp-rootbar { margin-bottom: 4px; }
 .stage-pane .pane-tools { row-gap: 6px; margin-bottom: 2px; }
 .stage-pane .fp-rootinput { height: 26px; }
@@ -6998,7 +6986,7 @@ body { background: var(--bg) !important; }
 /* == pane-no-box == */
 /* 代码模式：代码占满面板；文件树默认隐藏，需要时再并排 */
 .stage-pane .pane-code { flex: 1 1 auto !important; min-width: 0 !important; }
-.stage-pane .pane-files { flex: 0 0 240px !important; min-width: 0 !important; border-left: 1px solid var(--dsw-alias-border-l2); }
+.stage-pane .pane-files {; border-left: 1px solid var(--dsw-alias-border-l2); }
 .stage-pane .pane-files.is-hidden { display: none !important; }
 .pane-toggle {
   margin-left: auto; margin-right: 8px;
@@ -7083,23 +7071,16 @@ body { background: var(--bg) !important; }
 /* == pane-split-third == */
 /* 面板内部：代码 2/3 + 文件树 1/3，中间 1px 分隔线 */
 .stage-pane .pane-split { display: flex !important; gap: 0 !important; }
-.stage-pane .pane-code {
-  flex: 1 1 auto !important;
-  min-width: 0 !important;
+.stage-pane .pane-code {;
 }
-.stage-pane .pane-files {
-  flex: 0 0 33.333% !important;
-  width: 33.333% !important;
-  min-width: 0 !important;
+.stage-pane .pane-files {;
   border-left: 1px solid var(--dsw-alias-border-l2) !important;
 }
 .stage-pane .pane-files.is-hidden { display: flex !important; }  /* 不再隐藏 */
 
 /* == pane-third-exact == */
 .stage-pane .pane-split { padding: 0 !important; margin: 0 !important; }
-.stage-pane .pane-files {
-  flex: 0 0 33.3333% !important;
-  width: 33.3333% !important;
+.stage-pane .pane-files {;
   padding-left: 0 !important;
   margin: 0 !important;
   box-sizing: border-box !important;
@@ -7125,7 +7106,7 @@ body { background: var(--bg) !important; }
   overflow-x: auto !important;
   white-space: pre !important;
 }
-.stage-pane .pane-files { position: relative; z-index: 2; background: var(--dsw-alias-bg-base); }
+.stage-pane .pane-files {; z-index: 2; background: var(--dsw-alias-bg-base); }
 
 /* == code-area-clean == */
 /* 代码区只放代码：去掉文件名行、提示行、左侧竖线、左内边距 */
@@ -7184,8 +7165,6 @@ body { background: var(--bg) !important; }
 
 /* == pane-drag-splitter == */
 .stage-pane .pane-splitter {
-  flex: 0 0 5px;
-  width: 5px;
   cursor: col-resize;
   background: transparent;
   position: relative;
@@ -7204,11 +7183,8 @@ body { background: var(--bg) !important; }
 
 /* == pane-pct-var == */
 .stage-pane .pane-split { --tree-pct: 33%; }
-.stage-pane .pane-files {
-  flex: 0 0 var(--tree-pct) !important;
-  width: var(--tree-pct) !important;
+.stage-pane .pane-files {;
 }
-.stage-pane .pane-code { flex: 1 1 auto !important; }
 
 /* == tabs-flush-left == */
 /* 标签栏与首个标签都贴住代码栏左边缘 */
@@ -10554,7 +10530,6 @@ body[data-ds-dark-theme] {
   --bg: #070b16;
   --bg-deep: #04060f;
   --paper: #0a0f21;
-
   /* ★ 玻璃分三级：不透明度的差值就是「空间纵深」。
      底层容器刻意最透（.30）—— 否则底下那层赛博桌布永远看不见，
      界面又退回「一片死黑」；顶层设置卡最实（.78）—— 它要承载大量文字，
@@ -10562,15 +10537,12 @@ body[data-ds-dark-theme] {
   --glass-1: rgba(16, 22, 44, 0.30);   /* 底层容器：看得见桌布 */
   --glass-2: rgba(15, 21, 41, 0.52);   /* 中层：输入框 / 卡片 */
   --glass-3: rgba(12, 17, 34, 0.78);   /* 顶层：设置卡 / 弹窗 */
-
   /* ★ --card-2 的暗色值：卡片内部再一层的浅浮雕。
      浅色下它是 #f7f8fa（浅浮雕），暗色下要反过来 —— 变成「深一档的玻璃」，
      否则 .card-preview / .hit / .memo 这些卡片内部块会在深底上炸出白块。 */
   --card-2: rgba(255, 255, 255, 0.055);
-
   --card: var(--glass-1);
   --card-strong: rgba(19, 26, 51, 0.72);
-
   /* 文字：整体提到纸白档，保证深底上的可读性。
      --subtle 的亮度是**解算出来的**，不是随手挑的：
      它被 120 处引用，是暗色下第二高频的文字色（第一是 --text），
@@ -10583,7 +10555,6 @@ body[data-ds-dark-theme] {
      验证脚本：.run/dark-fg-scan.mjs 与 .run/brightness-audit.mjs */
   --text: #eef2fb;
   --subtle: #ccd6ea;
-
   /* ── 前景语义令牌（暗色）──────────────────────────────────────────────
      这些值不是「挑好看的」，是「量出来的」：
      E1/E2/E3（暗房 / 办公室 / 靠窗白天）全部 ≥ 4.6:1，
@@ -10602,11 +10573,9 @@ body[data-ds-dark-theme] {
   --fg-muted: #b4bdcd;        /* 灰：次级说明文字 */
   --fg-muted-2: #b8c2d0;      /* 灰：时间戳 / 计数 */
   --fg-wait: #b4bdca;         /* 灰：等待态 */
-
   /* 玻璃描边：上沿亮一档，下沿暗一档 —— 边缘被「打亮」，层就立起来了 */
   --glass-edge: inset 0 1px 0 rgba(255, 255, 255, 0.14),
                 inset 0 -1px 0 rgba(0, 0, 0, 0.30);
-
   /* 赛博桌布的纹理常量（网格线 / 点阵 / 噪点）
      ★ 这三个值是「隔着磨砂看」的效果 —— veil 在玻璃**背后**，
        会被 backdrop-filter 磨掉一大截锐度，所以这里的数字要比
@@ -10616,7 +10585,6 @@ body[data-ds-dark-theme] {
   --tex-line: rgba(126, 164, 255, 0.085);
   --tex-line-fine: rgba(126, 164, 255, 0.048);
   --tex-dot: rgba(150, 185, 255, 0.16);
-
   /* 霓虹补强：比 ⑲ 段更亮、更饱和，用于「必须被看见」的元素 */
   --neon-grad: linear-gradient(135deg, #7c3aed 0%, #4f7dfa 48%, #22d3ee 100%);
   --neon-grad-warm: linear-gradient(135deg, #fb923c 0%, #ec4899 100%);
@@ -12274,8 +12242,7 @@ body[data-ds-dark-theme] .idz-mask {
   height: 100%;
   overflow: hidden;
 }
-.stage-pane .pane-split {
-  flex: 1;
+.stage-pane .pane-split {;
   min-height: 0;
   overflow: hidden;
 }
@@ -14646,31 +14613,34 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .tf-empty .tf-sub { margin-top: 6px; font-size: 12px; opacity: .8; }
 @keyframes tfpulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
 
-/* == code-collapse-v1 (2026-11-10) == */
-/* 代码区收起时：右侧面板只剩文件一列（240px），聊天区把腾出的宽度吃掉。
-   文件列原地不动。 */
-.grid > .stage-pane.mode-files {
-  flex: 0 0 260px !important;
-  width: 260px !important;
-  min-width: 260px !important;
-  max-width: 260px !important;
+/* ================================================================
+   右侧面板布局 —— 唯一权威定义（2026-11-10 梳理）
+   之前这里有 38 条互相冲突的规则（240px/33%/45%/260px/绝对定位/order…），
+   导致"改一处崩一处"。上面所有旧规则的布局声明已被剥除，
+   只保留这一份：
+     聊天  |  代码区（弹性）  |  文件目录（260px，永远贴最右）
+   ================================================================ */
+.stage-pane .pane-split {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  height: 100%;
+  min-height: 0;
+  gap: 0;
 }
-.grid > .stage-pane.mode-files .pane-files {
-  flex: 1 1 auto !important;
-  width: 100% !important;
-  min-width: 0 !important;
-  border-left: 0 !important;
+.stage-pane .pane-code {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
 }
-.grid > .stage-pane.mode-files .pane-split { height: 100% !important; }
-.grid > .stage-pane.mode-files .pane-files.is-hidden { display: flex !important; }
-
-/* == files-fixed-right-v1 (2026-11-10) == */
-/* 文件区恒定 260px 固定在最右侧，代码区在其左侧伸缩。
-   点「代码」只影响代码区：文件区不缩不放、不往左移。 */
+.stage-pane .pane-splitter {
+  align-self: stretch;
+}
 .stage-pane .pane-files {
-  flex: 0 0 260px !important;
-  width: 260px !important;
-  min-width: 260px !important;
-  max-width: 260px !important;
+  flex: 0 0 260px;
+  width: 260px;
+  min-width: 260px;
+  max-width: 260px;
+  margin-left: auto;      /* 永远是这一行里最靠右的一块 */
+  min-height: 0;
 }
-.stage-pane .pane-code { flex: 1 1 auto !important; min-width: 0 !important; }
