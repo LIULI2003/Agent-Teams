@@ -1791,10 +1791,10 @@ async function runMode(params: {
     } catch {
       /* ignore */
     }
-    // 直接把续跑的任务当成"已经规划好"，走同一条执行路径
-    plannedTasksOverride = resumeState.tasks
-    resumeRunId = resumeState.runId
-    resumeRequest = resumeState.request || text
+    // ★ 续跑的任务清单在下面第 2007 行直接用（resumeState ? resumeState.tasks : ...）。
+    //   这里曾经有三行给未声明变量赋值（plannedTasksOverride / resumeRunId / resumeRequest），
+    //   ESM 严格模式下会抛 ReferenceError → 整个续跑在插入提示语之后立刻中断，
+    //   表现就是"点继续只回一句'还有 N 个任务没做完'，然后什么都不发生"（2026-11-09 定位）。
   } else if (isResumeIntent(text)) {
     // 没有可续跑的轮次 → 落回普通规划，但告诉用户一句，别让人干等
     try {
