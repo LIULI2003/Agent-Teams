@@ -9758,7 +9758,7 @@ const handlers: Record<string, Handler> = {
 
   groupPerm: (body) => {
     const gid = currentGroupId(body)
-    if (!gid) return { ok: false, mode: 'workspace-write', error: '还没有选中会话' }
+    if (!gid) return { ok: false, mode: DEFAULT_PERM, error: '还没有选中会话' }
     const key = `perm.${gid}`
     const mode = body.mode
     if (
@@ -9767,7 +9767,7 @@ const handlers: Record<string, Handler> = {
     ) {
       setSetting(key, mode)
     }
-    return { ok: true, mode: setting(key) ?? 'workspace-write' }
+    return { ok: true, mode: resolvedPerm(gid) }
   },
 
   ticketStatus: (body) => {
