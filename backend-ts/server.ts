@@ -1473,6 +1473,25 @@ function readContractBrief(workspace: string, candidates: string[]): string {
 }
 
 /**
+ * 用户是不是在"报一个错误"（2026-11-09）
+ *
+ * 报错和"做新功能"是两种活：报错必须**先读代码定位**再派活，
+ * 否则负责人只能凭空推演（实测 3547 字全是猜测，一个文件没读，最后什么也没修）。
+ */
+function looksLikeBugReport(text: string): boolean {
+  const t = String(text || '')
+  if (!t.trim()) return false
+  const hasSymptom =
+    /(报错|错误|失败|异常|崩溃|不工作|打不开|白屏|没反应|超时|堆栈|闪退|500|502|503|404|400|Exception|Error|Traceback|failed|crash)/i.test(
+      t,
+    )
+  if (!hasSymptom) return false
+  // 纯"做某功能"的需求里也会出现"失败"（比如"失败要提示"），用长度和结构排除一下
+  const looksLikeRequest = /(帮我|做一个|实现|开发|新建|搭建|加一个|加个|生成)/.test(t)
+  return !(looksLikeRequest && !/\n|：\s*\S|HTTP|报错|堆栈/i.test(t))
+}
+
+/**
  * 判断用户这句话是不是"接着干"的意思。
  *
  * 为什么需要识别：
@@ -2023,7 +2042,51 @@ async function runMode(params: {
     // 所以这里必须允许换人顶上。
     // 规划轮不应该长篇思考：把思考档位压到最低（只影响这一次调用）
     const planHost = { ...host, thinking: String(process.env.AT_PLAN_THINKING ?? 'low') }
-    const pt = await callWithFailover(planHost, planPrompt, false, true, planBudget)
+    // ★ 报错修复：先只读诊断，再规划（2026-11-09）
+    //
+    // 用户把一句报错（"请求失败：HTTP 500"）发进来时，以前负责人**没有读过任何代码**就被要求拆任务，
+    // 它只能凭空猜（实测思考 3547 字，全是在推演 try-catch、NPE），最后什么也没修。
+    // 现在：识别出这是报错 → 先让它用 read 定位根因（只读、最多 8 步），
+    // 诊断结论再接进规划提示，它照着根因派活。
+    const userText0 = String((body as Record<string, unknown>).text ?? '')
+    let diagBrief = ''
+    if (looksLikeBugReport(userText0)) {
+      try {
+        const diagAsk =
+          `用户在报一个错误，请**先读代码定位真正原因**，不要凭空推演。\n\n` +
+          `用户原话：\n${userText0.slice(0, 800)}\n\n` +
+          `做法：\n` +
+          `1. 先列目录，再只读最相关的 3~8 个文件（别通读全部）\n` +
+          `2. 找到根因：哪个文件、哪一段逻辑、哪个字段导致的\n` +
+          `3. 输出两段就够：\n` +
+          `   根因：一句话\n` +
+          `   要改的文件：每行 "路径 — 改什么"\n` +
+          `4. 你这次是**只读诊断**：不要写文件、不要改代码\n` +
+          `5. 思考不超过 10 行，不要罗列你排除了哪些可能`
+        const d = await callMember(
+          gid,
+          workspace,
+          'read-only',
+          host,
+          diagAsk,
+          4000,
+          'work',
+          false,
+          false,
+          { maxSteps: Number(process.env.AT_DIAG_STEPS ?? 8) },
+          true,
+        )
+        diagBrief = String(d?.text ?? '').trim().slice(0, 1500)
+        runTrace(`diag-bug ${diagBrief.length}字`)
+      } catch (e) {
+        runTrace(`diag-bug fail ${String((e as Error)?.message ?? e).slice(0, 80)}`)
+      }
+    }
+    const promptForPlan = diagBrief
+      ? `${planPrompt}\n\n【诊断结论 —— 你已经读过代码了，不要重新猜】\n${diagBrief}\n\n` +
+        `按上面的根因把修复拆成任务：谁改哪个文件、改什么。不要再输出"可能是…"的推测。`
+      : planPrompt
+    const pt = await callWithFailover(planHost, promptForPlan, false, true, planBudget)
     planTurn = pt
     if (pt.failoverNote) {
       try {
