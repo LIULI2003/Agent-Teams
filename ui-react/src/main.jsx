@@ -3321,22 +3321,19 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
   //   以前用的是侧栏传进来的 teams，那份列表已经按"显示位置"过滤过，
   //   绑在当前工作区下的实例拿不到 → 团队页少一条子团队。
   const [ownTeams, setOwnTeams] = React.useState(null);
-  React.useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const r = await ask("groups");
-        // 后端可能返回 { items } 也可能直接是数组，两种都接住
-        const arr = r?.data?.items || (Array.isArray(r?.data) ? r.data : []);
-        if (alive) setOwnTeams(arr.filter((g) => g.kind === "work"));
-      } catch {
-        /* 拉不到就用外部传的 */
-      }
-    })();
-    return () => {
-      alive = false;
-    };
+  // ★ 抽成函数：创建团队后要能**立刻**重新拉一次（2026-11-09）
+  //   以前只在挂载时拉一次，所以"创建完列表不出现，退出再进来才有"。
+  const loadTeams = React.useCallback(async () => {
+    try {
+      const r = await ask("groups");
+      // 后端可能返回 { items } 也可能直接是数组，两种都接住
+      const arr = r?.data?.items || (Array.isArray(r?.data) ? r.data : []);
+      setOwnTeams(arr.filter((g) => g.kind === "work"));
+    } catch {
+      /* 拉不到就用外部传的 */
+    }
   }, []);
+  React.useEffect(() => { loadTeams(); }, [loadTeams]);
   const [expanded, setExpanded] = useState({});
   const [creating, setCreating] = useState(false);
   const [wsPick, setWsPick] = useState(workspaces?.[0]?.path || "");
@@ -3445,7 +3442,7 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
     if (!name.trim()) { setMsg("先给团队起个名字"); return; }
     const members = Object.keys(picked).map((agentId) => ({ agentId, cardId: picked[agentId] || "" }));
     if (!members.length) { setMsg("至少选择一个 AI"); return; }
-    if (!members.some((m) => m.cardId)) { setMsg("至少给一个 AI 选身份卡（点卡片上的 +）"); return; }
+    if (!members.some((m) => m.cardId)) { setMsg("至少给负责人选一张身份卡（点卡片上的 ⌄ 展开，其余成员可以不选）"); return; }
     const r = await ask("createTeam", {
       name: name.trim(),
       avatar: avatar.trim() || "👥",
@@ -3455,6 +3452,8 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
     if (r?.data?.ok) {
       // 创建成功后留在团队弹窗里（刷新列表即可），不跳到主窗口
       onCreated?.();
+      // ★ 自己这份列表也要重拉，否则新团队要退出再进来才看得到
+      await loadTeams();
       setMsg("团队「" + name.trim() + "」已创建");
       setName(""); setAvatar("👥"); setPrompt(""); setPicked({}); setChooseFor(null);
       closeMorph();

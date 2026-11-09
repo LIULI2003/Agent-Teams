@@ -6957,7 +6957,9 @@ const handlers: Record<string, Handler> = {
     const members = Array.isArray(body.members) ? (body.members as Array<Record<string, unknown>>) : []
     if (members.length === 0) throw new Error('至少选择一个成员')
     if (!members.some((m) => String(m.cardId ?? '').trim() !== '')) {
-      throw new Error('团队必须至少给一个成员发放身份卡')
+      // 只需要一张卡：拿到卡的那个人当负责人，其余成员可以不选卡。
+      // （成员不再接收身份卡与技能，见 2026-11-09 的 withIdentity 改动）
+      throw new Error('至少给负责人选一张身份卡（其余成员可以不选）')
     }
     if (ws && !(existsSync(ws) && statSync(ws).isDirectory())) {
       try {
@@ -6967,10 +6969,16 @@ const handlers: Record<string, Handler> = {
       }
     }
     const id = newId()
+    // ★ 第一个"有身份卡"的成员 = 负责人（2026-11-09）
+    //   以前这里写死 NULL，新建团队的 host_agent_id 一直是空的，
+    //   结果进工作模式时找不到负责人。现在用"谁有卡谁是指挥"来定，
+    //   也让"只给负责人发卡"这种用法天然成立。
+    const hostAgentId =
+      String((members.find((m) => String(m.cardId ?? '').trim() !== '') ?? {}).agentId ?? '').trim() || null
     db.prepare(
       `INSERT INTO groups (id, name, description, group_system_prompt, created_at, mode, host_agent_id, kind, workspace_path, avatar)
-       VALUES (?1, ?2, '', ?3, ?4, ?5, NULL, 'work', ?6, ?7)`,
-    ).run(id, name, prompt, stampIso(), mode, ws, avatar)
+       VALUES (?1, ?2, '', ?3, ?4, ?5, ?6, 'work', ?7, ?8)`,
+    ).run(id, name, prompt, stampIso(), mode, hostAgentId, ws, avatar)
 
     const ins = db.prepare(
       'INSERT OR REPLACE INTO group_agents (group_id, agent_id, muted, nickname, role) VALUES (?1, ?2, 0, NULL, ?3)',
