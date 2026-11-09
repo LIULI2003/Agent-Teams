@@ -942,8 +942,65 @@ function readRunLogs(): Array<{ label: string; log: string }> {
 }
 
 /** 杀掉所有记录在案的运行进程（含 App 重启前遗留的孤儿），返回杀掉的个数 */
-function killRunProcesses(): number {
-  const targets = new Map<number, string>()
+/**
+ * 清掉"上一次遗留的、还在占着本项目端口的进程"（2026-11-09）
+ *
+ * 实测事故：成员用 shell 跑 `mvn spring-boot:run` 起了一个 java 进程，
+ * 跑完没人收；下次启动时 8080 被它占着 → 服务换到 8081 →
+ * 模型看到"启动超时"→ 以为失败 → 删数据库重试 → 死循环十几分钟。
+ *
+ * 这里按"命令行里包含本项目目录"来识别孤儿（只动本项目的进程，
+ * 不会误杀用户的其它 java/node），并把它们连同子进程一起结束。
+ */
+function killStaleProjectProcesses(dir: string): number {
+  const target = String(dir ?? '').trim()
+  if (!target) return 0
+  let pids: number[] = []
+  try {
+    // -like 通配符里要转义 ' 和 [ ]；路径用单引号包住传给 PowerShell
+    const pattern = target.replace(/'/g, "''")
+    const script =
+      `Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | ` +
+      `Where-Object { $_.CommandLine -ne $null -and $_.CommandLine.Contains('${pattern}') -and ` +
+      `$_.Name -notmatch '^(node|electron)\\.exe$' -and $_.ProcessId -ne ${process.pid} } | ` +
+      `Select-Object -ExpandProperty ProcessId`
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 20000,
+    })
+    pids = String(r.stdout ?? '')
+      .split(/\r?\n/)
+      .map((x) => Number(x.trim()))
+      .filter((x) => Number.isFinite(x) && x > 0)
+  } catch {
+    return 0
+  }
+  let n = 0
+  for (const pid of pids) {
+    try {
+      spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true })
+      n += 1
+    } catch {
+      /* 早就没了 */
+    }
+  }
+  if (n) {
+    runTrace(`clean-stale ${n} 个进程（${target}）`)
+    // 给系统一点时间释放端口
+    try {
+      spawnSync('powershell.exe', ['-NoProfile', '-Command', 'Start-Sleep -Milliseconds 600'], {
+        windowsHide: true,
+        timeout: 5000,
+      })
+    } catch {
+      /* ignore */
+    }
+  }
+  return n
+}
+
+function killRunProcesses(): number {  const targets = new Map<number, string>()
   for (const p of runPids) targets.set(p.pid, p.label)
   try {
     const prev = JSON.parse(readFileSync(RUN_PIDS_FILE, 'utf8')) as Array<{ pid?: number; label?: string }>
@@ -7682,6 +7739,10 @@ const handlers: Record<string, Handler> = {
 
     // 先收掉上一轮（含 App 重启前遗留的孤儿）
     killRunProcesses()
+    // ★ 再清掉"上一轮成员用 shell 起的、还在占端口"的进程（2026-11-09）
+    //   不清理的话：8080 被旧 java 占着 → 新服务换到 8081 →
+    //   用户以为没起来 → 成员也看不到成功 → 反复重试。
+    for (const sp of specs) killStaleProjectProcesses(sp.cwd)
 
     const logDir = join(ROOT_DIR, 'Release', 'data')
     try {
