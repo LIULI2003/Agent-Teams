@@ -3803,12 +3803,53 @@ function tagOf(gid: string, agentId: string): string {
 }
 
 /**
- * 项目技能块（2026-11-09 标签制）
+ * 技能可能存在的目录（按优先级排列）（2026-11-09）
+ *
+ * ★ 为什么不能只读 ~/.dsh/skills：
+ *   那个目录是 **DSH 的**，用户新装一台机器、没装 DSH 就没有它，
+ *   我们发出去的 App 一打开——技能列表是空的，等于功能不存在。
+ *   所以技能必须有一个**属于 App 自己的目录**，随安装包一起发。
+ *
+ * 优先级：
+ *   ① <App根>/Release/data/skills   跟着安装包走（App 自己的，永远存在）
+ *   ② ~/.dsh/skills                 兼容：用户机器上装了 DSH 或手工放技能
+ *   ③ <App根>/skills                备用：开发时把技能放仓库根
+ */
+function skillRoots(): string[] {
+  const roots: string[] = []
+  try {
+    roots.push(resolvePath(ROOT_DIR, 'Release/data/skills'))
+  } catch {
+    /* ignore */
+  }
+  const home = String(process.env.USERPROFILE ?? process.env.HOME ?? '').trim()
+  if (home) roots.push(resolvePath(home, '.dsh', 'skills'))
+  try {
+    roots.push(resolvePath(ROOT_DIR, 'skills'))
+  } catch {
+    /* ignore */
+  }
+  return roots.filter((r, i) => roots.indexOf(r) === i)
+}
+
+/** 找某个技能的 SKILL.md（按优先级命中第一个） */
+function findSkillFile(name: string): string | null {
+  for (const root of skillRoots()) {
+    const p = resolvePath(root, name, 'SKILL.md')
+    try {
+      if (existsSync(p)) return p
+    } catch {
+      /* ignore */
+    }
+  }
+  return null
+}
+
+/**
+ * 项目技能块（2026-11-09）
  *
  * 团队级技能：单选，只发给**负责人**（它据此定规范、把要点写进契约）。
  * 成员看不到技能正文 —— 他们看契约。
- *
- * 来源：groups.project_skill 存技能名，正文从 ~/.dsh/skills/<name>/SKILL.md 读。
  */
 function projectSkillBlock(gid: string, cap = 6000): string {
   if (!db) return ''
@@ -3822,20 +3863,16 @@ function projectSkillBlock(gid: string, cap = 6000): string {
     return ''
   }
   if (!name) return ''
-  // 支持逗号分隔的多个技能名（虽然是单选，但留个余量）
   const names = name
     .split(/[,，、\s]+/)
     .map((x) => x.trim())
     .filter(Boolean)
   if (!names.length) return ''
-  const home = String(process.env.USERPROFILE ?? process.env.HOME ?? '').trim()
-  if (!home) return ''
-  const root = resolvePath(home, '.dsh', 'skills')
   const blocks: string[] = []
   for (const n of names) {
-    const p = resolvePath(root, n, 'SKILL.md')
+    const p = findSkillFile(n)
+    if (!p) continue
     try {
-      if (!existsSync(p)) continue
       const text = readFileSync(p, 'utf8')
       const body = text.length > cap ? `${text.slice(0, cap)}\n…（技能过长已截断）` : text
       blocks.push(`【项目技能：${n}】\n${body}`)
@@ -9531,29 +9568,37 @@ const handlers: Record<string, Handler> = {
    * board_msgs、team_bindings、ticket_events；删壳子时子团队还会变成
    * template_id 指向空气的野群。实测清一次团队就能翻出 28+83 行孤儿。
    */
-  /** 技能库清单（2026-11-09）：读 ~/.dsh/skills/<name>/SKILL.md 的目录名 */
+  /** 技能库清单（2026-11-09）：多目录合并，App 自带目录优先 */
   skillList: () => {
-    const home = String(process.env.USERPROFILE ?? process.env.HOME ?? '').trim()
-    if (!home) return { items: [] }
-    const root = resolvePath(home, '.dsh', 'skills')
-    const items: Array<{ name: string; desc: string }> = []
-    try {
-      for (const d of readdirSync(root, { withFileTypes: true })) {
-        if (!d.isDirectory()) continue
+    const items: Array<{ name: string; desc: string; from: string }> = []
+    const seen = new Set<string>()
+    for (const root of skillRoots()) {
+      let entries: Array<{ name: string; isDir: boolean }> = []
+      try {
+        entries = readdirSync(root, { withFileTypes: true }).map((d) => ({ name: d.name, isDir: d.isDirectory() }))
+      } catch {
+        continue
+      }
+      for (const d of entries) {
+        if (!d.isDir) continue
+        if (d.name.startsWith('_') || d.name.startsWith('.')) continue // _archive 之类不列
+        const key = d.name.toLowerCase()
+        if (seen.has(key)) continue
+        seen.add(key)
         let desc = ''
         try {
           const md = readFileSync(resolvePath(root, d.name, 'SKILL.md'), 'utf8')
           const m = md.match(/^#\s+(.+)$/m)
-          desc = m ? String(m[1]).trim().slice(0, 60) : ''
+          const fm = md.match(/^description:\s*(.+)$/m)
+          desc = String((fm && fm[1]) || (m && m[1]) || '').trim().slice(0, 60)
         } catch {
-          /* 没有 SKILL.md 就只给目录名 */
+          /* 没有 SKILL.md 就不列（选了也没内容） */
+          continue
         }
-        items.push({ name: d.name, desc })
+        items.push({ name: d.name, desc, from: root })
       }
-    } catch {
-      /* 目录不存在 */
     }
-    return { items: items.sort((a, b) => a.name.localeCompare(b.name)) }
+    return { items: items.sort((a, b) => a.name.localeCompare(b.name)), roots: skillRoots() }
   },
 
   deleteGroup: (body) => {
