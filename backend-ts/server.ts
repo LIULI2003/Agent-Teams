@@ -3875,7 +3875,11 @@ function projectSkillBlock(gid: string, cap = 6000): string {
     try {
       const text = readFileSync(p, 'utf8')
       const body = text.length > cap ? `${text.slice(0, cap)}\n…（技能过长已截断）` : text
-      blocks.push(`【项目技能：${n}】\n${body}`)
+      // ★ 把技能目录的绝对路径一起告诉负责人（2026-11-09）
+      //   技能目录里可能有参考文件（比如 design-md 的 84 份 DESIGN.md），
+      //   模型不会自动知道它在哪，必须显式给路径，它才能用 read 去查。
+      const dir = p.replace(/[\\/]SKILL\.md$/i, '')
+      blocks.push(`【项目技能：${n}】\n${body}\n\n【本技能的参考文件目录】${dir}\n（需要细节时用 read 打开该目录下的文件，不要凭记忆编造）`)
     } catch {
       /* 读不到就跳过 */
     }
