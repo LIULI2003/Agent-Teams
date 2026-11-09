@@ -14663,3 +14663,16 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 }
 .grid > .stage-pane.mode-files .pane-split { height: 100% !important; }
 .grid > .stage-pane.mode-files .pane-files.is-hidden { display: flex !important; }
+
+/* == code-pinned-right-v1 (2026-11-10) == */
+/* 代码区固定在右侧：文件列靠左（挨着聊天区），代码列靠右。
+   用 flex order 重排，不动 DOM 结构，避免换渲染顺序引入更多 bug。 */
+.stage-pane .pane-split { display: flex !important; }
+.stage-pane .pane-files { order: 0 !important; }
+.stage-pane .pane-splitter { order: 1 !important; }
+.stage-pane .pane-code { order: 2 !important; }
+.stage-pane .pane-files {
+  border-left: 0 !important;
+  border-right: 1px solid var(--line) !important;
+}
+.stage-pane .pane-code { border-right: 0 !important; border-left: 0 !important; }
