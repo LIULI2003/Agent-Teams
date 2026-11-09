@@ -4878,10 +4878,10 @@ function MiniDock({ thread, members, workerNames, onTicketAct }) {
               className={"dock-card" + (open === "ticket" ? " on" : "")}
               style={open === "ticket" ? { visibility: "hidden" } : undefined}
               onClick={(e) => pick("ticket", e)}
-              title="点开看工单"
+              title="点开看任务清单（原「工单」）"
             >
               <span className="dock-dot" />
-              <b>工单 {tickets.length}</b>
+              <b>任务 {tickets.length}</b>
               <span className="dock-names">未完成 {undone}</span>
             </button>
           ) : null}

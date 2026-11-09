@@ -1949,7 +1949,7 @@ async function runMode(params: {
     `不要评估工作量、不要纠结规则冲突、不要复述用户原话。想完直接输出 JSON。\n` +
     `只输出一个 JSON，不要别的内容：\n` +
     `{"reply":"（能直接回答才写）",` +
-    `"tasks":[{"id":"t1","to":"成员名","ask":"任务描述","deliverable":["src/server.js"],` +
+    `"tasks":[{"id":"t1","to":"成员名或角色标签（如 后端/前端/测试）","ask":"任务描述","deliverable":["src/server.js"],` +
     `"deps":[],"verify":"可选，如 node src/server.js"}]}`
 
   // 记一笔步骤游标：规划轮里负责人亲手写下的文档，就是这一轮的契约来源
@@ -2083,8 +2083,26 @@ async function runMode(params: {
   }
   const tasksRaw = Array.isArray(plan.tasks) ? (plan.tasks as Array<Record<string, unknown>>) : []
   // 负责人自己也能领活（文档、总体设计常常就是它自己的模块）
+  //
+  // ★ `to` 可以是"成员名"，也可以是"角色标签"（后端 / 前端 / 测试…）（2026-11-09）
+  //   成员的身份卡名就是他的角色标签。允许按标签派活的好处：
+  //   · 负责人不用记住每个人的名字，写"后端"就行
+  //   · 换人（某个成员网关挂了）时，同一标签的人可以直接顶上
+  const allForPick = [...others, host]
+  const byRoleTag = (raw: string) => {
+    const want = raw.trim().replace(/^[@＠]+/, '')
+    if (!want) return null
+    return (
+      allForPick.find((x) => {
+        const card = identityOf(gid, x.id)
+        const role = String(card?.name ?? '').trim()
+        if (!role) return false
+        return role === want || role.includes(want) || want.includes(role)
+      }) ?? null
+    )
+  }
   const planned = planTasks(tasksRaw, (name) => {
-    const m = matchMember(others, name) ?? matchMember([host], name)
+    const m = matchMember(others, name) ?? matchMember([host], name) ?? byRoleTag(name)
     return m ? m.name : null
   })
   if (planned.unmatched.length) {
