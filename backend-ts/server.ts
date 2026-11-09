@@ -100,6 +100,23 @@ try {
 
 const ROOT_DIR = resolvePath(process.env.AT_ROOT ?? resolvePath(process.cwd(), '..'))
 
+// ★ 默认给 "danger-full-access"（2026-11-09 用户反馈"每次都有沙箱限制"）
+//
+// 原因：Windows 上的 DSH 沙箱会拦住"带管道的子进程"（spawn EPERM），
+// 而 mvn / npm / java 全是这类子进程 —— 成员在 workspace-write 下几乎什么命令都跑不动，
+// 只能反复报"沙箱限制"。这是本机桌面应用、跑的是用户自己的项目，
+// 沙箱在这里换不来安全，只换来"什么都干不了"。
+// 想恢复收紧：设置 AT_DEFAULT_PERM=workspace-write（或单组用 setPermission 指定）。
+const DEFAULT_PERM = String(process.env.AT_DEFAULT_PERM ?? 'danger-full-access').trim() || 'danger-full-access'
+function resolvedPerm(gid: string): 'read-only' | 'workspace-write' | 'danger-full-access' {
+  const raw = String(setting(`perm.${gid}`) ?? DEFAULT_PERM).trim()
+  return (['read-only', 'workspace-write', 'danger-full-access'] as const).includes(
+    raw as 'read-only' | 'workspace-write' | 'danger-full-access',
+  )
+    ? (raw as 'read-only' | 'workspace-write' | 'danger-full-access')
+    : (DEFAULT_PERM as 'read-only' | 'workspace-write' | 'danger-full-access')
+}
+
 // ★ 缓存目录的归属权：必须交给**项目内配置文件**，不能设全局环境变量（2026-11-09）
 //
 // 事故复现：Qwen 报 "surefire 需写入外部仓库被沙箱拒绝"。
@@ -6059,7 +6076,7 @@ const handlers: Record<string, Handler> = {
     })
 
     const r = rt(gid)
-    const perms = setting(`perm.${gid}`) ?? 'workspace-write'
+    const perms = resolvedPerm(gid)
     return {
       group: group?.name ?? '',
       workDir: workspace,
@@ -6273,12 +6290,7 @@ const handlers: Record<string, Handler> = {
       }
     }
 
-    const perms = setting(`perm.${gid}`) ?? 'workspace-write'
-    const permission = (['read-only', 'workspace-write', 'danger-full-access'] as const).includes(
-      perms as 'read-only',
-    )
-      ? (perms as 'read-only' | 'workspace-write' | 'danger-full-access')
-      : 'workspace-write'
+    const permission = resolvedPerm(gid)
 
     const members = db
       .prepare(
@@ -7641,12 +7653,7 @@ const handlers: Record<string, Handler> = {
       .prepare('SELECT COALESCE(workspace_path,\'\') AS ws, COALESCE(kind,\'group\') AS kind FROM groups WHERE id=?1')
       .get(gid) as { ws?: string; kind?: string } | undefined
     const workspace = workspaceFor(gid, group?.ws)
-    const permRaw = setting(`perm.${gid}`) ?? 'workspace-write'
-    const permission = (['read-only', 'workspace-write', 'danger-full-access'] as const).includes(
-      permRaw as 'read-only' | 'workspace-write' | 'danger-full-access',
-    )
-      ? (permRaw as 'read-only' | 'workspace-write' | 'danger-full-access')
-      : 'workspace-write'
+    const permission = resolvedPerm(gid)
     const channel: 'sdk' | 'headless' = group?.kind === 'work' ? 'headless' : 'sdk'
     const maxTokens = outputBudget(group?.kind)
 
@@ -9301,13 +9308,13 @@ const handlers: Record<string, Handler> = {
           return {
             ok: true,
             kind: 'text',
-            text: `当前权限："${setting(permKey) ?? 'workspace-write'}"`,
+            text: `当前权限："${resolvedPerm(gid)}"`,
           }
         }
         if (['read-only', 'workspace-write', 'danger-full-access'].includes(arg)) {
           setSetting(permKey, arg)
         }
-        return { ok: true, kind: 'text', text: `权限已设为："${setting(permKey) ?? 'workspace-write'}"` }
+        return { ok: true, kind: 'text', text: `权限已设为："${resolvedPerm(gid)}"` }
       }
       case 'clear': {
         const src = convDb(gid) ?? db
