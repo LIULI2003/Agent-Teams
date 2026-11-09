@@ -394,6 +394,15 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
     //   实测一次成员调用输入 47,981 token，大半是整份契约。
     //   一个任务只碰几个文件，没必要把整本书塞给它。
     const contractForThisTask = filterContractForTask(deps.contract ?? '', t)
+    // ★ 不许重构、不许纠结（2026-11-09 实测）
+    //   GLM 在任务里花了 3000+ 字权衡"要不要把 Controller/Service 挪进 com.balance 子包"，
+    //   而任务根本没让它改目录。规则一句话：任务没让你动的地方，一律不动。
+    const noRefactor =
+      `\n【不许做的事（违反就是浪费）】\n` +
+      `· 不要重构目录、不要改包名、不要"顺手优化"任务没点名的任何文件；\n` +
+      `· 文件已存在就**补它缺的部分**，不要重写整个文件、不要搬位置；\n` +
+      `· 不要权衡"要不要换个做法"——任务怎么写就怎么做，有冲突就在回复里写一句，不要自己拍板；\n` +
+      `· 思考控制在 6 行内：只回答"改哪个文件、改成什么"，不要罗列你排除了哪些方案。\n`
     const deliver = t.deliverable.length
       ? `必须产出这些文件：${t.deliverable.join('、')}`
       : '必须把代码真的写进工作区（这次没指定具体文件名，但一定要落盘产出文件，不接受只写说明、只装依赖、只跑测试）'
@@ -405,12 +414,16 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
     const testGuide =
       t.phase === 'test'
         ? `\n【测试任务：按这个顺序做，别乱逛】\n` +
-          `1) 先把测试文件写出来（只写该写的，不要照抄源码）；\n` +
-          `2) 直接跑现成的测试/验收命令（如 npx vitest run、npm test、curl 接口），先看结果；\n` +
+          // ★ 消除歧义（2026-11-09）：以前写"先把测试文件写出来"，成员就纠结
+          //   "是 src/test/java 下的 Java 测试类？还是 curl 脚本？"（实测）——
+          //   这里直接定死：不要新建任何测试类，验收方式就是跑命令 + 落日志。
+          `1) **不要新建 Java 测试类、不要写新框架**。你要产出的只是一个验收脚本/一组命令：` +
+          `跑编译、跑构建、探测接口，把输出重定向到 tests/last-run.log；\n` +
+          `2) 直接跑命令（mvn -q -DskipTests compile、npm run build、curl 接口），先看结果；\n` +
           `3) 只有失败时才去读**对应的那个文件**，每轮最多读 3 个文件；\n` +
           `4) 不要为了"了解项目"逐个读源码 —— 源码不是你的活；\n` +
           `5) **失败不要自己深挖修复**：把命令的原始输出**写进 tests/last-run.log**（用 shell 重定向即可，如 ` +
-          `npx vitest run > tests/last-run.log 2>&1），不要在回复里大段粘贴日志；\n` +
+          `mvn -q -DskipTests compile > tests/last-run.log 2>&1），不要在回复里大段粘贴日志；\n` +
           `6) 你的最终回复**不超过 100 字**，格式固定三段：` +
           `「结论：通过/不通过」/「失败项：哪个用例或接口」/「复现命令：一行」—— 多一个字都不要写。` +
           `**这段是给系统的判定器和你上级看的（它靠"结论：通过/不通过"这个字面来判断流程走不走下一步），不是给开发看的**；\n` +
@@ -422,6 +435,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       (contractForThisTask ? `${contractForThisTask}\n\n` : '') +
       (upstream ? `${upstream}\n\n` : '') +
       `${t.ask}${testGuide}\n\n【交付要求】${deliver}；不要只写文档、只装依赖、只跑测试。\n` +
+      noRefactor +
       // ★ 汇报格式（2026-11-06）
       //
       // 实测：成员爱写"11 个文件 × 要点"的大表格，每行还塞长句，
