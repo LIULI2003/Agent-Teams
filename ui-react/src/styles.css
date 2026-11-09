@@ -14582,3 +14582,17 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
   color: var(--text) !important;
   border: 1px solid var(--line) !important;
 }
+
+/* == pty-terminal-v1 (2026-11-09) == */
+/* 真终端（xterm.js + node-pty）：深色永远是深色，像 IDE 内嵌终端那样 */
+.pty-wrap { display: flex; flex-direction: column; height: 100%; min-height: 0; background: #14171d; border-radius: 0 0 10px 10px; overflow: hidden; }
+.pty-bar { display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: #191d25; border-bottom: 1px solid rgba(255,255,255,.07); font-size: 11.5px; color: #9aa3b2; flex: 0 0 auto; }
+.pty-dot { width: 7px; height: 7px; border-radius: 50%; background: #4b5563; flex: 0 0 auto; }
+.pty-dot.on { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.18); }
+.pty-status { color: #cbd5e1; }
+.pty-cwd { margin-left: auto; color: #6b7280; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pty-box { flex: 1 1 auto; min-height: 0; padding: 4px 6px; }
+.pty-box .xterm { height: 100%; }
+.pty-box .xterm-viewport { background: transparent !important; }
+.dock-term-pty { flex: 1 1 auto; min-height: 0; display: flex; }
+.dock-term-pty > .pty-wrap { flex: 1 1 auto; }

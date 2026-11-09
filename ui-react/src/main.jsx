@@ -6,6 +6,7 @@ import { findProvider, modelsOf, normalizeBase } from "./providers.js";
 import GenBackdrop from "./GenBackdrop.jsx";
 import FilePanel from "./FilePanel.jsx";
 import { highlightCode, highlightHtmlBlocks } from "./highlight.js";
+import PtyTerminal from "./pty.jsx";
 import "./styles.css";
 
 // 侧边栏标题随页签切换
@@ -5729,9 +5730,10 @@ function OverviewCard({ cards, from, onClose }) {
  * 用户要求：终端不是弹窗，要贴在「文件 / 代码」区域下方。
  * 所以这里只做内容，不带遮罩、不带 sheet —— 由 stage-pane 决定它挂在哪。
  */
-function DockTerminal({ onClose }) {
+function DockTerminal({ onClose, wsPath = "" }) {
   const [items, setItems] = useState([]);
   const [sel, setSel] = useState(0);
+  const [showShell, setShowShell] = useState(true);   // 真终端（node-pty）默认展开
   const [msg, setMsg] = useState("");
   const [auto, setAuto] = useState(true);
   // ★ 可调高度（2026-11-06）：默认 300px，拖上边缘可以往上拉，记在 localStorage
@@ -5813,11 +5815,20 @@ function DockTerminal({ onClose }) {
       <div className="dock-term-head">
         <span className="dock-term-title">终端</span>
         <div className="dock-term-tabs">
+          {/* 真终端页签：背后是 node-pty，可输入、有颜色 */}
+          <button
+            className={"dock-term-tab" + (showShell ? " on" : "")}
+            onClick={() => setShowShell(true)}
+            title="真终端（可输入命令）"
+          >
+            <span className={"term-dot" + (showShell ? " live" : "")} />
+            Shell
+          </button>
           {items.map((it, i) => (
             <button
               key={it.pid + it.label}
               className={"dock-term-tab" + (i === sel ? " on" : "")}
-              onClick={() => setSel(i)}
+              onClick={() => { setSel(i); setShowShell(false); }}
               title={it.log || ""}
             >
               <span className={"term-dot" + (it.alive ? " live" : "")} />
@@ -5860,7 +5871,14 @@ function DockTerminal({ onClose }) {
           ✕
         </button>
       </div>
-      <pre className="dock-term-out">{cur ? (cur.tail || "（等待输出…）") : msg || "选择一个进程查看输出"}</pre>
+      {showShell ? (
+        // 真终端：背后是 node-pty 的 shell，可输入命令、有 ANSI 颜色
+        <div className="dock-term-pty">
+          <PtyTerminal cwd={wsPath} height={Math.max(120, height - 70)} />
+        </div>
+      ) : (
+        <pre className="dock-term-out">{cur ? (cur.tail || "（等待输出…）") : msg || "选择一个进程查看输出"}</pre>
+      )}
     </div>
   );
 }
@@ -8909,7 +8927,7 @@ function App() {
       />
                   </div>
                 </div>
-                {dockTerm ? <DockTerminal onClose={() => setDockTerm(false)} /> : null}
+                {dockTerm ? <DockTerminal onClose={() => setDockTerm(false)} wsPath={(chats.find((g) => g.id === chatSel) || {}).ws || ""} /> : null}
               </div>
             ) : null}
           </div>

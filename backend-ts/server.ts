@@ -9982,6 +9982,132 @@ const server = createServer((req, res) => {
   res.end('not found')
 })
 
+// ★ 真终端（2026-11-09）：WebSocket + node-pty
+//
+// 以前「终端」面板只是把 run-*.log 读出来显示 —— 没有 shell、不能输入、
+// 不渲染 ANSI 颜色、还得手点刷新，本质是个日志查看器。
+//
+// 现在：/pty?cwd=<工作区>&shell=powershell 升级成 WebSocket，
+// 背后是一个真 PTY（node-pty），前端用 xterm.js 渲染：
+//   · 键盘输入 → pty.write
+//   · pty 输出（含 ANSI 颜色）→ xterm
+//   · {type:'resize',cols,rows} → pty.resize
+// 进程退出时发 {type:'exit',code} 让前端把标签变灰。
+type PtySession = { id: string; pty: import('node-pty').IPty; ws: unknown }
+const ptySessions = new Map<string, PtySession>()
+
+async function attachPty(ws: import('ws').WebSocket, url: URL): Promise<void> {
+  let ptyMod: typeof import('node-pty')
+  try {
+    // 动态 import（不是 require）：这个后端是 ESM 模块，require 未定义（实测报错）。
+    // 放在函数里而不是顶层，是为了装机环境缺原生模块时只让"终端不可用"，
+    // 不影响整个后端启动。
+    ptyMod = (await import('node-pty')) as typeof import('node-pty')
+  } catch (e) {
+    ws.send(`\r\n\x1b[31m[node-pty 加载失败] ${String((e as Error)?.message ?? e)}\x1b[0m\r\n`)
+    ws.close()
+    return
+  }
+  const cwd = String(url.searchParams.get('cwd') ?? '') || process.cwd()
+  const shellParam = String(url.searchParams.get('shell') ?? '').toLowerCase()
+  const isPs = shellParam === 'powershell' || shellParam === ''
+  const file = isPs ? 'powershell.exe' : shellParam
+  const args = isPs ? ['-NoLogo', '-NoProfile'] : []
+  const cols = Number(url.searchParams.get('cols') ?? 100) || 100
+  const rows = Number(url.searchParams.get('rows') ?? 30) || 30
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
+  let term: import('node-pty').IPty
+  try {
+    term = ptyMod.spawn(file, args, {
+      name: 'xterm-256color',
+      cols,
+      rows,
+      cwd: existsSync(cwd) ? cwd : process.cwd(),
+      env: { ...process.env, TERM: 'xterm-256color' } as Record<string, string>,
+    })
+  } catch (e) {
+    ws.send(`\r\n\x1b[31m[启动 ${file} 失败] ${String((e as Error)?.message ?? e)}\x1b[0m\r\n`)
+    ws.close()
+    return
+  }
+  ptySessions.set(id, { id, pty: term, ws })
+  runTrace(`pty-open ${file} cwd=${cwd} id=${id}`)
+  term.onData((d) => {
+    try {
+      if (ws.readyState === 1) ws.send(d)
+    } catch {
+      /* 对端已断 */
+    }
+  })
+  term.onExit(({ exitCode }) => {
+    try {
+      if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'exit', code: exitCode }))
+    } catch {
+      /* ignore */
+    }
+    ptySessions.delete(id)
+    runTrace(`pty-exit ${id} code=${exitCode}`)
+  })
+  ws.on('message', (raw: unknown) => {
+    const s = String(raw)
+    if (s.startsWith('{')) {
+      try {
+        const msg = JSON.parse(s) as { type?: string; cols?: number; rows?: number; data?: string }
+        if (msg.type === 'resize' && msg.cols && msg.rows) {
+          try {
+            term.resize(Math.max(20, msg.cols), Math.max(5, msg.rows))
+          } catch {
+            /* 尺寸非法忽略 */
+          }
+          return
+        }
+        if (msg.type === 'input' && typeof msg.data === 'string') {
+          term.write(msg.data)
+          return
+        }
+      } catch {
+        /* 不是 JSON 就当普通输入 */
+      }
+    }
+    term.write(s)
+  })
+  ws.on('close', () => {
+    ptySessions.delete(id)
+    try {
+      term.kill()
+    } catch {
+      /* ignore */
+    }
+  })
+}
+
+// 用异步加载 ws 的方式挂 upgrade，避免顶层 import 让编译期强依赖
+void (async () => {
+  try {
+    const { WebSocketServer } = (await import('ws')) as typeof import('ws')
+    const wss = new WebSocketServer({ noServer: true })
+    server.on('upgrade', (req, socket, head) => {
+      let url: URL
+      try {
+        url = new URL(req.url ?? '/', `http://127.0.0.1:${PORT}`)
+      } catch {
+        socket.destroy()
+        return
+      }
+      if (url.pathname !== '/pty') {
+        socket.destroy()
+        return
+      }
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        void attachPty(ws, url)
+      })
+    })
+    console.log('[pty] WebSocket /pty 已就绪')
+  } catch (e) {
+    console.warn('[pty] ws 不可用，终端功能关闭：', String((e as Error)?.message ?? e))
+  }
+})()
+
   // ★ 环境预检（2026-11-07）
   //   把常用命令探测一遍并打进日志：成员"命令找不到"时，一眼能看出缺哪个。
   try {
