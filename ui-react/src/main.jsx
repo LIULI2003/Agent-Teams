@@ -3639,7 +3639,7 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
               })()}
               </section>
             <div className="nt-add-row">
-              <p className="hint">新增团队：选 AI、给每个 AI 发身份卡</p>
+              <p className="hint">新增团队：选 AI 组队；只有负责人需要身份卡，执行成员可以不选</p>
                 {/* 占位：保留按钮布局尺寸；真正的按钮由常驻元素扮演 */}
                 {!creating ? (
                   <button ref={btnRef} className="ws-pick new-team-btn" onClick={startCreate}>＋ 新增团队</button>
@@ -3681,7 +3681,7 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                 </div>
 
                 <div className="ts-right">
-                  <h4>选择 AI 成员（点卡选中=绿色；箭头展开可直接选身份卡）</h4>
+                  <h4>选择 AI 成员（点卡选中=打勾；箭头展开可选身份卡或「不选」）</h4>
                   <div className="pick-grid vert">
                 {agents.map((a) => {
                   const on = Object.prototype.hasOwnProperty.call(picked, a.id);

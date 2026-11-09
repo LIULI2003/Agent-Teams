@@ -4784,6 +4784,9 @@ body { background: var(--bg) !important; }
 /* == nt-card-smaller-noblur == */
 /* 卡片比团队面板小一圈（面板 880×760 → 卡片 620×400） */
 .nt-mask { background: rgba(16, 20, 28, 0.12) !important; }
+/* 遮罩太透 → 底下面板的说明文字会透上来，看起来像标题重影（2026-11-09 用户反馈）。
+   这里加深到 0.34：既能看清弹窗，又不会透出底层文字。 */
+.nt-mask { background: rgba(16, 20, 28, 0.34) !important; }
 /* 去掉任何背景虚化 */
 .nt-mask, .nt-overlay, .nt-mask::before, .nt-overlay::before {
   backdrop-filter: none !important;
@@ -13472,6 +13475,17 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   color: var(--subtle);
 }
 .pick-card { position: relative; }
+
+/* 身份卡标签：之前 color 和 background 用了同一个绿色 token（--success），
+   结果文字和底色一样 → 只剩一个看不出内容的绿块（2026-11-09 用户反馈）。
+   改成中性底 + 深色字，和"选中用中性色"的整体风格一致。 */
+.pick-tag {
+  background: var(--inner) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 6px;
+  padding: 0 6px;
+}
 
 
 /* 卡片上的"所属工作区"标签（2026-11-08）
