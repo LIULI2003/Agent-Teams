@@ -14435,3 +14435,112 @@ body[data-ds-dark-theme] .team-del:hover {
 .g-cell .avatar { border-radius: 0 !important; }
 body[data-ds-dark-theme] .g-ava { background: rgba(255, 255, 255, 0.06) !important; border-color: rgba(255, 255, 255, 0.10); }
 body[data-ds-dark-theme] .g-cell { background: rgba(255, 255, 255, 0.04) !important; }
+
+/* == ticket-neutral-v1 (2026-11-09) == */
+/* 工单卡片以前把「品牌蓝」当底色（--dsw-alias-state-business-primary），
+   整块亮蓝、字还压在上面，看着刺眼也看不清。
+   这里统一成中性卡片：白底/浅灰底 + 细边 + 状态只用小徽章表达。 */
+.ticket {
+  background: var(--card) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 10px;
+}
+.ticket.t-task { background: var(--inner) !important; }
+.ticket-no { color: var(--subtle) !important; }
+.ticket-title { color: var(--text) !important; }
+.ticket-side { color: var(--subtle) !important; }
+.ticket-assignee { color: var(--subtle) !important; }
+
+/* 「任务 / 缺陷」小标签：以前 color 与 background 同色（紫底紫字），只剩一块色块 */
+.ticket-kind-tag {
+  color: var(--text) !important;
+  background: var(--inner) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 4px;
+}
+
+/* 严重度：同色底同色字的也一起修 */
+.ticket-sev { background: var(--inner) !important; color: var(--text) !important; border: 1px solid var(--line); }
+.ticket-sev.sev-blocker, .ticket-sev.sev-critical {
+  background: rgba(220, 38, 38, 0.10) !important;
+  color: #b91c1c !important;
+  border-color: rgba(220, 38, 38, 0.35) !important;
+}
+.ticket-sev.sev-major {
+  background: rgba(234, 179, 8, 0.12) !important;
+  color: #92400e !important;
+  border-color: rgba(234, 179, 8, 0.40) !important;
+}
+
+/* 操作按钮 */
+.ticket-btn { background: var(--inner) !important; color: var(--text) !important; border: 1px solid var(--line) !important; }
+.ticket-btn:hover { background: var(--card) !important; border-color: var(--line-strong) !important; }
+
+body[data-ds-dark-theme] .ticket { background: #20242c !important; border-color: rgba(255,255,255,.10) !important; }
+body[data-ds-dark-theme] .ticket.t-task { background: rgba(255,255,255,.04) !important; }
+body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !important; border-color: rgba(255,255,255,.14) !important; color: #e5e7eb !important; }
+
+/* == same-color-fix-v1 (2026-11-09) == */
+/* 这些规则把同一个语义色同时当前景和背景 → 文字等于隐形。
+   token 都是饱和色（blue500/green500/red600/violet600），统一改成白字。 */
+.live-badge,
+.act-item.error,
+.act-item.think,
+.stream-tag,
+.mode-chip,
+.dock-dir.sb:hover,
+.pick-tag,
+.ws-pick.del,
+.dlg-btn.danger,
+.send.danger,
+.id-import,
+.id-skill.on,
+.ov-think,
+.ticket-sev.sev-blocker,
+.ticket-sev.sev-critical,
+.ticket-sev.sev-major,
+.ticket-btn,
+.flow-entry,
+.flow-back:hover,
+.flow-toggle:hover,
+.pick-card-chip.on,
+.side-tag,
+.side-tag.ok,
+.fr-tab.on .fr-badge,
+.fr-tag.tag-ai,
+.fr-tag.tag-ok,
+.fr-tag.tag-run,
+.fr-tag.tag-err,
+.fr-tag.tag-code,
+.fr-tag.tag-reproduced,
+.fr-tag.tag-assigned,
+.fr-tag.tag-fixing,
+.fr-tag.tag-closed,
+.fr-chip.on,
+.kind-bug,
+.kind-task,
+.mo-cur,
+.ticket-kind-tag,
+.dag-status.s-done,
+.dag-status.s-partial,
+.dag-node.s-running .dn-seq,
+.dag-node.s-done .dn-seq,
+.dag-node.s-failed .dn-seq,
+.dag-node.s-running .dn-badge,
+.dag-node.s-done .dn-badge,
+.dag-node.s-failed .dn-badge,
+.working-chip,
+.code-write-error,
+.sync-desk,
+.kid-row .side-tag.ok,
+.idz-skill,
+.pane-toggle.on,
+.wd-run,
+.wd-run.bad,
+.wd-ev.k-stall,
+.wd-ev.k-retry,
+.wd-ev.k-end,
+.thread-clear:hover,
+.flow-rail-btn.closed {
+  color: #ffffff !important;
+}
