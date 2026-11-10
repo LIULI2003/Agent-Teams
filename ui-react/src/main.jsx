@@ -7693,10 +7693,9 @@ function App() {
   const [dockTerm, setDockTerm] = useState(false);           // 终端（贴文件/代码区下方）
   const [stagePane, setStagePane] = useState(null); // 主区右侧面板："files" | "code" | null
   // 右侧面板宽度（可拖动改变；null = 用默认 560）
-  const [paneW, setPaneW] = useState(() => {
-    const n = Number(window.localStorage?.getItem("at.paneW"));
-    return Number.isFinite(n) && n >= 260 ? n : null;
-  });
+  // 面板宽度：默认 null（走 CSS 的 560px）。不再读 localStorage 旧值 ——
+  // 之前存进去的超大值会把聊天区挤成 0，整屏只剩代码区。
+  const [paneW, setPaneW] = useState(null);
   // 文件区宽度（px；null = 用默认 25%）。可拖动代码区/文件区之间的分隔条。
   const [filesW, setFilesW] = useState(null);
   const filesDragRef = useRef(null);
@@ -7729,21 +7728,14 @@ function App() {
     const move = (ev) => {
       const d = paneDragRef.current;
       if (!d) return;
-      const next = Math.round(Math.min(820, Math.max(320, d.w - (ev.clientX - d.x))));
+      const next = Math.round(Math.min(720, Math.max(320, d.w - (ev.clientX - d.x))));
       setPaneW(next);
     };
     const up = () => {
       paneDragRef.current = null;
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
-      setPaneW((w) => {
-        try {
-          if (w) window.localStorage?.setItem("at.paneW", String(w));
-        } catch {
-          /* ignore */
-        }
-        return w;
-      });
+      setPaneW((w) => w);
     };
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);

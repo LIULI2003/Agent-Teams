@@ -14894,3 +14894,24 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .stage-pane .pane-code.is-hidden { display: none !important; }
 .stage-pane .pane-files.is-hidden { display: none !important; }
 .stage-pane .pane-files.is-closed { display: none !important; }
+
+/* == PANE-NEVER-SQUASH (2026-11-10) =============================
+   聊天区必须永远有位置：面板最宽不超过窗口的 55%，且聊天区最少 360px。
+   之前面板宽度被存成一个超大值，把聊天区挤成 0 —— 整屏只剩代码区。
+   =============================================================== */
+.grid > .stage-main {
+  flex: 1 1 auto !important;
+  min-width: 360px !important;
+}
+.grid > .stage-pane {
+  flex: 0 0 var(--pane-w, 560px) !important;
+  width: var(--pane-w, 560px) !important;
+  min-width: 300px !important;
+  max-width: 55vw !important;
+}
+.grid > .stage-pane.code-closed {
+  flex: 0 0 300px !important;
+  width: 300px !important;
+  min-width: 300px !important;
+  max-width: 300px !important;
+}
