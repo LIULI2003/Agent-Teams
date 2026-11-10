@@ -14800,3 +14800,17 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .pane-resizer:active {
   background: linear-gradient(90deg, transparent, rgba(63,126,245,.35), transparent);
 }
+/* 任务图里每个任务的产出/结论 */
+.tf-out {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--subtle);
+  background: var(--inner);
+  border-radius: 6px;
+  padding: 5px 7px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 84px;
+  overflow: auto;
+}

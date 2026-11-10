@@ -52,6 +52,7 @@ import {
 import {
   closeRun,
   ensureLedgerTables,
+  findLatestRun,
   findUnfinishedRun,
   loadRun,
   markTask,
@@ -8042,7 +8043,9 @@ const handlers: Record<string, Handler> = {
   workRun: (body) => {
     if (!db) throw new Error('数据库不可用')
     const gid = currentGroupId(body)
-    const st = findUnfinishedRun(db as never, gid)
+    // 优先"还没跑完的轮次"；没有的话就展示最近一轮（跑完了也保留在任务图里）
+    let st = findUnfinishedRun(db as never, gid)
+    if (!st) st = findLatestRun(db as never, gid)
     if (!st) return { ok: true, run: null }
     // 推导"当前进行中的任务"：依赖全完成、自己没完成的那批里排最前的一个
     const doneSet = new Set(st.tasks.filter((t) => t.done).map((t) => t.id))
@@ -8063,7 +8066,8 @@ const handlers: Record<string, Handler> = {
         title: t.task.slice(0, 80),
         deps: depsArr,
         status,
-        output: String(t.output ?? '').slice(-160),
+        output: String(t.output ?? '').trim().slice(-300),
+        verify: String(t.verify ?? ''),
       }
     })
     const doneCount = tasks.filter((t) => t.status === 'done').length

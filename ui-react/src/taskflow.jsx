@@ -85,6 +85,9 @@ export default function TaskFlow({ gid = "" }) {
                   <span className={"tf-badge s-" + t.status}>{ST_LABEL[t.status] || t.status}</span>
                 </div>
                 <div className="tf-task" title={t.title}>{t.title}</div>
+                {t.output ? (
+                  <div className="tf-out" title={t.output}>{t.output}</div>
+                ) : null}
               </div>
             </div>
           );

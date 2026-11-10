@@ -237,6 +237,22 @@ export function findUnfinishedRun(db: LedgerDb, gid: string): LedgerState | null
   }
 }
 
+/** 最近一轮（不管做完没做完）—— 任务图用来展示，跑完也不清空 */
+export function findLatestRun(db: LedgerDb, gid: string): LedgerState | null {
+  if (!db) return null
+  try {
+    ensureLedgerTables(db)
+    const row = db
+      .prepare('SELECT id FROM work_runs WHERE gid=?1 ORDER BY updated_at DESC LIMIT 1')
+      .get(gid) as { id?: string } | undefined
+    if (!row?.id) return null
+    return loadRun(db, String(row.id))
+  } catch (e) {
+    console.warn('[ledger] 查找最近轮次失败：', String(e))
+    return null
+  }
+}
+
 function safeArr(v: unknown): string[] {
   try {
     const a = JSON.parse(String(v ?? '[]'))
