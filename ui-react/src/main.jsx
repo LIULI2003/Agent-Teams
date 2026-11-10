@@ -436,21 +436,56 @@ function foldTickets(tickets, fallbackOwner) {
   };
 }
 
-/** 泳道看板：每 agent 一列，任务节点按依赖排布，依赖/交接用飞线连起来 */
-function SwimlaneBoard({ members, tickets, steps, busy }) {
-  const LANE_W = 176;
-  const LANE_W_MAX = 262;   // 再宽卡片会被拉得很长，行内元素稀稀拉拉
-  const GAP = 14;
+/* ── 工作流程面板 v2（2026-11-10） ────────────────────────────────
+   旧版把「泳道 / 放射」两种视图，和「AI 交互 / 缺陷工单 / 工具 / 代码 /
+   任务图」五个页签摆在一起：同一张工单在三个地方各出现一次，面板却只有
+   60% 宽 —— 信息重复、视线到处跳、每一块都缺一块。
+   现在收敛成三块：
+     · 看板   = 谁在做什么（按成员分列；点卡片直接看工单详情）
+     · 动态   = 交接 / 工具 / 代码合成一条时间线
+     · 任务图 = 同一批任务的依赖关系（来自工单 deps，不再单开一套"项目"）
+   ──────────────────────────────────────────────────────────────── */
 
-  // 列宽按容器实测宽度摊：人少的时候把整块看板撑满，
-  // 否则右边空一大片，看着像没做完。
+/** 工单时间戳 → HH:MM（"2026-11-10T10:57:12" 与 "10:57:12" 都认） */
+const hhmm = (v) => {
+  const m = /(\d{2}):(\d{2})/.exec(String(v || ""));
+  return m ? `${m[1]}:${m[2]}` : "";
+};
+
+/** 记忆池条目类型 → 中文短标签 */
+const MEM_KIND = {
+  plan: "计划",
+  handoff: "交接",
+  result: "结论",
+  done: "完成",
+  note: "备注",
+  memory: "记忆",
+};
+
+/** 一列卡片的状态统计 */
+function boardStat(cards) {
+  const s = { run: 0, wait: 0, done: 0, bad: 0, total: cards.length };
+  for (const c of cards) {
+    if (c.cls === "run") s.run++;
+    else if (c.cls === "done") s.done++;
+    else if (c.cls === "bad") s.bad++;
+    else s.wait++;
+  }
+  return s;
+}
+
+/**
+ * 成员看板：一列一位 AI。
+ * 卡片 = 折叠后的逻辑任务（同一件活跨轮次只出现一次） + 未关闭的缺陷单。
+ */
+function MemberBoard({ lanes, cardsByName, members, onOpen }) {
   const wrapRef = useRef(null);
   const [availW, setAvailW] = useState(0);
   useLayoutEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
     const read = () => {
-      const w = el.clientWidth - 28;   // 减去 .lanes-wrap 的左右 padding
+      const w = el.clientWidth - 24;   // .mb-wrap 的左右 padding
       if (w > 0) setAvailW((p) => (Math.abs(p - w) < 2 ? p : w));
     };
     read();
@@ -459,214 +494,93 @@ function SwimlaneBoard({ members, tickets, steps, busy }) {
     return () => ro.disconnect();
   }, []);
 
-  const lanes = useMemo(() => {
-    const names = [];
-    const push = (n) => {
-      const name = String(n || "").trim();
-      if (name && !names.includes(name)) names.push(name);
-    };
-    (steps || [])
-      .filter((x) => ["delegate", "delegate_result"].includes(String(x.name)))
-      .forEach((x) => push(x.agent));
-    (members || []).forEach((m) => push(m.name));
-    (tickets || []).forEach((t) => push(t.assignee));
-    return names;
-  }, [members, steps, tickets]);
+  // 面板里最多两列成员卡：4 个人正好 2×2，任务卡能拿到 ~380px 的宽度
+  const cols = availW && availW < 520 ? 1 : (lanes.length > 4 ? 3 : 2);
 
-  // 卡片按「逻辑任务」折叠：跨轮次重复派单的多张工单合成一张卡（见文件头注释）
-  const folded = useMemo(() => foldTickets(tickets, lanes[0] || ""), [tickets, lanes]);
-  const byLane = folded.byOwner;
-
-  // 列宽：均摊容器宽度，但不超过 LANE_W_MAX（太宽卡片会拉得很长）
-  const laneW = Math.max(
-    LANE_W,
-    Math.min(
-      LANE_W_MAX,
-      availW
-        ? Math.floor((availW - (lanes.length - 1) * GAP) / Math.max(1, lanes.length))
-        : LANE_W,
-    ),
-  );
-
-  // 依赖不再单独建索引：deps 存的是「轮内任务号」，跨轮次会撞键，
-  // 现在跟着逻辑任务一起在 foldTickets 里按轮次解析（见那里的注释）。
-  //
-  // 为什么不再画飞线（三条都是实测出来的原因）：
-  //   ① 泳道改成「每列独立滚动」后，跨列连线没有稳定的参照系 ——
-  //      一列滚了、另一列没滚，线立刻对不上卡片；
-  //   ② 右侧「任务图」面板已经有完整 DAG，泳道再画一遍是重复信息；
-  //   ③ 半透明曲线从卡片缝里穿过去，读起来就是划痕，而不是依赖关系。
-
-  if (!lanes.length) return <div className="lanes-empty">还没有成员，先把 AI 加进团队</div>;
-
-  // 每列的进度统计：done/total 画成列头下面那根细进度条
-  // 统计口径跟卡片一致 —— 折叠后的一张卡算一个任务，不按工单行数算，
-  // 否则列头写着 9 个任务、列里却只画了 6 张卡，两边对不上。
-  const stat = (arr, of) => {
-    let done = 0, run = 0, wait = 0, bad = 0;
-    for (const t of arr) {
-      const c = of(t);
-      if (c === "done") done++;
-      else if (c === "run") run++;
-      else if (c === "bad") bad++;
-      else wait++;
-    }
-    return { done, run, wait, bad, total: arr.length };
-  };
-  const stateCls = (g) => ticketState(g.rep).cls;
-  const allStats = stat(folded.groups, stateCls);
-  // 进度口径 = 已推进（待验收 + 进行中）/ 总数。
-  // 只算 done 的话，「待验收」的工单一律算 0，整列进度条常年空着，看不出推进程度。
-  const prog = (s) => (s.total ? Math.round(((s.done + s.run) / s.total) * 100) : 0);
-  // 有进度时至少留 4px，否则 1~3% 的进度在 3px 高的条上看不见
-  const barWidth = (s) => {
-    const p = prog(s);
-    return (p > 0 ? Math.max(4, p) : 0) + "%";
-  };
-
-  // 哪些列真的溢出 → 给它们加 is-scrollable，底部才有渐隐提示。
-  // 渐隐是为了让「被裁掉的卡片」看起来是淡出而不是切一半 ——
-  // 这是用户最初抱怨的那个画面，光修技术上的重叠还不够，视觉上也得交代。
-  const nodesRef = useRef([]);
-  useEffect(() => {
-    const els = nodesRef.current;
-    const check = () => {
-      els.forEach((el) => {
-        if (!el) return;
-        const s = el.scrollHeight > el.clientHeight + 2;
-        el.classList.toggle("is-scrollable", s);
-      });
-    };
-    check();
-    const ro = new ResizeObserver(check);
-    els.forEach((el) => el && ro.observe(el));
-    return () => ro.disconnect();
-  }, [lanes.length, tickets]);
+  if (!lanes.length) {
+    return <div className="mb-empty">还没有成员。把 AI 加进团队，任务会按人分列显示。</div>;
+  }
 
   return (
-    <div className="lanes-wrap" ref={wrapRef}>
-      <div className="lanes-summary">
-        <span className="ls-item"><b>{allStats.total}</b> 个任务</span>
-        {/* 折叠了多少重复派工要写出来：不然「库里 40 张工单、看板 25 张卡」的差
-            看起来像丢数据，而不是像去重 */}
-        {folded.folded > 0 ? (
-          <span
-            className="ls-item ls-fold"
-            title={`同一件活被重复派了 ${folded.folded} 次，已合并成 ${folded.total - folded.folded} 张卡`}
-          >
-            已折叠 <b>{folded.folded}</b> 次重复派工
-          </span>
-        ) : null}
-        <span className="ls-item ls-run"><b>{allStats.run}</b> 进行中</span>
-        <span className="ls-item ls-wait"><b>{allStats.wait}</b> 待接取</span>
-        <span className="ls-item ls-done"><b>{allStats.done}</b> 待验收</span>
-        {allStats.bad ? <span className="ls-item ls-bad"><b>{allStats.bad}</b> 已作废</span> : null}
-        <span className="ls-legend">
-          <i className="lg lg-run" />进行中
-          <i className="lg lg-done" />待验收
-          <i className="lg lg-wait" />待接取
-        </span>
-      </div>
-
-      <div className="lanes" style={{ gap: GAP }}>
-        {lanes.map((name, li) => {
-          const mine = byLane.get(name) || [];
+    <div className="mb-wrap" ref={wrapRef}>
+      <div className="mb-grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+        {lanes.map((name) => {
           const info = (members || []).find((m) => m.name === name) || {};
-          const st = stat(mine, stateCls);
+          const cards = cardsByName.get(name) || [];
+          const st = boardStat(cards);
+          const pct = cards.length ? Math.round(((st.done + st.run) / cards.length) * 100) : 0;
           return (
-            <div className="lane-col" key={name} style={{ width: laneW }}>
-              <div className="lane-panel">
-                <div className="lane-head">
-                  <div className="lane-head-top">
-                    <Avatar name={name} src={info.avatar || ""} />
-                    <span className="lane-name">{name}</span>
-                    <span className="lane-count">{st.total}</span>
-                  </div>
-                  {/* 进度行三分档，刻意不共用一条轨道：
-                      满格 → 完成徽章（一条横贯整列的满色长条读起来是装饰横线，不是进度）；
-                      空列 → 整行不渲染（没有分母的比例没有意义），靠 .lane-head 的
-                      min-height 把列头高度对齐，卡片起点仍然齐平；
-                      其余 → 正常比例条。 */}
-                  {st.total === 0 ? null : prog(st) >= 100 ? (
-                    <div className="lane-bar-row">
-                      <span className="lane-done-chip">
-                        <i className="ldc-dot" aria-hidden="true" />
-                        全部推进
+            <section
+              className={"mb-panel" + (cards.length ? "" : " idle")}
+              key={name}
+              style={{ "--mc": info.color || "#2f6bff" }}
+            >
+              <header className="mb-panel-head">
+                <Avatar name={name} src={info.avatar || ""} />
+                <span className="mb-panel-id">
+                  <b title={name}>{name}</b>
+                  <span>{info.role || "成员"}</span>
+                </span>
+                <span className={"mb-panel-live" + (st.run ? " busy" : " done")}>
+                  <i />
+                  {st.run
+                    ? `${st.run} 进行中`
+                    : st.wait
+                      ? `${st.wait} 待接取`
+                      : cards.length
+                        ? "已完成"
+                        : "空闲"}
+                </span>
+                <span className="mb-panel-count">{cards.length}</span>
+              </header>
+              <div className="mb-panel-bar"><i style={{ width: pct + "%" }} /></div>
+
+              <div className="mb-panel-list">
+                {cards.length ? cards.map((c) => (
+                  <button
+                    type="button"
+                    className="mb-row"
+                    key={c.key}
+                    onClick={() => onOpen(c.rep)}
+                    title={`#${c.rep.no} ${c.title}`}
+                  >
+                    <span className="mb-row-top">
+                      <span className={"mb-dot " + c.cls} aria-hidden="true" />
+                      <span className="mb-row-state">{c.text}</span>
+                      <span className="mb-row-no">
+                        #{c.rep.no}
+                        {c.rounds > 1 ? <i>×{c.rounds}</i> : null}
                       </span>
-                    </div>
-                  ) : (
-                    <div className="lane-bar-row">
-                      <div className="lane-bar" title={`已推进 ${st.done + st.run} / ${st.total}`}>
-                        <i className="lane-bar-fill" style={{ width: barWidth(st) }} />
-                      </div>
-                      <span className="lane-pct">{prog(st)}%</span>
-                    </div>
-                  )}
-                </div>
-                <div className="lane-nodes" ref={(el) => { nodesRef.current[li] = el; }}>
-                  {mine.length === 0 ? (
-                    <div className="lane-idle">
-                      <span className="lane-idle-ring" aria-hidden="true" />
-                      <span>还没接活</span>
-                    </div>
-                  ) : null}
-                  {mine.map((g) => {
-                    const s = ticketState(g.rep);
-                    const files = Array.isArray(g.rep.deliverable) ? g.rep.deliverable.length : 0;
-                    const side = SIDE_LABEL[g.rep.side || ""] || "";
-                    // 上游依赖：跨列的才值得标（同列的顺序已经说明了先后）
-                    const crossUps = g.crossUps || [];
-                    const nosText = g.nos.join(" ");
-                    return (
-                      <div
-                        className={"lane-node " + s.cls}
-                        key={g.key}
-                        title={`${nosText}\n${g.title}\n${(g.rep.deliverable || []).join("\n")}${
-                          g.upstreams.length ? `\n上游：${g.upstreams.map((u) => `#${u.rep.no} ${u.owner}`).join(" ")}` : ""
-                        }`}
-                      >
-                        {/* ⑰ 段：左侧状态竖条的 DOM 一并删掉 —— 只留样式就会在
-                            卡片左边留一道空隙，而且它跟右上角状态徽章、
-                            边框颜色重复表达同一件事。 */}
-                        <span className={"lane-node-state " + s.cls}>{s.text}</span>
-                        <div className="lane-node-title">
-                          {/* 测试关卡的标记留在标题里当标签：以前这里用通配正则把
-                              【测试】/【测试·第2轮】一并剥掉，测试单和开发单就长成
-                              一模一样，用户看着就是「重复」。 */}
-                          {g.isTest ? <span className="lane-node-tag">测试</span> : null}
-                          {g.title.slice(0, 80)}
-                        </div>
-                        <div className="lane-node-foot">
-                          <span className="lane-node-no">#{g.rep.no}</span>
-                          {g.rounds > 1 ? (
-                            <span
-                              className="lane-node-round"
-                              title={`同一件活被派了 ${g.rounds} 轮，已合并成一张卡：${nosText}`}
-                            >
-                              ×{g.rounds} 轮
-                            </span>
-                          ) : null}
-                          {crossUps.length ? (
-                            <span className="lane-node-dep" title={`上游：${crossUps.map((u) => `#${u.rep.no} ${u.owner}`).join("、")}`}>
-                              ↑{crossUps.length} 跨列上游
-                            </span>
-                          ) : null}
-                          {files ? <span className="lane-node-files">◧ {files} 个文件</span> : null}
-                          {side && side !== "待定" ? <span className="lane-node-side">{side}</span> : null}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-                <div className="lane-foot">
-                  <span className={"lf-done" + (st.done ? " on" : "")}>待验收 {st.done}</span>
-                  <span className={"lf-run" + (st.run ? " on" : "")}>进行中 {st.run}</span>
-                  {st.wait ? <span className={"lf-wait" + (st.wait ? " on" : "")}>待接取 {st.wait}</span> : null}
-                  {st.bad ? <span className={"lf-bad" + (st.bad ? " on" : "")}>已作废 {st.bad}</span> : null}
-                  <span className="lf-total">共 {st.total}</span>
-                </div>
+                    </span>
+                    <span className="mb-row-title">
+                      {c.kind === "bug" ? <em className="mb-bug">缺陷</em> : null}
+                      {c.isTest ? <em className="mb-test">测试</em> : null}
+                      {c.title || "（无标题）"}
+                    </span>
+                    {(c.files || c.ups || c.rounds > 1) ? (
+                      <span className="mb-row-foot">
+                        {c.files ? <span>{c.files} 个文件</span> : null}
+                        {c.rounds > 1 ? <span>{c.rounds} 轮派工</span> : null}
+                        {c.ups ? <span>↑ {c.ups} 上游</span> : null}
+                      </span>
+                    ) : null}
+                  </button>
+                )) : (
+                  <div className="mb-row-empty">
+                    <i aria-hidden="true" />
+                    还没接活
+                  </div>
+                )}
               </div>
-            </div>
+
+              <footer className="mb-panel-foot">
+                {st.done ? <span>待验收 {st.done}</span> : null}
+                {st.run ? <span>进行中 {st.run}</span> : null}
+                {st.wait ? <span>待接取 {st.wait}</span> : null}
+                {st.bad ? <span>已作废 {st.bad}</span> : null}
+                {!st.done && !st.run && !st.wait && !st.bad ? <span>暂无任务</span> : null}
+              </footer>
+            </section>
           );
         })}
       </div>
@@ -674,208 +588,316 @@ function SwimlaneBoard({ members, tickets, steps, busy }) {
   );
 }
 
-/**
- * 放射簇布局：把每个 AI 成员的工单排成一小簇，挂在他卡片的外面。
- *
- * 簇一律单列竖排：面板只有 60% 宽，双列会把簇摊成一块更宽的板，
- * 既压住邻居的簇，也让「这一簇属于旁边哪张卡」变得难判断。
- *
- * 返回环半径 R + 每个成员的簇规格 + 卡片坐标。
- */
-function planBloom(nodes, groups, nodeW, nodeH, stageW, stageH, show) {
-  const CL_W = 150, CL_H = 40, CL_GAP = 6, CL_NGAP = 18;
-  const byOwner = new Map();
-  // 传进来的是「逻辑任务组」而不是原始工单：同一件活跨轮次重复派单，
-  // 放射簇里也只该挂一张卡，否则一个簇里四张卡长得一模一样。
-  (groups || []).forEach((g) => {
-    const a = String(g.owner || "").trim();
-    if (!a) return;
-    if (!byOwner.has(a)) byOwner.set(a, []);
-    byOwner.get(a).push(g);
-  });
-  // 进行中的排前面 —— 一眼看出谁正忙
-  const RANK = { fixing: 0, testing: 1, assigned: 2, verify: 3, closed: 4 };
-  byOwner.forEach((arr) =>
-    arr.sort((a, b) => {
-      const ra = RANK[String(a.rep.status || "")] ?? 5;
-      const rb = RANK[String(b.rep.status || "")] ?? 5;
-      return ra !== rb ? ra - rb : Number(a.rep.no) - Number(b.rep.no);
-    }),
+/** 工单详情：面板内弹出，不再把详情塞进 300px 的侧栏 */
+function TicketDialog({ t, members, onClose, onAct }) {
+  const isTask = (t.kind || "bug") === "task" || (!t.repro && !t.expected && !t.actual);
+  const state = ticketState(t);
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const act = async (kind, patch) => {
+    await onAct?.(kind, t.id, patch);
+    onClose();
+  };
+  return (
+    <div className="tk-mask" onClick={onClose} role="presentation">
+      <div className="tk-card" role="dialog" aria-modal="true" aria-label={`工单 #${t.no}`} onClick={(e) => e.stopPropagation()}>
+        <header className="tk-head">
+          <span className={"tk-kind " + (isTask ? "task" : "bug")}>{isTask ? "任务" : "缺陷"}</span>
+          <span className="tk-no">#{t.no}</span>
+          <span className="tk-title">{t.title || "（无标题）"}</span>
+          <button className="tk-x" onClick={onClose} aria-label="关闭">✕</button>
+        </header>
+
+        <div className="tk-meta">
+          <span><em>状态</em><b className={"tk-state " + state.cls}>{state.text}</b></span>
+          <span><em>指派</em>{t.assignee || "未指派"}</span>
+          <span><em>归属</em>{SIDE_LABEL[t.side || ""] || "未定"}</span>
+          <span><em>级别</em>{t.severity || "未定"}</span>
+        </div>
+
+        <div className="tk-body">
+          <section>
+            <h5>复现步骤</h5>
+            <p className={t.repro ? "" : "tk-miss"}>{t.repro || "未填写"}</p>
+          </section>
+          {t.expected ? <section><h5>期望</h5><p>{t.expected}</p></section> : null}
+          {t.actual ? <section><h5>实际</h5><p>{t.actual}</p></section> : null}
+          {t.impact ? <section><h5>影响</h5><p>{t.impact}</p></section> : null}
+          {t.evidence ? (
+            <section>
+              <h5>证据</h5>
+              <pre className="tk-pre">{t.evidence}</pre>
+            </section>
+          ) : null}
+          {Array.isArray(t.deliverable) && t.deliverable.length ? (
+            <section>
+              <h5>产物（{t.deliverable.length}）</h5>
+              <ul className="tk-files">
+                {t.deliverable.slice(0, 20).map((f) => <li key={f} title={f}>{f}</li>)}
+              </ul>
+            </section>
+          ) : null}
+          <section>
+            <h5>流转</h5>
+            {Array.isArray(t.history) && t.history.length ? (
+              <div className="tk-hist">
+                {t.history.map((h, i) => (
+                  <span key={i} className="tk-hist-row">
+                    <i>{hhmm(h.ts)}</i>
+                    {TICKET_STATES[h.from]?.label || h.from || "新建"} → {TICKET_STATES[h.to]?.label || h.to}
+                    <b>{h.by || "—"}</b>
+                  </span>
+                ))}
+              </div>
+            ) : <p className="tk-miss">还没有状态变更</p>}
+            <p className="tk-times">创建 {String(t.createdAt || "—").slice(0, 19).replace("T", " ")} · 更新 {String(t.updatedAt || "—").slice(0, 19).replace("T", " ")}</p>
+          </section>
+        </div>
+
+        <footer className="tk-acts">
+          {(ticketActions(t) || []).map(([to, label]) => (
+            <button key={to} className="tk-btn" onClick={() => act("status", { status: to })}>{label}</button>
+          ))}
+          <button className="tk-btn" onClick={() => act("assign", { side: "frontend", assignee: pickMember(members, "frontend") })}>指派前端</button>
+          <button className="tk-btn" onClick={() => act("assign", { side: "backend", assignee: pickMember(members, "backend") })}>指派后端</button>
+        </footer>
+      </div>
+    </div>
   );
-
-  // 人多的时候簇会互相压叠（4 个方位 × 每人一簇），
-  // 所以超过 4 个人就每人只挂 2 张。
-  const cap = nodes.length > 4 ? Math.min(show, 2) : show;
-
-  const per = new Map();
-  let outV = 0, outH = 0, tanV = 0, tanH = 0;
-  nodes.forEach((nd) => {
-    const list = byOwner.get(nd.name) || [];
-    const vertical = Math.abs(Math.sin(nd.ang)) >= Math.abs(Math.cos(nd.ang));
-    const k = Math.min(list.length, cap);
-    const cols = 1;
-    const rows = Math.max(1, Math.ceil(k / cols));
-    const gw = cols * CL_W + (cols - 1) * CL_GAP;
-    const gh = rows * CL_H + (rows - 1) * CL_GAP;
-    // 簇从成员卡外沿往外推多远（径向），以及横着占多宽（切向）
-    const outward = CL_NGAP + (vertical ? nodeH / 2 + gh : nodeW / 2 + gw);
-    const tangent = vertical ? gw / 2 : gh / 2;
-    if (vertical) { outV = Math.max(outV, outward); tanV = Math.max(tanV, tangent); }
-    else { outH = Math.max(outH, outward); tanH = Math.max(tanH, tangent); }
-    per.set(nd.name, { list, k, cols, rows, gw, gh, vertical, more: Math.max(0, list.length - k), CL_W, CL_H, CL_GAP, CL_NGAP });
-  });
-
-  // 半径：横向成员受宽度限制、竖向成员受高度限制，取更紧的那个
-  const R = Math.max(
-    nodeH * 0.9,
-    Math.min(stageW / 2 - outH - 14, stageH / 2 - outV - 14),
-  );
-  return { R, per, tanV, tanH, CL_W, CL_H, CL_GAP, CL_NGAP };
 }
 
-function FlowBoard({ members, messages, steps, tickets, project, busy, onTicketAct, onRefresh, onClose }) {
+/** 动态：交接 / 工具 / 代码三条流合成一条时间线（同一件事只出现一次） */
+function FeedTab({ handoffs, toolSteps, codeSteps }) {
+  const [kind, setKind] = useState("all");
+  const items = useMemo(() => {
+    const rows = [];
+    handoffs.forEach((x) => rows.push({ k: "handoff", t: x.time || "", ...x }));
+    toolSteps.forEach((x) => rows.push({ k: "tool", t: String(x.ts || ""), ...x }));
+    codeSteps.forEach((x) => rows.push({ k: "code", t: String(x.ts || ""), ...x }));
+    rows.sort((a, b) => String(b.t).localeCompare(String(a.t)));
+    return rows;
+  }, [handoffs, toolSteps, codeSteps]);
+  const shown = kind === "all" ? items : items.filter((x) => x.k === kind);
+  const count = (k) => (k === "all" ? items.length : items.filter((x) => x.k === k).length);
+
+  return (
+    <div className="fd-wrap">
+      <div className="fd-filter">
+        {[["all", "全部"], ["handoff", "交接"], ["tool", "工具"], ["code", "代码"]].map(([k, label]) => (
+          <button
+            key={k}
+            className={"fd-chip" + (kind === k ? " on" : "")}
+            onClick={() => setKind(k)}
+          >
+            {label}<i>{count(k)}</i>
+          </button>
+        ))}
+      </div>
+      <div className="fd-list">
+        {shown.length ? shown.slice(0, 200).map((x, i) => (
+          <div className={"fd-row k-" + x.k} key={i}>
+            <span className="fd-time">{hhmm(x.t)}</span>
+            <span className={"fd-tag " + x.k}>
+              {x.k === "handoff" ? "交接" : x.k === "tool" ? "工具" : "代码"}
+            </span>
+            {x.k === "handoff" ? (
+              <span className="fd-main">
+                <b>{x.from || "—"}</b>
+                <span className="fd-arrow" aria-hidden="true">→</span>
+                <b>{x.to || "—"}</b>
+                {x.no ? <span className="fd-no">#{x.no}</span> : null}
+                <span className="fd-sub">{x.text}</span>
+              </span>
+            ) : x.k === "tool" ? (
+              <span className="fd-main">
+                <b>{x.agent || "—"}</b>
+                <code className="fd-code">{x.name || x.label || "工具"}</code>
+                {x.ok === false ? <span className="fd-err">失败</span> : null}
+                {x.target ? <span className="fd-sub">{x.target}</span> : null}
+              </span>
+            ) : (
+              <span className="fd-main">
+                <b>{x.agent || "—"}</b>
+                <span>{x.label || "修改"}</span>
+                <span className="fd-sub mono">{x.target || "—"}</span>
+              </span>
+            )}
+          </div>
+        )) : (
+          <p className="fd-empty">这里会实时显示 AI 之间的交接、工具调用和代码改动。</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** 任务图：这些任务之间的依赖（来自工单 deps，跨轮次已按逻辑任务折叠） */
+/** 任务图：按依赖层级排（来自工单 deps，跨轮次已按逻辑任务折叠） */
+function TaskGraph({ groups, onOpen }) {
+  const levels = useMemo(() => {
+    const byKey = new Map(groups.map((g) => [g.key, g]));
+    const depth = new Map();
+    const depthOf = (g, guard = 0) => {
+      if (depth.has(g.key)) return depth.get(g.key);
+      if (guard > 20) return 0;
+      const ups = (g.upstreams || []).filter((u) => byKey.has(u.key));
+      const d = ups.length
+        ? Math.max(...ups.map((u) => depthOf(byKey.get(u.key), guard + 1))) + 1
+        : 0;
+      depth.set(g.key, d);
+      return d;
+    };
+    groups.forEach((g) => depthOf(g));
+    const map = new Map();
+    groups.forEach((g) => {
+      const d = depth.get(g.key) || 0;
+      if (!map.has(d)) map.set(d, []);
+      map.get(d).push(g);
+    });
+    return [...map.keys()].sort((a, b) => a - b).map((d) => ({ depth: d, items: map.get(d) }));
+  }, [groups]);
+
+  const depCount = groups.reduce((n, g) => n + ((g.upstreams || []).length), 0);
+
+  return (
+    <div className="tg-wrap">
+      <div className="tg-head">
+        <b>{groups.length} 个任务</b>
+        <span>{depCount ? `${depCount} 条依赖 · ${levels.length} 层` : "彼此没有依赖，可以并行"}</span>
+      </div>
+
+      {!groups.length ? (
+        <div className="tg-empty">这个会话还没有拆出任务。负责人派活之后，依赖关系会画在这里。</div>
+      ) : (
+        <div className="tg-scroll">
+          <ol className="tg-levels">
+            {levels.map((l) => (
+              <li className="tg-level" key={l.depth}>
+                <div className="tg-level-head">
+                  <i className="tg-level-dot" aria-hidden="true" />
+                  <b>第 {l.depth + 1} 层</b>
+                  <span>{l.items.length} 个任务{l.depth === 0 ? " · 可并行" : ""}</span>
+                </div>
+                <div className="tg-level-cards">
+                  {l.items.map((g) => {
+                    const st = ticketState(g.rep);
+                    const ups = g.upstreams || [];
+                    const files = Array.isArray(g.rep.deliverable) ? g.rep.deliverable.length : 0;
+                    return (
+                      <button className="tg-card" key={g.key} onClick={() => onOpen(g.rep)} title={g.title}>
+                        <span className="tg-card-top">
+                          <span className={"mb-dot " + st.cls} aria-hidden="true" />
+                          <b>{g.owner || "待指派"}</b>
+                          <span className="tg-state">{st.text}</span>
+                          <span className="tg-no">
+                            #{g.rep.no}
+                            {g.rounds > 1 ? ` ×${g.rounds}` : ""}
+                          </span>
+                        </span>
+                        <span className="tg-card-title">{g.title || "（无标题）"}</span>
+                        {(files || ups.length) ? (
+                          <span className="tg-card-foot">
+                            {files ? <span>{files} 个文件</span> : null}
+                            {ups.length ? (
+                              <span className="tg-deps">↑ {ups.map((u) => `#${u.rep.no}`).join(" ")}</span>
+                            ) : null}
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRefresh, onClose }) {
   const list = members || [];
   const msgs = messages || [];
-  // 用画布自身尺寸排版（不再用 window.innerWidth），否则画布会比容器宽、底部还会压住说明文字
-  const canvasRef = useRef(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
-  useLayoutEffect(() => {
-    const el = canvasRef.current;
-    if (!el) return;
-    const read = () => {
-      const w = el.clientWidth, h = el.clientHeight;
-      if (w && h) setSize((p) => (p.w === w && p.h === h ? p : { w, h }));
-    };
-    read();
-    const ro = new ResizeObserver(read);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const W = size.w || 1080;
-  const H = size.h || 560;
 
-  // 右侧面板开合 → 画布宽度变 → 舞台尺寸变 → 放射簇重新排布。
-  // 但画布的滚动位置还停在旧尺寸上，会出现「图被切掉一半」的样子，
-  // 所以画布一变就把滚动位置归零。
-  useEffect(() => {
-    const el = canvasRef.current;
-    if (el) {
-      el.scrollLeft = 0;
-      el.scrollTop = 0;
-    }
-  }, [size.w, size.h]);
-
-  // ── 视图与面板状态 ──
-  // view: lanes（泳道看板）/ bloom（关系环 + 工单放射簇）
-  // 原来的「环形」（radial）视图已下线：它和放射视图长得几乎一样，
-  // 区别只是不放工单簇，现在那个能力已被放射视图完整覆盖，留着只会让人多点一次。
-  const [view, setView] = useState("bloom");   // 默认放射视图（面板里以关系图为主）
-  // 详情视图（AI 交互 / 缺陷工单 / 工具 / 代码 / 任务图）默认收起，
-  // 把整块画布留给关系图；点头部的「详情」再整块切过去。
-  const [railOpen, setRailOpen] = useState(false);
-  useEffect(() => {
-    if (view === "bloom") setRailOpen(false);
-  }, [view]);
-
-  const n = list.length;
-  const bloom = view === "bloom";
-  // 面板里画布只有 600~900 宽，不再强行撑到 880×700（那会让整张图要横向滚），
-  // 只有窗口被拖得特别小时才给一个下限，靠画布自己滚。
-  const stageW = bloom ? Math.max(W, 560) : W;
-  const stageH = bloom ? Math.max(H, 520) : H;
-  const hubD = 80;
-  // 成员卡是横排矩形（头像 + 名字 + 状态 + 任务数），比正方形省高度、字也更清楚
-  const nodeW = Math.round(Math.min(176, Math.max(160, stageW * 0.2)));
-  const nodeH = 74;
-  const side = nodeH;            // planBloom 只需要一个尺度参数（簇的径向偏移）
-  const cx = stageW / 2;         // 图形区中心
-  const cy = stageH / 2;
-  // 节点先只带角度，坐标等半径定了再算
-  const nodes = list.map((m, i) => ({
-    name: m.name || "?",
-    avatar: m.avatar,
-    status: m.status,
-    lastText: m.lastText || m.output || "",
-    ang: -Math.PI / 2 + (i * 2 * Math.PI) / Math.max(1, n),   // 从正上方开始顺时针
-    x: 0, y: 0, cx: 0, cy: 0,
-  }));
-  // 放射布局：先按每个成员 3 张工单算，放不下就降到 2 / 1 张
-  // 工单先折叠成「逻辑任务」再进簇 —— 同一件事跨轮次被重复派单，
-  // 不折叠的话一个簇里会挂出好几张一模一样的卡（用户反馈的重复）。
-  const bloomGroups = useMemo(() => foldTickets(tickets, ""), [tickets]);
-  // 面板被拖窄（< 720）时工单簇没有立足之地：硬画会压到中枢和邻居卡片上，
-  // 所以只保留成员卡 + 任务数，簇里的明细交给「详情」。
-  const showClusters = bloom && stageW >= 720;
-  let bloomPlan = null;
-  if (showClusters) {
-    for (const show of [3, 2, 1]) {
-      bloomPlan = planBloom(nodes, bloomGroups.groups, nodeW, nodeH, stageW, stageH, show);
-      if (bloomPlan.R >= nodeH * 1.1) break;
-    }
-  }
-  // 卡片到中枢的距离统一取「横竖两个方向里更短的那个」，保证四张卡等距
-  const rByW = stageW / 2 - nodeW / 2 - 16;
-  const rByH = stageH / 2 - nodeH / 2 - 18;
-  const R = bloomPlan
-    ? bloomPlan.R
-    : Math.max(side * 0.85, Math.min(rByW, rByH, 200));
-  nodes.forEach((nd) => {
-    nd.cx = cx + R * Math.cos(nd.ang);   // 中心（.flow-node 用 translate(-50%,-50%) 居中）
-    nd.cy = cy + R * Math.sin(nd.ang);
-    nd.x = nd.cx;
-    nd.y = nd.cy;
-  });
-  // 卡片的一半（连线锚点用）
-  const NW_HALF = nodeW / 2;
-  const NH_HALF = nodeH / 2;
-  // 协作中枢：图形区中心，常驻线都汇到这里
-  const hub = { name: "记忆池", x: cx, y: cy };
-  const byName = new Map(nodes.map((node) => [node.name, node]));
-  // 节点中心（连线锚点用；x/y 是左上角，别拿错）
-  const nc = (nd) => ({ x: nd.cx, y: nd.cy });
-  // 记忆池：看板中枢上显示条数，右侧"记忆"页签列出内容
-  const [memories, setMemories] = useState([]);
-  useEffect(() => {
-    let alive = true;
-    ask("memoryList", {})
-      .then((r) => {
-        if (alive) setMemories((r?.data?.items || []).slice());
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [msgs.length]);
-  const memCount = memories.length;
-  // 飞线颜色：按成员名散列到一组明亮色（视频里一条泳道一个色，绝不发黑）
-  const LANE_COLORS = ["#2F6BFF", "#7C3AED", "#0E9F6E", "#E0553B", "#0EA5E9", "#D946EF"];
-  const colorOf = (name) => {
-    let h = 0;
-    const s0 = String(name || "");
-    for (let i = 0; i < s0.length; i++) h = (h * 31 + s0.charCodeAt(i)) >>> 0;
-    return LANE_COLORS[h % LANE_COLORS.length];
-  };
-
-  // 常驻连线：每个成员到中枢各一条（不依赖有没有说过话）
-  const mesh = useMemo(
-    () => nodes.map((node) => ({ a: nc(node), b: hub })),
-    [nodes.map((node) => node.name).join(","), hub.x, hub.y],
+  // 逻辑任务：同一件活跨轮次只算一次（折叠逻辑见 foldTickets 的注释）
+  const folded = useMemo(() => foldTickets(tickets, ""), [tickets]);
+  const bugs = useMemo(
+    () => (tickets || []).filter((t) => String(t.kind) === "bug" && !["closed", "rejected"].includes(String(t.status))),
+    [tickets],
   );
 
-  // ── AI 交接：工单指派 + 调派步骤，统一成一份「谁把活派给了谁」 ──
-  // 工单一落库就代表活已经派出去了，所以指派那一刻就是一次 AI→AI 交互，
-  // 不用等任务跑完才在「AI 交互」里冒出来。同一个工单只算一次（按工单号去重）。
+  // 一个负责人一列；顺手把「没指派」的收进最后一列，别让它们凭空消失
+  const lanes = useMemo(() => {
+    const names = [];
+    const push = (n) => {
+      const s = String(n || "").trim();
+      if (s && !names.includes(s)) names.push(s);
+    };
+    list.forEach((m) => push(m.name));
+    folded.byOwner.forEach((_, owner) => push(owner));
+    bugs.forEach((b) => push(b.assignee));
+    const hasOrphan = (folded.byOwner.get("") || []).length > 0 || bugs.some((b) => !String(b.assignee || "").trim());
+    if (hasOrphan) names.push("待指派");
+    return names;
+  }, [list, folded, bugs]);
+
+  const cardsByName = useMemo(() => {
+    const make = (groups, bugList) => [
+      ...groups.map((g) => Object.assign({
+        key: g.key,
+        rep: g.rep,
+        title: g.title,
+        rounds: g.rounds || 1,
+        files: Array.isArray(g.rep.deliverable) ? g.rep.deliverable.length : 0,
+        ups: (g.crossUps || []).length,
+        isTest: g.isTest,
+        kind: "task",
+      }, ticketState(g.rep))),
+      ...bugList.map((t) => Object.assign({
+        key: "b" + t.id,
+        rep: t,
+        title: parseTicketMark(t.title).rest,
+        rounds: 1,
+        files: Array.isArray(t.deliverable) ? t.deliverable.length : 0,
+        ups: 0,
+        isTest: false,
+        kind: "bug",
+      }, ticketState(t))),
+    ].sort((a, b) => Number(a.rep.no) - Number(b.rep.no));
+
+    const m = new Map();
+    folded.byOwner.forEach((groups, owner) => {
+      const key = owner || "待指派";
+      m.set(key, make(groups, []));
+    });
+    bugs.forEach((b) => {
+      const key = String(b.assignee || "").trim() || "待指派";
+      const arr = m.get(key) || [];
+      arr.push(...make([], [b]));
+      arr.sort((a, b2) => Number(a.rep.no) - Number(b2.rep.no));
+      m.set(key, arr);
+    });
+    return m;
+  }, [folded, bugs]);
+
+  const allCards = useMemo(() => [...cardsByName.values()].flat(), [cardsByName]);
+  const stat = useMemo(() => boardStat(allCards), [allCards]);
+
+  // 交接：工单指派 + 调派步骤 + 回复里的 @队友
   const handoffs = useMemo(() => {
     const out = [];
-    const seenTk = new Set();
+    const seen = new Set();
     const push = (it) => {
       if (it.ticket) {
-        if (seenTk.has(it.ticket)) return;
-        seenTk.add(it.ticket);
+        if (seen.has(it.ticket)) return;
+        seen.add(it.ticket);
       }
       out.push(it);
     };
-    // ① 工单指派：报单方 → 被指派人
     (tickets || []).forEach((t) => {
       const to = String(t.assignee || "").trim();
       if (!to) return;
@@ -884,14 +906,12 @@ function FlowBoard({ members, messages, steps, tickets, project, busy, onTicketA
       push({
         from: String(t.createdBy || "").trim() || "调度者",
         to,
-        time: ts.length >= 19 ? ts.slice(11, 19) : ts.slice(11, 16),
+        time: ts,
         text: `#${t.no} ${String(t.title || "").trim()}`.trim(),
         ticket: String(t.id),
         no: t.no,
-        status: t.status,
       });
     });
-    // ② 调派步骤：派活瞬间就写进工作流程了，这里补工单之外的那些
     (steps || []).forEach((st) => {
       if (String(st.name || "") !== "delegate") return;
       const to = String(st.label || "").replace(/^调派\s*→\s*/, "").trim();
@@ -905,877 +925,134 @@ function FlowBoard({ members, messages, steps, tickets, project, busy, onTicketA
         ticket: m ? m[1] : "",
       });
     });
-    return out;
-  }, [steps, tickets]);
-
-  // 协作边：① AI 交接（指派/调派） ② 回复文本里的 @队友
-  const edges = useMemo(() => {
-    const map = new Map(); // "from→to" -> { from, to, count, msgIdx, hkIdx }
     const names = list.map((m) => m.name).filter(Boolean).sort((a, b) => b.length - a.length);
-    const get = (from, to) => {
-      const key = from + "→" + to;
-      let cur = map.get(key);
-      if (!cur) {
-        cur = { from, to, count: 0, lastIndex: -1, msgIdx: -1, hkIdx: -1, text: "" };
-        map.set(key, cur);
-      }
-      return cur;
-    };
-    // ① 交接：GLM 把任务派给 deepseek —— 这就是一次 AI 之间的交互
-    handoffs.forEach((h, idx) => {
-      if (!h.from || !h.to || h.from === h.to) return;
-      const cur = get(h.from, h.to);
-      cur.count += 1;
-      cur.hkIdx = idx;
-      cur.lastIndex = Math.max(cur.lastIndex, idx);
-      if (h.text) cur.text = h.text;
-    });
-    // ② 回复里 @ 队友
-    msgs.forEach((m, idx) => {
-      const from = m.author || "";
-      const text = String(m.text || "");
-      for (let i = 0; i < text.length; i++) {
-        const c = text[i];
-        if (c !== "@" && c !== "＠") continue;
-        const rest = text.slice(i + 1, i + 25).replace(/^\s+/, "");
-        const hit = names.find((n) => rest.startsWith(n));
-        if (!hit || hit === from) continue;
-        const cur = get(from, hit);
-        cur.count += 1;
-        cur.msgIdx = idx;
-        cur.lastIndex = Math.max(cur.lastIndex, idx);
-      }
-    });
-    return [...map.values()];
-  }, [msgs, list, handoffs]);
-
-  // 新消息 / 新交接带来的新连线 → 闪一下
-  const [flash, setFlash] = useState({});
-  const prevLen = useRef(msgs.length);
-  const prevHk = useRef(handoffs.length);
-  useEffect(() => {
-    const msgGrew = msgs.length > prevLen.current;
-    const hkGrew = handoffs.length > prevHk.current;
-    if (!msgGrew && !hkGrew) {
-      prevLen.current = msgs.length;
-      prevHk.current = handoffs.length;
-      return;
-    }
-    const fresh = {};
-    edges.forEach((e) => {
-      const isNew =
-        (msgGrew && e.msgIdx >= 0 && e.msgIdx >= prevLen.current) ||
-        (hkGrew && e.hkIdx >= 0 && e.hkIdx >= prevHk.current);
-      if (isNew) fresh[e.from + "→" + e.to] = Date.now();
-    });
-    prevLen.current = msgs.length;
-    prevHk.current = handoffs.length;
-    if (Object.keys(fresh).length) {
-      setFlash(fresh);
-      const t = setTimeout(() => setFlash({}), 1000);
-      return () => clearTimeout(t);
-    }
-  }, [msgs.length, handoffs.length, edges]);
-
-  // 卡片上显示的内容：优先当前会话里的发言，没有就用卡片自己的最近输出
-  const lastOf = (node) => {
-    const name = typeof node === "string" ? node : node.name;
-    for (let i = msgs.length - 1; i >= 0; i--) {
-      if (msgs[i].author === name) return String(msgs[i].text || "").slice(0, 80);
-    }
-    if (typeof node === "string") return "";
-    return String(node.lastText || "").replace(/\s+/g, " ").slice(0, 80);
-  };
-
-  // ── 右侧实时追踪：AI 交互 / 工单 / 工具(MCP) / 代码 ───────────────
-  // 默认页签：有工单时直接落在工单页（工单面板现在只在这里）
-  const [tab, setTab] = useState(() => ((tickets || []).length ? "ticket" : "interact"));
-  const [openTicket, setOpenTicket] = useState("");   // 展开的工单 id
-  const [openStep, setOpenStep] = useState("");       // 展开的工具步骤 key
-  const [ticketKind, setTicketKind] = useState("all"); // 工单筛选：all / bug / task
-  const toolSteps = steps || [];
-  const mcpSteps = toolSteps.filter((x) => String(x.name || "").startsWith("mcp__"));
-  const codeSteps = toolSteps.filter((x) =>
-    /^(write_file|edit_file|notebook_edit|notebook)$/.test(String(x.name || "")),
-  );
-  // AI 交互 = ① 交接（工单指派 / 调派） ② 回复里显式 @ 队友
-  const interactions = useMemo(() => {
-    const names = list.map((m) => m.name).filter(Boolean).sort((a, b) => b.length - a.length);
-    // 交接（含工单指派）已经是 AI 之间的交互，不再靠 @ 文本解析才有
-    const out = [...handoffs];
-    // 回复里显式 @ 队友 的，也算
     msgs.forEach((m) => {
       const from = m.author || "";
       const text = String(m.text || "");
       for (let i = 0; i < text.length; i++) {
         if (text[i] !== "@" && text[i] !== "＠") continue;
         const rest = text.slice(i + 1, i + 25).replace(/^\s+/, "");
-        const hit = names.find((n) => rest.startsWith(n));
-        if (hit && hit !== from) {
-          out.push({ from, to: hit, time: m.time || "", text: text.slice(0, 120) });
-          i += hit.length;
-        }
+        const hit = names.find((n2) => rest.startsWith(n2));
+        if (!hit || hit === from) continue;
+        push({ from, to: hit, time: String(m.time || ""), text: text.slice(0, 120) });
+        i += hit.length;
       }
     });
-    return out.slice(-80).reverse();
-  }, [handoffs, msgs, list]);
+    return out;
+  }, [tickets, steps, msgs, list]);
 
-  const avatarOf = (name) => (list.find((m) => m.name === name) || {}).avatar || "";
-  const [newProj, setNewProj] = useState("");
-  const [creating, setCreating] = useState(false);
+  const toolSteps = steps || [];
+  const codeSteps = toolSteps.filter((x) =>
+    /^(write_file|edit_file|notebook_edit|notebook)$/.test(String(x.name || "")),
+  );
 
-  // 项目状态由看板自己拉：不依赖父组件的刷新时机
-  const [proj, setProj] = useState(project || null);
-  const loadProj = async () => {
-    const r = await ask("projectStatus");
-    const p = r?.data?.project;
-    // projectStatus 把任务放在顶层，这里合并进 project，DAG 才能拿到 tasks
-    setProj(p ? { ...p, tasks: r?.data?.tasks || [] } : null);
-  };
-  useEffect(() => {
-    setProj(project || null);
-  }, [project]);
-  // 看板自己轮询：工作状态 + 项目进度（不依赖父组件刷新时机）
-  const [working, setWorking] = useState(false);
+  // 记忆池：头部一枚计数，点开看最近几条
+  const [memories, setMemories] = useState([]);
+  const [memOpen, setMemOpen] = useState(false);
   useEffect(() => {
     let alive = true;
-    const tick = async () => {
-      const [ps, th] = await Promise.all([ask("projectStatus"), ask("thread")]);
-      if (!alive) return;
-      const p = ps?.data?.project;
-      setProj(p ? { ...p, tasks: ps?.data?.tasks || [] } : null);
-      setWorking(!!th?.data?.busy);
-    };
-    tick();
-    const id = setInterval(tick, 2000);
-    return () => { alive = false; clearInterval(id); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    ask("memoryList", {})
+      .then((r) => { if (alive) setMemories((r?.data?.items || []).slice()); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [msgs.length]);
 
-  // 任务 DAG：按依赖算列，同列纵向排列
-  const NODE_W = 168, NODE_H = 56, GAP_X = 20, GAP_Y = 30;
-  const dag = useMemo(() => {
-    const tasks = proj?.tasks || [];
-    const byId = new Map(tasks.map((t) => [t.id, t]));
-    const depth = new Map();
-    const depthOf = (t, guard = 0) => {
-      if (depth.has(t.id)) return depth.get(t.id);
-      if (guard > 8) return 0;
-      let deps = [];
-      try { deps = JSON.parse(t.deps || "[]"); } catch { deps = []; }
-      const d = deps.length
-        ? Math.max(...deps.map((id) => (byId.get(id) ? depthOf(byId.get(id), guard + 1) : 0))) + 1
-        : 0;
-      depth.set(t.id, d);
-      return d;
-    };
-    tasks.forEach((t) => depthOf(t));
+  const [tab, setTab] = useState("board");
+  const [openT, setOpenT] = useState(null);
 
-    // 按层分桶，每层水平居中
-    const layers = new Map();
-    tasks.forEach((t) => {
-      const d = depth.get(t.id) || 0;
-      if (!layers.has(d)) layers.set(d, []);
-      layers.get(d).push(t);
-    });
-    const maxW = Math.max(...[...layers.values()].map((a) => a.length), 1) * NODE_W
-      + Math.max(0, Math.max(...[...layers.values()].map((a) => a.length), 1) - 1) * GAP_X;
-    const nodes = [];
-    [...layers.keys()].sort((a, b) => a - b).forEach((d) => {
-      const arr = layers.get(d);
-      const rowW = arr.length * NODE_W + (arr.length - 1) * GAP_X;
-      const x0 = (maxW - rowW) / 2;
-      arr.forEach((t, i) => {
-        nodes.push({
-          ...t,
-          col: d,
-          x: Math.round(x0 + i * (NODE_W + GAP_X)),
-          y: 18 + d * (NODE_H + GAP_Y),
-          depsArr: (() => { try { return JSON.parse(t.deps || "[]"); } catch { return []; } })(),
-        });
-      });
-    });
-    const pos = new Map(nodes.map((n) => [n.id, n]));
-    return { nodes, layers: layers.size, pos, w: maxW, h: 18 + layers.size * (NODE_H + GAP_Y) + 30 };
-  }, [proj]);
-  // 工单要分清「缺陷」和「任务」：缺陷 = 期望与实际不一致、可复现的问题；
-  // 任务 = 分工/待办，不是缺陷。混在一起看会以为团队在乱报缺陷。
-  const ticketList = tickets || [];
-  // 没有复现步骤、也没有期望/实际，就不是「可复现的缺陷」，按任务看待
-  const isTask = (t) =>
-    (t.kind || "bug") === "task" || (!t.repro && !t.expected && !t.actual);
-  const bugN = ticketList.filter((t) => !isTask(t)).length;
-  const taskN = ticketList.length - bugN;
-  const shownTickets = ticketKind === "all"
-    ? ticketList
-    : ticketList.filter((t) => (ticketKind === "task") === isTask(t));
   const TABS = [
-    { k: "interact", label: "AI 交互", n: interactions.length },
-    { k: "ticket", label: "缺陷工单", n: ticketList.length },
-    { k: "tool", label: "工具 / MCP", n: toolSteps.length + mcpSteps.length },
-    { k: "code", label: "代码变更", n: codeSteps.length },
-    { k: "dag", label: "任务图", n: (proj?.tasks || []).length },
+    { k: "board", label: "看板", n: stat.total },
+    { k: "feed", label: "动态", n: handoffs.length + toolSteps.length },
+    { k: "dag", label: "任务图", n: folded.groups.length },
   ];
 
-  // ── 放射视图：工单簇的最终坐标（依赖环半径，所以要等 R 定了才算） ──
-  const bloomArt = [];
-  if (bloomPlan) {
-    bloomPlan.per.forEach((p, name) => {
-      const nd = byName.get(name);
-      if (!nd || !p.k) return;
-      const ux = Math.cos(nd.ang), uy = Math.sin(nd.ang);
-      const gapV = nodeH / 2 + p.CL_NGAP;
-      const gapH = nodeW / 2 + p.CL_NGAP;
-      // 竖向成员：簇摆在卡片的正上/正下方；横向成员：正左/正右侧
-      const gx = p.vertical
-        ? nd.cx - p.gw / 2
-        : ux < 0 ? nd.cx - gapH - p.gw : nd.cx + gapH;
-      const gy = p.vertical
-        ? uy < 0 ? nd.cy - gapV - p.gh : nd.cy + gapV
-        : nd.cy - p.gh / 2;
-      const cards = [];
-      for (let r = 0; r < p.rows; r++) {
-        for (let c = 0; c < p.cols; c++) {
-          const idx = r * p.cols + c;
-          if (idx >= p.k) break;
-          cards.push({
-            g: p.list[idx],
-            x: gx + c * (p.CL_W + p.CL_GAP),
-            y: gy + r * (p.CL_H + p.CL_GAP),
-          });
-        }
-      }
-      bloomArt.push({ nd, p, gx, gy, cards });
-    });
-  }
-  // 簇 → 成员卡的引线：一簇一条（以前每张工单一条，四条虚线全压在一张卡上，
-  // 看着像杂讯；一根主干接过来，簇内部自然看成一组）
-  const bloomLines = [];
-  bloomArt.forEach((a) => {
-    const c0 = nc(a.nd);
-    const cc = { x: a.gx + a.p.gw / 2, y: a.gy + a.p.gh / 2 };
-    const from = rectAnchor(c0, cc, NW_HALF + 2, NH_HALF + 2);
-    const to = rectAnchor(cc, c0, a.p.gw / 2 + 2, a.p.gh / 2 + 2);
-    bloomLines.push({ d: `M${from.x},${from.y} L${to.x},${to.y}` });
-  });
-
-  // 工单状态 → 簇卡片的三档配色
-  const clState = (t) => {
-    const s = String(t.status || "");
-    if (s === "fixing" || s === "testing") return "run";
-    if (s === "verify" || s === "closed") return "done";
-    if (s === "rejected") return "bad";
-    return "wait";
-  };
-  const clLabel = (t) => TICKET_STATES[t.status]?.label || t.status || "—";
-  // 卡片标题不再在这里剥【…】前缀 —— 那是「测试轮和开发轮长得一模一样」的祸根。
-  // 标题统一取逻辑任务组里最完整的那条，测试标记改成小标签另行标注。
-  const shortTitle = (g) => g.title || "";
-
   return (
-    <div className={"flow-full" + (railOpen ? "" : " rail-closed")}>
-      <div className="flow-board">
-        <div className="flow-head">
-          <span className="flow-title">工作流程看板</span>
-          <span className="flow-meta">
-            {list.length} 成员 · {edges.length} 协作 · {msgs.filter((m) => m.author).length} 发言
-          </span>
-          <div className="flow-view" role="tablist" aria-label="看板视图">
-            <button
-              className={"flow-view-btn" + (view === "lanes" ? " on" : "")}
-              onClick={() => setView("lanes")}
-              role="tab"
-              aria-selected={view === "lanes"}
-            >
-              泳道
-            </button>
-            <button
-              className={"flow-view-btn" + (view === "bloom" ? " on" : "")}
-              onClick={() => setView("bloom")}
-              title="把每个人的工单发散到他的卡片周围"
-              role="tab"
-              aria-selected={view === "bloom"}
-            >
-              放射
-            </button>
-          </div>
-          <button
-            className={"flow-detail" + (railOpen ? " on" : "")}
-            onClick={() => setRailOpen((v) => !v)}
-            title={railOpen ? "回到关系图" : "查看详情（工单 / 工具 / 代码 / 任务图）"}
-            aria-expanded={railOpen}
-          >
-            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-              {railOpen ? (
-                <>
-                  <circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.8" />
-                  <circle cx="5" cy="6" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.7" />
-                  <circle cx="19" cy="6" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.7" />
-                  <circle cx="5" cy="18" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.7" />
-                  <circle cx="19" cy="18" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.7" />
-                </>
-              ) : (
-                <path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              )}
-            </svg>
-            {railOpen ? "关系图" : "详情"}
-          </button>
-          <button className="flow-close" onClick={onClose} title="关闭看板，回到代码 / 文件区" aria-label="关闭看板">
-            ✕
-          </button>
+    <div className="flow-full">
+      <header className="fb-head">
+        <span className="fb-name">工作流程</span>
+        <span className="fb-sub">{lanes.length} 成员 · {(tickets || []).length} 张工单</span>
+
+        <div className="fb-stats">
+          {stat.run ? <span className="fb-stat run"><i />{stat.run} 进行中</span> : null}
+          {stat.wait ? <span className="fb-stat wait"><i />{stat.wait} 待接取</span> : null}
+          {stat.done ? <span className="fb-stat done"><i />{stat.done} 待验收</span> : null}
         </div>
 
-        <div className="flow-body">
-        <div
-          className="flow-left"
-          style={railOpen && view !== "lanes" ? { display: "none" } : undefined}
+        <button
+          className={"fb-mem" + (memOpen ? " on" : "")}
+          onClick={() => setMemOpen((v) => !v)}
+          title="团队共享记忆：负责人出计划、成员完成后都会写进来"
+          aria-expanded={memOpen}
         >
-        {view === "lanes" ? (
-          <div className="lanes-wrap">
-            <SwimlaneBoard members={list} tickets={tickets} steps={steps} busy={busy} />
+          <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+            <path d="M12 3c-3.3 0-6 2.2-6 5 0 1.4.7 2.6 1.8 3.5-.3.9-1 1.8-2 2.5 1.7.3 3.1-.2 4-.9.7.2 1.4.3 2.2.3 3.3 0 6-2.2 6-5s-2.7-5-6-5z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+          </svg>
+          记忆池
+          <b>{memories.length}</b>
+        </button>
+
+        <button className="flow-close" onClick={onClose} title="关闭看板，回到代码 / 文件区" aria-label="关闭看板">
+          ✕
+        </button>
+
+        {memOpen ? (
+          <div className="fb-mem-pop" role="dialog" aria-label="记忆池">
+            <div className="fb-mem-pop-head">
+              <span>记忆池</span>
+              <button onClick={() => setMemOpen(false)} aria-label="关闭记忆池">✕</button>
+            </div>
+            <div className="fb-mem-pop-list">
+              {memories.length ? memories.slice(0, 30).map((m, i) => (
+                <div className="fb-mem-row" key={i}>
+                  <span className="fb-mem-kind">{(MEM_KIND[m.kind] || "记忆")}</span>
+                  <span className="fb-mem-text"><b>{m.author || "—"}</b>{m.title}</span>
+                </div>
+              )) : <p className="fd-empty">还空着。负责人出计划、成员完成后都会写进来。</p>}
+            </div>
           </div>
         ) : null}
-        <div className="flow-canvas" ref={canvasRef} style={view === "lanes" ? { display: "none" } : undefined}>
-          <div className="flow-stage" style={{ width: stageW, height: stageH }}>
-          <svg className="flow-lines" width={stageW} height={stageH}>
-            <defs>
-              <marker id="flow-arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
-                <path d="M0,0 L7,3 L0,6 Z" fill="#2F6BFF" />
-              </marker>
-            </defs>
-            {/* 中枢背后的雷达轨道环 + 十字基准轴（都套在卡片环里面） */}
-            <g className="flow-orbit" pointerEvents="none">
-              <circle cx={hub.x} cy={hub.y} r={R * 0.5} />
-              <circle cx={hub.x} cy={hub.y} r={R * 0.68} strokeDasharray="2 12" />
-              <circle cx={hub.x} cy={hub.y} r={R * 0.84} strokeDasharray="1 16" />
-              <circle cx={hub.x} cy={hub.y} r={R * 0.98} strokeDasharray="1 22" />
-            </g>
-            <g className="flow-axis" pointerEvents="none">
-              <line x1={Math.max(0, cx - R - 34)} y1={hub.y} x2={Math.min(stageW, cx + R + 34)} y2={hub.y} />
-              <line x1={hub.x} y1={Math.max(0, cy - R - 34)} x2={hub.x} y2={Math.min(H, cy + R + 34)} />
-            </g>
-            {/* 常驻通道：卡片内缘 → 中枢圆边 */}
-            {mesh.map((m, i) => {
-              const a = rectAnchor(m.a, hub, NW_HALF, NH_HALF);
-              const b = circleAnchor(hub, m.a, hubD / 2 + 5);
-              const mx = (a.x + b.x) / 2;
-              const my = (a.y + b.y) / 2;
-              return (
-                <path key={"m" + i} className="flow-link base" d={`M${a.x},${a.y} Q${mx},${my} ${b.x},${b.y}`} />
-              );
-            })}
-            {/* 放射簇：成员卡 → 每张工单的引线（扇形散开） */}
-            {bloomLines.map((l, i) => (
-              <path key={"bl" + i} className="flow-spine" d={l.d} />
-            ))}
-            {/* 真实交接：两卡片之间向外侧鼓起的弧线，绕开中枢 */}
-            {edges.map((e, i) => {
-              const a = byName.get(e.from);
-              const b = byName.get(e.to);
-              if (!a || !b) return null;
-              const hot = !!flash[e.from + "→" + e.to];
-              // 按方位自动选边：谁偏水平就从左右出/进，谁偏竖直就从上/下出/进
-              const adx = Math.abs(b.x - a.x);
-              const ady = Math.abs(b.y - a.y);
-              // 发起方：水平位移更大 → 左右边；竖直更大 → 上下边（打平时用左右）
-              const axisA = adx >= ady ? "h" : "v";
-              // 接活方：同样规则，但打平时用上下（这样斜对角会变成"左出、上进"）
-              const axisB = adx > ady ? "h" : "v";
-              const pa = edgeCenter(nc(a), nc(b), NW_HALF, NH_HALF, axisA);
-              const pb = edgeCenter(nc(b), nc(a), NW_HALF, NH_HALF, axisB);
-              const mx = (pa.x + pb.x) / 2;
-              const my = (pa.y + pb.y) / 2;
-              // 弧顶方向：垂直于连线，并选离中枢更远的一侧
-              let px = -(pb.y - pa.y);
-              let py = pb.x - pa.x;
-              const plen = Math.hypot(px, py) || 1;
-              px /= plen; py /= plen;
-              const outA = Math.hypot(mx + px * 10 - hub.x, my + py * 10 - hub.y);
-              const outB = Math.hypot(mx - px * 10 - hub.x, my - py * 10 - hub.y);
-              if (outA < outB) { px = -px; py = -py; }
-              // 二次贝塞尔的实际弧顶只有控制点偏移的一半，所以留足 2 倍中枢半径再绕出去
-              const bow = 30;
-              const qx = mx + px * bow;
-              const qy = my + py * bow;
-              return (
-                <g key={e.from + "→" + e.to}>
-                  {/* 交接飞线：柔和弧线，源色→透明渐变，一个发光的彗星头沿线划过 */}
-                  {(() => {
-                    const color = colorOf(e.from)
-                    const gid = `flow-grad-${i}`
-                    const dur = 0.9 + (i % 3) * 0.1
-                    const period = dur * 2
-                    const d = `M${pa.x},${pa.y} Q${qx},${qy} ${pb.x},${pb.y}`
-                    return (
-                      <>
-                        <defs>
-                          <linearGradient
-                            id={gid}
-                            gradientUnits="userSpaceOnUse"
-                            x1={pa.x}
-                            y1={pa.y}
-                            x2={pb.x}
-                            y2={pb.y}
-                          >
-                            <stop offset="0%" stopColor={color} stopOpacity="0.85" />
-                            <stop offset="55%" stopColor={color} stopOpacity="0.38" />
-                            <stop offset="100%" stopColor={color} stopOpacity="0.04" />
-                          </linearGradient>
-                        </defs>
-                        <path
-                          className="flow-thread"
-                          d={d}
-                          stroke={`url(#${gid})`}
-                          fill="none"
-                        />
-                        {[0, 1].map((k) => (
-                          <path
-                            key={"c" + k}
-                            className="flow-comet"
-                            d={d}
-                            pathLength="100"
-                            stroke={color}
-                            fill="none"
-                            style={{ filter: `drop-shadow(0 0 6px ${color})` }}
-                          >
-                            <animate attributeName="stroke-dashoffset" values="100;0;0" keyTimes="0;0.5;1" dur={`${period}s`} begin={`${k * dur}s`} repeatCount="indefinite" />
-                            <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.05;0.14;0.42;0.5;1" dur={`${period}s`} begin={`${k * dur}s`} repeatCount="indefinite" />
-                          </path>
-                        ))}
-                      </>
-                    )
-                  })()}
-                  <text className="flow-count" x={qx} y={qy + 3}>{e.count}</text>
-                </g>
-              );
-            })}
-          </svg>
+      </header>
 
-          <div
-            className="flow-hub"
-            title={
-              memories.length
-                ? memories.slice(0, 6).map((m) => `[${m.kind}] ${m.author}：${m.title}`).join("\n")
-                : "记忆池还空着：负责人出计划、成员完成后都会写进来"
-            }
-            style={{ left: hub.x, top: hub.y, width: hubD, height: hubD }}>
-            <span className="hub-ring r1" />
-            <span className="hub-ring r2" />
-            <span className="hub-core">
-              <span className="hub-title">记忆池</span>
-              <span className="hub-meta">
-                {memCount ? `${memCount} 条` : "空"}
-              </span>
-            </span>
-          </div>
-          {nodes.map((node) => {
-            const brief = lastOf(node);
-            const busy = /执行|思考|运行|忙|工作|生成/.test(String(node.status || ""));
-            const tc = bloomPlan
-              ? (bloomPlan.per.get(node.name)?.list || [])
-              : (bloomGroups.byOwner.get(node.name) || []);
-            const tcCards = tc.length;
-            // 折叠后卡片数 ≠ 工单行数，两个数都写出来，别让人以为工单丢了
-            const tcRounds = tc.reduce((n, g) => n + (g.rounds || 1), 0);
-            return (
-              <div
-                className={"flow-node" + (busy ? " busy" : "") + (tcCards ? " has-tickets" : "")}
-                key={node.name}
-                style={{ left: node.x, top: node.y, width: nodeW, height: nodeH }}
-                title={brief || node.name}
-              >
-                <Avatar name={node.name} src={node.avatar} />
-                <span className="fn-head">
-                  <span className="fn-name">{node.name}</span>
-                  <span className={"fn-status" + (busy ? " busy" : "")}>
-                    <i className="fn-dot" aria-hidden="true" />
-                    {node.status || "待命"}
-                  </span>
-                </span>
-                {tcCards ? (
-                  <span className="fn-foot fn-tasks">
-                    {tcCards} 个任务{tcRounds > tcCards ? ` · ${tcRounds} 轮` : ""}
-                  </span>
-                ) : (
-                  <span className="fn-foot">{brief || "还没发言"}</span>
-                )}
-              </div>
-            );
-          })}
+      <nav className="fb-tabs" role="tablist" aria-label="工作流程视图">
+        {TABS.map((t) => (
+          <button
+            key={t.k}
+            role="tab"
+            aria-selected={tab === t.k}
+            className={"fb-tab" + (tab === t.k ? " on" : "")}
+            onClick={() => setTab(t.k)}
+          >
+            {t.label}
+            <i>{t.n}</i>
+          </button>
+        ))}
+      </nav>
 
-          {/* ── 放射簇：每个 AI 卡片外面发散出来的工单 ── */}
-          {bloomArt.map((a) => (
-            <div className="cl-group" key={"g" + a.nd.name}>
-              {a.cards.map((cd) => {
-                const g = cd.g;
-                const t = g.rep;
-                const st = clState(t);
-                return (
-                  <div
-                    className={"cl-card " + st}
-                    key={g.key}
-                    style={{ left: cd.x, top: cd.y, width: a.p.CL_W, height: a.p.CL_H }}
-                    title={`${g.nos.join(" ")}\n${shortTitle(g)}\n${clLabel(t)}`}
-                  >
-                    <span className="cl-title">
-                      {g.isTest ? <span className="cl-tag">测试</span> : null}
-                      {shortTitle(g) || "（无标题）"}
-                    </span>
-                    <span className="cl-meta">
-                      <b>#{t.no}</b>
-                      {g.rounds > 1 ? <i title={`同一件活派了 ${g.rounds} 轮`}>×{g.rounds}</i> : null}
-                      <span className={"cl-state " + st}>{clLabel(t)}</span>
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-          </div>
-        </div>
-
-        <div className="flow-legend">
-          {view === "bloom" ? (
-            <>
-              {bloomPlan ? <span><i className="lg-cl" aria-hidden="true" />工单簇</span> : null}
-              <span><i className="lg-dash" aria-hidden="true" />常驻通道</span>
-              <span><i className="lg-comet" aria-hidden="true" />AI 交接</span>
-              {!bloomPlan ? <span>面板较窄，工单明细见「详情」</span> : null}
-            </>
-          ) : (
-            <span>一列 = 一位成员；列头是推进占比；卡片右上角是工单状态</span>
-          )}
-        </div>
-        </div>
-
-        <div
-          className={"flow-right" + (railOpen ? " open" : " collapsed")}
-          style={view === "lanes" ? { display: "none" } : undefined}
-        >
-          <div className="fr-tabs">
-            {TABS.map((t) => (
-              <button
-                key={t.k}
-                className={"fr-tab" + (tab === t.k ? " on" : "")}
-                onClick={() => setTab(t.k)}
-              >
-                {t.label}
-                <span className="fr-badge">{t.n}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="fr-list">
-            {tab === "interact" ? (
-              interactions.length ? interactions.map((x, i) => (
-                <div className="fr-row" key={i}>
-                  <span className="fr-time">{x.time}</span>
-                  <span className="fr-flow">
-                    <span className="fr-p" title={x.from}><Avatar name={x.from} src={avatarOf(x.from)} /></span>
-                    <span className="fr-arrow" aria-hidden="true">➜</span>
-                    <span className="fr-p" title={x.to}><Avatar name={x.to} src={avatarOf(x.to)} /></span>
-                  </span>
-                  <span className="fr-main">
-                    <b>{x.from}</b> 找 <b>{x.to}</b>
-                    {x.no ? (
-                      <span className={"fr-tag tag-" + (x.status || "assigned") + " inline"}>
-                        工单 #{x.no}
-                      </span>
-                    ) : null}
-                    <div className="fr-sub">{x.text}</div>
-                  </span>
-                </div>
-              )) : <p className="fr-empty">还没有 AI 之间的交接。派活指派、或成员在回复里 @ 队友，这里都会实时出现。</p>
-            ) : null}
-
-            {tab === "ticket" ? (
-              <>
-                <div className="fr-filter">
-                  {[
-                    ["all", "全部", ticketList.length],
-                    ["bug", "缺陷", bugN],
-                    ["task", "任务", taskN],
-                  ].map(([k, label, n]) => (
-                    <button
-                      key={k}
-                      className={"fr-chip" + (ticketKind === k ? " on" : "")}
-                      onClick={() => setTicketKind(k)}
-                    >
-                      {label}<i>{n}</i>
-                    </button>
-                  ))}
-                  <span className="fr-filter-hint">缺陷 = 期望与实际不一致且可复现；任务 = 分工待办</span>
-                </div>
-                {shownTickets.length ? shownTickets.map((t) => {
-                const open = openTicket === t.id;
-                return (
-                  <div
-                    className={"fr-row fr-ticket" + (open ? " open" : "")}
-                    key={t.id}
-                    onClick={() => setOpenTicket(open ? "" : t.id)}
-                  >
-                    <span className="fr-time">{String(t.updatedAt || t.createdAt || "").slice(11, 16)}</span>
-                    <span className={"fr-tag tag-" + t.status}>{TICKET_STATES[t.status]?.label || t.status}</span>
-                    <span className="fr-main">
-                      <div className="fr-t-title">
-                        <span className={"fr-kind " + (isTask(t) ? "kind-task" : "kind-bug")}>
-                          {isTask(t) ? "任务" : "缺陷"}
-                        </span>
-                        <b>#{t.no}</b> {t.title}
-                        <i className="fr-caret">{open ? "▾" : "▸"}</i>
-                      </div>
-                      <div className="fr-kv">
-                        <span><em>报单</em>{t.createdBy || "—"}</span>
-                        <span><em>指派</em>{t.assignee || "未指派"}</span>
-                        <span><em>归属</em>{SIDE_LABEL[t.side || ""] || "未定"}</span>
-                        <span><em>级别</em>{t.severity || "未定"}</span>
-                        {t.kind ? <span><em>类型</em>{t.kind}</span> : null}
-                      </div>
-                      {open ? (
-                        <div className="fr-detail">
-                          {t.repro ? (
-                            <p><em>复现步骤</em><span className="fr-pre">{t.repro}</span></p>
-                          ) : <p className="fr-miss"><em>复现步骤</em>未填写</p>}
-                          {t.expected ? <p><em>期望</em>{t.expected}</p> : null}
-                          {t.actual ? <p><em>实际</em>{t.actual}</p> : null}
-                          {t.impact ? <p><em>影响</em>{t.impact}</p> : null}
-                          {t.evidence ? <p><em>证据</em><code>{t.evidence}</code></p> : null}
-                          <p className="fr-times">
-                            <em>创建</em>{t.createdAt || "—"}
-                            <em>更新</em>{t.updatedAt || "—"}
-                          </p>
-                          {Array.isArray(t.history) && t.history.length ? (
-                            <div className="fr-hist">
-                              {t.history.map((h, k) => (
-                                <span key={k} className="fr-hist-item">
-                                  {TICKET_STATES[h.from]?.label || h.from || "新建"} →{" "}
-                                  {TICKET_STATES[h.to]?.label || h.to}
-                                  <i>（{h.by || "—"} · {String(h.ts || "").slice(11, 16)}）</i>
-                                </span>
-                              ))}
-                            </div>
-                          ) : <p className="fr-miss"><em>流转</em>还没有状态变更</p>}
-                          <div className="fr-acts" onClick={(e) => e.stopPropagation()}>
-                            {(ticketActions(t) || []).map(([to, label]) => (
-                              <button key={to} className="ticket-btn" onClick={() => onTicketAct?.("status", t.id, { status: to })}>
-                                {label}
-                              </button>
-                            ))}
-                            <button className="ticket-btn" onClick={() => onTicketAct?.("assign", t.id, { side: "frontend", assignee: pickMember(list, "frontend") })}>
-                              指派前端
-                            </button>
-                            <button className="ticket-btn" onClick={() => onTicketAct?.("assign", t.id, { side: "backend", assignee: pickMember(list, "backend") })}>
-                              指派后端
-                            </button>
-                          </div>
-                        </div>
-                      ) : null}
-                    </span>
-                  </div>
-                );
-                }) : (
-                  <p className="fr-empty">
-                    {ticketList.length
-                      ? "这个分类下没有工单。"
-                      : "还没有工单。只有「期望与实际不一致、且可复现」的问题才该建缺陷单——分工、声明职责请用文字说明，不要开单。"}
-                  </p>
-                )}
-              </>
-            ) : null}
-
-            {tab === "tool" ? (
-              toolSteps.length ? toolSteps.map((x, i) => {
-                const open = openStep === "t" + i;
-                const isMcp = String(x.name || "").startsWith("mcp__");
-                const state = x.ok === false ? "失败" : x.ok === null || x.ok === undefined ? "运行" : "完成";
-                // 旧数据里未知工具的动作都写成「调用」，没有信息量，就别显示
-                const act = x.label && x.label !== "调用" ? x.label : "";
-                return (
-                  <div
-                    className={"fr-row fr-tool" + (open ? " open" : "")}
-                    key={i}
-                    onClick={() => setOpenStep(open ? "" : "t" + i)}
-                  >
-                    <span className="fr-time">{x.ts}</span>
-                    <span className={"fr-tag " + (x.ok === false ? "tag-err" : x.ok === null || x.ok === undefined ? "tag-run" : "tag-ok")}>
-                      {state}
-                    </span>
-                    <span className="fr-main">
-                      <div className="fr-t-title">
-                        <b>{x.agent || "—"}</b>
-                        <span className="fr-sep">·</span>
-                        <code className="fr-tool-name">{x.name || x.label || "工具"}</code>
-                        {isMcp ? <span className="fr-mcp">MCP</span> : null}
-                        <i className="fr-caret">{open ? "▾" : "▸"}</i>
-                      </div>
-                      <div className="fr-kv">
-                        {act ? <span><em>动作</em>{act}</span> : null}
-                        <span><em>耗时</em>{x.ms ? x.ms + "ms" : state === "运行" ? "进行中" : "—"}</span>
-                        {x.target ? <span className="fr-kv-wide"><em>目标</em>{x.target}</span> : null}
-                      </div>
-                      {open ? (
-                        <div className="fr-detail">
-                          <p><em>工具</em><code>{x.name || "—"}</code></p>
-                          <p><em>参数</em><span className="fr-pre">{x.args || "无参数"}</span></p>
-                          <p><em>目标</em>{x.target || "—"}</p>
-                          <p className="fr-times">
-                            <em>时间</em>{x.ts || "—"}
-                            <em>耗时</em>{x.ms ? x.ms + "ms" : "—"}
-                            <em>执行者</em>{x.agent || "—"}
-                          </p>
-                        </div>
-                      ) : null}
-                    </span>
-                  </div>
-                );
-              }) : <p className="fr-empty">还没有工具调用。工作区会话里 AI 读文件、跑命令、调 MCP 时会实时出现。</p>
-            ) : null}
-
-            {tab === "dag" ? (
-              !proj ? (
-                <div className="dag-empty">
-                  <p className="fr-empty">还没有项目。输入项目名，系统会生成任务依赖图并自动跑。</p>
-                  <div className="dag-new">
-                    <input
-                      className="dag-input"
-                      placeholder="例如：待办清单"
-                      value={newProj}
-                      onChange={(e) => setNewProj(e.target.value)}
-                      onKeyDown={async (e) => {
-                        if (e.key !== "Enter" || !newProj.trim()) return;
-                        setCreating(true);
-                        await ask("projectStart", { name: newProj.trim() });
-                        setCreating(false);
-                        setNewProj("");
-                        await loadProj();
-                        onRefresh?.();
-                      }}
-                    />
-                    <button
-                      className="dag-run"
-                      disabled={creating || !newProj.trim()}
-                      onClick={async () => {
-                        setCreating(true);
-                        await ask("projectStart", { name: newProj.trim() });
-                        setCreating(false);
-                        setNewProj("");
-                        await loadProj();
-                        onRefresh?.();
-                      }}
-                    >
-                      {creating ? "创建中…" : "新建项目"}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="dag-wrap">
-                  <div className="dag-head">
-                    <b>{proj.name}</b>
-                    <span className={"dag-status s-" + proj.status}>{proj.status}</span>
-                    <span className="dag-meta">
-                      {(() => {
-                        const done = dag.nodes.filter((n) => n.status === "done").length;
-                        const cur = dag.nodes.find((n) => n.status === "running");
-                        const failed = dag.nodes.find((n) => n.status === "failed");
-                        const nxt = dag.nodes.find((n) => n.status === "pending");
-                        const curTxt = cur
-                          ? `第 ${cur.seq + 1} 步进行中：${cur.title}${cur.assignee ? "（" + cur.assignee + "）" : ""}`
-                          : failed
-                            ? `第 ${failed.seq + 1} 步失败：${failed.title}`
-                            : nxt
-                              ? `下一步：第 ${nxt.seq + 1} 步 ${nxt.title}`
-                              : "全部完成";
-                        return curTxt + " · " + done + "/" + dag.nodes.length + " 完成";
-                      })()}
-                    </span>
-                    <button
-                      className={working ? "dag-run working" : "dag-run"}
-                      disabled={working}
-                      onClick={async () => {
-                        await ask("projectRun", { projectId: proj.id });
-                      }}
-                      title={working ? "项目正在执行中" : "按依赖顺序自动执行全部任务（每个任务必须过验证命令）"}
-                    >
-                      {working ? <i className="work-dot" aria-hidden="true" /> : null}
-                      {working ? "正在工作" : "开始执行"}
-                    </button>
-                  </div>
-                  <div className="dag-progress">
-                    <div
-                      className="dag-progress-fill"
-                      style={{ width: (dag.nodes.filter((n) => n.status === "done").length / Math.max(1, dag.nodes.length)) * 100 + "%" }}
-                    />
-                  </div>
-                  <div className="dag-scroll">
-                  <div
-                    className="dag-canvas"
-                    style={{ width: dag.w, height: dag.h }}
-                  >
-                    <svg width="100%" height="100%" className="dag-lines">
-                      {dag.nodes.flatMap((n) =>
-                        n.depsArr.map((d) => {
-                          const p = dag.pos.get(d);
-                          if (!p) return null;
-                          const x1 = p.x + NODE_W / 2;
-                          const y1 = p.y + NODE_H;
-                          const x2 = n.x + NODE_W / 2;
-                          const y2 = n.y - 6;
-                          const my = y1 + (y2 - y1) / 2;
-                          const r = 6;
-                          const dir = x2 > x1 ? 1 : -1;
-                          const path =
-                            Math.abs(x2 - x1) < 1
-                              ? `M${x1},${y1} L${x1},${y2}`
-                              : `M${x1},${y1} L${x1},${my - r} Q${x1},${my} ${x1 + dir * r},${my} L${x2 - dir * r},${my} Q${x2},${my} ${x2},${my + r} L${x2},${y2}`;
-                          return (
-                            <path
-                              key={d + ">" + n.id}
-                              d={path}
-                              className={"dag-edge s-" + n.status}
-                            />
-                          );
-                        }),
-                      )}
-                    </svg>
-                    {dag.nodes.map((n) => (
-                      <div className={"dag-node s-" + n.status} key={n.id} style={{ left: n.x, top: n.y }}>
-                        <span className="dn-seq">{n.seq + 1}</span>
-                        <span className="dn-body">
-                          <span className="dn-title">{n.title}</span>
-                          <span className="dn-meta">
-                            <i className={"dn-dot s-" + n.status} aria-hidden="true" />
-                            {n.assignee || "待指派"}
-                            {n.role ? " · " + n.role : ""}
-                            {n.attempts ? ` · 试${n.attempts}` : ""}
-                          </span>
-                        </span>
-                        <span className="dn-badge">
-                          {({ pending: "待办", running: "进行中", done: "完成", failed: "失败" })[n.status] || n.status}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                  </div>
-                </div>
-              )
-            ) : null}
-
-            {tab === "code" ? (
-              codeSteps.length ? codeSteps.map((x, i) => (
-                <div className="fr-row" key={i}>
-                  <span className="fr-time">{x.ts}</span>
-                  <span className="fr-tag tag-code">{x.label || "修改"}</span>
-                  <span className="fr-main">
-                    <b>{x.agent || "—"}</b> · {x.label || "修改"}
-                    <div className="fr-sub mono">{x.target || "—"}</div>
-                  </span>
-                </div>
-              )) : <p className="fr-empty">还没有代码改动记录。AI 写文件 / 改文件时会出现在这里。</p>
-            ) : null}
-          </div>
-        </div>
-        </div>
+      <div className="fb-body">
+        {tab === "board" ? (
+          <MemberBoard
+            lanes={lanes}
+            cardsByName={cardsByName}
+            members={list}
+            onOpen={(t) => setOpenT(t)}
+          />
+        ) : null}
+        {tab === "feed" ? (
+          <FeedTab handoffs={handoffs} toolSteps={toolSteps} codeSteps={codeSteps} />
+        ) : null}
+        {tab === "dag" ? (
+          <TaskGraph groups={folded.groups} onOpen={(t) => setOpenT(t)} />
+        ) : null}
       </div>
+
+      {openT ? (
+        <TicketDialog
+          t={openT}
+          members={list}
+          onClose={() => setOpenT(null)}
+          onAct={onTicketAct}
+        />
+      ) : null}
     </div>
   );
 }
@@ -4657,7 +3934,7 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
           </button>
           <button
             className={"icon-btn fp-btn" + (boardOpen ? " on" : "")}
-            title={boardOpen ? "收起任务图" : "打开任务图（取代代码区）"}
+            title={boardOpen ? "收起工作流程" : "打开工作流程（取代代码区）"}
             onClick={() => onToggleBoard && onToggleBoard()}
           >
             <FpIcon kind="dag" size={16} />
