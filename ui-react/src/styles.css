@@ -14756,3 +14756,18 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 @keyframes tfpulse-dot { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
 @keyframes tfshine { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
 
+/* == PANEL-TOGGLE-EXPAND-CHAT (2026-11-10) ========================
+   关闭右侧面板时，聊天区应该铺满整个宽度（和 DSH 桌面端一致）。
+   以前这里渲染了一个 560px 的「占位块」，故意让聊天区宽度恒定不变 ——
+   所以点按钮看着毫无反应。现在占位块不再占空间。
+   ================================================================ */
+.grid > .stage-pane-spacer {
+  display: none !important;
+  flex: 0 0 0 !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+}
+.grid > .stage-main {
+  transition: flex-basis .18s ease, width .18s ease;
+}
