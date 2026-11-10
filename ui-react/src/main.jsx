@@ -7688,7 +7688,7 @@ function App() {
     report();
     return () => clearInterval(id);
   }, []);
-  const [codeOpen, setCodeOpen] = useState(true);     // 代码区域是否展开
+  const [codeOpen, setCodeOpen] = useState(false);    // 代码区域是否展开（默认关：面板打开先看文件树）
   const [filesOpen, setFilesOpen] = useState(true);   // 文件区域是否展开
   const [dockTerm, setDockTerm] = useState(false);           // 终端（贴文件/代码区下方）
   const [stagePane, setStagePane] = useState(null); // 主区右侧面板："files" | "code" | null
