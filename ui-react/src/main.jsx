@@ -9094,7 +9094,6 @@ function App() {
             ts.some((t) => t.path === f.path) ? ts.map((t) => (t.path === f.path ? f : t)) : [...ts, f],
           );
         }}
-        onToggleCode={() => setCodeOpen((v) => !v)}
         onToggleBoard={() => setStagePane((v) => (v === "board" ? null : "board"))}
         codeOpen={codeOpen}
         boardOpen={stagePane === "board"}
