@@ -14946,3 +14946,35 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
   outline: 2px solid rgba(63,126,245,.55) !important;
   outline-offset: 1px !important;
 }
+
+/* == CODE-CLOSED-FULL-FILES (2026-11-10) =========================
+   关闭代码区后，文件区必须铺满整个面板 —— 否则它还按 25% 算，
+   只剩几十像素宽，工具栏被挤成三行（截图里的样子）。
+   同时把两行工具栏钉成「不换行」，窄面板下也不会断行。
+   =============================================================== */
+.grid > .stage-pane.code-closed {
+  flex: 0 0 300px !important;
+  width: 300px !important;
+  min-width: 300px !important;
+  max-width: 300px !important;
+}
+.grid > .stage-pane.code-closed .pane-files {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+}
+.stage-pane .fp-rootbar,
+.stage-pane .pane-tools {
+  flex-wrap: nowrap !important;
+  overflow: hidden !important;
+}
+.stage-pane .fp-rootinput {
+  flex: 1 1 auto !important;
+  min-width: 56px !important;
+}
+.stage-pane .fp-btn {
+  width: 26px !important;
+  height: 26px !important;
+  min-width: 26px !important;
+  flex: 0 0 auto !important;
+}
