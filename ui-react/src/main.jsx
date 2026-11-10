@@ -9091,14 +9091,9 @@ function App() {
       }}
     />
                   </div>
+
                   <div
-                    className={"pane-splitter" + (codeOpen ? "" : " is-hidden")}
-                    ref={splitterRef}
-                    onMouseDown={onFilesResizeDown}
-                    title="拖动调整代码区与文件区的宽度"
-                  />
-                  <div
-                    className={"pane-files" + (filesOpen ? "" : " is-closed")}
+                    className={"pane-files" + (filesOpen ? "" : " is-closed") + (codeOpen ? " is-hidden" : "")}
                   >
                     <FilesPane
         rev={filesRev}

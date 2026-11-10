@@ -14864,3 +14864,33 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .fatal-error h3 { font-size: 15px; margin: 0 0 8px; }
 .fatal-error p { margin: 0 0 8px; color: var(--subtle); line-height: 1.6; word-break: break-word; }
 .fatal-error .fatal-hint { font-size: 12px; }
+/* == PANE-SWITCH-VIEW (2026-11-10) ===============================
+   代码区 / 文件区改成互斥的两个视图（各自铺满面板），不再并排分栏。
+   原因：并排 + 百分比宽度 + 绝对定位三者叠加，前后出了十几次错位；
+   "一次只看一个"是面板里最稳的交互。
+   两者都常驻 DOM（只切 display），文件树的展开状态与滚动位置不会丢。
+   =============================================================== */
+.stage-pane .pane-split {
+  position: relative !important;
+  display: block !important;
+  height: 100% !important;
+  min-height: 0 !important;
+}
+.stage-pane .pane-code,
+.stage-pane .pane-files {
+  position: absolute !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  width: auto !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  flex: none !important;
+  margin: 0 !important;
+}
+.stage-pane .pane-code { display: flex !important; flex-direction: column !important; overflow: hidden !important; z-index: 1; }
+.stage-pane .pane-files { display: flex !important; flex-direction: column !important; overflow: auto !important; z-index: 2; }
+.stage-pane .pane-code.is-hidden { display: none !important; }
+.stage-pane .pane-files.is-hidden { display: none !important; }
+.stage-pane .pane-files.is-closed { display: none !important; }
