@@ -9021,8 +9021,8 @@ function App() {
                   </div>
                 ) : (
                   <>
-                <div className="pane-split" style={filesW ? { ["--files-w"]: filesW + "px" } : undefined}>
-                  <div className={"pane-code" + (codeOpen ? "" : " is-hidden")}>
+                <div className={"pane-split" + (codeOpen ? "" : " no-code")}>
+                  <div className="pane-code">
                     <div className="code-tabs" style={codeTabs.length ? undefined : { display: "none" }}>
                       {codeTabs.map((t) => (
                         <button
@@ -9085,7 +9085,7 @@ function App() {
                   </div>
 
                   <div
-                    className={"pane-files" + (filesOpen ? "" : " is-closed") + (codeOpen ? " is-hidden" : "")}
+                    className="pane-files"
                   >
                     <FilesPane
         rev={filesRev}
