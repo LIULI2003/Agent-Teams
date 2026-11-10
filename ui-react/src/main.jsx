@@ -9112,28 +9112,12 @@ function App() {
       </div>
 
       {!showFlow ? (
-        <button className="flow-toggle" onClick={() => setShowFlow(true)} title="打开工作流程看板">
+        <button className="flow-toggle" onClick={() => setStagePane(stagePane === "board" ? null : "board")} title="在右侧面板打开工作流程看板">
           <span className="ft-dot" />
           看板
         </button>
       ) : null}
-      {showFlow ? (
-        <FlowBoard
-          members={cards.length ? cards : thread?.members}
-          messages={thread?.messages}
-          steps={thread?.steps}
-          tickets={thread?.tickets}
-          onTicketAct={async (kind, ticketId, patch) => {
-            if (kind === "assign") {
-              await ask("ticketAssign", { ticketId, ...patch });
-            } else {
-              await ask("ticketStatus", { ticketId, ...patch });
-            }
-            await pull();
-          }}
-          onClose={() => setShowFlow(false)}
-        />
-      ) : null}
+
       {zoom ? (
           <ZoomLayer
             card={zoom}
