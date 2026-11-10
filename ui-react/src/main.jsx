@@ -4660,13 +4660,6 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
           >
             <FpIcon kind="term" size={16} />
           </button>
-          <button
-            className={"icon-btn fp-btn" + (filesOpen ? "" : " on")}
-            title={filesOpen ? "关闭文件区域" : "打开文件区域"}
-            onClick={() => onToggleFiles && onToggleFiles()}
-          >
-            <FpIcon kind="folder" size={16} />
-          </button>
           {onClose ? (
             <button className="icon-btn fp-btn fp-close" title="收起面板" onClick={onClose}>
               <FpIcon kind="panel" size={16} />

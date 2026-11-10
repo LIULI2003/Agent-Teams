@@ -14881,3 +14881,77 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .pane-resizer:active {
   background: linear-gradient(90deg, transparent, rgba(63,126,245,.35), transparent);
 }
+
+/* == TOOLBAR-POLISH (2026-11-10) =================================
+   文件面板工具条统一优化：
+   · 按钮统一 28×28 圆角 8px，图标居中，间距一致
+   · 悬停浅蓝、激活淡蓝描边、禁用降透明度
+   · 目录框与按钮同一行、高度对齐；两行之间留白一致
+   =============================================================== */
+.stage-pane .fp-rootbar,
+.stage-pane .pane-tools {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 4px !important;
+  margin: 0 0 6px !important;
+  padding: 0 !important;
+}
+.stage-pane .fp-rootline {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  width: 100% !important;
+  flex: 1 1 100% !important;
+}
+.stage-pane .fp-rootinput {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 28px !important;
+  line-height: 28px !important;
+  padding: 0 10px !important;
+  font-size: 12px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--line) !important;
+  background: var(--inner) !important;
+  color: var(--text) !important;
+}
+.stage-pane .fp-rootinput:focus {
+  outline: none !important;
+  border-color: rgba(63,126,245,.55) !important;
+  box-shadow: 0 0 0 3px rgba(63,126,245,.14) !important;
+  background: var(--card) !important;
+}
+.stage-pane .fp-btn {
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  padding: 0 !important;
+  display: inline-grid !important;
+  place-items: center !important;
+  border-radius: 8px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--subtle) !important;
+  cursor: pointer !important;
+  transition: background .16s ease, color .16s ease, border-color .16s ease, transform .16s ease;
+}
+.stage-pane .fp-btn:hover {
+  background: rgba(63,126,245,.10) !important;
+  color: #2f6bf0 !important;
+}
+.stage-pane .fp-btn:active { transform: translateY(.5px) !important; }
+.stage-pane .fp-btn.on {
+  background: rgba(63,126,245,.14) !important;
+  border-color: rgba(63,126,245,.42) !important;
+  color: #2f6bf0 !important;
+}
+.stage-pane .fp-btn:disabled {
+  opacity: .38 !important;
+  cursor: not-allowed !important;
+  background: transparent !important;
+}
+.stage-pane .fp-btn:focus-visible {
+  outline: 2px solid rgba(63,126,245,.55) !important;
+  outline-offset: 1px !important;
+}
