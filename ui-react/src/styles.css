@@ -14580,237 +14580,179 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .pane-board .flow-body { flex: 1 1 auto; min-height: 0; }
 .pane-board .flow-canvas { flex: 1 1 auto; min-height: 0; }
 
-/* == taskflow-v1 (2026-11-09) == */
-/* 任务流程图 + 进度：纵向流程，节点带状态，连线表示依赖 */
-.pane-board { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.taskflow { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 4px 12px 14px; overflow: auto; }
-.tf-head { display: flex; align-items: baseline; gap: 10px; margin: 6px 0 2px; }
-.tf-title { font-size: 14px; font-weight: 600; color: var(--text); }
-.tf-count { font-size: 12px; color: var(--subtle); }
-.tf-request { font-size: 11.5px; color: var(--subtle); margin: 0 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tf-progress { height: 6px; border-radius: 3px; background: var(--inner); overflow: hidden; margin-bottom: 6px; }
-.tf-progress-fill { height: 100%; background: var(--accent, #4f7cff); border-radius: 3px; transition: width .4s ease; }
-.tf-current { font-size: 11.5px; color: var(--text); background: var(--inner); border-radius: 7px; padding: 6px 9px; margin-bottom: 10px; }
-.tf-current::before { content: "▶ "; color: var(--accent, #4f7cff); }
+/* == taskflow-v2 (2026-11-10) 科技感版 ==========================
+   深蓝渐变底 + 细网格 + 发光进度条 + 环形节点 + 渐变连线 + 等宽数字
+   ============================================================ */
+.pane-board {
+  flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
+  background:
+    radial-gradient(120% 70% at 50% -10%, rgba(63,126,245,.10), transparent 60%),
+    linear-gradient(180deg, rgba(63,126,245,.045), transparent 32%);
+}
+.taskflow {
+  flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;
+  padding: 10px 14px 18px; overflow: auto;
+  background-image:
+    linear-gradient(rgba(99,132,255,.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(99,132,255,.055) 1px, transparent 1px);
+  background-size: 22px 22px;
+  background-position: -1px -1px;
+}
 
+/* 标题行：发光圆点 + 等宽百分比 */
+.tf-head { display: flex; align-items: center; gap: 9px; margin: 2px 0 3px; }
+.tf-title { font-size: 14px; font-weight: 700; letter-spacing: .3px; color: var(--text); display: inline-flex; align-items: center; gap: 7px; }
+.tf-title::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%;
+  background: #3f7ef5; box-shadow: 0 0 0 3px rgba(63,126,245,.18), 0 0 10px rgba(63,126,245,.85);
+  animation: tfpulse-dot 1.8s ease-in-out infinite;
+}
+.tf-count {
+  margin-left: auto; font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 12px; font-weight: 600; color: #3f7ef5;
+  background: rgba(63,126,245,.10); border: 1px solid rgba(63,126,245,.25);
+  border-radius: 999px; padding: 2px 9px;
+}
+.tf-request {
+  font-size: 11.5px; color: var(--subtle); margin: 0 0 10px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* 进度条：渐变 + 流光 + 外发光 */
+.tf-progress {
+  position: relative; height: 7px; border-radius: 999px; overflow: hidden; margin-bottom: 10px;
+  background: rgba(99,132,255,.12);
+  box-shadow: inset 0 1px 2px rgba(16,24,40,.10);
+}
+.tf-progress-fill {
+  height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, #2f6bf0, #46c2ff 55%, #7be0ff);
+  box-shadow: 0 0 10px rgba(70,194,255,.65), 0 0 2px rgba(255,255,255,.9) inset;
+  transition: width .45s cubic-bezier(.22,.61,.36,1);
+}
+.tf-progress-fill::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent);
+  animation: tfshine 2.4s linear infinite;
+}
+
+/* 正在做：左侧蓝色发光条 */
+.tf-current {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; color: var(--text);
+  background: linear-gradient(90deg, rgba(63,126,245,.14), rgba(63,126,245,.03));
+  border: 1px solid rgba(63,126,245,.28); border-left: 3px solid #3f7ef5;
+  border-radius: 8px; padding: 7px 10px; margin-bottom: 14px;
+  box-shadow: 0 0 14px rgba(63,126,245,.12);
+}
+.tf-current::before {
+  content: "▶"; color: #3f7ef5; font-size: 10px;
+  text-shadow: 0 0 8px rgba(63,126,245,.9);
+}
+
+/* 流程 */
 .tf-flow { display: flex; flex-direction: column; }
-.tf-row { display: flex; gap: 8px; }
-.tf-rail { display: flex; flex-direction: column; align-items: center; width: 26px; flex: 0 0 auto; }
-.tf-node { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; border: 1.5px solid var(--line); color: var(--subtle); background: var(--card); flex: 0 0 auto; }
-.tf-node.s-done { background: #16a34a; border-color: #16a34a; color: #fff; }
-.tf-node.s-running { background: var(--accent, #4f7cff); border-color: var(--accent, #4f7cff); color: #fff; animation: tfpulse 1.2s ease-in-out infinite; }
-.tf-node.s-failed { background: #dc2626; border-color: #dc2626; color: #fff; }
-.tf-line { width: 2px; flex: 1 1 auto; min-height: 14px; background: var(--line); margin: 2px 0; }
-.tf-card { flex: 1 1 auto; min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; margin-bottom: 9px; }
-.tf-card.s-running { border-color: var(--accent, #4f7cff); box-shadow: 0 0 0 1px rgba(79,124,255,.15); }
-.tf-card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
-.tf-who { font-size: 11.5px; font-weight: 600; color: var(--text); }
-.tf-deps { font-size: 10.5px; color: var(--subtle); }
-.tf-badge { font-size: 10px; margin-left: auto; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--subtle); }
-.tf-badge.s-done { background: rgba(22,163,74,.12); color: #16a34a; border-color: rgba(22,163,74,.35); }
-.tf-badge.s-running { background: rgba(79,124,255,.14); color: var(--accent, #4f7cff); border-color: rgba(79,124,255,.4); }
-.tf-badge.s-failed { background: rgba(220,38,38,.12); color: #dc2626; border-color: rgba(220,38,38,.35); }
-.tf-task { font-size: 12px; color: var(--text); line-height: 1.4; word-break: break-word; }
-.tf-empty { padding: 40px 20px; text-align: center; color: var(--subtle); font-size: 13px; }
-.tf-empty .tf-sub { margin-top: 6px; font-size: 12px; opacity: .8; }
-@keyframes tfpulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
+.tf-row { display: flex; gap: 10px; }
+.tf-rail { display: flex; flex-direction: column; align-items: center; width: 28px; flex: 0 0 auto; }
 
-/* ================================================================
-   右侧面板布局 —— 唯一权威定义（2026-11-10 梳理）
-   之前这里有 38 条互相冲突的规则（240px/33%/45%/260px/绝对定位/order…），
-   导致"改一处崩一处"。上面所有旧规则的布局声明已被剥除，
-   只保留这一份：
-     聊天  |  代码区（弹性）  |  文件目录（260px，永远贴最右）
-   ================================================================ */
-.stage-pane .pane-split {
-  display: flex;
-  flex-direction: row;
-  align-items: stretch;
-  height: 100%;
-  min-height: 0;
-  gap: 0;
-}
-.stage-pane .pane-code {
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
-}
-.stage-pane .pane-splitter {
-  align-self: stretch;
-}
-.stage-pane .pane-files {
-  flex: 0 0 260px;
-  width: 260px;
-  min-width: 260px;
-  max-width: 260px;
-  margin-left: auto;      /* 永远是这一行里最靠右的一块 */
-  min-height: 0;
-}
-
-/* 文件区域可单独关闭（2026-11-10）：关掉后代码区占满整个面板 */
-.stage-pane .pane-files.is-closed { display: none !important; }
-
-/* 代码标签栏右侧的"恢复文件区"按钮 */
-.stage-pane .pane-code .code-tabs .code-files-restore {
-  margin-left: auto;
-  flex: 0 0 auto;
-}
-
-/* 终端初始化失败时的降级提示 */
-.pty-fail { padding: 20px 16px; color: var(--subtle); font-size: 12.5px; line-height: 1.7; }
-.pty-fail .pty-fail-msg { margin-top: 6px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; color: #b91c1c; word-break: break-all; }
-
-/* 代码区可单独关闭（2026-11-10）：关掉后只剩文件区，文件区仍贴最右、位置不变。
-   面板同时收窄到文件区宽度，聊天区吃掉腾出的空间。 */
-.stage-pane .pane-code.is-hidden,
-.stage-pane .pane-splitter.is-hidden {
-  display: none;
-}
-/* 注意：关闭代码区时**不改变面板宽度**。
-   面板尺寸一变，文件区就会被重新排布（之前反复出现"文件区跑位"）。
-   现在只隐藏代码区，面板宽度/文件区位置完全不变 —— 文件区物理上不可能移动。 */
-
-/* == FILES-PIN-NOFLOW (2026-11-10) ==================================
-   文件区彻底退出 flex 分配：用绝对定位钉在面板右边缘。
-   代码区用"右侧留 266px"给文件区让位，自己绝对定位在左边。
-   这样代码区显示/隐藏时，文件区的 right/top/bottom/width 四个值一个字都不变，
-   它物理上不可能移动。flex 分配、order、margin 全部不参与。
-   ================================================================= */
-.stage-pane .pane-split {
-  position: relative !important;
-  display: block !important;
-  height: 100% !important;
-  min-height: 0 !important;
-}
-.stage-pane .pane-files {
-  position: absolute !important;
-  top: 0 !important;
-  bottom: 0 !important;
-  right: 0 !important;
-  left: auto !important;
-  width: 260px !important;
-  min-width: 260px !important;
-  max-width: 260px !important;
-  flex: none !important;
-  margin: 0 !important;
-  z-index: 2 !important;
-}
-.stage-pane .pane-code {
-  position: absolute !important;
-  top: 0 !important;
-  bottom: 0 !important;
-  left: 0 !important;
-  right: 266px !important;
-  width: auto !important;
-  flex: none !important;
-  margin: 0 !important;
-  min-width: 0 !important;
-  overflow: hidden !important;
-  display: flex !important;
-  flex-direction: column !important;
-  z-index: 1 !important;
-}
-.stage-pane .pane-code.is-hidden { display: none !important; }
-.stage-pane .pane-splitter { display: none !important; }
-
-/* == CODE-CLOSED-CHAT-EXPAND (2026-11-10) ==========================
-   关掉代码区后：面板收窄到 260px（正好一个文件区宽），聊天区吃掉腾出的宽度。
-   文件区是 FILES-PIN-NOFLOW 里的绝对定位，right:0 钉在这个面板的右边缘；
-   面板右边缘贴着窗口右边缘不动 → 面板收窄时文件区的**屏幕位置不变**。
-   所以"聊天区扩展"和"文件区不移动"可以同时成立。
-   ================================================================= */
-.grid > .stage-pane.code-closed {
-  flex: 0 0 260px !important;
-  width: 260px !important;
-  min-width: 260px !important;
-  max-width: 260px !important;
-}
-
-/* == GRID-FILL-FINAL (2026-11-10 定稿，实测数据驱动）================
-   实测：win=1521, grid=1279, main=488(写死), pane=260 → 右侧剩 514px 空白。
-   根因：.stage-main 被四条历史规则写死成 392/407/488/568px，它不会扩展，
-        面板自然贴不到窗口右边。
-   定稿：
-     · 聊天列 = 弹性，吃掉所有剩余宽度（满足"聊天区扩展过来"）
-     · 右侧面板 = 固定 560px（代码打开）/ 260px（代码关闭）
-     · 面板是最后一个 flex 项且聊天列会撑满 → 面板永远贴窗口右边缘
-     · 文件区在面板内部是绝对定位 right:0 → 屏幕位置恒定
-   ================================================================ */
-.grid > .stage-main {
-  flex: 1 1 auto !important;
-  width: auto !important;
-  min-width: 0 !important;
-  max-width: none !important;
-}
-.grid > .stage-pane,
-.grid > .stage-pane-spacer {
-  flex: 0 0 560px !important;
-  width: 560px !important;
-  min-width: 560px !important;
-  max-width: 560px !important;
-}
-.grid > .stage-pane.code-closed {
-  flex: 0 0 260px !important;
-  width: 260px !important;
-  min-width: 260px !important;
-  max-width: 260px !important;
-}
-
-/* == COMPOSER-FIXED-CENTER (2026-11-10) ============================
-   聊天列现在是弹性的，输入框不再跟着变宽：
-   宽度固定成原来在 488px 聊天列里的大小（488-40=448），并在聊天列里居中。
-   ================================================================ */
-.stage-main .composer,
-.stage-main .dock {
-  width: calc(100% - 40px) !important;
-  max-width: 448px !important;
-  margin-left: auto !important;
-  margin-right: auto !important;
-  box-sizing: border-box !important;
-}
-
-/* == PANE-RESIZER (2026-11-10) =====================================
-   右侧面板左边缘可拖动改变宽度。
-   宽度由内联 CSS 变量 --pane-w 提供（拖过就用它，没拖过用默认 560）。
-   ================================================================= */
-.grid > .stage-pane {
-  flex: 0 0 var(--pane-w, 560px) !important;
-  width: var(--pane-w, 560px) !important;
-  min-width: 260px !important;
-  max-width: 80vw !important;
-  position: relative !important;
-}
-.grid > .stage-pane.code-closed {
-  flex: 0 0 260px !important;
-  width: 260px !important;
-  min-width: 260px !important;
-  max-width: 260px !important;
-}
-.pane-resizer {
-  position: absolute;
-  left: -3px;
-  top: 0;
-  bottom: 0;
-  width: 7px;
-  cursor: col-resize;
-  z-index: 20;
-  background: transparent;
-}
-.pane-resizer:hover,
-.pane-resizer:active {
-  background: linear-gradient(90deg, transparent, rgba(63,126,245,.35), transparent);
-}
-/* 任务图里每个任务的产出/结论 */
-.tf-out {
-  margin-top: 6px;
-  font-size: 11px;
+/* 环形节点 */
+.tf-node {
+  width: 24px; height: 24px; border-radius: 50%; flex: 0 0 auto;
+  display: flex; align-items: center; justify-content: center;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11px; font-weight: 700;
   color: var(--subtle);
-  background: var(--inner);
-  border-radius: 6px;
-  padding: 5px 7px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: 84px;
-  overflow: auto;
+  background: var(--card);
+  border: 1.5px solid rgba(122,140,170,.45);
+  transition: box-shadow .25s ease, transform .25s ease;
 }
+.tf-node.s-done {
+  color: #fff; border-color: #17a34a;
+  background: linear-gradient(145deg, #22c55e, #16a34a);
+  box-shadow: 0 0 0 3px rgba(34,197,94,.16), 0 0 12px rgba(34,197,94,.55);
+}
+.tf-node.s-running {
+  color: #fff; border-color: #2f6bf0;
+  background: linear-gradient(145deg, #4b8bff, #2f6bf0);
+  box-shadow: 0 0 0 3px rgba(63,126,245,.20), 0 0 14px rgba(63,126,245,.75);
+  animation: tfpulse 1.3s ease-in-out infinite;
+}
+.tf-node.s-failed {
+  color: #fff; border-color: #dc2626;
+  background: linear-gradient(145deg, #ef4444, #dc2626);
+  box-shadow: 0 0 0 3px rgba(220,38,38,.16), 0 0 12px rgba(220,38,38,.55);
+}
+
+/* 连线：从上往下渐变，完成段亮、待办段暗 */
+.tf-line {
+  width: 2px; flex: 1 1 auto; min-height: 16px; margin: 3px 0;
+  background: linear-gradient(180deg, rgba(63,126,245,.55), rgba(122,140,170,.28));
+  border-radius: 2px;
+}
+
+/* 任务卡 */
+.tf-card {
+  flex: 1 1 auto; min-width: 0; margin-bottom: 12px;
+  background: var(--card);
+  border: 1px solid rgba(122,140,170,.30);
+  border-radius: 10px; padding: 9px 11px;
+  box-shadow: 0 1px 2px rgba(16,24,40,.05);
+  transition: box-shadow .22s ease, transform .22s ease, border-color .22s ease;
+}
+.tf-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(63,126,245,.45);
+  box-shadow: 0 6px 18px rgba(63,126,245,.16);
+}
+.tf-card.s-done { border-left: 3px solid rgba(34,197,94,.75); }
+.tf-card.s-running {
+  border-color: rgba(63,126,245,.55);
+  border-left: 3px solid #3f7ef5;
+  box-shadow: 0 0 0 1px rgba(63,126,245,.18), 0 6px 20px rgba(63,126,245,.18);
+}
+.tf-card.s-failed { border-left: 3px solid rgba(220,38,38,.75); }
+
+.tf-card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.tf-who { font-size: 12px; font-weight: 700; color: var(--text); letter-spacing: .2px; }
+.tf-deps {
+  font-size: 10.5px; color: #3f7ef5;
+  background: rgba(63,126,245,.10); border-radius: 999px; padding: 1px 7px;
+}
+.tf-badge {
+  margin-left: auto; font-size: 10px; font-weight: 600; letter-spacing: .3px;
+  padding: 2px 8px; border-radius: 999px;
+  border: 1px solid rgba(122,140,170,.35); color: var(--subtle);
+}
+.tf-badge.s-done {
+  color: #128c42; background: rgba(34,197,94,.12); border-color: rgba(34,197,94,.42);
+  box-shadow: 0 0 8px rgba(34,197,94,.18);
+}
+.tf-badge.s-running {
+  color: #2f6bf0; background: rgba(63,126,245,.14); border-color: rgba(63,126,245,.45);
+  box-shadow: 0 0 10px rgba(63,126,245,.30);
+}
+.tf-badge.s-failed {
+  color: #c81e1e; background: rgba(220,38,38,.12); border-color: rgba(220,38,38,.42);
+}
+.tf-task { font-size: 12.5px; color: var(--text); line-height: 1.55; word-break: break-word; }
+
+/* 产出块：等宽 + 左侧细线，像终端输出 */
+.tf-out {
+  margin-top: 7px; font-size: 11px; line-height: 1.55;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  color: var(--subtle);
+  background: rgba(99,132,255,.06);
+  border-left: 2px solid rgba(99,132,255,.35);
+  border-radius: 0 6px 6px 0;
+  padding: 6px 9px;
+  white-space: pre-wrap; word-break: break-word;
+  max-height: 92px; overflow: auto;
+}
+
+.tf-empty { padding: 48px 20px; text-align: center; color: var(--subtle); font-size: 13px; }
+.tf-empty .tf-sub { margin-top: 6px; font-size: 12px; opacity: .8; }
+
+@keyframes tfpulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .72; transform: scale(.96); } }
+@keyframes tfpulse-dot { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
+@keyframes tfshine { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+

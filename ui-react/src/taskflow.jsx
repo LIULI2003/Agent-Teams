@@ -48,7 +48,7 @@ export default function TaskFlow({ gid = "" }) {
       <div className="tf-head">
         <div className="tf-title" title={run.request}>任务进度</div>
         <div className="tf-count">
-          {run.done}/{run.total} 完成
+          {pct}% · {run.done}/{run.total}
         </div>
       </div>
       <div className="tf-request" title={run.request}>
