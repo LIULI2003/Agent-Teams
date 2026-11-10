@@ -16248,3 +16248,27 @@ body[data-ds-dark-theme] .pane-board .mb-panel {
   overflow: hidden;
   word-break: break-word;
 }
+
+/* ============================================================================
+   CHAT-COLUMN (2026-11-10)
+   窗口拉宽后聊天区会铺到 1900px，一行一百多字，读起来很累；
+   标题栏、消息、输入框各占一条边，也不成组。
+   这里给会话一个 880px 的正文列并居中：三块共用同一条竖线。
+   ========================================================================== */
+:root { --chat-col: 880px; }
+
+.stage-main .thread-head {
+  padding-left: max(14px, calc((100% - var(--chat-col)) / 2)) !important;
+  padding-right: max(14px, calc((100% - var(--chat-col)) / 2)) !important;
+}
+.stage-main .thread-body {
+  padding-left: max(16px, calc((100% - var(--chat-col)) / 2)) !important;
+  padding-right: max(16px, calc((100% - var(--chat-col)) / 2)) !important;
+}
+.composer-wrap {
+  max-width: var(--chat-col) !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+/* 输入框上方的活动条 / 执行中卡片也跟着同列宽，不再比消息更宽 */
+.composer-wrap .chat-overlay { left: 0; right: 0; }
