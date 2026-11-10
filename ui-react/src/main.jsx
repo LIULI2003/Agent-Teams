@@ -9007,12 +9007,25 @@ function App() {
               >
                 <div className="pane-resizer" title="拖动调整面板宽度" onMouseDown={onPaneResizeDown} />
                 {stagePane === "board" ? (
-                  // ★ 任务流程图 + 进度（2026-11-09）：不是看板，是独立的任务流程进度图
+                  // ★ 工作流程看板（2026-11-10）：把看板的全部功能（AI 交互 / 缺陷工单 /
+                  //   工具·MCP / 代码变更 / 任务图 + 泳道/放射视图）搬进右侧面板，
+                  //   和代码区共用同一个位置，不再单独开一个浮层。
                   <div className="pane-board">
-                    <div className="pane-head">
-                      <span>任务图</span>
-                    </div>
-                    <TaskFlow gid={chatSel || ""} />
+                    <FlowBoard
+                      members={cards.length ? cards : thread?.members}
+                      messages={thread?.messages}
+                      steps={thread?.steps}
+                      tickets={thread?.tickets}
+                      onTicketAct={async (kind, ticketId, patch) => {
+                        if (kind === "assign") {
+                          await ask("ticketAssign", { ticketId, ...patch });
+                        } else {
+                          await ask("ticketStatus", { ticketId, ...patch });
+                        }
+                        await pull();
+                      }}
+                      onClose={() => setStagePane(null)}
+                    />
                   </div>
                 ) : (
                   <>
