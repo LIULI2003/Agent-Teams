@@ -14978,3 +14978,22 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
   min-width: 26px !important;
   flex: 0 0 auto !important;
 }
+
+/* == TOOLBAR-2ROWS-FIX (2026-11-10) ==============================
+   根因：.pane-tools 和 .fp-rootbar 是**同一个元素**，两行按钮都挂在它下面。
+   上一版给它设了 flex-wrap: nowrap，结果第二行的按钮全挤到第一行，
+   图标互相压在一起（截图那样）。
+   正确做法：外层允许换行；第一行容器 fp-rootline 占满 100% 且内部不换行，
+   这样第二行按钮自然落到下一行。
+   =============================================================== */
+.stage-pane .pane-tools.fp-rootbar {
+  flex-wrap: wrap !important;
+  overflow: visible !important;
+  row-gap: 4px !important;
+}
+.stage-pane .pane-tools.fp-rootbar > .fp-rootline {
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  flex-wrap: nowrap !important;
+  overflow: hidden !important;
+}
