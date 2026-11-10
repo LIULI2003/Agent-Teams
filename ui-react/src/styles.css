@@ -14580,181 +14580,127 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .pane-board .flow-body { flex: 1 1 auto; min-height: 0; }
 .pane-board .flow-canvas { flex: 1 1 auto; min-height: 0; }
 
-/* == taskflow-v2 (2026-11-10) 科技感版 ==========================
-   深蓝渐变底 + 细网格 + 发光进度条 + 环形节点 + 渐变连线 + 等宽数字
+/* == taskflow-v3 (2026-11-10) 克制版 ============================
+   参考 Vercel Geist 的做法（https://vercel.com/geist/colors）：
+   · 文字/图标/边框/分隔线一律用灰阶
+   · 组件底色只分三档：默认 / 悬停 / 激活
+   · 加色只加在一个地方（进行中），不做彩色描边、不做发光
+   · 一张卡片只画一条边框，绝不叠加
    ============================================================ */
 .pane-board {
   flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden;
-  background:
-    radial-gradient(120% 70% at 50% -10%, rgba(63,126,245,.10), transparent 60%),
-    linear-gradient(180deg, rgba(63,126,245,.045), transparent 32%);
+  background: var(--dsw-alias-bg-base);
 }
 .taskflow {
   flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;
-  padding: 10px 14px 18px; overflow: auto;
-  background-image:
-    linear-gradient(rgba(99,132,255,.055) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(99,132,255,.055) 1px, transparent 1px);
-  background-size: 22px 22px;
-  background-position: -1px -1px;
+  padding: 12px 14px 18px; overflow: auto;
 }
 
-/* 标题行：发光圆点 + 等宽百分比 */
-.tf-head { display: flex; align-items: center; gap: 9px; margin: 2px 0 3px; }
-.tf-title { font-size: 14px; font-weight: 700; letter-spacing: .3px; color: var(--text); display: inline-flex; align-items: center; gap: 7px; }
-.tf-title::before {
-  content: ""; width: 7px; height: 7px; border-radius: 50%;
-  background: #3f7ef5; box-shadow: 0 0 0 3px rgba(63,126,245,.18), 0 0 10px rgba(63,126,245,.85);
-  animation: tfpulse-dot 1.8s ease-in-out infinite;
-}
+/* 标题：小字 + 等宽计数，灰度 */
+.tf-head { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 2px; }
+.tf-title { font-size: 13px; font-weight: 600; color: var(--text); letter-spacing: .1px; }
 .tf-count {
-  margin-left: auto; font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 12px; font-weight: 600; color: #3f7ef5;
-  background: rgba(63,126,245,.10); border: 1px solid rgba(63,126,245,.25);
-  border-radius: 999px; padding: 2px 9px;
+  margin-left: auto;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11.5px; color: var(--subtle); letter-spacing: .2px;
 }
 .tf-request {
   font-size: 11.5px; color: var(--subtle); margin: 0 0 10px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
-/* 进度条：渐变 + 流光 + 外发光 */
+/* 进度条：4px 平色，无渐变、无流光、无发光 */
 .tf-progress {
-  position: relative; height: 7px; border-radius: 999px; overflow: hidden; margin-bottom: 10px;
-  background: rgba(99,132,255,.12);
-  box-shadow: inset 0 1px 2px rgba(16,24,40,.10);
+  height: 4px; border-radius: 2px; overflow: hidden; margin-bottom: 8px;
+  background: var(--line);
 }
 .tf-progress-fill {
-  height: 100%; border-radius: 999px;
-  background: linear-gradient(90deg, #2f6bf0, #46c2ff 55%, #7be0ff);
-  box-shadow: 0 0 10px rgba(70,194,255,.65), 0 0 2px rgba(255,255,255,.9) inset;
-  transition: width .45s cubic-bezier(.22,.61,.36,1);
-}
-.tf-progress-fill::after {
-  content: ""; position: absolute; inset: 0;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent);
-  animation: tfshine 2.4s linear infinite;
+  height: 100%; border-radius: 2px;
+  background: #3f7ef5;
+  transition: width .35s ease;
 }
 
-/* 正在做：左侧蓝色发光条 */
+/* 正在做：一行灰底，不加渐变不加边框色 */
 .tf-current {
-  display: flex; align-items: center; gap: 8px;
-  font-size: 12px; color: var(--text);
-  background: linear-gradient(90deg, rgba(63,126,245,.14), rgba(63,126,245,.03));
-  border: 1px solid rgba(63,126,245,.28); border-left: 3px solid #3f7ef5;
-  border-radius: 8px; padding: 7px 10px; margin-bottom: 14px;
-  box-shadow: 0 0 14px rgba(63,126,245,.12);
+  font-size: 12px; color: var(--subtle); line-height: 1.55;
+  padding: 0 0 12px;
 }
-.tf-current::before {
-  content: "▶"; color: #3f7ef5; font-size: 10px;
-  text-shadow: 0 0 8px rgba(63,126,245,.9);
-}
+.tf-current b { color: var(--text); font-weight: 600; }
 
 /* 流程 */
 .tf-flow { display: flex; flex-direction: column; }
 .tf-row { display: flex; gap: 10px; }
-.tf-rail { display: flex; flex-direction: column; align-items: center; width: 28px; flex: 0 0 auto; }
+.tf-rail { display: flex; flex-direction: column; align-items: center; width: 22px; flex: 0 0 auto; }
 
-/* 环形节点 */
+/* 节点：20px 圆，1.5px 边框。完成=实心深灰，进行中=蓝色描边，待办=浅灰描边 */
 .tf-node {
-  width: 24px; height: 24px; border-radius: 50%; flex: 0 0 auto;
+  width: 20px; height: 20px; border-radius: 50%; flex: 0 0 auto;
   display: flex; align-items: center; justify-content: center;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 11px; font-weight: 700;
+  font-size: 10px; font-weight: 600;
   color: var(--subtle);
   background: var(--card);
-  border: 1.5px solid rgba(122,140,170,.45);
-  transition: box-shadow .25s ease, transform .25s ease;
+  border: 1.5px solid var(--line);
 }
 .tf-node.s-done {
-  color: #fff; border-color: #17a34a;
-  background: linear-gradient(145deg, #22c55e, #16a34a);
-  box-shadow: 0 0 0 3px rgba(34,197,94,.16), 0 0 12px rgba(34,197,94,.55);
+  color: var(--card);
+  background: var(--text);
+  border-color: var(--text);
 }
 .tf-node.s-running {
-  color: #fff; border-color: #2f6bf0;
-  background: linear-gradient(145deg, #4b8bff, #2f6bf0);
-  box-shadow: 0 0 0 3px rgba(63,126,245,.20), 0 0 14px rgba(63,126,245,.75);
-  animation: tfpulse 1.3s ease-in-out infinite;
+  color: #3f7ef5;
+  border-color: #3f7ef5;
+  background: var(--card);
 }
 .tf-node.s-failed {
-  color: #fff; border-color: #dc2626;
-  background: linear-gradient(145deg, #ef4444, #dc2626);
-  box-shadow: 0 0 0 3px rgba(220,38,38,.16), 0 0 12px rgba(220,38,38,.55);
-}
-
-/* 连线：从上往下渐变，完成段亮、待办段暗 */
-.tf-line {
-  width: 2px; flex: 1 1 auto; min-height: 16px; margin: 3px 0;
-  background: linear-gradient(180deg, rgba(63,126,245,.55), rgba(122,140,170,.28));
-  border-radius: 2px;
-}
-
-/* 任务卡 */
-.tf-card {
-  flex: 1 1 auto; min-width: 0; margin-bottom: 12px;
+  color: #d92d20;
+  border-color: #d92d20;
   background: var(--card);
-  border: 1px solid rgba(122,140,170,.30);
-  border-radius: 10px; padding: 9px 11px;
-  box-shadow: 0 1px 2px rgba(16,24,40,.05);
-  transition: box-shadow .22s ease, transform .22s ease, border-color .22s ease;
 }
-.tf-card:hover {
-  transform: translateY(-1px);
-  border-color: rgba(63,126,245,.45);
-  box-shadow: 0 6px 18px rgba(63,126,245,.16);
-}
-.tf-card.s-done { border-left: 3px solid rgba(34,197,94,.75); }
-.tf-card.s-running {
-  border-color: rgba(63,126,245,.55);
-  border-left: 3px solid #3f7ef5;
-  box-shadow: 0 0 0 1px rgba(63,126,245,.18), 0 6px 20px rgba(63,126,245,.18);
-}
-.tf-card.s-failed { border-left: 3px solid rgba(220,38,38,.75); }
 
-.tf-card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
-.tf-who { font-size: 12px; font-weight: 700; color: var(--text); letter-spacing: .2px; }
-.tf-deps {
-  font-size: 10.5px; color: #3f7ef5;
-  background: rgba(63,126,245,.10); border-radius: 999px; padding: 1px 7px;
+/* 连线：1px 灰线 */
+.tf-line {
+  width: 1px; flex: 1 1 auto; min-height: 16px; margin: 3px 0;
+  background: var(--line);
 }
+
+/* 卡片：白底 + 一条 1px 灰边，没有彩色侧条、没有阴影 */
+.tf-card {
+  flex: 1 1 auto; min-width: 0; margin-bottom: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  transition: border-color .16s ease;
+}
+.tf-card:hover { border-color: var(--line-strong, var(--line)); }
+
+.tf-card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+.tf-who { font-size: 12px; font-weight: 600; color: var(--text); }
+.tf-deps { font-size: 11px; color: var(--subtle); }
 .tf-badge {
-  margin-left: auto; font-size: 10px; font-weight: 600; letter-spacing: .3px;
-  padding: 2px 8px; border-radius: 999px;
-  border: 1px solid rgba(122,140,170,.35); color: var(--subtle);
+  margin-left: auto;
+  font-size: 11px; color: var(--subtle); letter-spacing: .2px;
 }
-.tf-badge.s-done {
-  color: #128c42; background: rgba(34,197,94,.12); border-color: rgba(34,197,94,.42);
-  box-shadow: 0 0 8px rgba(34,197,94,.18);
-}
-.tf-badge.s-running {
-  color: #2f6bf0; background: rgba(63,126,245,.14); border-color: rgba(63,126,245,.45);
-  box-shadow: 0 0 10px rgba(63,126,245,.30);
-}
-.tf-badge.s-failed {
-  color: #c81e1e; background: rgba(220,38,38,.12); border-color: rgba(220,38,38,.42);
-}
+.tf-badge.s-running { color: #3f7ef5; }
+.tf-badge.s-failed { color: #d92d20; }
 .tf-task { font-size: 12.5px; color: var(--text); line-height: 1.55; word-break: break-word; }
 
-/* 产出块：等宽 + 左侧细线，像终端输出 */
+/* 产出：等宽小字 + 浅灰底，同样只用一条灰边 */
 .tf-out {
-  margin-top: 7px; font-size: 11px; line-height: 1.55;
+  margin-top: 8px;
+  font-size: 11px; line-height: 1.6;
   font-family: ui-monospace, Menlo, Consolas, monospace;
   color: var(--subtle);
-  background: rgba(99,132,255,.06);
-  border-left: 2px solid rgba(99,132,255,.35);
-  border-radius: 0 6px 6px 0;
-  padding: 6px 9px;
+  background: var(--inner);
+  border-radius: 6px;
+  padding: 7px 9px;
   white-space: pre-wrap; word-break: break-word;
-  max-height: 92px; overflow: auto;
+  max-height: 96px; overflow: auto;
 }
 
 .tf-empty { padding: 48px 20px; text-align: center; color: var(--subtle); font-size: 13px; }
 .tf-empty .tf-sub { margin-top: 6px; font-size: 12px; opacity: .8; }
-
-@keyframes tfpulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .72; transform: scale(.96); } }
-@keyframes tfpulse-dot { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
-@keyframes tfshine { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
 
 /* == PANEL-TOGGLE-EXPAND-CHAT (2026-11-10) ========================
    关闭右侧面板时，聊天区应该铺满整个宽度（和 DSH 桌面端一致）。

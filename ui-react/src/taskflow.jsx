@@ -59,7 +59,7 @@ export default function TaskFlow({ gid = "" }) {
       </div>
       {runningTask ? (
         <div className="tf-current">
-          正在做：{runningTask.who || "某成员"} → {runningTask.title}
+          正在做：<b>{runningTask.who || "某成员"}</b> · {runningTask.title}
         </div>
       ) : null}
 
