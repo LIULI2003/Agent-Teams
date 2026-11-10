@@ -9239,4 +9239,45 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")).render(<App />);
+/**
+ * 错误边界（2026-11-10）
+ *
+ * 以前任何一个组件在渲染时抛错，整个应用就白屏 —— 屏幕上什么都没有，
+ * 也没法知道哪里错了。这里接住错误：界面显示一句话，同时把堆栈写进后端 trace。
+ */
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { err: null };
+  }
+  static getDerivedStateFromError(err) {
+    return { err };
+  }
+  componentDidCatch(err, info) {
+    try {
+      ask("diagLayout", {
+        data: {
+          jsError: String((err && (err.stack || err.message)) || err).slice(0, 900),
+          where: String((info && info.componentStack) || "").slice(0, 400),
+        },
+      });
+    } catch {
+      /* ignore */
+    }
+  }
+  render() {
+    if (this.state.err) {
+      return (
+        <div className="fatal-error">
+          <h3>界面出错了</h3>
+          <p>{String((this.state.err && this.state.err.message) || this.state.err)}</p>
+          <p className="fatal-hint">错误已记录。刷新（Ctrl+R）可恢复；把这句话发给开发者能定位问题。</p>
+          <button className="send" onClick={() => this.setState({ err: null })}>重试</button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+createRoot(document.getElementById("root")).render(<ErrorBoundary><App /></ErrorBoundary>);

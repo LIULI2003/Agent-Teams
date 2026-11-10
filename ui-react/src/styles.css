@@ -14858,3 +14858,9 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
   flex-wrap: nowrap !important;
   overflow: hidden !important;
 }
+
+/* 全局错误边界：白屏改成一句可读的提示 */
+.fatal-error { padding: 40px 24px; font-size: 13px; color: var(--text); }
+.fatal-error h3 { font-size: 15px; margin: 0 0 8px; }
+.fatal-error p { margin: 0 0 8px; color: var(--subtle); line-height: 1.6; word-break: break-word; }
+.fatal-error .fatal-hint { font-size: 12px; }
