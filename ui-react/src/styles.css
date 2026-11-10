@@ -14768,3 +14768,35 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
   margin-right: auto !important;
   box-sizing: border-box !important;
 }
+
+/* == PANE-RESIZER (2026-11-10) =====================================
+   右侧面板左边缘可拖动改变宽度。
+   宽度由内联 CSS 变量 --pane-w 提供（拖过就用它，没拖过用默认 560）。
+   ================================================================= */
+.grid > .stage-pane {
+  flex: 0 0 var(--pane-w, 560px) !important;
+  width: var(--pane-w, 560px) !important;
+  min-width: 260px !important;
+  max-width: 80vw !important;
+  position: relative !important;
+}
+.grid > .stage-pane.code-closed {
+  flex: 0 0 260px !important;
+  width: 260px !important;
+  min-width: 260px !important;
+  max-width: 260px !important;
+}
+.pane-resizer {
+  position: absolute;
+  left: -3px;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: col-resize;
+  z-index: 20;
+  background: transparent;
+}
+.pane-resizer:hover,
+.pane-resizer:active {
+  background: linear-gradient(90deg, transparent, rgba(63,126,245,.35), transparent);
+}

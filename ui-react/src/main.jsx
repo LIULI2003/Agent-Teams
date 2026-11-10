@@ -7699,6 +7699,40 @@ function App() {
   const [filesOpen, setFilesOpen] = useState(true);   // 文件区域是否展开
   const [dockTerm, setDockTerm] = useState(false);           // 终端（贴文件/代码区下方）
   const [stagePane, setStagePane] = useState(null); // 主区右侧面板："files" | "code" | null
+  // 右侧面板宽度（可拖动改变；null = 用默认 560）
+  const [paneW, setPaneW] = useState(() => {
+    const n = Number(window.localStorage?.getItem("at.paneW"));
+    return Number.isFinite(n) && n >= 260 ? n : null;
+  });
+  // 拖左边缘改宽度
+  const paneDragRef = useRef(null);
+  const onPaneResizeDown = (e) => {
+    e.preventDefault();
+    const el = e.currentTarget.parentElement;
+    const startW = el ? el.getBoundingClientRect().width : 560;
+    paneDragRef.current = { x: e.clientX, w: startW };
+    const move = (ev) => {
+      const d = paneDragRef.current;
+      if (!d) return;
+      const next = Math.round(Math.min(1100, Math.max(260, d.w - (ev.clientX - d.x))));
+      setPaneW(next);
+    };
+    const up = () => {
+      paneDragRef.current = null;
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      setPaneW((w) => {
+        try {
+          if (w) window.localStorage?.setItem("at.paneW", String(w));
+        } catch {
+          /* ignore */
+        }
+        return w;
+      });
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
   const [codeFile, setCodeFile] = useState(null);
   const [showTree, setShowTree] = useState(true);    // 代码模式默认并排显示文件树（占 1/3）
   const [treePct, setTreePct] = useState(33);        // 文件栏占比（可拖动调整）
@@ -8953,7 +8987,11 @@ function App() {
             {/* 右侧面板：文件 / 代码。关闭时用等宽占位，保证聊天区宽度不变、间距为 0 */}
             {!stagePane ? <div className="stage-pane-spacer" aria-hidden="true" /> : null}
             {stagePane ? (
-              <div className={"stage-pane mode-" + stagePane + (codeOpen ? "" : " code-closed")}>
+              <div
+                className={"stage-pane mode-" + stagePane + (codeOpen ? "" : " code-closed")}
+                style={paneW ? { ["--pane-w"]: paneW + "px" } : undefined}
+              >
+                <div className="pane-resizer" title="拖动调整面板宽度" onMouseDown={onPaneResizeDown} />
                 {stagePane === "board" ? (
                   // ★ 任务流程图 + 进度（2026-11-09）：不是看板，是独立的任务流程进度图
                   <div className="pane-board">
