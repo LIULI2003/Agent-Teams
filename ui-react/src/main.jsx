@@ -4647,13 +4647,6 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
             <FpIcon kind="dag" size={16} />
           </button>
           <button
-            className={"icon-btn fp-btn" + (codeOpen ? "" : " on")}
-            title={codeOpen ? "关闭代码区域" : "打开代码区域"}
-            onClick={() => onToggleCode && onToggleCode()}
-          >
-            <FpIcon kind="code" size={16} />
-          </button>
-          <button
             className={"icon-btn fp-btn" + (termOpen ? " on" : "")}
             title={termOpen ? "收起终端" : "在下方打开终端"}
             onClick={() => onToggleTerm && onToggleTerm()}
@@ -7688,7 +7681,7 @@ function App() {
     report();
     return () => clearInterval(id);
   }, []);
-  const [codeOpen, setCodeOpen] = useState(false);    // 代码区域是否展开（默认关：面板打开先看文件树）
+  const [codeOpen] = useState(true);                  // 代码区固定展开：和文件区始终左右分栏
   const [filesOpen, setFilesOpen] = useState(true);   // 文件区域是否展开
   const [dockTerm, setDockTerm] = useState(false);           // 终端（贴文件/代码区下方）
   const [stagePane, setStagePane] = useState(null); // 主区右侧面板："files" | "code" | null
