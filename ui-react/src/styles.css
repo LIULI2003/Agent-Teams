@@ -14953,3 +14953,14 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 }
 .stage-pane .pane-code { display: flex !important; flex-direction: column !important; overflow: hidden !important; }
 .stage-pane .pane-files { display: flex !important; flex-direction: column !important; overflow: auto !important; }
+
+/* == BOARD-PANE-WIDE (2026-11-10) ===============================
+   放射视图需要横向空间：看板模式下面板默认放宽到 62vw（最多 900px），
+   聊天区仍然保底 360px。
+   =============================================================== */
+.grid > .stage-pane.mode-board {
+  flex: 0 0 62vw !important;
+  width: 62vw !important;
+  min-width: 420px !important;
+  max-width: 900px !important;
+}

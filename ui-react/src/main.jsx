@@ -771,7 +771,7 @@ function FlowBoard({ members, messages, steps, tickets, project, busy, onTicketA
   // view: lanes（泳道看板）/ bloom（关系环 + 工单放射簇）
   // 原来的「环形」（radial）视图已下线：它和放射视图长得几乎一样，
   // 区别只是不放工单簇，现在那个能力已被放射视图完整覆盖，留着只会让人多点一次。
-  const [view, setView] = useState("lanes");
+  const [view, setView] = useState("bloom");   // 默认放射视图（面板里以关系图为主）
   // 右侧实时面板是否展开。收起到最右缘后只留一枚小按钮，
   // 环形 / 放射视图的空间就全部让给图形了。
   const [railOpen, setRailOpen] = useState(true);
