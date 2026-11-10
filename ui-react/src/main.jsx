@@ -7704,6 +7704,28 @@ function App() {
     const n = Number(window.localStorage?.getItem("at.paneW"));
     return Number.isFinite(n) && n >= 260 ? n : null;
   });
+  // 文件区宽度（px；null = 用默认 25%）。可拖动代码区/文件区之间的分隔条。
+  const [filesW, setFilesW] = useState(null);
+  const filesDragRef = useRef(null);
+  const onFilesResizeDown = (e) => {
+    e.preventDefault();
+    const filesEl = e.currentTarget.parentElement?.querySelector(".pane-files");
+    const startW = filesEl ? filesEl.getBoundingClientRect().width : 260;
+    filesDragRef.current = { x: e.clientX, w: startW };
+    const move = (ev) => {
+      const d = filesDragRef.current;
+      if (!d) return;
+      const next = Math.round(Math.min(560, Math.max(140, d.w - (ev.clientX - d.x))));
+      setFilesW(next);
+    };
+    const up = () => {
+      filesDragRef.current = null;
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
   // 拖左边缘改宽度
   const paneDragRef = useRef(null);
   const onPaneResizeDown = (e) => {
@@ -7714,7 +7736,7 @@ function App() {
     const move = (ev) => {
       const d = paneDragRef.current;
       if (!d) return;
-      const next = Math.round(Math.min(1100, Math.max(260, d.w - (ev.clientX - d.x))));
+      const next = Math.round(Math.min(820, Math.max(320, d.w - (ev.clientX - d.x))));
       setPaneW(next);
     };
     const up = () => {
@@ -8985,7 +9007,6 @@ function App() {
             </div>
             </div>
             {/* 右侧面板：文件 / 代码。关闭时用等宽占位，保证聊天区宽度不变、间距为 0 */}
-            {!stagePane ? <div className="stage-pane-spacer" aria-hidden="true" /> : null}
             {stagePane ? (
               <div
                 className={"stage-pane mode-" + stagePane + (codeOpen ? "" : " code-closed")}
@@ -9002,7 +9023,7 @@ function App() {
                   </div>
                 ) : (
                   <>
-                <div className="pane-split">
+                <div className="pane-split" style={filesW ? { ["--files-w"]: filesW + "px" } : undefined}>
                   <div className={"pane-code" + (codeOpen ? "" : " is-hidden")}>
                     <div className="code-tabs" style={codeTabs.length ? undefined : { display: "none" }}>
                       {codeTabs.map((t) => (
@@ -9067,6 +9088,7 @@ function App() {
                   <div
                     className={"pane-splitter" + (codeOpen ? "" : " is-hidden")}
                     ref={splitterRef}
+                    onMouseDown={onFilesResizeDown}
                     title="拖动调整代码区与文件区的宽度"
                   />
                   <div

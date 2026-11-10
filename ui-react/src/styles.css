@@ -14771,3 +14771,113 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .grid > .stage-main {
   transition: flex-basis .18s ease, width .18s ease;
 }
+
+/* ================================================================
+   PANE-LAYOUT-MASTER (2026-11-10)
+   右侧面板布局的唯一权威定义（此前几轮规则在替换任务图样式时被误删，
+   这里重建为一份，不再散落）。
+
+   · 聊天列 = 弹性，面板关闭时铺满全宽
+   · 面板   = 固定宽度（可拖左边缘改，默认 560）
+   · 面板内 = 代码区（左侧铺满）+ 分隔条（可拖）+ 文件区（默认 25%）
+   ================================================================ */
+
+/* 1. 外层：聊天弹性 + 面板固定宽 */
+.grid > .stage-main {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  transition: flex-basis .18s ease, width .18s ease;
+}
+.grid > .stage-pane {
+  flex: 0 0 var(--pane-w, 560px) !important;
+  width: var(--pane-w, 560px) !important;
+  min-width: 320px !important;
+  max-width: 780px !important;
+  position: relative !important;
+}
+.grid > .stage-pane.code-closed {
+  flex: 0 0 260px !important;
+  width: 260px !important;
+  min-width: 260px !important;
+  max-width: 260px !important;
+}
+/* 面板关闭：不再留占位，聊天铺满 */
+.grid > .stage-pane-spacer {
+  display: none !important;
+  flex: 0 0 0 !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  max-width: 0 !important;
+}
+
+/* 2. 面板内：代码区 / 分隔条 / 文件区 */
+.stage-pane .pane-split {
+  position: relative !important;
+  display: block !important;
+  height: 100% !important;
+  min-height: 0 !important;
+}
+.stage-pane .pane-code {
+  position: absolute !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: calc(var(--files-w, 25%) + 7px) !important;
+  width: auto !important;
+  flex: none !important;
+  margin: 0 !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  z-index: 1 !important;
+}
+.stage-pane .pane-code.is-hidden { display: none !important; }
+.stage-pane .pane-files {
+  position: absolute !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  right: 0 !important;
+  left: auto !important;
+  width: var(--files-w, 25%) !important;
+  min-width: 140px !important;
+  max-width: 70% !important;
+  flex: none !important;
+  margin: 0 !important;
+  z-index: 2 !important;
+}
+.stage-pane .pane-splitter {
+  display: block !important;
+  position: absolute !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  right: var(--files-w, 25%) !important;
+  width: 7px !important;
+  flex: none !important;
+  cursor: col-resize !important;
+  z-index: 3 !important;
+  background: transparent;
+}
+.stage-pane .pane-splitter:hover,
+.stage-pane .pane-splitter:active {
+  background: linear-gradient(90deg, transparent, rgba(63,126,245,.35), transparent);
+}
+.stage-pane .pane-splitter.is-hidden { display: none !important; }
+
+/* 3. 面板左边缘拖拽热区 */
+.pane-resizer {
+  position: absolute;
+  left: -3px;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: col-resize;
+  z-index: 20;
+  background: transparent;
+}
+.pane-resizer:hover,
+.pane-resizer:active {
+  background: linear-gradient(90deg, transparent, rgba(63,126,245,.35), transparent);
+}
