@@ -438,8 +438,8 @@ function foldTickets(tickets, fallbackOwner) {
 
 /** 泳道看板：每 agent 一列，任务节点按依赖排布，依赖/交接用飞线连起来 */
 function SwimlaneBoard({ members, tickets, steps, busy }) {
-  const LANE_W = 224;
-  const LANE_W_MAX = 300;   // 340 太宽 —— 卡片被拉长后，行内元素被撑得稀稀拉拉
+  const LANE_W = 176;
+  const LANE_W_MAX = 262;   // 再宽卡片会被拉得很长，行内元素稀稀拉拉
   const GAP = 14;
 
   // 列宽按容器实测宽度摊：人少的时候把整块看板撑满，
@@ -677,15 +677,13 @@ function SwimlaneBoard({ members, tickets, steps, busy }) {
 /**
  * 放射簇布局：把每个 AI 成员的工单排成一小簇，挂在他卡片的外面。
  *
- * 为什么竖向成员用 2×2、横向成员用 1×N：
- *   卡片永远屏幕轴对齐（文字不能转 90°）。竖向成员的「往外」是上下，
- *   横着摆两列刚好是 2×2 的宽块；横向成员的「往外」是左右，
- *   两列并排会把整个环挤扁，所以改成单列竖排。
+ * 簇一律单列竖排：面板只有 60% 宽，双列会把簇摊成一块更宽的板，
+ * 既压住邻居的簇，也让「这一簇属于旁边哪张卡」变得难判断。
  *
  * 返回环半径 R + 每个成员的簇规格 + 卡片坐标。
  */
-function planBloom(nodes, groups, side, stageW, stageH, show) {
-  const CL_W = 152, CL_H = 44, CL_GAP = 8, CL_NGAP = 24;
+function planBloom(nodes, groups, nodeW, nodeH, stageW, stageH, show) {
+  const CL_W = 150, CL_H = 40, CL_GAP = 6, CL_NGAP = 18;
   const byOwner = new Map();
   // 传进来的是「逻辑任务组」而不是原始工单：同一件活跨轮次重复派单，
   // 放射簇里也只该挂一张卡，否则一个簇里四张卡长得一模一样。
@@ -715,22 +713,22 @@ function planBloom(nodes, groups, side, stageW, stageH, show) {
     const list = byOwner.get(nd.name) || [];
     const vertical = Math.abs(Math.sin(nd.ang)) >= Math.abs(Math.cos(nd.ang));
     const k = Math.min(list.length, cap);
-    const cols = vertical ? Math.min(2, Math.max(1, k)) : 1;
+    const cols = 1;
     const rows = Math.max(1, Math.ceil(k / cols));
     const gw = cols * CL_W + (cols - 1) * CL_GAP;
     const gh = rows * CL_H + (rows - 1) * CL_GAP;
     // 簇从成员卡外沿往外推多远（径向），以及横着占多宽（切向）
-    const outward = CL_NGAP + side / 2 + (vertical ? gh : gw);
+    const outward = CL_NGAP + (vertical ? nodeH / 2 + gh : nodeW / 2 + gw);
     const tangent = vertical ? gw / 2 : gh / 2;
     if (vertical) { outV = Math.max(outV, outward); tanV = Math.max(tanV, tangent); }
     else { outH = Math.max(outH, outward); tanH = Math.max(tanH, tangent); }
-    per.set(nd.name, { list, k, cols, rows, gw, gh, vertical, CL_W, CL_H, CL_GAP, CL_NGAP });
+    per.set(nd.name, { list, k, cols, rows, gw, gh, vertical, more: Math.max(0, list.length - k), CL_W, CL_H, CL_GAP, CL_NGAP });
   });
 
   // 半径：横向成员受宽度限制、竖向成员受高度限制，取更紧的那个
   const R = Math.max(
-    side * 0.9,
-    Math.min(stageW / 2 - outH - 18, stageH / 2 - outV - 18),
+    nodeH * 0.9,
+    Math.min(stageW / 2 - outH - 14, stageH / 2 - outV - 14),
   );
   return { R, per, tanV, tanH, CL_W, CL_H, CL_GAP, CL_NGAP };
 }
@@ -772,21 +770,24 @@ function FlowBoard({ members, messages, steps, tickets, project, busy, onTicketA
   // 原来的「环形」（radial）视图已下线：它和放射视图长得几乎一样，
   // 区别只是不放工单簇，现在那个能力已被放射视图完整覆盖，留着只会让人多点一次。
   const [view, setView] = useState("bloom");   // 默认放射视图（面板里以关系图为主）
-  // 右侧实时面板是否展开。收起到最右缘后只留一枚小按钮，
-  // 环形 / 放射视图的空间就全部让给图形了。
-  const [railOpen, setRailOpen] = useState(true);
-  // 放射视图要放下工单簇，自动把右侧面板收起来
+  // 详情视图（AI 交互 / 缺陷工单 / 工具 / 代码 / 任务图）默认收起，
+  // 把整块画布留给关系图；点头部的「详情」再整块切过去。
+  const [railOpen, setRailOpen] = useState(false);
   useEffect(() => {
     if (view === "bloom") setRailOpen(false);
   }, [view]);
 
   const n = list.length;
   const bloom = view === "bloom";
-  // 放射视图要给工单簇留位置：画布不够就把舞台撑大（画布本身可滚动）
-  const stageW = bloom ? Math.max(W, 880) : W;
-  const stageH = bloom ? Math.max(H, 700) : H;
-  const hubD = Math.round(Math.max(FLOW_HUB_MIN, Math.min(FLOW_HUB_MAX, Math.min(stageW, stageH) * 0.085)));
-  const side = Math.round(Math.max(FLOW_SIDE_MIN, Math.min(FLOW_SIDE_MAX, stageH * 0.17)));
+  // 面板里画布只有 600~900 宽，不再强行撑到 880×700（那会让整张图要横向滚），
+  // 只有窗口被拖得特别小时才给一个下限，靠画布自己滚。
+  const stageW = bloom ? Math.max(W, 560) : W;
+  const stageH = bloom ? Math.max(H, 520) : H;
+  const hubD = 80;
+  // 成员卡是横排矩形（头像 + 名字 + 状态 + 任务数），比正方形省高度、字也更清楚
+  const nodeW = Math.round(Math.min(176, Math.max(160, stageW * 0.2)));
+  const nodeH = 74;
+  const side = nodeH;            // planBloom 只需要一个尺度参数（簇的径向偏移）
   const cx = stageW / 2;         // 图形区中心
   const cy = stageH / 2;
   // 节点先只带角度，坐标等半径定了再算
@@ -798,32 +799,35 @@ function FlowBoard({ members, messages, steps, tickets, project, busy, onTicketA
     ang: -Math.PI / 2 + (i * 2 * Math.PI) / Math.max(1, n),   // 从正上方开始顺时针
     x: 0, y: 0, cx: 0, cy: 0,
   }));
-  // 放射布局：先按每个成员 4 张工单算，放不下就降到 2 张
+  // 放射布局：先按每个成员 3 张工单算，放不下就降到 2 / 1 张
   // 工单先折叠成「逻辑任务」再进簇 —— 同一件事跨轮次被重复派单，
   // 不折叠的话一个簇里会挂出好几张一模一样的卡（用户反馈的重复）。
   const bloomGroups = useMemo(() => foldTickets(tickets, ""), [tickets]);
+  // 面板被拖窄（< 720）时工单簇没有立足之地：硬画会压到中枢和邻居卡片上，
+  // 所以只保留成员卡 + 任务数，簇里的明细交给「详情」。
+  const showClusters = bloom && stageW >= 720;
   let bloomPlan = null;
-  if (bloom) {
-    for (const show of [4, 2]) {
-      bloomPlan = planBloom(nodes, bloomGroups.groups, side, stageW, stageH, show);
-      if (bloomPlan.R >= side * 1.02) break;
+  if (showClusters) {
+    for (const show of [3, 2, 1]) {
+      bloomPlan = planBloom(nodes, bloomGroups.groups, nodeW, nodeH, stageW, stageH, show);
+      if (bloomPlan.R >= nodeH * 1.1) break;
     }
   }
   // 卡片到中枢的距离统一取「横竖两个方向里更短的那个」，保证四张卡等距
-  const rByW = stageW / 2 - side / 2 - 16;
-  const rByH = stageH / 2 - side / 2 - 18;
+  const rByW = stageW / 2 - nodeW / 2 - 16;
+  const rByH = stageH / 2 - nodeH / 2 - 18;
   const R = bloomPlan
     ? bloomPlan.R
-    : Math.max(side * 0.85, Math.min(rByW, rByH));
+    : Math.max(side * 0.85, Math.min(rByW, rByH, 200));
   nodes.forEach((nd) => {
     nd.cx = cx + R * Math.cos(nd.ang);   // 中心（.flow-node 用 translate(-50%,-50%) 居中）
     nd.cy = cy + R * Math.sin(nd.ang);
     nd.x = nd.cx;
     nd.y = nd.cy;
   });
-  // 卡片视觉上的一半（.flow-node 有 padding，比 side 略大）
-  const NW_HALF = side / 2 + 6;
-  const NH_HALF = side / 2 + 6;
+  // 卡片的一半（连线锚点用）
+  const NW_HALF = nodeW / 2;
+  const NH_HALF = nodeH / 2;
   // 协作中枢：图形区中心，常驻线都汇到这里
   const hub = { name: "记忆池", x: cx, y: cy };
   const byName = new Map(nodes.map((node) => [node.name, node]));
@@ -1119,16 +1123,15 @@ function FlowBoard({ members, messages, steps, tickets, project, busy, onTicketA
     bloomPlan.per.forEach((p, name) => {
       const nd = byName.get(name);
       if (!nd || !p.k) return;
-      const half = side / 2;
       const ux = Math.cos(nd.ang), uy = Math.sin(nd.ang);
-      const gap = half + p.CL_NGAP;
-      // 竖向成员：簇摆在卡片的正上/正下方（2 列宽块）
-      // 横向成员：簇摆在卡片的正左/正右侧（单列竖条）
+      const gapV = nodeH / 2 + p.CL_NGAP;
+      const gapH = nodeW / 2 + p.CL_NGAP;
+      // 竖向成员：簇摆在卡片的正上/正下方；横向成员：正左/正右侧
       const gx = p.vertical
         ? nd.cx - p.gw / 2
-        : ux < 0 ? nd.cx - gap - p.gw : nd.cx + gap;
+        : ux < 0 ? nd.cx - gapH - p.gw : nd.cx + gapH;
       const gy = p.vertical
-        ? uy < 0 ? nd.cy - gap - p.gh : nd.cy + gap
+        ? uy < 0 ? nd.cy - gapV - p.gh : nd.cy + gapV
         : nd.cy - p.gh / 2;
       const cards = [];
       for (let r = 0; r < p.rows; r++) {
@@ -1145,16 +1148,15 @@ function FlowBoard({ members, messages, steps, tickets, project, busy, onTicketA
       bloomArt.push({ nd, p, gx, gy, cards });
     });
   }
-  // 簇 → 成员卡的引线：每张工单一条，扇形散开（这才是「发散」的观感来源）
+  // 簇 → 成员卡的引线：一簇一条（以前每张工单一条，四条虚线全压在一张卡上，
+  // 看着像杂讯；一根主干接过来，簇内部自然看成一组）
   const bloomLines = [];
   bloomArt.forEach((a) => {
     const c0 = nc(a.nd);
-    a.cards.forEach((cd) => {
-      const cc = { x: cd.x + a.p.CL_W / 2, y: cd.y + a.p.CL_H / 2 };
-      const from = rectAnchor(c0, cc, side / 2 + 4, side / 2 + 4);
-      const to = rectAnchor(cc, c0, a.p.CL_W / 2, a.p.CL_H / 2);
-      bloomLines.push({ d: `M${from.x},${from.y} L${to.x},${to.y}` });
-    });
+    const cc = { x: a.gx + a.p.gw / 2, y: a.gy + a.p.gh / 2 };
+    const from = rectAnchor(c0, cc, NW_HALF + 2, NH_HALF + 2);
+    const to = rectAnchor(cc, c0, a.p.gw / 2 + 2, a.p.gh / 2 + 2);
+    bloomLines.push({ d: `M${from.x},${from.y} L${to.x},${to.y}` });
   });
 
   // 工单状态 → 簇卡片的三档配色
@@ -1174,29 +1176,59 @@ function FlowBoard({ members, messages, steps, tickets, project, busy, onTicketA
     <div className={"flow-full" + (railOpen ? "" : " rail-closed")}>
       <div className="flow-board">
         <div className="flow-head">
-          <button className="flow-back" onClick={onClose} title="返回">←</button>
           <span className="flow-title">工作流程看板</span>
           <span className="flow-meta">
-            {list.length} 张 AI 卡片 · {edges.length} 条协作线 · {msgs.filter((m) => m.author).length} 条发言
+            {list.length} 成员 · {edges.length} 协作 · {msgs.filter((m) => m.author).length} 发言
           </span>
-          <div className="flow-view">
-            <button className={"flow-view-btn" + (view === "lanes" ? " on" : "")} onClick={() => setView("lanes")}>
+          <div className="flow-view" role="tablist" aria-label="看板视图">
+            <button
+              className={"flow-view-btn" + (view === "lanes" ? " on" : "")}
+              onClick={() => setView("lanes")}
+              role="tab"
+              aria-selected={view === "lanes"}
+            >
               泳道
             </button>
             <button
               className={"flow-view-btn" + (view === "bloom" ? " on" : "")}
               onClick={() => setView("bloom")}
               title="把每个人的工单发散到他的卡片周围"
+              role="tab"
+              aria-selected={view === "bloom"}
             >
               放射
             </button>
           </div>
+          <button
+            className={"flow-detail" + (railOpen ? " on" : "")}
+            onClick={() => setRailOpen((v) => !v)}
+            title={railOpen ? "回到关系图" : "查看详情（工单 / 工具 / 代码 / 任务图）"}
+            aria-expanded={railOpen}
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+              {railOpen ? (
+                <>
+                  <circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.8" />
+                  <circle cx="5" cy="6" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.7" />
+                  <circle cx="19" cy="6" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.7" />
+                  <circle cx="5" cy="18" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.7" />
+                  <circle cx="19" cy="18" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.7" />
+                </>
+              ) : (
+                <path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              )}
+            </svg>
+            {railOpen ? "关系图" : "详情"}
+          </button>
+          <button className="flow-close" onClick={onClose} title="关闭看板，回到代码 / 文件区" aria-label="关闭看板">
+            ✕
+          </button>
         </div>
 
         <div className="flow-body">
         <div
           className="flow-left"
-          style={view === "lanes" ? { flex: "1 1 100%", width: "100%", maxWidth: "100%" } : undefined}
+          style={railOpen && view !== "lanes" ? { display: "none" } : undefined}
         >
         {view === "lanes" ? (
           <div className="lanes-wrap">
@@ -1329,38 +1361,43 @@ function FlowBoard({ members, messages, steps, tickets, project, busy, onTicketA
             style={{ left: hub.x, top: hub.y, width: hubD, height: hubD }}>
             <span className="hub-ring r1" />
             <span className="hub-ring r2" />
-            <span className="hub-ring r3" />
             <span className="hub-core">
               <span className="hub-title">记忆池</span>
               <span className="hub-meta">
-                <i className="hub-dot" />
-                {memCount ? `${memCount} 条记忆` : edges.length ? `${edges.length} 条交接` : "待命中"}
+                {memCount ? `${memCount} 条` : "空"}
               </span>
             </span>
           </div>
           {nodes.map((node) => {
             const brief = lastOf(node);
             const busy = /执行|思考|运行|忙|工作|生成/.test(String(node.status || ""));
-            const tc = bloomPlan ? (bloomPlan.per.get(node.name)?.list || []) : [];
+            const tc = bloomPlan
+              ? (bloomPlan.per.get(node.name)?.list || [])
+              : (bloomGroups.byOwner.get(node.name) || []);
             const tcCards = tc.length;
             // 折叠后卡片数 ≠ 工单行数，两个数都写出来，别让人以为工单丢了
             const tcRounds = tc.reduce((n, g) => n + (g.rounds || 1), 0);
             return (
               <div
-                className={"flow-node" + (busy ? " busy" : "") + (side < 100 ? " compact" : "") + (tcCards ? " has-tickets" : "")}
+                className={"flow-node" + (busy ? " busy" : "") + (tcCards ? " has-tickets" : "")}
                 key={node.name}
-                style={{ left: node.x, top: node.y, width: side, height: side }}
+                style={{ left: node.x, top: node.y, width: nodeW, height: nodeH }}
                 title={brief || node.name}
               >
                 <Avatar name={node.name} src={node.avatar} />
-                <span className="flow-name">{node.name}</span>
-                {node.status ? <span className="flow-status">{node.status}</span> : null}
-                {bloomPlan && tcCards ? (
-                  <span className="flow-last flow-tcount">
+                <span className="fn-head">
+                  <span className="fn-name">{node.name}</span>
+                  <span className={"fn-status" + (busy ? " busy" : "")}>
+                    <i className="fn-dot" aria-hidden="true" />
+                    {node.status || "待命"}
+                  </span>
+                </span>
+                {tcCards ? (
+                  <span className="fn-foot fn-tasks">
                     {tcCards} 个任务{tcRounds > tcCards ? ` · ${tcRounds} 轮` : ""}
                   </span>
                 ) : (
-                  <span className="flow-last">{brief || "还没发言"}</span>
+                  <span className="fn-foot">{brief || "还没发言"}</span>
                 )}
               </div>
             );
@@ -1369,38 +1406,26 @@ function FlowBoard({ members, messages, steps, tickets, project, busy, onTicketA
           {/* ── 放射簇：每个 AI 卡片外面发散出来的工单 ── */}
           {bloomArt.map((a) => (
             <div className="cl-group" key={"g" + a.nd.name}>
-              <div
-                className="cl-halo"
-                style={{
-                  left: a.gx - 18,
-                  top: a.gy - 18,
-                  width: a.p.gw + 36,
-                  height: a.p.gh + 36,
-                }}
-              />
               {a.cards.map((cd) => {
                 const g = cd.g;
                 const t = g.rep;
+                const st = clState(t);
                 return (
                   <div
-                    className={"cl-card " + clState(t)}
+                    className={"cl-card " + st}
                     key={g.key}
                     style={{ left: cd.x, top: cd.y, width: a.p.CL_W, height: a.p.CL_H }}
                     title={`${g.nos.join(" ")}\n${shortTitle(g)}\n${clLabel(t)}`}
                   >
-                    <div className="cl-top">
-                      <span className="cl-no">#{t.no}</span>
-                      {g.rounds > 1 ? (
-                        <span className="cl-round" title={`同一件活派了 ${g.rounds} 轮：${g.nos.join(" ")}`}>
-                          ×{g.rounds}
-                        </span>
-                      ) : null}
-                      <span className={"cl-state " + clState(t)}>{clLabel(t)}</span>
-                    </div>
-                    <div className="cl-title">
+                    <span className="cl-title">
                       {g.isTest ? <span className="cl-tag">测试</span> : null}
                       {shortTitle(g) || "（无标题）"}
-                    </div>
+                    </span>
+                    <span className="cl-meta">
+                      <b>#{t.no}</b>
+                      {g.rounds > 1 ? <i title={`同一件活派了 ${g.rounds} 轮`}>×{g.rounds}</i> : null}
+                      <span className={"cl-state " + st}>{clLabel(t)}</span>
+                    </span>
                   </div>
                 );
               })}
@@ -1409,15 +1434,22 @@ function FlowBoard({ members, messages, steps, tickets, project, busy, onTicketA
           </div>
         </div>
 
-        <div className="flow-hint">
-          {view === "bloom"
-            ? "放射簇 = 这个人的工单，引线连回他的卡片；虚线 = 常驻通道；流星 = AI 之间的交接"
-            : "一列 = 一位成员；卡片右上角徽章 = 工单状态（蓝 进行中 / 绿 待验收 / 红 已作废）；列头显示该列推进占比，满格时标记「全部推进」"}
+        <div className="flow-legend">
+          {view === "bloom" ? (
+            <>
+              {bloomPlan ? <span><i className="lg-cl" aria-hidden="true" />工单簇</span> : null}
+              <span><i className="lg-dash" aria-hidden="true" />常驻通道</span>
+              <span><i className="lg-comet" aria-hidden="true" />AI 交接</span>
+              {!bloomPlan ? <span>面板较窄，工单明细见「详情」</span> : null}
+            </>
+          ) : (
+            <span>一列 = 一位成员；列头是推进占比；卡片右上角是工单状态</span>
+          )}
         </div>
         </div>
 
         <div
-          className={"flow-right" + (railOpen ? "" : " collapsed")}
+          className={"flow-right" + (railOpen ? " open" : " collapsed")}
           style={view === "lanes" ? { display: "none" } : undefined}
         >
           <div className="fr-tabs">
@@ -1744,22 +1776,6 @@ function FlowBoard({ members, messages, steps, tickets, project, busy, onTicketA
         </div>
         </div>
       </div>
-
-      {/* 右侧面板的收放钮：放在右上角，收起后只剩这一枚小按钮。
-          泳道视图整屏都是看板、右栏本来就没开，这枚按钮没有意义，藏掉。 */}
-      {view !== "lanes" ? (
-        <button
-          className={"flow-rail-btn" + (railOpen ? "" : " closed")}
-          onClick={() => setRailOpen((v) => !v)}
-          title={railOpen ? "收起右侧面板" : "展开右侧面板"}
-          aria-label={railOpen ? "收起右侧面板" : "展开右侧面板"}
-        >
-          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-            <rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" strokeWidth="1.7" />
-            <line x1="15" y1="5" x2="15" y2="19" stroke="currentColor" strokeWidth="1.7" />
-          </svg>
-        </button>
-      ) : null}
     </div>
   );
 }
@@ -7684,7 +7700,7 @@ function App() {
   const [codeOpen] = useState(true);                  // 代码区固定展开：和文件区始终左右分栏
   const [filesOpen, setFilesOpen] = useState(true);   // 文件区域是否展开
   const [dockTerm, setDockTerm] = useState(false);           // 终端（贴文件/代码区下方）
-  const [stagePane, setStagePane] = useState(null); // 主区右侧面板："files" | "code" | null
+  const [stagePane, setStagePane] = useState(null); // 主区右侧面板："files" | "code" | "board" | null
   // 右侧面板宽度（可拖动改变；null = 用默认 560）
   // 面板宽度：默认 null（走 CSS 的 560px）。不再读 localStorage 旧值 ——
   // 之前存进去的超大值会把聊天区挤成 0，整屏只剩代码区。
@@ -9009,7 +9025,7 @@ function App() {
                         }
                         await pull();
                       }}
-                      onClose={() => setStagePane(null)}
+                      onClose={() => setStagePane(codeOpen ? "code" : "files")}
                     />
                   </div>
                 ) : (

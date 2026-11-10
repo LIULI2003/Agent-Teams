@@ -14964,3 +14964,484 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
   min-width: 420px !important;
   max-width: 900px !important;
 }
+
+/* ============================================================================
+   BOARD-PANE-V2 (2026-11-10)
+   工作流程看板放进右侧面板：
+   `.flow-full` 原来是「整窗浮层」（position:fixed + inset:0），
+   搬进面板后它仍然按视口定位 → 把聊天区整个盖住，只留输入框浮在下面。
+   这里把它还原成普通流式容器，铺满面板；顺带把面板内的留白收紧。
+   ========================================================================== */
+.pane-board { position: relative; }
+.pane-board .flow-full {
+  position: relative !important;
+  inset: auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0;
+  flex: 1 1 auto;
+  z-index: auto !important;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-base) !important;
+}
+.pane-board .flow-full::before { display: none !important; }
+.pane-board .flow-board { padding: 0 10px 8px !important; }
+
+/* ============================================================================
+   BOARD-PANE-V3 (2026-11-10)
+   看板在右侧面板里的最终形态：
+   · 头部一行：标题 + 统计 + 视图分段 + 详情 + 关闭
+   · 中间：关系图（成员卡横排矩形、单列工单簇、一根主干引线）
+   · 底部：一行图例
+   · 详情改成「底部抽屉」，不再挤占（也不再遮住）关系图
+   只作用于 .pane-board，整窗版看板样式保持不变。
+   ========================================================================== */
+.pane-board { position: relative; background: var(--dsw-alias-bg-base); }
+
+.pane-board .flow-full {
+  position: relative !important;
+  inset: auto !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0;
+  flex: 1 1 auto;
+  z-index: auto !important;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-base) !important;
+}
+.pane-board .flow-full::before { display: none !important; }
+.pane-board .flow-board {
+  height: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── 头部 ───────────────────────────────────────────────────────── */
+.pane-board .flow-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 9px 10px 9px 14px !important;
+  margin: 0 !important;
+  border-bottom: 1px solid var(--line) !important;
+}
+.pane-board .flow-title {
+  font-size: 13px !important;
+  font-weight: 650 !important;
+  letter-spacing: .2px;
+  color: var(--text) !important;
+  white-space: nowrap;
+}
+.pane-board .flow-meta {
+  font-size: 11px !important;
+  font-family: inherit !important;
+  letter-spacing: 0 !important;
+  color: var(--subtle) !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.pane-board .flow-view {
+  margin-left: auto !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--inner);
+}
+.pane-board .flow-view-btn {
+  height: 24px !important;
+  padding: 0 11px !important;
+  border: 0 !important;
+  border-radius: 7px !important;
+  background: transparent !important;
+  color: var(--subtle) !important;
+  font-size: 11.5px !important;
+  line-height: 1 !important;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease;
+}
+.pane-board .flow-view-btn:hover { color: var(--text) !important; }
+.pane-board .flow-view-btn.on {
+  background: var(--dsw-alias-bg-base) !important;
+  color: var(--text) !important;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .14);
+}
+.pane-board .flow-detail {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--dsw-alias-bg-base);
+  color: var(--subtle);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
+}
+.pane-board .flow-detail:hover { color: var(--text); border-color: rgba(47, 107, 255, .38); }
+.pane-board .flow-detail.on { color: var(--dsw-alias-state-business-primary); border-color: rgba(47, 107, 255, .45); background: rgba(47, 107, 255, .06); }
+.pane-board .flow-close {
+  width: 26px; height: 26px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 8px;
+  background: transparent;
+  color: var(--subtle);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+.pane-board .flow-close:hover { background: var(--inner); color: var(--text); }
+
+/* ── 画布 ───────────────────────────────────────────────────────── */
+.pane-board .flow-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  gap: 0 !important;
+}
+.pane-board .flow-left {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pane-board .flow-canvas {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  background-image: radial-gradient(circle at 1px 1px, rgba(23, 32, 58, .075) 1px, transparent 0);
+  background-size: 22px 22px;
+  background-position: center;
+}
+body[data-ds-dark-theme] .pane-board .flow-canvas {
+  background-image: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, .06) 1px, transparent 0);
+}
+.pane-board .flow-stage { width: 100%; height: 100%; }
+
+/* 轨道环 / 基准轴：环留两圈很淡的，轴线去掉（在面板里就是杂讯） */
+.pane-board .flow-orbit circle { stroke: rgba(47, 107, 255, .10) !important; }
+.pane-board .flow-orbit circle:nth-child(n + 3) { display: none; }
+.pane-board .flow-axis { display: none; }
+/* 画布四角括线：整窗时是装饰，搬进面板后就成了边框上的碎屑 */
+.pane-board .flow-canvas::before,
+.pane-board .flow-canvas::after { display: none !important; }
+
+/* 常驻通道：更淡的虚线 */
+.pane-board .flow-link.base {
+  stroke: rgba(47, 107, 255, .22) !important;
+  stroke-width: 1 !important;
+  stroke-dasharray: 2 6;
+}
+/* 工单簇主干：一根实线（虚线在 20px 的短距离里几乎看不见） */
+.pane-board .flow-spine {
+  stroke: rgba(47, 107, 255, .30) !important;
+  stroke-width: 1 !important;
+  stroke-dasharray: none !important;
+}
+/* 交接弧线：细一点，彗星别太抢 */
+.pane-board .flow-thread { stroke-width: 1.4 !important; }
+.pane-board .flow-comet { stroke-width: 2 !important; }
+.pane-board .flow-count {
+  font-size: 10px !important;
+  fill: var(--subtle) !important;
+  stroke: var(--dsw-alias-bg-base) !important;
+  stroke-width: 4px !important;
+  font-weight: 600;
+}
+
+/* ── 成员卡：横排矩形 ──────────────────────────────────────────── */
+.pane-board .flow-full .flow-node {
+  display: grid !important;
+  grid-template-columns: 30px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-items: center;
+  column-gap: 9px;
+  row-gap: 3px;
+  padding: 10px 11px !important;
+  border-radius: 13px !important;
+  background: var(--dsw-alias-bg-base) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 10px 24px -16px rgba(16, 24, 40, .42) !important;
+  text-align: left !important;
+  overflow: hidden;
+  transform: translate(-50%, -50%) !important;
+  transition: border-color 170ms ease, box-shadow 170ms ease;
+}
+.pane-board .flow-node::before,
+.pane-board .flow-node::after { display: none !important; }
+.pane-board .flow-node:hover {
+  transform: translate(-50%, -50%) !important;
+  border-color: rgba(47, 107, 255, .38) !important;
+  box-shadow: 0 2px 4px rgba(16, 24, 40, .05), 0 18px 34px -18px rgba(47, 107, 255, .55) !important;
+}
+.pane-board .flow-node.busy { border-color: rgba(245, 158, 11, .48) !important; }
+.pane-board .flow-node .avatar {
+  grid-row: 1 / span 2;
+  width: 30px !important; height: 30px !important;
+  border-radius: 9px !important;
+  font-size: 12px !important;
+}
+.pane-board .fn-head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pane-board .fn-name {
+  font-size: 12.5px; font-weight: 600; color: var(--text);
+  line-height: 1.15;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pane-board .fn-status {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 10px; color: var(--subtle); line-height: 1.2;
+}
+.pane-board .fn-dot {
+  width: 6px; height: 6px; border-radius: 50%; flex: none;
+  background: #16a34a;
+}
+.pane-board .fn-status.busy { color: #b45309; }
+.pane-board .fn-status.busy .fn-dot { background: #f59e0b; animation: hub-blink 1.4s ease-in-out infinite; }
+.pane-board .fn-foot {
+  grid-column: 2;
+  grid-row: 2;
+  font-size: 10.5px;
+  color: var(--subtle);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  line-height: 1.25;
+}
+.pane-board .fn-tasks { color: var(--dsw-alias-state-business-primary); font-weight: 600; }
+
+/* ── 中枢：白底圆盘 + 两圈虚环 ────────────────────────────────── */
+.pane-board .flow-hub .hub-core {
+  background: var(--dsw-alias-bg-base) !important;
+  border: 1px solid rgba(47, 107, 255, .30) !important;
+  box-shadow: 0 0 0 7px rgba(47, 107, 255, .05), 0 14px 30px -14px rgba(47, 107, 255, .55) !important;
+}
+.pane-board .flow-hub .hub-core::after { display: none !important; }
+.pane-board .hub-title {
+  font-size: 12px !important; font-weight: 650;
+  color: var(--dsw-alias-state-business-primary) !important;
+}
+.pane-board .hub-meta {
+  font-size: 10px !important;
+  color: var(--subtle) !important;
+  font-family: inherit !important;
+}
+.pane-board .hub-ring.r1 { inset: -9px !important; border-color: rgba(47, 107, 255, .18) !important; }
+.pane-board .hub-ring.r2 { display: none !important; }
+
+/* ── 工单簇卡片（两行：标题 / 工单号 + 轮次 + 状态）───────────────── */
+.pane-board .cl-card {
+  display: flex !important;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px 9px 4px 12px !important;
+  border-radius: 9px !important;
+  background: var(--dsw-alias-bg-base) !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .05);
+  overflow: hidden !important;
+}
+.pane-board .cl-card::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: #94a3b8;
+}
+.pane-board .cl-card.run::before { background: #2f6bff; }
+.pane-board .cl-card.done::before { background: #0e9f6e; }
+.pane-board .cl-card.bad::before { background: #dc2626; }
+.pane-board .cl-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(47, 107, 255, .35) !important;
+  box-shadow: 0 8px 20px -10px rgba(16, 24, 40, .35);
+  z-index: 4;
+}
+.pane-board .cl-title {
+  font-size: 11.5px;
+  color: var(--text);
+  line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pane-board .cl-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 9.5px;
+  color: var(--subtle);
+  line-height: 1.2;
+}
+.pane-board .cl-meta b {
+  font-weight: 500;
+  font-family: ui-monospace, "JetBrains Mono", Consolas, monospace;
+  color: var(--subtle);
+}
+.pane-board .cl-meta i { font-style: normal; color: #7c3aed; }
+.pane-board .cl-tag {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 9px;
+  line-height: 14px;
+  color: var(--dsw-alias-state-business-primary);
+  background: rgba(47, 107, 255, .10);
+}
+.pane-board .cl-state {
+  margin-left: auto;
+  font-size: 9.5px;
+  line-height: 15px;
+  padding: 0 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+  color: var(--subtle);
+  background: var(--inner);
+}
+.pane-board .cl-state.run { color: #2f6bff; background: rgba(47, 107, 255, .10); }
+.pane-board .cl-state.done { color: #0e9f6e; background: rgba(14, 159, 110, .10); }
+.pane-board .cl-state.bad { color: #dc2626; background: rgba(220, 38, 38, .10); }
+
+/* ── 图例 ─────────────────────────────────────────────────────── */
+.pane-board .flow-legend {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 7px 14px 9px;
+  border-top: 1px solid var(--line);
+  font-size: 10.5px;
+  color: var(--subtle);
+}
+.pane-board .flow-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.pane-board .lg-cl {
+  width: 13px; height: 9px; border-radius: 3px;
+  border: 1px solid rgba(47, 107, 255, .38);
+  background: rgba(47, 107, 255, .08);
+}
+.pane-board .lg-dash { width: 16px; height: 0; border-top: 1px dashed rgba(47, 107, 255, .45); }
+.pane-board .lg-comet {
+  width: 16px; height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, rgba(47, 107, 255, .12), #2f6bff);
+}
+
+/* ── 详情视图：整块替换关系图（不叠在图上，也不缩窄画布）─────────── */
+.pane-board .flow-full .flow-right {
+  position: static !important;
+  inset: auto !important;
+  flex: 1 1 auto !important;
+  width: auto !important;
+  height: auto !important;
+  min-height: 0;
+  z-index: auto;
+  display: flex;
+  flex-direction: column;
+  border: 0 !important;
+  border-top: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: var(--dsw-alias-bg-base) !important;
+  box-shadow: none !important;
+  transform: none !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  transition: none !important;
+}
+.pane-board .flow-full .flow-right.collapsed { display: none !important; }
+.pane-board .fr-tabs {
+  flex: 0 0 auto;
+  padding: 8px 12px 0 !important;
+  gap: 2px !important;
+  border-bottom: 1px solid var(--line) !important;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pane-board .fr-tabs::-webkit-scrollbar { display: none; }
+.pane-board .fr-tab {
+  padding: 5px 9px 7px !important;
+  font-size: 12px !important;
+  border-radius: 8px 8px 0 0 !important;
+  white-space: nowrap;
+  color: var(--subtle) !important;
+}
+.pane-board .fr-tab:hover { background: var(--inner) !important; color: var(--text) !important; }
+.pane-board .fr-badge { margin-left: 5px !important; font-size: 10px !important; padding: 0 5px !important; }
+.pane-board .fr-list { padding: 8px 14px 14px !important; }
+
+/* 暗色：面板底必须是不透明的（应用窗口是透明的，画布透出桌面/背景层会发绿） */
+body[data-ds-dark-theme] .pane-board,
+body[data-ds-dark-theme] .pane-board .flow-full,
+body[data-ds-dark-theme] .pane-board .flow-right {
+  background: var(--dsw-static-neutral-bluish-1000, #0f1322) !important;
+}
+body[data-ds-dark-theme] .pane-board .flow-canvas {
+  background-image: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, .055) 1px, transparent 0) !important;
+}
+body[data-ds-dark-theme] .pane-board .fn-dot { background: #22c55e; }
+body[data-ds-dark-theme] .pane-board .cl-tag { background: rgba(91, 124, 250, .18); }
+body[data-ds-dark-theme] .pane-board .cl-meta i { color: #a78bfa; }
+
+/* ── 任务图空态：别让一整块面板只剩一条输入框 ──────────────────── */
+.pane-board .dag-empty {
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 9vh 20px 0;
+  text-align: center;
+}
+.pane-board .dag-empty .fr-empty {
+  padding: 0 0 6px;
+  font-size: 12.5px;
+  color: var(--subtle);
+  line-height: 1.7;
+}
+.pane-board .dag-new { margin-top: 14px; }
+.pane-board .dag-input {
+  flex: 1;
+  height: 32px;
+  font-size: 12.5px;
+  border-radius: 9px;
+}
+.pane-board .dag-run { height: 32px; border-radius: 9px; font-size: 12.5px; }
+
+/* 看板面板宽度：别超过「窗口 - 侧栏 - 聊天保底 360」，否则 1280 宽的窗口会横向溢出 */
+.grid > .stage-pane.mode-board {
+  flex: 0 0 min(62vw, 900px, calc(100vw - 640px)) !important;
+  width: min(62vw, 900px, calc(100vw - 640px)) !important;
+  min-width: 420px !important;
+  max-width: min(62vw, 900px, calc(100vw - 640px)) !important;
+}
+
+/* 展开的工单详情：原来是一整块品牌蓝（浅色下刺眼、暗色下更糟），
+   改成和面板一致的浅灰卡片 + 深色正文。 */
+.pane-board .fr-detail {
+  background: var(--inner) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 10px !important;
+  color: var(--text) !important;
+  padding: 10px 12px !important;
+}
+.pane-board .fr-detail p,
+.pane-board .fr-detail span,
+.pane-board .fr-detail div { color: var(--text); }
+.pane-board .fr-detail em,
+.pane-board .fr-detail .fr-times { color: var(--subtle) !important; }
+.pane-board .fr-detail code {
+  background: rgba(16, 24, 40, .06) !important;
+  color: var(--text) !important;
+}
+body[data-ds-dark-theme] .pane-board .fr-detail code { background: rgba(255, 255, 255, .10) !important; }
+.pane-board .fr-detail .ticket-btn { justify-content: center; }
