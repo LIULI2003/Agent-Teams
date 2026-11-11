@@ -7352,6 +7352,25 @@ function App() {
     [pull]
   );
 
+  /**
+   * 启动/刷新后如果后端没有"当前会话"（current_group 为空，或被删的组指空），
+   * 自动接上最近的一个 —— 否则一进来就是空屏，看着像坏了。
+   * 只自动接一次，之后一切以用户点选为准。
+   */
+  const autoPickedRef = useRef(false);
+  useEffect(() => {
+    if (autoPickedRef.current) return;
+    if (!sidebar) return;
+    if (sidebar.current) return;
+    const items = sidebar.items || [];
+    if (!items.length) return;
+    autoPickedRef.current = true;
+    // 优先接"有人"的会话（空团队/空群聊接上去也是个空屏），没有再退回最后一个
+    const pool = items.filter((g) => (g.members || 0) > 0);
+    const last = (pool.length ? pool : items)[(pool.length ? pool : items).length - 1];
+    ask("select", { groupId: last.id }).then(() => pull());
+  }, [sidebar, pull]);
+
   // 点 AI 行：打开它已有的单聊，没有就用这个 AI 建一个（成员的 name 匹配）
   const openDirect = useCallback(
     async (agent) => {
