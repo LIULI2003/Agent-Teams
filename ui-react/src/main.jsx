@@ -8412,9 +8412,39 @@ function App() {
                     <span>工作区</span>
                     <button className="ws-pop-x" onClick={() => closeWs()} aria-label="关闭">✕</button>
                   </div>
-                  <div className="ws-pop-ws">
-                    <b>{curWs?.name || "未绑定工作区"}</b>
-                    <span title={curWs?.path}>{curWs?.path || "还没有绑定文件夹"}</span>
+
+                  {/* 全部工作区：一行一个，点一下就切过去（切到它名下的第一个团队） */}
+                  <div className="ws-list">
+                    {workspaces.map((w) => {
+                      const n = workChats.filter((g) => g.kind === "work" && wsIdOf(g) === w.id).length;
+                      const on = curWs?.id === w.id;
+                      return (
+                        <button
+                          key={w.id}
+                          className={"ws-row" + (on ? " on" : "")}
+                          title={w.path || w.name}
+                          onClick={() => {
+                            if (on) { closeWs(); return; }
+                            const t = workChats.find(
+                              (g) => String(g.ws || "").toLowerCase() === String(w.path || "").toLowerCase(),
+                            );
+                            closeWs();
+                            switchTab("home");
+                            if (t) selectGroup(t.id);
+                            // 这个工作区还没有团队：直接把"选团队"的流程打开
+                            else pickGroup(w);
+                          }}
+                        >
+                          <span className="ws-row-mark" aria-hidden="true" />
+                          <span className="ws-row-main">
+                            <b>{w.name}</b>
+                            <span>{w.path || "没有绑定文件夹"}</span>
+                          </span>
+                          <span className="ws-row-n">{n}</span>
+                        </button>
+                      );
+                    })}
+                    {!workspaces.length ? <div className="ws-pop-empty">还没有工作区，点下面新建</div> : null}
                   </div>
 
                   <div className="ws-pop-sec">
@@ -8424,7 +8454,7 @@ function App() {
                       onClick={() => { setWsPop(false); pickGroup(curWs); }}
                       title="把已有的群聊/团队加入这个工作区"
                     >
-                      ＋ 加入团队
+                      ＋ 加入
                     </button>
                   </div>
                   {wsTeams.map((g) => (
@@ -8453,33 +8483,6 @@ function App() {
                     </div>
                   ))}
                   {!wsTeams.length ? <div className="ws-pop-empty">这个工作区还没有团队</div> : null}
-
-                  {otherWs.length ? (
-                    <>
-                      <div className="ws-pop-sec">其他工作区 <i>{otherWs.length}</i></div>
-                      {otherWs.map((w) => (
-                        <button
-                          className="ws-pop-other"
-                          key={w.id}
-                          title={w.path}
-                          onClick={() => {
-                            const t = workChats.find(
-                              (g) => String(g.ws || "").toLowerCase() === String(w.path || "").toLowerCase(),
-                            );
-                            closeWs();
-                            switchTab("home");
-                            if (t) selectGroup(t.id);
-                          }}
-                        >
-                          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-                            <path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.6 3.9a1 1 0 0 0-.8-.4H2.5a1 1 0 0 0-1 1z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-                          </svg>
-                          <b>{w.name}</b>
-                          <span>{w.path}</span>
-                        </button>
-                      ))}
-                    </>
-                  ) : null}
 
                   <div className="ws-pop-acts">
                     <button onClick={() => { closeWs(); setStagePane("files"); }}>打开文件</button>

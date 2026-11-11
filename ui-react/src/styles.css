@@ -17002,3 +17002,137 @@ body[data-ds-dark-theme] .ws-pop {
   bottom: calc(100% - 28px) !important;
   width: 360px;
 }
+
+/* ============================================================================
+   WS-POP-V5 (2026-11-11)
+   面板太大：360 → 300 宽，行高压到 24~30，全部工作区合成一个可滚动列表，
+   这样"其他工作区"不再藏在条件里 —— 有几个就列几个。
+   ========================================================================== */
+.ws-pop {
+  width: 300px !important;
+  padding: 6px !important;
+}
+.ws-pop-head {
+  padding: 1px 4px 5px !important;
+  font-size: 10px !important;
+}
+.ws-pop-x {
+  width: 18px !important;
+  height: 18px !important;
+  font-size: 10px !important;
+  border-radius: 5px !important;
+}
+
+.ws-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 188px;
+  overflow-y: auto;
+  margin: 0 -2px;
+  padding: 0 2px;
+}
+.ws-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.ws-row:hover { background: var(--inner); }
+.ws-row.on { background: rgba(47, 107, 255, .07); }
+.ws-row-mark {
+  width: 5px; height: 5px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+.ws-row.on .ws-row-mark { background: var(--dsw-alias-state-business-primary); }
+.ws-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.ws-row-main b {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-row-main span {
+  font-size: 9.5px;
+  color: var(--subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+.ws-row-n {
+  flex: none;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: var(--inner);
+  color: var(--subtle);
+  font-size: 9.5px;
+  line-height: 15px;
+  text-align: center;
+}
+
+.ws-pop-sec {
+  padding: 6px 6px 3px !important;
+  font-size: 10px !important;
+}
+.ws-pop-add {
+  height: 18px !important;
+  font-size: 9.5px !important;
+  padding: 0 6px !important;
+}
+.ws-pop-team { padding: 0 2px !important; }
+.ws-pop-team-main {
+  height: 26px !important;
+  padding: 0 6px !important;
+}
+.ws-pop-team-name { font-size: 11.5px !important; }
+.ws-pop-team-meta { font-size: 9.5px !important; }
+.ws-pop-team-task {
+  height: 20px !important;
+  padding: 0 7px !important;
+  font-size: 9.5px !important;
+}
+.ws-pop-empty { padding: 2px 8px 4px !important; font-size: 10px !important; }
+.ws-pop-acts {
+  padding: 5px 2px 1px !important;
+  gap: 5px !important;
+  margin-top: 2px !important;
+}
+.ws-pop-acts button {
+  height: 26px !important;
+  font-size: 11px !important;
+}
+
+/* 路径正常从左往右，截断在末尾（rtl 会把盘符和反斜杠排乱） */
+.ws-row-main span { direction: ltr !important; }
+
+/* 面板贴在文字上方时不能太透（透到看清背后的字会显得脏）：提高不透明度，只留磨砂感 */
+.ws-pop {
+  background: linear-gradient(160deg, rgba(255, 255, 255, .97), rgba(255, 255, 255, .93)) !important;
+  backdrop-filter: blur(34px) saturate(1.5) !important;
+  -webkit-backdrop-filter: blur(34px) saturate(1.5) !important;
+}
+body[data-ds-dark-theme] .ws-pop {
+  background: linear-gradient(160deg, rgba(38, 45, 60, .97), rgba(26, 32, 44, .94)) !important;
+}
+
+/* 诊断：面板先用不透明底，确认文字不会再透出来 */
+.ws-pop { background: var(--dsw-alias-bg-base) !important; }
