@@ -7021,6 +7021,8 @@ function App() {
   }, []);
   // 当前会话类型：group=群聊（看全群流水）| direct=单聊（只看这个 AI）
   const curKind = (sidebar?.items || []).find((g) => g.id === sidebar?.current)?.kind;
+  // 是否真的选中了一条存在的会话（current 可能指向已删除的组）
+  const hasSession = !!(sidebar?.current && (sidebar?.items || []).some((g) => g.id === sidebar.current));
   // 群聊与工作区团队都是"多成员会话"：头部显示团队名 + 成员 + 工作模式
   const isMulti = curKind === "group" || curKind === "work";
   const curMode = (sidebar?.items || []).find((g) => g.id === sidebar?.current)?.mode || "Parallel";
@@ -8119,8 +8121,10 @@ function App() {
                   </p>
                 </div>
               )}
-              {stageMode === "list" ? (
-                /* 列表模式（微信式）：左侧会话行 + 右侧当前会话的消息气泡 */
+              {stageMode === "list" && hasSession ? (
+                /* 列表模式（微信式）：左侧会话行 + 右侧当前会话的消息气泡
+                   没有选中会话时不要渲染这层 —— 否则 listSel 还是旧值，
+                   会出现"外层空状态 + 会话面板空状态"两条提示叠在一起 */
                 <div className="list-wrap">
                   <div className="thread-pane">
                     {listSel ? (
@@ -8376,8 +8380,13 @@ function App() {
                 ))
               )}
             </div>
-            {/* 输入框 + 下面一行：工作空间 / 权限（参考 DSH 的排法，标签贴在框下面） */}
-            <div className="composer-wrap" ref={composerRef}>
+            {/* 输入框 + 下面一行：工作空间 / 权限（参考 DSH 的排法，标签贴在框下面）
+                没选中会话时不显示：发出去也不知道发给谁 */}
+            <div
+              className="composer-wrap"
+              ref={composerRef}
+              style={sidebar?.current ? undefined : { display: "none" }}
+            >
               {/* 活动流 + 执行中/工单：浮在输入框上边，聊天文字从下面穿过去 */}
               <div className="chat-overlay">
                 {thread?.activity && thread.activity.length ? (
