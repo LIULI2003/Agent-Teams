@@ -16720,3 +16720,79 @@ body[data-ds-dark-theme] .pane-board .mb-panel {
   cursor: pointer;
 }
 .ws-pop-add:hover { color: var(--dsw-alias-state-business-primary); background: rgba(47, 107, 255, .07); }
+
+/* ============================================================================
+   COMPOSER-TAB (2026-11-11)
+   · 工作空间：贴在输入框左上角，像从框上沿延伸出来的一小块标签
+   · 权限：放进输入框内部，跟在模式按钮后面
+   ========================================================================== */
+.dock-stack {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ws-tabchip {
+  align-self: flex-start;
+  margin: 0 0 -1px 16px;
+  height: 26px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 11px 11px 0 0;
+  background: var(--card-strong);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  color: var(--subtle);
+  font-size: 11.5px;
+  cursor: pointer;
+  position: relative;
+  z-index: 2;
+  transition: color 150ms ease;
+}
+.ws-tabchip:hover,
+.ws-tabchip.on { color: var(--text); }
+.ws-tabchip > span { white-space: nowrap; }
+.ws-tabchip .ws-chip-caret { transition: transform 180ms ease; opacity: .65; }
+.ws-tabchip.on .ws-chip-caret { transform: rotate(180deg); opacity: 1; }
+
+/* 权限药丸：输入框内部，模式按钮右边 */
+.perm-pill {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 42%;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--inner);
+  color: var(--subtle);
+  font-size: 11px;
+  cursor: pointer;
+  transition: color 150ms ease, border-color 150ms ease, background 150ms ease;
+}
+.perm-pill > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perm-pill:hover { color: var(--text); }
+.perm-pill.full {
+  color: #d1483b;
+  border-color: rgba(209, 72, 59, .26);
+  background: rgba(209, 72, 59, .07);
+}
+.perm-pill.full:hover { color: #b83a2e; }
+.perm-pill .ws-chip-caret { transition: transform 180ms ease; opacity: .7; }
+.perm-pill.on .ws-chip-caret { transform: rotate(180deg); opacity: 1; }
+
+/* 标签贴着框的左上角（与框左缘对齐，左上圆角跟框一致） */
+.ws-tabchip {
+  margin-left: 0 !important;
+  border-top-left-radius: 20px !important;
+  border-top-right-radius: 12px !important;
+  padding-left: 16px !important;
+}

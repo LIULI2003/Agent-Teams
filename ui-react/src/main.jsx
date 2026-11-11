@@ -1583,7 +1583,7 @@ function StepTimeline({ steps, busy }) {
 }
 
 /** 输入坞：固定在 AI 卡片区底部，输入直接与当前群聊的 AI 模型对话 */
-function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandbox }) {
+function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandbox, wsTab, permBtn }) {
   const taRef = useRef(null);
   const [text, setText] = useState("");
   const [models, setModels] = useState(null);
@@ -1686,7 +1686,10 @@ function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandb
           它跟停止条同位置、同为浮层，两层叠在一起很乱，还盖住聊天区最后一行。
           续跑能力本身没丢 —— 后端 isResumeIntent 仍认「继续 / 接着干」这类短指令，
           用户手打一句就能从断点接着跑。 */}
-      <div className="dock-box">
+      <div className="dock-stack">
+        {/* 工作空间：贴在输入框左上角，像从框上沿延伸出来的一小块 */}
+        {wsTab || null}
+        <div className="dock-box">
         {/* 对话模式切换（集成在输入框内）：工作台（卡片墙）↔ 列表（微信式会话列表） */}
         <button
           className="dock-mode"
@@ -1711,6 +1714,7 @@ function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandb
           </svg>
         )}
         </button>
+        {permBtn || null}
         {slashResult ? (
           <div className="slash-result">
             <div className="slash-result-text">{slashResult}</div>
@@ -1786,6 +1790,7 @@ function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandb
             </svg>
           </button>
         )}
+        </div>
       </div>
     </div>
   );
@@ -7652,7 +7657,8 @@ function App() {
     const onDown = (e) => {
       if (!e.target.closest) return;
       if (
-        !e.target.closest(".comp-foot") &&
+        !e.target.closest(".ws-tabchip") &&
+        !e.target.closest(".perm-pill") &&
         !e.target.closest(".ws-pop") &&
         !e.target.closest(".perm-pop")
       ) {
@@ -8291,45 +8297,44 @@ function App() {
                 onMode={setStageMode}
                 workDir={thread?.workDir}
                 sandbox={thread?.sandbox}
+                wsTab={
+                  <button
+                    className={"ws-tabchip" + (wsPop ? " on" : "")}
+                    onClick={() => { setPermPop(false); wsPop ? closeWs() : setWsPop(true); }}
+                    title={curWs?.path || "还没有绑定工作区"}
+                    aria-expanded={wsPop}
+                  >
+                    <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                      <path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.6 3.9a1 1 0 0 0-.8-.4H2.5a1 1 0 0 0-1 1z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                    </svg>
+                    <span>{curWs?.name || "选择工作空间"}</span>
+                    <i className="ws-chip-caret" aria-hidden="true">
+                      <svg viewBox="0 0 10 10" width="9" height="9">
+                        <path d="M2 6.5 5 3.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </i>
+                  </button>
+                }
+                permBtn={
+                  <button
+                    className={"perm-pill" + (perm === "danger-full-access" ? " full" : "") + (permPop ? " on" : "")}
+                    onClick={() => { setWsPop(false); setWsClosing(false); setPermPop((v) => !v); }}
+                    title="当前会话的权限模式（点开可改）"
+                    aria-expanded={permPop}
+                  >
+                    <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                      <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.3" />
+                      <path d="M8 4.6v4.2M8 11.2v.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    </svg>
+                    <span>{PERM_LABEL[perm] || "权限"}</span>
+                    <i className="ws-chip-caret" aria-hidden="true">
+                      <svg viewBox="0 0 10 10" width="9" height="9">
+                        <path d="M2 6.5 5 3.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </i>
+                  </button>
+                }
               />
-
-              {/* 框下面那一行：工作空间 / 权限（无边框、就是两段小字 + 箭头） */}
-              <div className="comp-foot">
-                <button
-                  className={"ctag" + (wsPop ? " on" : "")}
-                  onClick={() => { setPermPop(false); wsPop ? closeWs() : setWsPop(true); }}
-                  title={curWs?.path || "还没有绑定工作区"}
-                  aria-expanded={wsPop}
-                >
-                  <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
-                    <path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.6 3.9a1 1 0 0 0-.8-.4H2.5a1 1 0 0 0-1 1z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-                  </svg>
-                  <span>{curWs?.name || "选择工作空间"}</span>
-                  <i className="ctag-caret" aria-hidden="true">
-                    <svg viewBox="0 0 10 10" width="9" height="9">
-                      <path d="M2 6.5 5 3.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </i>
-                </button>
-
-                <button
-                  className={"ctag perm" + (perm === "danger-full-access" ? " full" : "") + (permPop ? " on" : "")}
-                  onClick={() => { setWsPop(false); setWsClosing(false); setPermPop((v) => !v); }}
-                  title="当前会话的权限模式（点开可改）"
-                  aria-expanded={permPop}
-                >
-                  <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
-                    <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.3" />
-                    <path d="M8 4.6v4.2M8 11.2v.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                  </svg>
-                  <span>{PERM_LABEL[perm] || "权限"}</span>
-                  <i className="ctag-caret" aria-hidden="true">
-                    <svg viewBox="0 0 10 10" width="9" height="9">
-                      <path d="M2 6.5 5 3.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </i>
-                </button>
-              </div>
 
               {permPop ? (
                 <div className="perm-pop" role="menu" aria-label="权限模式">
