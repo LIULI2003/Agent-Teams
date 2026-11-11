@@ -8795,7 +8795,13 @@ function App() {
                                       <div className="auto-trig">
                                         {(auto?.triggers || []).map((t) => (
                                           <div className="auto-trig-row" key={t.id}>
-                                            <b>{t.kind === "daily" ? `每天 ${t.spec}` : `每 ${t.spec} 分钟`}</b>
+                                            <b>
+                                              {t.kind === "daily"
+                                                ? `每天 ${t.spec}`
+                                                : t.kind === "watch"
+                                                  ? "监听文件"
+                                                  : `每 ${t.spec} 分钟`}
+                                            </b>
                                             <span title={t.text}>{t.text}</span>
                                             <button
                                               onClick={async () => {
@@ -8822,6 +8828,25 @@ function App() {
                                             }}
                                           />
                                           <span>回车 = 每小时一次</span>
+                                        </div>
+                                        <div className="auto-trig-add">
+                                          <input
+                                            className="auto-input"
+                                            placeholder="监听文件：粘贴路径，回车开始监听（改动就触发）"
+                                            onKeyDown={async (e) => {
+                                              if (e.key !== "Enter") return;
+                                              const spec = e.currentTarget.value.trim();
+                                              if (!spec) return;
+                                              e.currentTarget.value = "";
+                                              await ask("triggerAdd", {
+                                                kind: "watch",
+                                                spec,
+                                                text: `${spec} 有改动，先看变了什么，再决定要不要调整当前任务。`,
+                                              });
+                                              await pull();
+                                            }}
+                                          />
+                                          <span>回车 = 添加文件监听</span>
                                         </div>
                                       </div>
                                     </div>,

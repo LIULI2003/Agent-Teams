@@ -6880,7 +6880,8 @@ const handlers: Record<string, Handler> = {
   triggerAdd: (body) => {
     if (!db) throw new Error('数据库不可用')
     const gid = currentGroupId(body)
-    const kind = String(body.kind ?? 'interval') === 'daily' ? 'daily' : 'interval'
+    const rawKind = String(body.kind ?? 'interval')
+    const kind = rawKind === 'daily' ? 'daily' : rawKind === 'watch' ? 'watch' : 'interval'
     const spec = String(body.spec ?? (kind === 'daily' ? '09:00' : '30')).trim()
     const text = String(body.text ?? '').trim()
     if (!text) throw new Error('触发时要发的话不能为空')
@@ -10626,7 +10627,12 @@ function startTriggerLoop(): void {
         const t = {
           id: String(r.id ?? ''),
           gid: String(r.gid ?? ''),
-          kind: String(r.kind ?? 'interval') === 'daily' ? ('daily' as const) : ('interval' as const),
+          kind:
+            String(r.kind ?? 'interval') === 'daily'
+              ? ('daily' as const)
+              : String(r.kind) === 'watch'
+                ? ('watch' as const)
+                : ('interval' as const),
           spec: String(r.spec ?? ''),
           text: String(r.text ?? ''),
           enabled: Number(r.enabled ?? 1) === 1,
@@ -10634,11 +10640,31 @@ function startTriggerLoop(): void {
           createdAt: String(r.created_at ?? ''),
         }
         if (!t.gid || !t.text) continue
+        if (t.kind === 'watch') {
+          // 文件监听：mtime 比上次触发时间新 → 触发（last_at 同时当"校准点"）
+          let mtime = 0
+          try {
+            mtime = statSync(t.spec).mtimeMs
+          } catch {
+            continue
+          }
+          const last = Date.parse(t.lastAt || '') || 0
+          if (!last || mtime <= last) continue
+          if (rt(t.gid).busy) continue
+          touchTrigger(db as never, t.id)
+          autoSay(t.gid, `文件有改动：${t.spec}`, hostNameOf(t.gid))
+          void handlers.send({ groupId: t.gid, text: t.text, __trigger: true }).catch((e) => {
+            runTrace(`trigger watch fail ${String((e as Error)?.message ?? e)}`)
+          })
+          continue
+        }
         if (!triggerDue(t, now)) continue
         if (rt(t.gid).busy) continue
         touchTrigger(db as never, t.id)
         autoSay(t.gid, `定时任务触发：${t.text}`, hostNameOf(t.gid))
-        void handlers.send({ groupId: t.gid, text: t.text, __trigger: true })
+        void handlers.send({ groupId: t.gid, text: t.text, __trigger: true }).catch((e) => {
+          runTrace(`trigger send fail ${String((e as Error)?.message ?? e)}`)
+        })
       }
     } catch (e) {
       console.warn('[trigger] 扫描失败：', String(e))

@@ -50,8 +50,8 @@ export const EMPTY_GOAL: GoalState = {
 export interface TriggerRow {
   id: string
   gid: string
-  /** interval = 每 N 分钟；daily = 每天 HH:MM */
-  kind: 'interval' | 'daily'
+  /** interval = 每 N 分钟；daily = 每天 HH:MM；watch = 监听某个文件/目录的修改 */
+  kind: 'interval' | 'daily' | 'watch'
   /** interval: 分钟数（字符串数字）；daily: "09:30" */
   spec: string
   /** 触发时发给团队的那句话 */
@@ -201,7 +201,12 @@ export function listTriggers(db: AutoDb, gid: string): TriggerRow[] {
     return rows.map((r) => ({
       id: String(r.id ?? ''),
       gid: String(r.gid ?? ''),
-      kind: String(r.kind ?? 'interval') === 'daily' ? 'daily' : 'interval',
+      kind:
+        String(r.kind ?? 'interval') === 'daily'
+          ? 'daily'
+          : String(r.kind) === 'watch'
+            ? 'watch'
+            : 'interval',
       spec: String(r.spec ?? ''),
       text: String(r.text ?? ''),
       enabled: Number(r.enabled ?? 1) === 1,
@@ -216,7 +221,7 @@ export function listTriggers(db: AutoDb, gid: string): TriggerRow[] {
 export function addTrigger(
   db: AutoDb,
   gid: string,
-  kind: 'interval' | 'daily',
+  kind: 'interval' | 'daily' | 'watch',
   spec: string,
   text: string,
 ): string {
@@ -244,6 +249,7 @@ export function touchTrigger(db: AutoDb, id: string): void {
 /** 这一条触发器现在该不该触发（纯函数，方便测试） */
 export function triggerDue(t: TriggerRow, now: Date): boolean {
   if (!t.enabled) return false
+  if (t.kind === 'watch') return false
   const last = Date.parse(t.lastAt || '') || 0
   if (t.kind === 'interval') {
     const min = Math.max(1, Number(t.spec) || 0)
