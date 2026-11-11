@@ -17409,3 +17409,39 @@ body[data-ds-dark-theme] .side { border-right-color: var(--line) !important; }
    改成随窗口长但封顶：≤1765 宽保持 812（之前的观感），更宽时最多长到 1040。
    ========================================================================== */
 :root { --chat-col: clamp(812px, 46vw, 1040px); }
+
+/* ============================================================================
+   AVATAR-UNIFY-V2 (2026-11-11)
+   聊天消息头像统一 28x28：之前 26（普通模式）/34/36/44（chat-mode 各种规则）混着。
+   同时把 chat-mode 的网格首列从 36 收到 28，头像和名字才对得齐。
+   ========================================================================== */
+.bubble-who .avatar,
+.bubble-who .avatar.img,
+.bubble-who .avatar img,
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar,
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar.img,
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar img {
+  width: 28px !important;
+  height: 28px !important;
+  min-width: 28px !important;
+  flex: 0 0 28px !important;
+  border-radius: 8px !important;
+}
+.bubble-who .avatar img,
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  padding: 0 !important;
+  border-radius: 8px !important;
+}
+.thread-body.chat-mode .bubble.ai { grid-template-columns: 28px 1fr !important; }
+
+/* 之前那组 chat-mode 规则同时写了 min/max-height:36，单改 height 会被 min-height 顶回去 */
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar,
+.thread-body.chat-mode .bubble.ai .bubble-who .avatar.img {
+  min-width: 28px !important;
+  max-width: 28px !important;
+  min-height: 28px !important;
+  max-height: 28px !important;
+}
