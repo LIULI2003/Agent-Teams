@@ -7427,23 +7427,6 @@ function App() {
     ask("select", { groupId: last.id }).then(() => pull());
   }, [sidebar, pull]);
 
-  /**
-   * 工作区还没有团队时的空态卡片（2026-11-11）
-   * 不再一进来就弹"选团队"的弹窗：直接把两个动作摆在页面上。
-   */
-  const noTeamCard = (ws) => (
-    <div className="no-team">
-      <div className="no-team-title">这个工作区还没有团队</div>
-      <div className="no-team-sub">团队 = 一组 AI。给这个工作区建一个团队，就能开始派活。</div>
-      <div className="no-team-acts">
-        <button className="no-team-new" onClick={() => setNewTeamFor(ws || curWs)}>
-          ＋ 新建团队
-        </button>
-        <button onClick={() => pickGroup(ws || curWs)}>加入已有团队</button>
-      </div>
-    </div>
-  );
-
   // 点 AI 行：打开它已有的单聊，没有就用这个 AI 建一个（成员的 name 匹配）
   const openDirect = useCallback(
     async (agent) => {
@@ -8241,9 +8224,7 @@ function App() {
                    会出现"外层空状态 + 会话面板空状态"两条提示叠在一起 */
                 <div className="list-wrap">
                   <div className="thread-pane">
-                    {sidePage === "home" && !(thread?.members || []).length ? (
-                      noTeamCard(curWs)
-                    ) : listSel ? (
+                    {listSel ? (
                       <>
                         <div className="thread-head">
                           {/* 群名放最前，后面才是「群成员 + 头像」 */}
@@ -8523,18 +8504,20 @@ function App() {
                         ) : null}
                       </>
                     ) : (
-                      sidePage === "home" ? (
-                        noTeamCard(curWs)
-                      ) : (
-                        <p className="hint" style={{ padding: 20 }}>
-                          {sidePage === "ai" ? "左边选一个 AI 开始对话" : "群聊页签里还没有群"}
-                        </p>
-                      )
+                      <p className="hint" style={{ padding: 20 }}>
+                        {sidePage === "home"
+                          ? "这个工作区里还没有团队 —— 点输入框上方的工作区标签，再「＋ 加入」"
+                          : sidePage === "ai"
+                            ? "左边选一个 AI 开始对话"
+                            : "群聊页签里还没有群"}
+                      </p>
                     )}
                   </div>
                 </div>
               ) : sidePage === "home" && !(thread?.members || []).length ? (
-                noTeamCard(curWs)
+                <p className="hint" style={{ padding: 20 }}>
+                  这个工作区里还没有团队 —— 点输入框上方的工作区标签，再「＋ 加入」
+                </p>
               ) : (
                 cards.map((c) => (
                   <div key={c.id} className="slot">
