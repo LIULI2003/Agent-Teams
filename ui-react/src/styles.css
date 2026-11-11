@@ -18059,3 +18059,38 @@ body[data-ds-dark-theme] .side-tab.on {
   box-shadow: none !important;
   border-color: transparent !important;
 }
+
+/* 156px 侧栏里的工作区卡片：去掉计数、按钮一行排开 */
+.side .ws-cards { display: flex; flex-direction: column; gap: 6px; }
+.side .ws-card {
+  padding: 7px 8px 7px 6px !important;
+  border-radius: 12px !important;
+}
+.side .ws-card-head { gap: 5px !important; height: 28px; padding: 0 2px !important; }
+.side .ws-card-name { flex: 1 1 auto; min-width: 0; font-size: 12px !important; }
+.side .ws-card-count { display: none !important; }
+.side .ws-card-inner { padding: 2px 0 0 !important; }
+.side .ws-card-path {
+  margin: 2px 0 5px !important;
+  padding: 0 2px !important;
+  font-size: 9px !important;
+  color: var(--subtle);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.side .ws-card-acts {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  gap: 4px !important;
+  margin-top: 6px !important;
+}
+.side .ws-card-acts .ws-pick {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 22px !important;
+  padding: 0 4px !important;
+  border-radius: 6px !important;
+  font-size: 9.5px !important;
+  white-space: nowrap;
+}
+.side .ws-card-sessions { display: flex; flex-direction: column; gap: 1px; }
+.side .ws-card-sessions .ws-side-team { padding-left: 6px !important; }

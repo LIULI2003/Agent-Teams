@@ -8229,45 +8229,67 @@ function App() {
               )}
             </>
           ) : (
-            <div className="ws-side">
+            <div className="ws-cards">
               {workspaces.map((w) => {
                 const teams = workChats.filter((g) => g.kind === "work" && wsIdOf(g) === w.id);
+                const open = openWs === w.id;
                 const on = curWs?.id === w.id;
                 return (
-                  <div className="ws-side-group" key={w.id}>
+                  <div key={w.id} className={"ws-card" + (open ? " open" : "") + (on ? " on" : "")}>
                     <button
-                      className={"ws-side-head" + (on ? " on" : "")}
+                      className="ws-card-head"
+                      onClick={() => setOpenWs(open ? null : w.id)}
                       title={w.path || w.name}
-                      onClick={async () => {
-                        const t = teams.find((g) => (g.members || 0) > 0) || teams[0];
-                        if (!t) { setNewTeamFor(w); return; }
-                        setListSel(t.id);
-                        await selectGroup(t.id);
-                        switchTab("home");
-                      }}
+                      aria-expanded={open}
                     >
-                      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                      <svg className={"ws-caret" + (open ? " open" : "")} width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                        <path d="M3 1.5 6.5 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
                         <path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.6 3.9a1 1 0 0 0-.8-.4H2.5a1 1 0 0 0-1 1z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
                       </svg>
-                      <span>{w.name}</span>
+                      <span className="ws-card-name">{w.name}</span>
+                      <span className="ws-card-count">{teams.length} 项</span>
                     </button>
-                    {teams.map((g) => (
-                      <button
-                        key={g.id}
-                        className={"ws-side-team" + (sidebar?.current === g.id ? " on" : "")}
-                        title={`${g.name} · ${g.members || 0} 人`}
-                        onClick={async () => {
-                          setListSel(g.id);
-                          await selectGroup(g.id);
-                          switchTab("home");
-                        }}
-                      >
-                        <i className="ws-side-dot" aria-hidden="true" />
-                        <span>{g.name}</span>
-                        <em>{g.members || 0}</em>
-                      </button>
-                    ))}
-                    {!teams.length ? <div className="ws-side-empty">还没有团队</div> : null}
+                    <div className="ws-card-kids">
+                      <div className="ws-card-clip">
+                        <div className="ws-card-inner">
+                          {w.path ? <div className="ws-card-path" title={w.path}>{w.path}</div> : null}
+                          {teams.length ? (
+                            <div className="ws-card-sessions">
+                              {teams.map((g) => (
+                                <button
+                                  key={g.id}
+                                  className={"ws-side-team" + (sidebar?.current === g.id ? " on" : "")}
+                                  title={`${g.name} · ${g.members || 0} 人`}
+                                  onClick={async () => {
+                                    setListSel(g.id);
+                                    await selectGroup(g.id);
+                                    switchTab("home");
+                                  }}
+                                >
+                                  <i className="ws-side-dot" aria-hidden="true" />
+                                  <span>{g.name}</span>
+                                  <em>{g.members || 0}</em>
+                                </button>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="ws-empty">
+                              <span>这个工作区还没有团队</span>
+                            </div>
+                          )}
+                          <div className="ws-card-acts">
+                            <button className="ws-pick sm" onClick={() => setNewTeamFor(w)} title="在这个工作区新建一个团队">
+                              新建团队
+                            </button>
+                            <button className="ws-pick sm" onClick={() => pickGroup(w)} title="把已有的团队加入这个工作区">
+                              加入团队
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 );
               })}
