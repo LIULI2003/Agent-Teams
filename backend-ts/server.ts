@@ -1629,11 +1629,11 @@ async function runMode(params: {
 }): Promise<{ replies: Array<Record<string, unknown>>; mode: string; dispatched?: Array<Record<string, unknown>> }> {
   const { gid, members, workspace, permission, text, maxTokens, channel } = params
   const mode = normalizeMode(params.mode)
-  const call = async (m: ModeMember, ask: string, persist: boolean, silent = false, budgetOverride?: number) => {
+  const call = async (m: ModeMember, ask: string, persist: boolean, silent = false, budgetOverride?: number, permOverride?: 'read-only' | 'workspace-write' | 'danger-full-access') => {
     const res = await callMember(
       gid,
       workspace,
-      permission,
+      permOverride ?? permission,
       m,
       ask,
       budgetOverride && budgetOverride > 0 ? budgetOverride : maxTokens,
@@ -1822,6 +1822,7 @@ async function runMode(params: {
     persist: boolean,
     silent = false,
     budgetOverride?: number,
+    permOverride?: 'read-only' | 'workspace-write' | 'danger-full-access',
   ): Promise<{
     agent: string
     agentId: string
@@ -1846,7 +1847,7 @@ async function runMode(params: {
     }
 
     const out = await failoverRun(m, (target) =>
-      call(target, ask, false, silent, budgetOverride),
+      call(target, ask, false, silent, budgetOverride, permOverride),
     )
 
     if (out.reason === 'ok') {
@@ -2193,7 +2194,7 @@ async function runMode(params: {
         `形如 {"reply":"...","tasks":[{"to":"成员名","ask":"任务"}]}，不要代码块、不要解释、不要换行。\n\n` +
         `当前模式：工作模式（可自己答，也可分工派人）\n` +
         `用户说：${text}\n可选成员：${roster}`
-      planTurn = await callWithFailover(host, strict, false, true, planBudget)
+      planTurn = await callWithFailover(host, strict, false, true, planBudget, 'read-only')
       plan = extractJson(String(planTurn.text ?? ''))
       if (!plan) plan = salvageTruncatedJson(String(planTurn.text ?? ''))
     }
