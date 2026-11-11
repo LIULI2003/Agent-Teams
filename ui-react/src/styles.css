@@ -18293,3 +18293,83 @@ body[data-ds-dark-theme] .side .ws-card-acts .ws-pick.del {
 body[data-ds-dark-theme] .auto-pop { background: #1a1d24; border-color: rgba(255,255,255,.08); }
 body[data-ds-dark-theme] .auto-switch { background: rgba(255,255,255,.16); }
 body[data-ds-dark-theme] .auto-input, body[data-ds-dark-theme] .auto-grid select { background: #20242c; border-color: rgba(255,255,255,.08); color: #e6eaf2; }
+/* ============================================================================
+   TASK-GRAPH v2 (2026-11-11) 鍒嗗眰 DAG锛氱函鍑犱綍甯冨眬锛屼笉閲?DOM
+   ========================================================================== */
+.tg-wrap { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: 12px 14px 0; box-sizing: border-box; }
+.tg-head { display: flex; align-items: baseline; gap: 10px; flex: none; padding-bottom: 8px; }
+.tg-head b { font-size: 12.5px; font-weight: 650; color: var(--text); }
+.tg-head > span { font-size: 10.5px; color: var(--subtle); }
+.tg-legend { margin-left: auto; display: inline-flex; align-items: center; gap: 10px; font-size: 10px; color: var(--subtle); }
+.tg-lg { width: 6px; height: 6px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+.tg-lg.run { background: #2f6bff; }
+.tg-lg.done { background: #10b981; }
+.tg-lg.wait { background: #f59e0b; }
+
+.tg-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 6px 2px 16px; }
+.tg-canvas { position: relative; }
+.tg-edges { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+
+.tg-col-head {
+  position: absolute;
+  display: flex; align-items: center; gap: 6px;
+  height: 22px;
+  font-size: 10.5px; font-weight: 600; color: var(--subtle);
+}
+.tg-col-dot { width: 5px; height: 5px; border-radius: 50%; background: rgba(47, 107, 255, .55); }
+.tg-col-head em {
+  font-style: normal; font-size: 9.5px; line-height: 15px;
+  padding: 0 5px; border-radius: 999px; background: var(--inner); color: var(--subtle);
+}
+.tg-col-head span { margin-left: auto; font-weight: 400; font-size: 9.5px; }
+
+.tg-node {
+  position: absolute;
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 10px 11px 9px 13px;
+  border: 1px solid rgba(15, 23, 42, .08);
+  border-radius: 11px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  box-sizing: border-box;
+  transition: border-color 140ms ease, box-shadow 160ms ease, transform 140ms ease;
+}
+.tg-node::before {
+  content: "";
+  position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px; border-radius: 2px;
+  background: #cbd5e1;
+}
+.tg-node.run::before { background: #2f6bff; }
+.tg-node.done::before { background: #10b981; }
+.tg-node:hover {
+  border-color: rgba(47, 107, 255, .30);
+  box-shadow: 0 12px 26px -18px rgba(15, 23, 42, .45);
+  transform: translateY(-1px);
+}
+.tg-node-top { display: flex; align-items: center; gap: 6px; min-width: 0; flex: none; }
+.tg-node-top .avatar {
+  width: 18px !important; height: 18px !important;
+  border-radius: 5px !important; font-size: 9px !important; flex: none;
+}
+.tg-node-top b { font-size: 11.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tg-pill { font-size: 9px; font-weight: 600; padding: 0 5px; border-radius: 999px; line-height: 15px; flex: none; }
+.tg-pill.done { background: rgba(16, 185, 129, .10); color: #0b8a63; }
+.tg-pill.run { background: rgba(37, 99, 235, .10); color: #1d4ed8; }
+.tg-pill.wait { background: rgba(245, 158, 11, .12); color: #a16207; }
+.tg-pill.bad { background: rgba(148, 163, 184, .16); color: #64748b; }
+.tg-no { margin-left: auto; font-size: 9.5px; color: var(--subtle); font-family: ui-monospace, Consolas, monospace; flex: none; }
+.tg-node-title {
+  font-size: 11.5px; line-height: 1.45; color: var(--text);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.tg-node-foot { margin-top: auto; display: flex; gap: 4px 10px; flex-wrap: wrap; font-size: 9.5px; color: var(--subtle); }
+.tg-node-foot .tg-deps { color: rgba(47, 107, 255, .85); }
+.tg-empty { padding: 28px 8px; font-size: 11px; color: var(--subtle); }
+
+body[data-ds-dark-theme] .tg-node { background: #20242c; border-color: rgba(255, 255, 255, .08); box-shadow: none; }
+body[data-ds-dark-theme] .tg-node-top b, body[data-ds-dark-theme] .tg-node-title { color: #e6eaf2; }
+body[data-ds-dark-theme] .tg-node::before { background: rgba(255, 255, 255, .16); }
+

@@ -779,7 +779,22 @@ function FeedTab({ handoffs, toolSteps, codeSteps }) {
 
 /** 任务图：这些任务之间的依赖（来自工单 deps，跨轮次已按逻辑任务折叠） */
 /** 任务图：按依赖层级排（来自工单 deps，跨轮次已按逻辑任务折叠） */
+/**
+ * 任务图（分层 DAG，2026-11-11 重做）
+ *
+ * 上一版用 getBoundingClientRect + ResizeObserver 量卡片位置来画连线，
+ * 结果所有节点被量到同一个矩形（宽度撑满容器），图上叠成一坨。
+ * 这一版**完全不算 DOM**：卡片固定尺寸、按层和序号算出坐标，
+ * 连线由几何推导 —— 布局不可能再塌，滚动/换宽度也不影响。
+ */
+const TG_COL_W = 236;
+const TG_GAP_X = 48;
+const TG_CARD_H = 96;
+const TG_GAP_Y = 12;
+const TG_TOP = 34;
+
 function TaskGraph({ groups, onOpen }) {
+  // 依赖层级：上游层 + 1（环用 guard 兜底）
   const levels = useMemo(() => {
     const byKey = new Map(groups.map((g) => [g.key, g]));
     const depth = new Map();
@@ -803,65 +818,122 @@ function TaskGraph({ groups, onOpen }) {
     return [...map.keys()].sort((a, b) => a - b).map((d) => ({ depth: d, items: map.get(d) }));
   }, [groups]);
 
+  // 每个任务的坐标 + 每条依赖的连线（纯几何，量都不量）
+  const layout = useMemo(() => {
+    const pos = new Map();
+    for (const l of levels) {
+      l.items.forEach((g, i) => {
+        pos.set(g.key, {
+          x: l.depth * (TG_COL_W + TG_GAP_X),
+          y: TG_TOP + i * (TG_CARD_H + TG_GAP_Y),
+          d: l.depth,
+        });
+      });
+    }
+    const edges = [];
+    for (const g of groups) {
+      const to = pos.get(g.key);
+      if (!to) continue;
+      for (const u of g.upstreams || []) {
+        const from = pos.get(u.key);
+        if (!from) continue;
+        const x1 = from.x + TG_COL_W;
+        const y1 = from.y + TG_CARD_H / 2;
+        const x2 = to.x;
+        const y2 = to.y + TG_CARD_H / 2;
+        const dx = Math.max(28, (x2 - x1) / 2);
+        edges.push({
+          key: `${u.key}>${g.key}`,
+          d: `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`,
+        });
+      }
+    }
+    const cols = levels.length;
+    const rows = Math.max(1, ...levels.map((l) => l.items.length));
+    const w = cols * TG_COL_W + Math.max(0, cols - 1) * TG_GAP_X;
+    const h = TG_TOP + rows * TG_CARD_H + Math.max(0, rows - 1) * TG_GAP_Y + 8;
+    return { pos, edges, w, h };
+  }, [groups, levels]);
+
   const depCount = groups.reduce((n, g) => n + ((g.upstreams || []).length), 0);
+  const counts = groups.reduce(
+    (acc, g) => {
+      const c = ticketState(g.rep).cls;
+      acc[c] = (acc[c] || 0) + 1;
+      return acc;
+    },
+    {},
+  );
 
   return (
     <div className="tg-wrap">
       <div className="tg-head">
         <b>{groups.length} 个任务</b>
         <span>{depCount ? `${depCount} 条依赖 · ${levels.length} 层` : "彼此没有依赖，可以并行"}</span>
+        <span className="tg-legend">
+          <i className="tg-lg run" />进行中 {counts.run || 0}
+          <i className="tg-lg done" />待验收 {counts.done || 0}
+          <i className="tg-lg wait" />待接取 {counts.wait || 0}
+        </span>
       </div>
 
       {!groups.length ? (
         <div className="tg-empty">这个会话还没有拆出任务。负责人派活之后，依赖关系会画在这里。</div>
       ) : (
         <div className="tg-scroll">
-          <ol className="tg-levels">
+          <div className="tg-canvas" style={{ width: layout.w, height: layout.h }}>
+            <svg className="tg-edges" width={layout.w} height={layout.h} aria-hidden="true">
+              {layout.edges.map((e) => (
+                <path key={e.key} d={e.d} fill="none" stroke="rgba(47,107,255,.35)" strokeWidth="1.4" strokeLinecap="round" />
+              ))}
+            </svg>
             {levels.map((l) => (
-              <li className="tg-level" key={l.depth}>
-                <div className="tg-level-head">
-                  <i className="tg-level-dot" aria-hidden="true" />
-                  <b>第 {l.depth + 1} 层</b>
-                  <span>{l.items.length} 个任务{l.depth === 0 ? " · 可并行" : ""}</span>
-                </div>
-                <div className="tg-level-cards">
-                  {l.items.map((g) => {
-                    const st = ticketState(g.rep);
-                    const ups = g.upstreams || [];
-                    const files = Array.isArray(g.rep.deliverable) ? g.rep.deliverable.length : 0;
-                    return (
-                      <button className="tg-card" key={g.key} onClick={() => onOpen(g.rep)} title={g.title}>
-                        <span className="tg-card-top">
-                          <span className={"mb-dot " + st.cls} aria-hidden="true" />
-                          <b>{g.owner || "待指派"}</b>
-                          <span className="tg-state">{st.text}</span>
-                          <span className="tg-no">
-                            #{g.rep.no}
-                            {g.rounds > 1 ? ` ×${g.rounds}` : ""}
-                          </span>
-                        </span>
-                        <span className="tg-card-title">{g.title || "（无标题）"}</span>
-                        {(files || ups.length) ? (
-                          <span className="tg-card-foot">
-                            {files ? <span>{files} 个文件</span> : null}
-                            {ups.length ? (
-                              <span className="tg-deps">↑ {ups.map((u) => `#${u.rep.no}`).join(" ")}</span>
-                            ) : null}
-                          </span>
-                        ) : null}
-                      </button>
-                    );
-                  })}
-                </div>
-              </li>
+              <div
+                className="tg-col-head"
+                key={"h" + l.depth}
+                style={{ left: l.depth * (TG_COL_W + TG_GAP_X), top: 4, width: TG_COL_W }}
+              >
+                <i className="tg-col-dot" aria-hidden="true" />
+                第 {l.depth + 1} 层
+                <em>{l.items.length}</em>
+                {l.depth === 0 ? <span>可并行</span> : null}
+              </div>
             ))}
-          </ol>
+            {groups.map((g) => {
+              const p = layout.pos.get(g.key);
+              if (!p) return null;
+              const st = ticketState(g.rep);
+              const ups = g.upstreams || [];
+              const files = Array.isArray(g.rep.deliverable) ? g.rep.deliverable.length : 0;
+              return (
+                <button
+                  className={"tg-node " + st.cls}
+                  key={g.key}
+                  style={{ left: p.x, top: p.y, width: TG_COL_W, height: TG_CARD_H }}
+                  onClick={() => onOpen(g.rep)}
+                  title={g.title}
+                >
+                  <span className="tg-node-top">
+                    <Avatar name={g.owner || "?"} />
+                    <b>{g.owner || "待指派"}</b>
+                    <span className={"tg-pill " + st.cls}>{st.text}</span>
+                    <span className="tg-no">{`#${g.rep.no}${g.rounds > 1 ? ` ×${g.rounds}` : ""}`}</span>
+                  </span>
+                  <span className="tg-node-title">{g.title || "（无标题）"}</span>
+                  <span className="tg-node-foot">
+                    {files ? <span>{files} 个文件</span> : null}
+                    {ups.length ? <span className="tg-deps">↑ {ups.map((u) => `#${u.rep.no}`).join(" ")}</span> : null}
+                    {!files && !ups.length ? <span>独立任务</span> : null}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
   );
 }
-
 function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRefresh, onClose }) {
   const list = members || [];
   const msgs = messages || [];
