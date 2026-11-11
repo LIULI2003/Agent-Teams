@@ -17495,3 +17495,38 @@ body[data-ds-dark-theme] .side { border-right-color: var(--line) !important; }
   background: rgba(47, 107, 255, .10);
   color: var(--dsw-alias-state-business-primary);
 }
+
+.del-team {
+  color: #c0392b !important;
+  border-color: rgba(192, 57, 43, .28) !important;
+}
+.del-team:hover {
+  background: rgba(192, 57, 43, .08) !important;
+  color: #a93226 !important;
+}
+
+/* 团队行右侧的删除：平时不显示，悬停团队行才出现 */
+.ws-pop-team { position: relative; }
+.ws-pop-team-del {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 5px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--subtle);
+  font-size: 10px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, color 120ms ease, background 120ms ease;
+}
+.ws-pop-team:hover .ws-pop-team-del { opacity: 1; }
+.ws-pop-team-del:hover { color: #c0392b; background: rgba(192, 57, 43, .08); }
+/* 删除按钮出现时，人数往左让一点 */
+.ws-pop-team:hover .ws-pop-team-meta { margin-right: 18px; }

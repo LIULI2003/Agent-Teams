@@ -6021,7 +6021,7 @@ function NewTeamPanel({ workspace, onClose, onCreated }) {
 }
 
 /** 群设置（v24.0）：名称 / 描述 / 共享提示 / 成员 */
-function GroupPanel({ onClose, onSaved }) {
+function GroupPanel({ onClose, onSaved, groupId }) {
   const [cfg, setCfg] = useState(null);
   const [draft, setDraft] = useState(null);
   const [msg, setMsg] = useState("");
@@ -6075,6 +6075,25 @@ function GroupPanel({ onClose, onSaved }) {
     setTimeout(() => setMsg(""), 1200);
     onSaved?.();
   };
+
+  const delTeam = async () => {
+    const id = groupId || cfg?.id
+    if (!id) return
+    const nm = String(draft?.name || cfg?.name || "这个团队")
+    if (
+      !(await appConfirm(
+        `彻底删除团队「${nm}」？\n\n它的对话、工单、记忆都会被清空，无法恢复。\n（工作区本身不会删，只会少一个团队）`,
+      ))
+    )
+      return
+    const r = await ask("deleteGroup", { groupId: id })
+    if (r?.error || (r?.data && r.data.ok === false)) {
+      setMsg("删除失败：" + String(r?.error || r?.data?.error || "未知原因"))
+      return
+    }
+    onSaved?.()
+    onClose?.()
+  }
 
   const readonly = cfg?.kind === "work";
 
@@ -6186,6 +6205,7 @@ function GroupPanel({ onClose, onSaved }) {
 
             <div className="row">
               <span className="hint">{msg}</span>
+              <button className="send ghost del-team" onClick={delTeam}>删除团队</button>
               <button className="send" onClick={save}>保存</button>
             </div>
           </div>
@@ -8593,6 +8613,20 @@ function App() {
                             <span className="ws-pop-team-name">{g.name}</span>
                             <span className="ws-pop-team-meta">{g.members} 人</span>
                           </button>
+                          {/* 悬停才出现的删除：彻底删团队（含对话/工单/记忆） */}
+                          <button
+                            className="ws-pop-team-del"
+                            title="删除团队（含对话、工单、记忆）"
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              if (!(await appConfirm(`彻底删除团队「${g.name}」？\n\n它的对话、工单、记忆都会被清空，无法恢复。`))) return;
+                              const r = await ask("deleteGroup", { groupId: g.id });
+                              if (r?.error || (r?.data && r.data.ok === false)) return;
+                              await pull();
+                            }}
+                          >
+                            ✕
+                          </button>
                         </div>
                       ))}
                     </>
@@ -8850,6 +8884,7 @@ function App() {
       {showAgents ? <AgentPanel onClose={() => setShowAgents(false)} pickName={agentPick} /> : null}
       {showGroup ? (
         <GroupPanel
+          groupId={sidebar?.current}
           onClose={() => setShowGroup(false)}
           onSaved={() => pull()}
         />
