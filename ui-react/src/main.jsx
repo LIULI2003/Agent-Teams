@@ -3831,20 +3831,33 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
     });
   }, [livePaths, root]);
 
+  // 最新的会话目录：兜底请求晚回来时用它判断「是不是已经有目录了」
+  const workDirRef = useRef(workDir);
+  workDirRef.current = workDir;
+
   useEffect(() => {
+    // ★ 只有「会话还没有目录」时才用全局 workspace 兜底（2026-11-11）
+    //   以前这个请求固定跑：在 AI / 群聊会话里 workspace 返回空路径，
+    //   它比下面那个「按 workDir 加载」的请求晚回来，会把已经设好的根目录
+    //   又覆盖成空 —— 表现就是「只有工作区能看见文件，AI/群聊里什么都没有」。
+    if (workDir) return;
+    let alive = true;
     (async () => {
       const w = (await ask("workspace"))?.data || {};
       const start = w.path || "";
+      if (!alive || workDirRef.current) return;
       setRoot(start);
       const r = await ask("files", start ? { path: start } : {});
+      if (!alive || workDirRef.current) return;
       const d = r?.data;
       if (!d) { setMsg("无法读取目录"); return; }
       setTree({ [d.path]: d.entries || [] });
       if (!d.exists) setMsg("当前会话还没有绑定工作文件夹");
       else setMsg("");
     })();
+    return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [workDir]);
 
   // 切换会话 / 切换工作区 → 文件树跟着跳到该工作区的目录
   useEffect(() => {
@@ -7586,6 +7599,15 @@ function App() {
     }
     return [...byPath.values()];
   }, [workChats, wsExtra, wsHidden]);
+
+  // 文件面板的根目录（2026-11-11）：
+  //   工作区会话 = 自己的工作目录；
+  //   AI / 群聊 / 未选中会话 = 最近的工作区（否则会落到 Release/data/groups/<gid>
+  //   这种空沙盒上，看起来就是「只有工作区能看见文件」）。
+  const filesRoot =
+    curKind === "work"
+      ? (thread?.workDir || "")
+      : (workspaces[0]?.path || thread?.workDir || "");
   // 工会话归属：后端 groups 数据带 ws（WorkspacePath）时按路径匹配工作区卡片；
   // 匹配不上（含「默认工作区」这种无路径卡）就全部归第一个工作区
   // 只按真实路径归属；路径不在任何卡片里就返回 null（不再一股脑塞进第一张卡）
@@ -8398,7 +8420,7 @@ function App() {
                   >
                     <FilesPane
         rev={filesRev}
-        workDir={thread?.workDir || ""}
+        workDir={filesRoot}
         sandbox={!!thread?.sandbox}
         livePaths={thread?.livePaths || null}
         onClose={() => setStagePane(null)}
