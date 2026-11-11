@@ -7736,6 +7736,8 @@ function App() {
       ),
     [workChats, curWs],
   );
+  // 只有"有成员"的团队才算数：0 人的空壳不显示，也不计数
+  const wsLiveTeams = useMemo(() => wsTeams.filter((g) => (g.members || 0) > 0), [wsTeams]);
   const otherWs = useMemo(
     () => workspaces.filter((w) => !curWs || w.id !== curWs.id),
     [workspaces, curWs],
@@ -8466,13 +8468,10 @@ function App() {
                   <div className="ws-list">
                     {workspaces.map((w) => {
                       const teams = workChats.filter((g) => g.kind === "work" && wsIdOf(g) === w.id);
-                      // 只有"有人"的团队才算数：0 人的空壳团队单独标成「空团队」，不算"有团队"
-                      const live = teams.filter((g) => (g.members || 0) > 0).length;
-                      const label = live
-                        ? `${live} 团队`
-                        : teams.length
-                          ? `${teams.length} 空团队`
-                          : "没团队";
+                      // 0 人的空壳团队不算"有团队"
+                      const liveTeams = teams.filter((g) => (g.members || 0) > 0);
+                      const live = liveTeams.length;
+                      const label = live ? `${live} 团队` : "没团队";
                       const on = curWs?.id === w.id;
                       return (
                         <button
@@ -8481,8 +8480,8 @@ function App() {
                           title={w.path || w.name}
                           onClick={() => {
                             if (on) { closeWs(); return; }
-                            // 打开这个工作区名下的第一个团队（空团队也打开，方便进去加成员）
-                            const t = teams[0];
+                            // 只切到"有人"的团队；没有就直接进「加入团队」
+                            const t = liveTeams[0];
                             closeWs();
                             switchTab("home");
                             if (t) selectGroup(t.id);
@@ -8501,44 +8500,54 @@ function App() {
                     {!workspaces.length ? <div className="ws-pop-empty">还没有工作区，点下面新建</div> : null}
                   </div>
 
-                  <div className="ws-pop-sec">
-                    团队 <i>{wsTeams.length}</i>
+                  {/* 只有"真有人"的团队才列出来；一个都没有就只留一个「＋ 加入团队」 */}
+                  {wsLiveTeams.length ? (
+                    <>
+                      <div className="ws-pop-sec">
+                        团队 <i>{wsLiveTeams.length}</i>
+                        <button
+                          className="ws-pop-add"
+                          onClick={() => { setWsPop(false); pickGroup(curWs); }}
+                          title="把已有的群聊/团队加入这个工作区"
+                        >
+                          ＋ 加入
+                        </button>
+                      </div>
+                      {wsLiveTeams.map((g) => (
+                        <div className="ws-pop-team" key={g.id}>
+                          <button
+                            className="ws-pop-team-main"
+                            onClick={() => { closeWs(); switchTab("home"); selectGroup(g.id); }}
+                            title={"打开团队：" + g.name}
+                          >
+                            <span className="ws-pop-team-dot" aria-hidden="true" />
+                            <span className="ws-pop-team-name">{g.name}</span>
+                            <span className="ws-pop-team-meta">{g.members} 人</span>
+                          </button>
+                          <button
+                            className="ws-pop-team-task"
+                            title="看这个团队的任务（工作流程）"
+                            onClick={async () => {
+                              closeWs();
+                              switchTab("home");
+                              await selectGroup(g.id);
+                              setStagePane("board");
+                            }}
+                          >
+                            任务
+                          </button>
+                        </div>
+                      ))}
+                    </>
+                  ) : (
                     <button
-                      className="ws-pop-add"
+                      className="ws-add-team"
                       onClick={() => { setWsPop(false); pickGroup(curWs); }}
                       title="把已有的群聊/团队加入这个工作区"
                     >
-                      ＋ 加入
+                      <span aria-hidden="true">＋</span> 加入团队
                     </button>
-                  </div>
-                  {wsTeams.map((g) => (
-                    <div className="ws-pop-team" key={g.id}>
-                      <button
-                        className="ws-pop-team-main"
-                        onClick={() => { closeWs(); switchTab("home"); selectGroup(g.id); }}
-                        title={"打开团队：" + g.name}
-                      >
-                        <span className={"ws-pop-team-dot" + (g.members ? "" : " off")} aria-hidden="true" />
-                        <span className="ws-pop-team-name">{g.name}</span>
-                        <span className="ws-pop-team-meta">
-                          {g.members ? `${g.members} 人` : "空团队"}
-                        </span>
-                      </button>
-                      <button
-                        className="ws-pop-team-task"
-                        title="看这个团队的任务（工作流程）"
-                        onClick={async () => {
-                          closeWs();
-                          switchTab("home");
-                          await selectGroup(g.id);
-                          setStagePane("board");
-                        }}
-                      >
-                        任务
-                      </button>
-                    </div>
-                  ))}
-                  {!wsTeams.length ? <div className="ws-pop-empty">这个工作区还没有团队</div> : null}
+                  )}
 
                   <div className="ws-pop-acts">
                     <button onClick={() => { closeWs(); setStagePane("files"); }}>打开文件</button>

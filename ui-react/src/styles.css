@@ -17243,3 +17243,46 @@ body[data-ds-dark-theme] .side .talk-row.group:hover { background: rgba(255, 255
 
 /* 空团队：圆点也变灰，和"有人的团队"区分 */
 .ws-pop-team-dot.off { background: var(--line-strong) !important; }
+
+/* ============================================================================
+   WS-POP-V6 (2026-11-11)
+   再收宽（272 → 248），底部按钮不再胖（26 → 22），没团队时只留一个「＋ 加入团队」。
+   ========================================================================== */
+.ws-pop { width: 248px !important; padding: 4px !important; }
+.ws-pop-head { padding: 1px 3px 4px !important; }
+.ws-row { padding: 3px 5px !important; }
+.ws-pop-sec { padding: 5px 5px 2px !important; }
+.ws-pop-add { height: 17px !important; }
+
+.ws-add-team {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 24px;
+  margin: 2px 0 0;
+  padding: 0 6px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--subtle);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.ws-add-team:hover { color: var(--dsw-alias-state-business-primary); border-color: var(--dsw-alias-state-business-primary); }
+
+.ws-pop-team-main { height: 24px !important; padding: 0 5px !important; }
+.ws-pop-team-task { height: 18px !important; padding: 0 6px !important; font-size: 9px !important; }
+
+.ws-pop-acts {
+  padding: 4px 1px 1px !important;
+  gap: 4px !important;
+  margin-top: 2px !important;
+}
+.ws-pop-acts button {
+  height: 22px !important;
+  padding: 0 4px !important;
+  font-size: 10.5px !important;
+  border-radius: 7px !important;
+}
+.ws-restore { padding: 3px 4px !important; font-size: 9.5px !important; }
