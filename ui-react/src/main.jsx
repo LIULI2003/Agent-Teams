@@ -11,7 +11,7 @@ import TaskFlow from "./taskflow.jsx";
 import "./styles.css";
 
 // 侧边栏标题随页签切换
-const SIDE_TITLES = { home: "工作区", ai: "AI", chat: "群聊" };
+const SIDE_TITLES = { home: "工作区", ai: "会话", chat: "会话" };
 
 const FALLBACK = [
   { id: "a1", name: "deepseek", role: "推理 / 架构", status: "待命", output: "", color: "#6E8BFF" },
@@ -6903,6 +6903,8 @@ function App() {
   const [zoom, setZoom] = useState(null);
   // 侧边栏收起 / 展开（左上角那枚按钮，替代原来的「看板」入口）
   const [sideOpen, setSideOpen] = useState(true);
+  // 输入框上方那枚「工作区」小胶囊：点开向上弹出工作区 / 团队
+  const [wsPop, setWsPop] = useState(false);
   const [filesRev, setFilesRev] = useState(0);
 
   // ★ 跑任务期间持续刷新文件树（2026-11-07 用户反馈"文件夹比代码慢"）
@@ -7608,6 +7610,37 @@ function App() {
     curKind === "work"
       ? (thread?.workDir || "")
       : (workspaces[0]?.path || thread?.workDir || "");
+
+  // 输入框那枚工作区胶囊的数据：当前工作区 + 它下面的团队 + 其他工作区
+  const curWs = useMemo(() => {
+    const p = String(filesRoot || "").toLowerCase();
+    return workspaces.find((w) => String(w.path || "").toLowerCase() === p) || workspaces[0] || null;
+  }, [filesRoot, workspaces]);
+  const wsTeams = useMemo(
+    () =>
+      workChats.filter(
+        (g) => curWs && String(g.ws || "").toLowerCase() === String(curWs.path || "").toLowerCase(),
+      ),
+    [workChats, curWs],
+  );
+  const otherWs = useMemo(
+    () => workspaces.filter((w) => !curWs || w.id !== curWs.id),
+    [workspaces, curWs],
+  );
+  // 点空白处 / 按 Esc 收起胶囊弹层
+  useEffect(() => {
+    if (!wsPop) return;
+    const onDown = (e) => {
+      if (!e.target.closest || (!e.target.closest(".ws-bar") && !e.target.closest(".ws-pop"))) setWsPop(false);
+    };
+    const onKey = (e) => { if (e.key === "Escape") setWsPop(false); };
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [wsPop]);
   // 工会话归属：后端 groups 数据带 ws（WorkspacePath）时按路径匹配工作区卡片；
   // 匹配不上（含「默认工作区」这种无路径卡）就全部归第一个工作区
   // 只按真实路径归属；路径不在任何卡片里就返回 null（不再一股脑塞进第一张卡）
@@ -7786,18 +7819,14 @@ function App() {
               </button>
               <span className="side-title" key={sidePage}>{SIDE_TITLES[sidePage]}</span>
             </div>
-            {sidePage === "home" && (
+            {sidePage === "home" ? (
               <button className="mini" onClick={addWorkspace} title="新建工作区">＋</button>
-            )}
-            {sidePage === "chat" && (
-              <button className="mini" onClick={() => setShowNew(true)} title="新建群聊">＋</button>
-            )}
-            {sidePage === "ai" && (
+            ) : (
               <button className="mini" onClick={() => { setAgentPick(null); setShowAgents(true); }} title="新增成员">＋</button>
             )}
           </div>
 
-          {/* 工作区页签：工作区 / AI / 群聊，点击在侧边栏内切换对应页面 */}
+          {/* 侧边栏两页：工作区 / 会话（单聊 + 群聊合并） */}
           <div className="ws-tabs" role="tablist">
             <button
               className={"ws-tab" + (sidePage === "home" ? " on" : "")}
@@ -7806,16 +7835,10 @@ function App() {
               工作区
             </button>
             <button
-              className={"ws-tab" + (sidePage === "ai" ? " on" : "")}
-              onClick={() => switchTab("ai")}
+              className={"ws-tab" + (sidePage !== "home" ? " on" : "")}
+              onClick={() => switchTab(sidePage === "home" ? "ai" : sidePage)}
             >
-              AI
-            </button>
-            <button
-              className={"ws-tab" + (sidePage === "chat" ? " on" : "")}
-              onClick={() => switchTab("chat")}
-            >
-              群聊
+              会话
             </button>
           </div>
 
@@ -7897,15 +7920,62 @@ function App() {
               {!workspaces.length && <div className="empty">点击右上角 ＋ 新建工作区</div>}
               </div>
             </>
-          ) : sidePage === "chat" ? (
+          ) : (
             <>
-              {/* 群聊页签：群行 = 工作区卡片式——点击向下展开，里面「设置」在左、「删除」在右（红） */}
+              {/* 会话页：单聊 + 群聊放同一页（2026-11-11）
+                  以前 AI / 群聊各占一屏，两个列表都不长，却要来回切页签；
+                  合并后侧边栏只留「工作区 / 会话」两个入口，也能收窄。 */}
+              <div className="talk-sec">
+                <span>单聊</span>
+                <i>{agentList.length}</i>
+              </div>
+              {agentList.map((a) => (
+                <div key={a.id} className={"ws-card" + (aiEditOpen === a.id ? " open" : "")}>
+                  <button
+                    className="ws-card-head"
+                    onClick={() => { switchTab("ai"); openDirect(a); }}
+                    title={"和 " + a.name + " 对话"}
+                  >
+                    <svg
+                      className={"ws-caret" + (aiEditOpen === a.id ? " open" : "")}
+                      width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"
+                      onClick={(e) => { e.stopPropagation(); setAiEditOpen(aiEditOpen === a.id ? null : a.id); }}
+                      style={{ cursor: "pointer" }}
+                    >
+                      <path d="M3 1.5 6.5 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    <Avatar name={a.name} src={a.avatar} />
+                    <span className="ws-card-name">{a.name}</span>
+                    <span className="ws-card-count">{a.model || "未配模型"}</span>
+                  </button>
+                  <div className="ws-card-kids">
+                    <div className="ws-card-clip">
+                      <div className="ai-card-actions">
+                        <button className="ws-pick" onClick={() => { switchTab("ai"); openDirect(a); setAiEditOpen(null); }}>对话</button>
+                        <button className="ws-pick" onClick={() => { setAgentPick(a.name); setShowAgents(true); setAiEditOpen(null); }}>编辑</button>
+                        <button className="ws-pick del" onClick={async () => {
+                          if (!(await appConfirm("删除 AI「" + a.name + "」？"))) return;
+                          await ask("deleteAgent", { agentId: a.id });
+                          setAiEditOpen(null);
+                          await pull();
+                        }}>删除</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              {!agentList.length && <div className="empty">还没有 AI，点右上角 ＋ 新增成员</div>}
+
+              <div className="talk-sec">
+                <span>群聊</span>
+                <i>{groupChats.length}</i>
+              </div>
               {groupChats.map((g) => (
                 <div key={g.id} className={"ws-card" + (grpEditOpen === g.id ? " open" : "")}>
-                  {/* 点卡片主体 = 进入群聊；点箭头 = 展开 设置/删除 */}
                   <button
                     className="ws-card-head group-head"
                     onClick={() => {
+                      switchTab("chat");
                       setChatSel(true);
                       openChat(g.id);
                     }}
@@ -7944,7 +8014,6 @@ function App() {
                         </span>
                       </div>
                       <div className="ai-card-actions">
-                        {/* 换位：删除在左、设置在右 */}
                         <button className="ws-pick del" onClick={async () => {
                           if (!(await appConfirm("删除群聊「" + g.name + "」？"))) return;
                           await ask("deleteGroup", { groupId: g.id });
@@ -7958,52 +8027,19 @@ function App() {
                 </div>
               ))}
               {!groupChats.length && (
-                <div className="empty">
+                <div className="empty" style={{ padding: "8px 0" }}>
                   还没有群聊
                   <br />
                   <span className="hint">群聊 = 多个 AI 一起回答</span>
                 </div>
               )}
-            </>
-          ) : (
-            <>
-              {/* AI 页签：单聊行 = 工作区卡片式——点击向下展开，里面「编辑」在左、「删除」在右（红） */}
-              {agentList.map((a) => (
-                <div key={a.id} className={"ws-card" + (aiEditOpen === a.id ? " open" : "")}>
-                  <button
-                    className="ws-card-head"
-                    onClick={() => openDirect(a)}
-                    title={"和 " + a.name + " 对话"}
-                  >
-                    <svg
-                      className={"ws-caret" + (aiEditOpen === a.id ? " open" : "")}
-                      width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"
-                      onClick={(e) => { e.stopPropagation(); setAiEditOpen(aiEditOpen === a.id ? null : a.id); }}
-                      style={{ cursor: "pointer" }}
-                    n="true">
-                      <path d="M3 1.5 6.5 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                    <Avatar name={a.name} src={a.avatar} />
-                    <span className="ws-card-name">{a.name}</span>
-                    <span className="ws-card-count">{a.model || "未配模型"}</span>
-                  </button>
-                  <div className="ws-card-kids">
-                    <div className="ws-card-clip">
-                      <div className="ai-card-actions">
-                        <button className="ws-pick" onClick={() => { openDirect(a); setAiEditOpen(null); }}>对话</button>
-                        <button className="ws-pick" onClick={() => { setAgentPick(a.name); setShowAgents(true); setAiEditOpen(null); }}>编辑</button>
-                        <button className="ws-pick del" onClick={async () => {
-                          if (!(await appConfirm("删除 AI「" + a.name + "」？"))) return;
-                          await ask("deleteAgent", { agentId: a.id });
-                          setAiEditOpen(null);
-                          await pull();
-                        }}>删除</button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-              {!agentList.length && <div className="empty">还没有 AI，点右上角 ＋ 新增成员</div>}
+
+              <button className="talk-add" onClick={() => setShowNew(true)}>
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                  <path d="M6 2v8M2 6h8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                </svg>
+                新建群聊
+              </button>
             </>
           )}
 
@@ -8311,6 +8347,103 @@ function App() {
                   <ActivityStrip items={thread.activity} busy={!!thread?.busy} />
                 ) : null}
               </div>
+
+              {/* 工作区胶囊：平时只有一小条，点开向上弹出（2026-11-11） */}
+              <div className="ws-bar">
+                <button
+                  className={"ws-chip" + (wsPop ? " on" : "")}
+                  onClick={() => setWsPop((v) => !v)}
+                  title={curWs?.path || "还没有绑定工作区"}
+                  aria-expanded={wsPop}
+                >
+                  <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                    <path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.6 3.9a1 1 0 0 0-.8-.4H2.5a1 1 0 0 0-1 1z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                  </svg>
+                  <b>{curWs?.name || "未绑定工作区"}</b>
+                  {wsTeams.length ? <span className="ws-chip-meta">{wsTeams.length} 个团队</span> : null}
+                  <i className="ws-chip-caret" aria-hidden="true">
+                    <svg viewBox="0 0 10 10" width="9" height="9">
+                      <path d="M2 6.5 5 3.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </i>
+                </button>
+              </div>
+
+              {wsPop ? (
+                <div className="ws-pop" role="dialog" aria-label="工作区与团队">
+                  <div className="ws-pop-head">
+                    <span>工作区</span>
+                    <button className="ws-pop-x" onClick={() => setWsPop(false)} aria-label="关闭">✕</button>
+                  </div>
+                  <div className="ws-pop-ws">
+                    <b>{curWs?.name || "未绑定工作区"}</b>
+                    <span title={curWs?.path}>{curWs?.path || "还没有绑定文件夹"}</span>
+                  </div>
+
+                  <div className="ws-pop-sec">
+                    团队 <i>{wsTeams.length}</i>
+                  </div>
+                  {wsTeams.map((g) => (
+                    <div className="ws-pop-team" key={g.id}>
+                      <button
+                        className="ws-pop-team-main"
+                        onClick={() => { setWsPop(false); switchTab("home"); selectGroup(g.id); }}
+                        title={"打开团队：" + g.name}
+                      >
+                        <span className="ws-pop-team-dot" aria-hidden="true" />
+                        <span className="ws-pop-team-name">{g.name}</span>
+                        <span className="ws-pop-team-meta">{g.members || 0} 人</span>
+                      </button>
+                      <button
+                        className="ws-pop-team-task"
+                        title="看这个团队的任务（工作流程）"
+                        onClick={async () => {
+                          setWsPop(false);
+                          switchTab("home");
+                          await selectGroup(g.id);
+                          setStagePane("board");
+                        }}
+                      >
+                        任务
+                      </button>
+                    </div>
+                  ))}
+                  {!wsTeams.length ? <div className="ws-pop-empty">这个工作区还没有团队</div> : null}
+
+                  {otherWs.length ? (
+                    <>
+                      <div className="ws-pop-sec">其他工作区 <i>{otherWs.length}</i></div>
+                      {otherWs.map((w) => (
+                        <button
+                          className="ws-pop-other"
+                          key={w.id}
+                          title={w.path}
+                          onClick={() => {
+                            const t = workChats.find(
+                              (g) => String(g.ws || "").toLowerCase() === String(w.path || "").toLowerCase(),
+                            );
+                            setWsPop(false);
+                            switchTab("home");
+                            if (t) selectGroup(t.id);
+                          }}
+                        >
+                          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                            <path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.6 3.9a1 1 0 0 0-.8-.4H2.5a1 1 0 0 0-1 1z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                          </svg>
+                          <b>{w.name}</b>
+                          <span>{w.path}</span>
+                        </button>
+                      ))}
+                    </>
+                  ) : null}
+
+                  <div className="ws-pop-acts">
+                    <button onClick={() => { setWsPop(false); setStagePane("files"); }}>打开文件</button>
+                    <button onClick={() => { setWsPop(false); addWorkspace(); }}>＋ 新建工作区</button>
+                  </div>
+                </div>
+              ) : null}
+
               <Composer
                 busy={!!thread?.busy}
                 onSend={send}
