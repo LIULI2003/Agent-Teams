@@ -18373,3 +18373,50 @@ body[data-ds-dark-theme] .tg-node { background: #20242c; border-color: rgba(255,
 body[data-ds-dark-theme] .tg-node-top b, body[data-ds-dark-theme] .tg-node-title { color: #e6eaf2; }
 body[data-ds-dark-theme] .tg-node::before { background: rgba(255, 255, 255, .16); }
 
+
+/* ============================================================================
+   MEMBER-STATUS (2026-11-11) 成员实时状态 + 最近动作条
+   ========================================================================== */
+.pane-board .mb-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  border: 1px solid rgba(15, 23, 42, .06);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .62);
+}
+.pane-board .mb-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 260px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, .04);
+  font-size: 10.5px;
+  color: var(--subtle);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.pane-board .mb-act b { color: var(--text); font-weight: 600; }
+.pane-board .mb-act i {
+  font-style: normal;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgba(47, 107, 255, .85);
+}
+.pane-board .mb-act.bad { background: rgba(239, 68, 68, .08); }
+.pane-board .mb-act.bad b { color: #b42318; }
+.pane-board .mb-panel-live {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body[data-ds-dark-theme] .pane-board .mb-acts { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.07); }
+body[data-ds-dark-theme] .pane-board .mb-act { background: rgba(255,255,255,.06); }

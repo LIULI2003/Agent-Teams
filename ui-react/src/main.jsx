@@ -499,7 +499,20 @@ function boardStat(cards) {
  * 成员看板：一列一位 AI。
  * 卡片 = 折叠后的逻辑任务（同一件活跨轮次只出现一次） + 未关闭的缺陷单。
  */
-function MemberBoard({ lanes, cardsByName, members, onOpen, edges }) {
+/** 工具名 → 一句人话（成员状态、最近动作共用） */
+const STEP_ACT = {
+  write: '写文件', edit: '改文件', read: '读文件', bash: '跑命令', pwsh: '跑命令',
+  shell: '跑命令', terminal: '跑命令', bash_persistent: '跑命令', glob: '找文件',
+  grep: '搜代码', web_search: '查资料', web_fetch: '读网页', task: '派活',
+  delegate: '派活', delegate_result: '交活',
+};
+function stepText(st) {
+  if (!st) return { act: '', target: '' };
+  const act = STEP_ACT[String(st.name || '')] || String(st.label || st.name || '');
+  return { act, target: String(st.target || '') };
+}
+
+function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps }) {
   const wrapRef = useRef(null);
   const [availW, setAvailW] = useState(0);
   useLayoutEffect(() => {
@@ -514,6 +527,17 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // 每位成员最近一次工具动作：面板头部直接显示"正在干什么"
+  const liveOf = useMemo(() => {
+    const m = new Map();
+    for (const st of steps || []) {
+      const who = String(st?.agent || '');
+      if (!who) continue;
+      m.set(who, st);
+    }
+    return m;
+  }, [steps]);
 
   // 面板里最多两列成员卡：4 个人正好 2×2，任务卡能拿到 ~380px 的宽度
   const cols = availW && availW < 520 ? 1 : (lanes.length > 4 ? 3 : 2);
@@ -542,12 +566,33 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges }) {
           ))}
         </div>
       ) : null}
+      {/* 最近动作：让"AI 在干什么"不只体现在聊天里，看板上也能看到 */}
+      {steps && steps.length ? (
+        <div className="mb-acts">
+          <span className="mb-edges-label">最近动作</span>
+          {steps.slice(-7).reverse().map((x, i) => {
+            const t = stepText(x);
+            return (
+              <span className={"mb-act" + (x.ok === false ? " bad" : "")} key={i} title={t.target}>
+                <b>{x.agent}</b>
+                <span>{t.act || t.target || '动作'}</span>
+                {t.act && t.target ? <i>{t.target}</i> : null}
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
       <div className="mb-grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {lanes.map((name) => {
           const info = (members || []).find((m) => m.name === name) || {};
           const cards = cardsByName.get(name) || [];
           const st = boardStat(cards);
           const pct = cards.length ? Math.round(((st.done + st.run) / cards.length) * 100) : 0;
+          const last = liveOf.get(name);
+          const actName = String(last?.name || '');
+          const actTarget = String(last?.target || '');
+          const stx = stepText(last);
+          const liveAct = stx.act ? stx.act + (stx.target ? '：' + stx.target : '') : '';
           return (
             <section
               className={"mb-panel" + (cards.length ? "" : " idle")}
@@ -560,9 +605,11 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges }) {
                   <b title={name}>{name}</b>
                   <span>{info.role || "成员"}</span>
                 </span>
-                <span className={"mb-panel-live" + (st.run ? " busy" : " done")}>
+                <span className={"mb-panel-live" + (liveAct ? " busy" : st.run ? " busy" : " done")}>
                   <i />
-                  {st.run
+                  {liveAct
+                    ? liveAct
+                    : st.run
                     ? `${st.run} 进行中`
                     : st.wait
                       ? `${st.wait} 待接取`
@@ -1172,6 +1219,7 @@ function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRef
             cardsByName={cardsByName}
             members={list}
             edges={edges}
+            steps={steps}
             onOpen={(t) => setOpenT(t)}
           />
         ) : null}
