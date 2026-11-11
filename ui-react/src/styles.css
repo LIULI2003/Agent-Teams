@@ -18094,3 +18094,38 @@ body[data-ds-dark-theme] .side-tab.on {
 }
 .side .ws-card-sessions { display: flex; flex-direction: column; gap: 1px; }
 .side .ws-card-sessions .ws-side-team { padding-left: 6px !important; }
+
+/* ============================================================================
+   SIDEBAR-WIDE (2026-11-11) 用户要求：侧边栏加宽 + 字体调大
+   ========================================================================== */
+.layout:not(.side-collapsed) { grid-template-columns: 180px minmax(0, 1fr) !important; }
+.side { padding: 10px 9px !important; gap: 9px !important; }
+.side-title { font-size: 13px !important; font-weight: 600; }
+
+/* 页签 */
+.side-tab { height: 27px !important; font-size: 12px !important; }
+
+/* 会话行 */
+.side .talk-row {
+  height: 44px !important;
+  gap: 10px !important;
+  padding: 0 9px !important;
+  font-size: 13.5px !important;
+  border-radius: 11px !important;
+}
+.side .talk-row .avatar { width: 28px !important; height: 28px !important; border-radius: 9px !important; font-size: 12px !important; }
+.side .talk-ava.dark { width: 28px !important; height: 28px !important; border-radius: 9px !important; font-size: 12px !important; }
+
+/* 工作区卡片 */
+.side .ws-card { padding: 8px 9px 8px 7px !important; }
+.side .ws-card-head { height: 30px !important; gap: 6px !important; }
+.side .ws-card-name { font-size: 13px !important; }
+.side .ws-card-path { font-size: 10px !important; }
+.side .ws-card-sessions .ws-side-team {
+  height: 28px !important;
+  font-size: 12.5px !important;
+  padding-left: 8px !important;
+}
+.side .ws-side-team em { font-size: 10px !important; line-height: 16px !important; }
+.side .ws-card-acts .ws-pick { height: 24px !important; font-size: 10.5px !important; }
+.side .ws-empty { font-size: 10.5px !important; }
