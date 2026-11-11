@@ -10875,9 +10875,11 @@ const ptySessions = new Map<string, PtySession>()
  */
 function attachEvents(ws: import('ws').WebSocket, url: URL): void {
   const gidParam = url.searchParams.get('gid') || ''
-  let timer: ReturnType<typeof setInterval> | null = null
-  let seq = 0
-  let lastJson = ''
+  const timers = new Map<string, ReturnType<typeof setInterval>>()
+  const lastJson = new Map<string, string>()
+  const seqs = new Map<string, number>()
+  let term: import('node-pty').IPty | null = null
+
   const beat = setInterval(() => {
     try {
       ws.ping()
@@ -10890,28 +10892,86 @@ function attachEvents(ws: import('ws').WebSocket, url: URL): void {
     try {
       ws.send(JSON.stringify(obj))
     } catch {
-      /* 发送失败等 close 事件收尾 */
+      /* 发送失败等 close 收尾 */
     }
   }
 
-  const stop = () => {
-    if (timer) clearInterval(timer)
-    timer = null
+  const stop = (stream: string) => {
+    const t = timers.get(stream)
+    if (t) clearInterval(t)
+    timers.delete(stream)
   }
 
-  const pushThread = () => {
+  /** 每条流统一：算快照 → 变了才发 → seq 自增 */
+  const pushSnapshot = (stream: string, read: () => unknown) => {
     try {
-      const gid = gidParam || String(currentGroupId({}) || '')
-      if (!gid) return
-      const value = handlers.thread({ groupId: gid })
+      const value = read()
       const json = JSON.stringify(value)
-      if (json === lastJson) return
-      lastJson = json
-      seq += 1
-      send({ type: 'item', stream: 'thread', seq, value })
+      if (json === lastJson.get(stream)) return
+      lastJson.set(stream, json)
+      const seq = (seqs.get(stream) || 0) + 1
+      seqs.set(stream, seq)
+      send({ type: 'item', stream, seq, value })
     } catch (e) {
-      send({ type: 'error', stream: 'thread', code: 'internal', message: String((e as Error)?.message ?? e) })
+      send({ type: 'error', stream, code: 'internal', message: String((e as Error)?.message ?? e) })
     }
+  }
+
+  const gidOf = (msg?: Record<string, unknown>) =>
+    String(msg?.gid ?? '') || gidParam || String(currentGroupId({}) || '')
+
+  const startThread = (gid: string) => {
+    stop('thread')
+    pushSnapshot('thread', () => handlers.thread({ groupId: gid }))
+    timers.set(
+      'thread',
+      setInterval(() => pushSnapshot('thread', () => handlers.thread({ groupId: gid })), 1200),
+    )
+  }
+
+  const startSteps = (gid: string) => {
+    stop('steps')
+    const read = () => {
+      const r = rt(gid)
+      return { busy: Boolean(r.busy), steps: r.steps.slice(-60) }
+    }
+    pushSnapshot('steps', read)
+    timers.set('steps', setInterval(() => pushSnapshot('steps', read), 800))
+  }
+
+  const startPty = async (msg: Record<string, unknown>) => {
+    if (term) return
+    let ptyMod: typeof import('node-pty')
+    try {
+      ptyMod = (await import('node-pty')) as typeof import('node-pty')
+    } catch (e) {
+      send({ type: 'error', stream: 'pty', code: 'pty-unavailable', message: String((e as Error)?.message ?? e) })
+      return
+    }
+    const cwd = String(msg.cwd ?? '') || process.cwd()
+    const shellParam = String(msg.shell ?? '').toLowerCase()
+    const isPs = shellParam === 'powershell' || shellParam === ''
+    const file = isPs ? 'powershell.exe' : shellParam
+    const args = isPs ? ['-NoLogo', '-NoProfile'] : []
+    try {
+      term = ptyMod.spawn(file, args, {
+        name: 'xterm-256color',
+        cols: Number(msg.cols ?? 100) || 100,
+        rows: Number(msg.rows ?? 30) || 30,
+        cwd: existsSync(cwd) ? cwd : process.cwd(),
+        env: { ...process.env, TERM: 'xterm-256color' } as Record<string, string>,
+      })
+    } catch (e) {
+      send({ type: 'error', stream: 'pty', code: 'pty-spawn', message: String((e as Error)?.message ?? e) })
+      return
+    }
+    runTrace(`pty-open(events) ${file} cwd=${cwd}`)
+    term.onData((d) => send({ type: 'item', stream: 'pty', value: { data: d } }))
+    term.onExit(({ exitCode }) => {
+      send({ type: 'item', stream: 'pty', value: { exit: exitCode } })
+      send({ type: 'end', stream: 'pty' })
+      term = null
+    })
   }
 
   ws.on('message', (raw) => {
@@ -10924,33 +10984,78 @@ function attachEvents(ws: import('ws').WebSocket, url: URL): void {
     }
     const type = String(msg.type ?? '')
     const stream = String(msg.stream ?? 'thread')
+
     if (type === 'cancel') {
-      stop()
+      stop(stream)
+      if (stream === 'pty' && term) {
+        try {
+          term.kill()
+        } catch {
+          /* ignore */
+        }
+        term = null
+      }
       send({ type: 'end', stream })
       return
     }
-    if (type !== 'open') return
-    if (stream !== 'thread') {
-      send({ type: 'error', stream, code: 'not-found', message: `未知的流：${stream}` })
+
+    // pty 的数据/尺寸帧：不经过 open
+    if (type === 'item' && stream === 'pty') {
+      try {
+        term?.write(String((msg.value as Record<string, unknown>)?.data ?? ''))
+      } catch {
+        /* ignore */
+      }
       return
     }
-    const from = Number(msg.seq ?? 0)
-    if (Number.isFinite(from) && from > seq) seq = from
-    stop()
-    send({ type: 'ready', stream })
-    pushThread()
-    timer = setInterval(pushThread, 1200)
+    if (type === 'resize' && stream === 'pty') {
+      const cols = Number(msg.cols ?? 0)
+      const rows = Number(msg.rows ?? 0)
+      if (cols > 0 && rows > 0) {
+        try {
+          term?.resize(cols, rows)
+        } catch {
+          /* ignore */
+        }
+      }
+      return
+    }
+
+    if (type !== 'open') return
+    const gid = gidOf(msg)
+    if (stream === 'thread') {
+      send({ type: 'ready', stream })
+      startThread(gid)
+      return
+    }
+    if (stream === 'steps') {
+      send({ type: 'ready', stream })
+      startSteps(gid)
+      return
+    }
+    if (stream === 'pty') {
+      send({ type: 'ready', stream })
+      void startPty(msg)
+      return
+    }
+    send({ type: 'error', stream, code: 'not-found', message: `未知的流：${stream}` })
   })
 
   const done = () => {
-    stop()
+    for (const t of timers.values()) clearInterval(t)
+    timers.clear()
     clearInterval(beat)
+    if (term) {
+      try {
+        term.kill()
+      } catch {
+        /* ignore */
+      }
+      term = null
+    }
   }
   ws.on('close', done)
   ws.on('error', done)
-  ws.on('pong', () => {
-    /* 浏览器自动回 pong；这里只用来确认连接活着 */
-  })
 }
 
 async function attachPty(ws: import('ws').WebSocket, url: URL): Promise<void> {

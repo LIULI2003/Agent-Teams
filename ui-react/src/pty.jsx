@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { Terminal } from "./vendor/xterm/xterm.mjs";
 import { FitAddon } from "./vendor/xterm/addon-fit.mjs";
 import "./vendor/xterm/xterm.css";
+import { connectEvents } from "./bridge.js";
 
 export default function PtyTerminal({ cwd = "", apibase = "", height = 320 }) {
   const boxRef = useRef(null);
@@ -58,69 +59,34 @@ export default function PtyTerminal({ cwd = "", apibase = "", height = 320 }) {
     termRef.current = term;
     fitRef.current = fit;
 
-    // 后端地址：优先用传入的；否则从桥接配置里取（浏览器直连模式的 __AT_BRIDGE__）
-    const base = String(apibase || (window.__AT_BRIDGE__ && window.__AT_BRIDGE__.url) || "");
-    const proto = base.startsWith("https") ? "wss" : "ws";
-    const host = String(base)
-      .replace(/^https?:\/\//, "")
-      .replace(/\/$/, "");
-    const url =
-      `${proto}://${host}/pty?cwd=${encodeURIComponent(cwd || "")}` +
-      `&cols=${term.cols || 100}&rows=${term.rows || 30}`;
-
-    let closed = false;
-    let ws;
-    try {
-      ws = new WebSocket(url);
-    } catch (e) {
-      term.write(`\r\n\x1b[31m无法连接终端：${String(e && e.message ? e.message : e)}\x1b[0m\r\n`);
-      setStatus("连接失败");
-      return () => {};
-    }
-    wsRef.current = ws;
-
-    ws.onopen = () => {
-      setStatus("已连接");
-      try {
-        fit.fit();
-        ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
-      } catch {
-        /* ignore */
-      }
-    };
-    ws.onmessage = (ev) => {
-      const data = typeof ev.data === "string" ? ev.data : "";
-      if (data.startsWith("{") && data.indexOf('"type":"exit"') > 0) {
-        try {
-          const m = JSON.parse(data);
-          setStatus(`进程已退出（code ${m.code}）`);
-          term.write(`\r\n\x1b[90m[进程已退出，code ${m.code}]\x1b[0m\r\n`);
-        } catch {
-          /* ignore */
+    // 终端也走 /events 统一协议（stream: pty），不再单开一条 /pty 连接
+    const conn = connectEvents("", {
+      streams: ["pty"],
+      onOpen: () => {
+        setStatus("已连接");
+        conn.ptyOpen({ cwd, cols: term.cols || 100, rows: term.rows || 30, shell: "powershell" });
+      },
+      onPty: (v) => {
+        if (v && typeof v.data === "string") term.write(v.data);
+        if (v && typeof v.exit === "number") {
+          setStatus(`进程已退出（code ${v.exit}）`);
+          term.write(`\r\n\x1b[90m[进程已退出，code ${v.exit}]\x1b[0m\r\n`);
         }
-        return;
-      }
-      term.write(data);
-    };
-    ws.onerror = () => setStatus("连接异常");
-    ws.onclose = () => {
-      if (!closed) setStatus("已断开");
-    };
-
-    const onData = term.onData((d) => {
-      try {
-        if (ws.readyState === 1) ws.send(d);
-      } catch {
-        /* ignore */
-      }
+      },
+      onPtyEnd: () => setStatus("已断开"),
+      onError: (m) => {
+        term.write(`\r\n\x1b[31m${m.message || m.code}\x1b[0m\r\n`);
+        setStatus("连接失败");
+      },
     });
+    wsRef.current = conn;
+
+    const onData = term.onData((d) => conn.ptyWrite(d));
 
     const ro = new ResizeObserver(() => {
       try {
         fit.fit();
-        if (ws.readyState === 1) {
-          ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
-        }
+        conn.ptyResize(term.cols || 100, term.rows || 30);
       } catch {
         /* ignore */
       }
@@ -128,7 +94,6 @@ export default function PtyTerminal({ cwd = "", apibase = "", height = 320 }) {
     if (boxRef.current) ro.observe(boxRef.current);
 
     return () => {
-      closed = true;
       try {
         ro.disconnect();
       } catch {
@@ -140,7 +105,7 @@ export default function PtyTerminal({ cwd = "", apibase = "", height = 320 }) {
         /* ignore */
       }
       try {
-        ws.close();
+        conn.close();
       } catch {
         /* ignore */
       }

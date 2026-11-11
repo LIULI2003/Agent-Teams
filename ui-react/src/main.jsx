@@ -7583,10 +7583,12 @@ function App() {
   useEffect(() => {
     const gid = sidebar?.current;
     if (!gid) return;
-    const close = connectEvents(gid, (value) => {
-      if (value) setThread(value);
+    const conn = connectEvents(gid, {
+      onThread: (value) => value && setThread(value),
+      onSteps: (value) =>
+        setThread((t) => (t ? { ...t, steps: value.steps || [], busy: Boolean(value.busy) } : t)),
     });
-    return () => close();
+    return () => conn.close();
   }, [sidebar?.current]);
 
   const selectGroup = useCallback(
@@ -7844,19 +7846,11 @@ function App() {
     // 实际上每个成员说完就落库了，这里每 300ms 拉一次 → 谁说完谁先上屏。
     // 工作模式：job 化（Step 3）—— 立刻返回 jobId，进度靠 /events 推送，
     // 不用再把这次请求挂住十几秒。纯聊天仍然同步拿回复。
-    let r;
-    if (!chatOnly) {
-      r = await ask("sendAsync", model ? { text, model, chatOnly: false } : { text, chatOnly: false });
-    } else {
-      const tick = setInterval(() => {
-        pull();
-      }, 300);
-      try {
-        r = await ask("send", model ? { text, model, chatOnly: true } : { text, chatOnly: true });
-      } finally {
-        clearInterval(tick);
-      }
-    }
+    // 聊天与工作都走 job 化：立刻返回，回复靠 /events 推送（2026-11-11）
+    const r = await ask(
+      "sendAsync",
+      model ? { text, model, chatOnly } : { text, chatOnly },
+    );
     if (!r?.data?.ok) return;
     // 卡片模式看不到对话气泡 → 发送后自动切到列表模式
     if (stageMode === "cards") {

@@ -106,19 +106,30 @@ export function ask(cmd, payload = {}, timeout = 8000) {
 }
 
 /**
- * /events WebSocket：一条连接订阅服务端推送（2026-11-11，Step 2）
- * 帧：server → ready / item{stream,seq,value} / error / end；client → open / cancel。
- * 断线按指数退避重连，seq 单调去重。
+ * /events WebSocket（2026-11-11，Step 2/3）
+ * 一条连接承载多条逻辑流：thread / steps / pty。
+ * 帧：server → ready / item{stream,seq,value} / error / end；client → open / item / resize / cancel。
+ * 断线指数退避重连，重连后把所有流重新 open 一遍。
  */
-export function connectEvents(gid, onItem) {
+export function connectEvents(gid, handlers = {}) {
   const base = window.__AT_BRIDGE__;
-  if (!base || !gid) return () => {};
+  const streams = handlers.streams || ["thread", "steps"];
   const wsUrl =
-    String(base.url).replace(/^http/, "ws").replace(/\/$/, "") + "/events?gid=" + encodeURIComponent(gid);
+    (base ? String(base.url).replace(/^http/, "ws").replace(/\/$/, "") : "ws://127.0.0.1:47900") +
+    "/events" +
+    (gid ? "?gid=" + encodeURIComponent(gid) : "");
   let ws = null;
   let closed = false;
   let retry = 0;
-  let seq = 0;
+  const seqs = {};
+
+  const send = (obj) => {
+    try {
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+    } catch {
+      /* ignore */
+    }
+  };
 
   const open = () => {
     if (closed) return;
@@ -129,28 +140,36 @@ export function connectEvents(gid, onItem) {
     }
     ws.onopen = () => {
       retry = 0;
-      try {
-        ws.send(JSON.stringify({ type: "open", stream: "thread", gid, seq }));
-      } catch {
-        /* ignore */
-      }
+      for (const s of streams) send({ type: "open", stream: s, gid, seq: seqs[s] || 0 });
+      if (handlers.onOpen) handlers.onOpen();
     };
     ws.onmessage = (e) => {
+      let m;
       try {
-        const m = JSON.parse(e.data);
-        if (m.type === "item" && m.stream === "thread" && Number(m.seq) > seq) {
-          seq = Number(m.seq);
-          if (m.value) onItem(m.value);
-        }
+        m = JSON.parse(e.data);
       } catch {
-        /* 坏帧忽略 */
+        return;
       }
+      if (m.type === "ready") return;
+      if (m.type === "error") {
+        if (handlers.onError) handlers.onError(m);
+        return;
+      }
+      if (m.type === "end") {
+        if (m.stream === "pty" && handlers.onPtyEnd) handlers.onPtyEnd();
+        return;
+      }
+      if (m.type !== "item") return;
+      const s = m.stream;
+      if (s === "thread" && handlers.onThread && m.value) handlers.onThread(m.value);
+      else if (s === "steps" && handlers.onSteps && m.value) handlers.onSteps(m.value);
+      else if (s === "pty" && handlers.onPty && m.value) handlers.onPty(m.value);
+      if (typeof m.seq === "number") seqs[s] = m.seq;
     };
     ws.onclose = () => {
       if (closed) return;
       retry += 1;
-      const wait = Math.min(15000, 500 * 2 ** Math.min(retry, 5));
-      setTimeout(open, wait);
+      setTimeout(open, Math.min(15000, 500 * 2 ** Math.min(retry, 5)));
     };
     ws.onerror = () => {
       try {
@@ -160,13 +179,32 @@ export function connectEvents(gid, onItem) {
       }
     };
   };
+
   open();
-  return () => {
-    closed = true;
-    try {
-      ws && ws.close();
-    } catch {
-      /* ignore */
-    }
+  return {
+    close() {
+      closed = true;
+      try {
+        ws && ws.close();
+      } catch {
+        /* ignore */
+      }
+    },
+    ptyOpen(opts = {}) {
+      send({
+        type: "open",
+        stream: "pty",
+        cwd: opts.cwd || "",
+        cols: opts.cols || 100,
+        rows: opts.rows || 30,
+        shell: opts.shell || "powershell",
+      });
+    },
+    ptyWrite(data) {
+      send({ type: "item", stream: "pty", value: { data: String(data ?? "") } });
+    },
+    ptyResize(cols, rows) {
+      send({ type: "resize", stream: "pty", cols, rows });
+    },
   };
 }
