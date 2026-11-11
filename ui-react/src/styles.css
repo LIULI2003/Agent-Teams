@@ -17448,3 +17448,50 @@ body[data-ds-dark-theme] .side { border-right-color: var(--line) !important; }
 
 /* 正文列再放宽一档：52vw，封顶 1200（2278 宽时约 1184，左右各空 ~470） */
 :root { --chat-col: clamp(812px, 52vw, 1200px); }
+
+/* ============================================================================
+   NO-TEAM-CARD (2026-11-11)
+   进了一个还没有团队的工作区：不再弹"选团队"的弹窗，直接在页面上给两个动作。
+   ========================================================================== */
+.no-team {
+  max-width: 430px;
+  margin: 24px auto;
+  padding: 16px 18px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  background: var(--card-strong);
+  text-align: center;
+}
+.no-team-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 5px;
+}
+.no-team-sub {
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--subtle);
+}
+.no-team-acts {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 12px;
+}
+.no-team-acts button {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--text);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.no-team-acts button:hover { border-color: rgba(47, 107, 255, .45); color: var(--dsw-alias-state-business-primary); }
+.no-team-acts .no-team-new {
+  border-color: transparent;
+  background: rgba(47, 107, 255, .10);
+  color: var(--dsw-alias-state-business-primary);
+}

@@ -7379,6 +7379,23 @@ function App() {
     ask("select", { groupId: last.id }).then(() => pull());
   }, [sidebar, pull]);
 
+  /**
+   * 工作区还没有团队时的空态卡片（2026-11-11）
+   * 不再一进来就弹"选团队"的弹窗：直接把两个动作摆在页面上。
+   */
+  const noTeamCard = (ws) => (
+    <div className="no-team">
+      <div className="no-team-title">这个工作区还没有团队</div>
+      <div className="no-team-sub">团队 = 一组 AI。给这个工作区建一个团队，就能开始派活。</div>
+      <div className="no-team-acts">
+        <button className="no-team-new" onClick={() => setNewTeamFor(ws || curWs)}>
+          ＋ 新建团队
+        </button>
+        <button onClick={() => pickGroup(ws || curWs)}>加入已有团队</button>
+      </div>
+    </div>
+  );
+
   // 点 AI 行：打开它已有的单聊，没有就用这个 AI 建一个（成员的 name 匹配）
   const openDirect = useCallback(
     async (agent) => {
@@ -7583,9 +7600,7 @@ function App() {
     //   以前这种工作区点进去直接弹"选团队"，取消后就是空屏、还没输入框；
     //   现在能进来，但发消息时给一句明确提示。
     if (sidePage === "home" && !(thread?.members || []).length) {
-      if (await appConfirm("这个工作区还没有团队，先加一个团队才能派活。\n\n现在去「加入团队」？")) {
-        pickGroup(curWs);
-      }
+      await appConfirm("这个工作区还没有团队。\n\n先点「＋ 新建团队」或「加入已有团队」，加好之后再发。");
       return;
     }
     // 工作区 = 真派活；AI / 群聊 = 纯聊天（2026-11-07）
@@ -8163,7 +8178,9 @@ function App() {
                    会出现"外层空状态 + 会话面板空状态"两条提示叠在一起 */
                 <div className="list-wrap">
                   <div className="thread-pane">
-                    {listSel ? (
+                    {sidePage === "home" && !(thread?.members || []).length ? (
+                      noTeamCard(curWs)
+                    ) : listSel ? (
                       <>
                         <div className="thread-head">
                           {/* 群名放最前，后面才是「群成员 + 头像」 */}
@@ -8398,16 +8415,18 @@ function App() {
                         ) : null}
                       </>
                     ) : (
-                      <p className="hint" style={{ padding: 20 }}>
-                        {sidePage === "home"
-                          ? "这个工作区里还没有团队 —— 点输入框上方的工作区标签，再「＋ 加入」"
-                          : sidePage === "ai"
-                            ? "左边选一个 AI 开始对话"
-                            : "群聊页签里还没有群"}
-                      </p>
+                      sidePage === "home" ? (
+                        noTeamCard(curWs)
+                      ) : (
+                        <p className="hint" style={{ padding: 20 }}>
+                          {sidePage === "ai" ? "左边选一个 AI 开始对话" : "群聊页签里还没有群"}
+                        </p>
+                      )
                     )}
                   </div>
                 </div>
+              ) : sidePage === "home" && !(thread?.members || []).length ? (
+                noTeamCard(curWs)
               ) : (
                 cards.map((c) => (
                   <div key={c.id} className="slot">
@@ -8525,11 +8544,12 @@ function App() {
                           title={w.path || w.name}
                           onClick={async () => {
                             if (on) { closeWs(); return; }
-                            // 优先进"有人"的团队；只有空壳团队也进去（能看到空态和输入框，
-                            // 发送时会提示先加团队），一个团队记录都没有才弹"选团队"
+                            // 有人的团队优先；只有空壳团队也进去（能看空态+输入框）
                             const t = liveTeams[0] || teams[0];
                             closeWs();
-                            if (!t) { pickGroup(w); return; }
+                            // 连团队记录都没有：直接开「新建团队」（比弹"选团队"更顺），
+                            // 想复用已有团队时面板里还有「＋ 加入团队」
+                            if (!t) { setSidePage("home"); setNewTeamFor(w); return; }
                             // 先选中再切页签：反过来的话 switchTab 里"清理非绑定会话"的逻辑
                             // 会拿旧会话判断、把刚设的 listSel 又清掉（表现就是只剩空提示）
                             setListSel(t.id);
