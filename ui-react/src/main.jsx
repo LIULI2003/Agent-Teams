@@ -7001,6 +7001,11 @@ function App() {
   // 多会话（2026-11-11）：当前团队的会话列表 + 会话下拉是否展开
   const [sessions, setSessions] = useState([]);
   const [sessPop, setSessPop] = useState(false);
+  // 自动模式 / 目标 / 触发器（2026-11-11）
+  const [auto, setAuto] = useState(null);
+  const [autoPop, setAutoPop] = useState(false);
+  const autoBtnRef = useRef(null);
+  const [autoPos, setAutoPos] = useState({ left: 0, top: 0 });
   // 下拉用 portal 渲染到 body（线程面板里有层叠/裁剪，直接放在头部会被气泡盖住）
   const sessBtnRef = useRef(null);
   const [sessPos, setSessPos] = useState({ left: 0, top: 0 });
@@ -7404,18 +7409,20 @@ function App() {
   }, [menuOpen]);
 
   const pull = useCallback(async () => {
-    const [c, t, g, a, ss] = await Promise.all([
+    const [c, t, g, a, ss, au] = await Promise.all([
       ask("cards"),
       ask("thread"),
       ask("groups"),
       ask("agents"),
       ask("sessions"),
+      ask("autoState"),
     ]);
     if (c?.data) setCards(c.data);
     if (t?.data) setThread(t.data);
     if (g?.data) setSidebar(g.data);
     if (a?.data) setAgentList(a.data);
     if (ss?.data?.items) setSessions(ss.data.items);
+    if (au?.data) setAuto(au.data);
   }, []);
 
   /**
@@ -7937,6 +7944,21 @@ function App() {
       window.removeEventListener("keydown", onKey);
     };
   }, [sessPop]);
+
+  // 自动模式面板：点空白 / Esc 收起
+  useEffect(() => {
+    if (!autoPop) return;
+    const onDown = (e) => {
+      if (!e.target.closest || (!e.target.closest(".auto-pop") && !e.target.closest(".auto-btn"))) setAutoPop(false);
+    };
+    const onKey = (e) => { if (e.key === "Escape") setAutoPop(false); };
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [autoPop]);
   // 工会话归属：后端 groups 数据带 ws（WorkspacePath）时按路径匹配工作区卡片；
   // 匹配不上（含「默认工作区」这种无路径卡）就全部归第一个工作区
   // 只按真实路径归属；路径不在任何卡片里就返回 null（不再一股脑塞进第一张卡）
@@ -8444,6 +8466,21 @@ function App() {
                             {/* 执行中 / 工单 / 工作流程：只在工作区显示（2026-11-07）
                                 AI / 群聊是纯聊天，不显示工单、工作流程、执行中 */}
                             <div className="thread-tools">
+                              {/* 自动模式：一轮结束后自动接着跑（supervisor） */}
+                              <button
+                                ref={autoBtnRef}
+                                className={"thread-clear auto-btn" + (auto?.auto?.enabled ? " on" : "")}
+                                title="自动模式：一轮结束后自动继续，直到做完 / 超预算 / 需要人决策"
+                                onClick={() => {
+                                  const r = autoBtnRef.current?.getBoundingClientRect();
+                                  if (r) setAutoPos({ left: Math.max(8, r.left - 150), top: r.bottom + 8 });
+                                  setAutoPop((v) => !v);
+                                }}
+                              >
+                                <i className={"auto-dot" + (auto?.running ? " live" : "")} aria-hidden="true" />
+                                自动
+                                {auto?.auto?.enabled ? <em>{auto?.auto?.maxRounds}轮</em> : null}
+                              </button>
                               <button
                                 className="thread-clear"
                                 title="清空这个会话的聊天记录（不动记忆与工单）"
@@ -8509,7 +8546,152 @@ function App() {
                                     document.body,
                                   )
                                 : null}
-                              {newSessNote ? <span className="thread-note">{newSessNote}</span> : null}
+                              {autoPop
+                                ? createPortal(
+                                    <div
+                                      className="auto-pop"
+                                      style={{ position: "fixed", left: autoPos.left, top: autoPos.top }}
+                                    >
+                                      <div className="auto-head">
+                                        <b>自动模式</b>
+                                        <button
+                                          className={"auto-switch" + (auto?.auto?.enabled ? " on" : "")}
+                                          role="switch"
+                                          aria-checked={auto?.auto?.enabled ? "true" : "false"}
+                                          onClick={async () => {
+                                            const next = { enabled: !auto?.auto?.enabled };
+                                            const r = await ask("autoSet", { auto: next });
+                                            if (r?.data?.auto) setAuto((a) => ({ ...(a || {}), auto: r.data.auto }));
+                                            await pull();
+                                          }}
+                                        >
+                                          <i />
+                                        </button>
+                                      </div>
+
+                                      <div className="auto-grid">
+                                        <label>
+                                          <span>最多轮数</span>
+                                          <select
+                                            value={auto?.auto?.maxRounds || 5}
+                                            onChange={async (e) => {
+                                              const r = await ask("autoSet", { auto: { maxRounds: Number(e.target.value) } });
+                                              if (r?.data?.auto) setAuto((a) => ({ ...(a || {}), auto: r.data.auto }));
+                                            }}
+                                          >
+                                            {[3, 5, 10, 20].map((n) => (
+                                              <option key={n} value={n}>{n} 轮</option>
+                                            ))}
+                                          </select>
+                                        </label>
+                                        <label>
+                                          <span>预算</span>
+                                          <select
+                                            value={auto?.auto?.budgetTokens || 1200000}
+                                            onChange={async (e) => {
+                                              const r = await ask("autoSet", { auto: { budgetTokens: Number(e.target.value) } });
+                                              if (r?.data?.auto) setAuto((a) => ({ ...(a || {}), auto: r.data.auto }));
+                                            }}
+                                          >
+                                            <option value={600000}>60 万 token</option>
+                                            <option value={1200000}>120 万</option>
+                                            <option value={3000000}>300 万</option>
+                                          </select>
+                                        </label>
+                                      </div>
+
+                                      <div className="auto-sec">目标</div>
+                                      <textarea
+                                        className="auto-input"
+                                        rows={2}
+                                        placeholder="这个团队要做成什么（自动模式用它判断要不要继续）"
+                                        defaultValue={auto?.goal?.objective || ""}
+                                        onBlur={async (e) => {
+                                          const v = e.target.value.trim();
+                                          if (v === (auto?.goal?.objective || "")) return;
+                                          await ask("goalSet", { objective: v });
+                                          await pull();
+                                        }}
+                                      />
+                                      <div className="auto-sec">验收标准</div>
+                                      <textarea
+                                        className="auto-input"
+                                        rows={2}
+                                        placeholder="怎样算做完（例：npm run build 通过、页面能打开）"
+                                        defaultValue={auto?.goal?.acceptance || ""}
+                                        onBlur={async (e) => {
+                                          const v = e.target.value.trim();
+                                          if (v === (auto?.goal?.acceptance || "")) return;
+                                          await ask("goalSet", { acceptance: v });
+                                          await pull();
+                                        }}
+                                      />
+
+                                      <div className="auto-run">
+                                        <span className={"auto-dot" + (auto?.running ? " live" : "")} />
+                                        <span>
+                                          {auto?.running
+                                            ? "自动进行中"
+                                            : auto?.busy
+                                              ? "这一轮在跑"
+                                              : auto?.auto?.enabled
+                                                ? "待命"
+                                                : "已关闭"}
+                                        </span>
+                                        <em>
+                                          {auto?.done ?? 0}/{auto?.total ?? 0} 任务
+                                          {auto?.stopReason ? ` · ${auto.stopReason}` : ""}
+                                        </em>
+                                        {auto?.running ? (
+                                          <button
+                                            className="auto-stop"
+                                            onClick={async () => {
+                                              await ask("autoStop", {});
+                                              await pull();
+                                            }}
+                                          >
+                                            停止
+                                          </button>
+                                        ) : null}
+                                      </div>
+
+                                      <div className="auto-sec">定时触发</div>
+                                      <div className="auto-trig">
+                                        {(auto?.triggers || []).map((t) => (
+                                          <div className="auto-trig-row" key={t.id}>
+                                            <b>{t.kind === "daily" ? `每天 ${t.spec}` : `每 ${t.spec} 分钟`}</b>
+                                            <span title={t.text}>{t.text}</span>
+                                            <button
+                                              onClick={async () => {
+                                                await ask("triggerDel", { id: t.id });
+                                                await pull();
+                                              }}
+                                              title="删除这条定时"
+                                            >
+                                              ✕
+                                            </button>
+                                          </div>
+                                        ))}
+                                        <div className="auto-trig-add">
+                                          <input
+                                            className="auto-input"
+                                            placeholder="到点要发的话（例：继续把没做完的做完）"
+                                            onKeyDown={async (e) => {
+                                              if (e.key !== "Enter") return;
+                                              const text = e.currentTarget.value.trim();
+                                              if (!text) return;
+                                              e.currentTarget.value = "";
+                                              await ask("triggerAdd", { kind: "interval", spec: "60", text });
+                                              await pull();
+                                            }}
+                                          />
+                                          <span>回车 = 每小时一次</span>
+                                        </div>
+                                      </div>
+                                    </div>,
+                                    document.body,
+                                  )
+                                : null}
                               {sidePage === "home" && (
                               <MiniDock
                                 thread={thread}

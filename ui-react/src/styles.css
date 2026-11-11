@@ -18180,3 +18180,116 @@ body[data-ds-dark-theme] .side .ws-card-acts .ws-pick.del {
   border-color: rgba(255, 120, 110, .28) !important;
   background: rgba(255, 120, 110, .08) !important;
 }
+
+/* ============================================================================
+   AUTO (2026-11-11) 自动模式：标题栏按钮 + 面板（开关 / 目标 / 验收 / 定时）
+   ========================================================================== */
+.thread-clear.auto-btn { display: inline-flex; align-items: center; gap: 6px; }
+.thread-clear.auto-btn em {
+  font-style: normal;
+  font-size: 9.5px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(47, 107, 255, .10);
+  color: #2f6bff;
+}
+.thread-clear.auto-btn.on { border-color: rgba(47, 107, 255, .35); color: #2f6bff; }
+.auto-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #94a3b8;
+  flex: none;
+}
+.auto-dot.live { background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, .16); animation: auto-pulse 1.6s ease-in-out infinite; }
+@keyframes auto-pulse { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
+
+.auto-pop {
+  width: 340px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 20px 48px -24px rgba(16, 24, 40, .55), 0 2px 8px rgba(16, 24, 40, .06);
+  z-index: 130;
+  font-size: 11.5px;
+}
+.auto-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.auto-head b { font-size: 12.5px; font-weight: 650; color: var(--text); }
+.auto-switch {
+  width: 34px; height: 20px;
+  border: 0; border-radius: 999px;
+  background: rgba(15, 23, 42, .14);
+  position: relative; cursor: pointer;
+  transition: background 160ms ease;
+}
+.auto-switch i {
+  position: absolute; left: 2px; top: 2px;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .25);
+  transition: transform 160ms var(--ease);
+}
+.auto-switch.on { background: #2f6bff; }
+.auto-switch.on i { transform: translateX(14px); }
+
+.auto-grid { display: flex; gap: 8px; margin-bottom: 10px; }
+.auto-grid label { flex: 1 1 0; display: flex; flex-direction: column; gap: 4px; }
+.auto-grid label span { font-size: 10px; color: var(--subtle); }
+.auto-grid select {
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 11px;
+  padding: 0 6px;
+}
+.auto-sec { margin: 10px 0 4px; font-size: 10px; font-weight: 600; color: var(--subtle); letter-spacing: .02em; }
+.auto-input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 11.5px;
+  line-height: 1.5;
+  padding: 6px 8px;
+  resize: vertical;
+  font-family: inherit;
+}
+.auto-input:focus { outline: none; border-color: rgba(47, 107, 255, .45); }
+.auto-run {
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 10px; padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 11px; color: var(--text);
+}
+.auto-run em { font-style: normal; color: var(--subtle); font-size: 10px; }
+.auto-stop {
+  margin-left: auto;
+  height: 22px; padding: 0 9px;
+  border: 1px solid rgba(180, 35, 24, .25);
+  border-radius: 6px;
+  background: rgba(180, 35, 24, .05);
+  color: #b42318;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.auto-trig { display: flex; flex-direction: column; gap: 5px; }
+.auto-trig-row {
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: var(--inner);
+  font-size: 10.5px;
+}
+.auto-trig-row b { flex: none; font-weight: 600; color: var(--text); }
+.auto-trig-row span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--subtle); }
+.auto-trig-row button { border: 0; background: transparent; color: var(--subtle); cursor: pointer; padding: 0 2px; }
+.auto-trig-row button:hover { color: #b42318; }
+.auto-trig-add { display: flex; flex-direction: column; gap: 3px; }
+.auto-trig-add span { font-size: 9.5px; color: var(--subtle); }
+
+body[data-ds-dark-theme] .auto-pop { background: #1a1d24; border-color: rgba(255,255,255,.08); }
+body[data-ds-dark-theme] .auto-switch { background: rgba(255,255,255,.16); }
+body[data-ds-dark-theme] .auto-input, body[data-ds-dark-theme] .auto-grid select { background: #20242c; border-color: rgba(255,255,255,.08); color: #e6eaf2; }

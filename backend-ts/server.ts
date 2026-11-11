@@ -59,6 +59,21 @@ import {
   openRun,
   type LedgerTask,
 } from './runledger.ts'
+import {
+  addTrigger,
+  ensureAutoSchema,
+  listAutoGroupIds,
+  listTriggers,
+  markRunAuto,
+  markRunStop,
+  parseAuto,
+  parseGoal,
+  removeTrigger,
+  touchTrigger,
+  triggerDue,
+  type AutoConfig,
+  type GoalState,
+} from './auto.ts'
 import { TICKET_STATES, ticketStatusOk } from './ticketflow.ts'
 import { normalizeDeps, planTasks, serializeSameOwner } from './taskplan.ts'
 import {
@@ -208,6 +223,40 @@ function setSetting(key: string, value: string): void {
     `INSERT INTO settings (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
   ).run(key, value)
+}
+
+// ───────────────────── 自动模式 / 团队目标 / 定时触发（2026-11-11） ─────────────────────
+//
+// 这一层只做"读写 + 规范化"。真正的循环在 supervise()，触发在 startTriggerLoop()。
+
+function autoCfg(gid: string): AutoConfig {
+  return parseAuto(setting(`auto.${gid}`))
+}
+
+function autoSet(gid: string, patch: Partial<AutoConfig>): AutoConfig {
+  const next: AutoConfig = { ...autoCfg(gid), ...patch }
+  next.enabled = Boolean(next.enabled)
+  next.maxRounds = Math.max(1, Math.min(50, Math.round(Number(next.maxRounds) || 5)))
+  next.budgetTokens = Math.max(10_000, Math.min(50_000_000, Math.round(Number(next.budgetTokens) || 1_200_000)))
+  setSetting(`auto.${gid}`, JSON.stringify(next))
+  return next
+}
+
+function goalOf(gid: string): GoalState {
+  return parseGoal(setting(`goal.${gid}`))
+}
+
+function goalSet(gid: string, patch: Partial<GoalState>): GoalState {
+  const next: GoalState = { ...goalOf(gid), ...patch, updatedAt: new Date().toISOString() }
+  next.objective = String(next.objective ?? '').slice(0, 4000)
+  next.acceptance = String(next.acceptance ?? '').slice(0, 4000)
+  next.note = String(next.note ?? '').slice(0, 1000)
+  setSetting(`goal.${gid}`, JSON.stringify(next))
+  return next
+}
+
+function triggerRows(gid: string) {
+  return db ? listTriggers(db as never, gid) : []
 }
 
 // ───────────────────────── 离线授权（机器码 + RSA 验签） ─────────────────────────
@@ -2049,7 +2098,7 @@ async function runMode(params: {
     // 它只能凭空猜（实测思考 3547 字，全是在推演 try-catch、NPE），最后什么也没修。
     // 现在：识别出这是报错 → 先让它用 read 定位根因（只读、最多 8 步），
     // 诊断结论再接进规划提示，它照着根因派活。
-    const userText0 = String((body as Record<string, unknown>).text ?? '')
+    const userText0 = String(text ?? '')
     let diagBrief = ''
     if (looksLikeBugReport(userText0)) {
       try {
@@ -6611,7 +6660,15 @@ const handlers: Record<string, Handler> = {
     r.steps = []
     r.streams.clear()
 
-    insertMessage(gid, 1, null, null, text)
+    // 自动续跑 / 定时触发的轮次：以负责人身份说明来源，不冒充用户发言
+    if (body.__auto || body.__trigger) {
+      const why = body.__trigger
+        ? `定时任务到点，我开始这一轮：${text.slice(0, 80)}`
+        : `自动继续（第 ${Number(body.__autoRound) || 1} 轮）：接着把没做完的任务做完。`
+      insertMessage(gid, 2, null, hostNameOf(gid), why)
+    } else {
+      insertMessage(gid, 1, null, null, text)
+    }
 
     const workspace = workspaceFor(gid, group.workspace_path)
   // 工作区换了/被清空 → 换会话，别让模型拿旧记忆干活
@@ -6696,6 +6753,8 @@ const handlers: Record<string, Handler> = {
         // 干活要工具事件（steps），走 headless；聊天走常驻通道
         channel: group.kind === 'work' ? 'headless' : 'sdk',
       })
+      // 用户手动这一轮跑完了：开着自动模式就把后续轮次接上（不阻塞本次响应）
+      if (group.kind === 'work' && !body.__auto) void supervise(gid)
       return { ok: true, replies: out.replies, mode: out.mode, dispatched: out.dispatched ?? [] }
     } finally {
       r.busy = false
@@ -6704,6 +6763,94 @@ const handlers: Record<string, Handler> = {
   },
 
   tickets: (body) => ({ gid: currentGroupId(body), items: listTickets(currentGroupId(body)) }),
+
+  // ── 自动模式 / 目标 / 触发器（2026-11-11） ──
+  autoGet: (body) => {
+    const gid = currentGroupId(body)
+    return { gid, auto: autoCfg(gid), goal: goalOf(gid), triggers: triggerRows(gid) }
+  },
+
+  autoSet: (body) => {
+    const gid = currentGroupId(body)
+    const patch = (body.auto ?? body.patch ?? {}) as Partial<AutoConfig>
+    const next = autoSet(gid, patch)
+    auditLog('autoSet', `${gid} enabled=${next.enabled} rounds=${next.maxRounds} budget=${next.budgetTokens}`)
+    // 打开开关时如果账本里还有没做完的，立刻接上
+    if (next.enabled) void supervise(gid)
+    return { ok: true, auto: next, goal: goalOf(gid) }
+  },
+
+  goalSet: (body) => {
+    const gid = currentGroupId(body)
+    const next = goalSet(gid, {
+      objective: body.objective === undefined ? undefined : String(body.objective ?? ''),
+      acceptance: body.acceptance === undefined ? undefined : String(body.acceptance ?? ''),
+      status: body.status === undefined ? undefined : (String(body.status) as GoalState['status']),
+      note: body.note === undefined ? undefined : String(body.note ?? ''),
+    } as Partial<GoalState>)
+    return { ok: true, goal: next }
+  },
+
+  autoStop: (body) => {
+    const gid = currentGroupId(body)
+    AUTO_STOP.add(gid)
+    auditLog('autoStop', gid)
+    return { ok: true, gid }
+  },
+
+  /** 界面用：这一组现在的自动状态（轮次 / 进度 / 为什么停） */
+  autoState: (body) => {
+    const gid = currentGroupId(body)
+    const latest = findLatestRun(db as never, gid)
+    const pending = findUnfinishedRun(db as never, gid)
+    const run = pending ?? latest
+    const total = run ? run.tasks.length : 0
+    const done = run ? run.tasks.filter((t) => t.done).length : 0
+    let stopReason = ''
+    try {
+      const row = db
+        .prepare('SELECT stop_reason, round, auto FROM work_runs WHERE id=?1')
+        .get(run?.runId ?? '') as { stop_reason?: string; round?: number; auto?: number } | undefined
+      stopReason = String(row?.stop_reason ?? '')
+    } catch {
+      /* 老库没列 */
+    }
+    return {
+      gid,
+      auto: autoCfg(gid),
+      goal: goalOf(gid),
+      running: SUPERVISING.has(gid),
+      busy: Boolean(rt(gid).busy),
+      runId: run?.runId ?? '',
+      round: Number(run?.tasks?.length ? 0 : 0),
+      total,
+      done,
+      spend: RUN_SPEND.get(gid) ?? 0,
+      stopReason,
+    }
+  },
+
+  triggers: (body) => ({ gid: currentGroupId(body), items: triggerRows(currentGroupId(body)) }),
+
+  triggerAdd: (body) => {
+    if (!db) throw new Error('数据库不可用')
+    const gid = currentGroupId(body)
+    const kind = String(body.kind ?? 'interval') === 'daily' ? 'daily' : 'interval'
+    const spec = String(body.spec ?? (kind === 'daily' ? '09:00' : '30')).trim()
+    const text = String(body.text ?? '').trim()
+    if (!text) throw new Error('触发时要发的话不能为空')
+    const id = addTrigger(db as never, gid, kind, spec, text)
+    auditLog('triggerAdd', `${gid} ${kind}:${spec}`)
+    return { ok: true, id, items: triggerRows(gid) }
+  },
+
+  triggerDel: (body) => {
+    if (!db) throw new Error('数据库不可用')
+    const id = String(body.id ?? '')
+    if (!id) throw new Error('id 为空')
+    removeTrigger(db as never, id)
+    return { ok: true, items: triggerRows(currentGroupId(body)) }
+  },
 
   /**
    * 我是谁 / 我是不是负责人（MCP 启动时问，用于按角色过滤工具）
@@ -10234,6 +10381,240 @@ const handlers: Record<string, Handler> = {
   },
 }
 
+// ─────────────────────────── 自动循环（supervisor） ───────────────────────────
+//
+// 借鉴 LangGraph 的 supervisor + Temporal 的"可恢复执行"，但只用现有账本：
+//   · 一轮结束 → 看账本里还有没有未完成任务
+//   · 有 → 自动发一轮「继续」（走和用户消息完全相同的 runMode 链路）
+//   · 没有 → 对照目标/验收判定一次，达标就停，不达标就告诉人缺什么
+//   · 任何时刻都可以被 autoStop 打断
+//
+// 幂等：同一组同时只允许一个 supervisor（SUPERVISING），
+//      重启后由 resumeAutoRuns() 从账本恢复，已经 done 的任务不会重跑。
+
+const SUPERVISING = new Set<string>()
+const AUTO_STOP = new Set<string>()
+
+function autoSay(gid: string, text: string, hostName = ''): void {
+  try {
+    insertMessage(gid, 2, null, hostName || '负责人', text)
+  } catch {
+    /* 插不进去不影响循环 */
+  }
+}
+
+function hostNameOf(gid: string): string {
+  if (!db) return '负责人'
+  try {
+    const row = db
+      .prepare('SELECT a.name AS n FROM groups g LEFT JOIN agents a ON a.id=g.host_agent_id WHERE g.id=?1')
+      .get(gid) as { n?: string } | undefined
+    return String(row?.n ?? '') || '负责人'
+  } catch {
+    return '负责人'
+  }
+}
+
+/**
+ * 对照目标与验收标准判定"这一轮算不算做完了"。
+ * 只用一次很短的负责人调用；拿不到结论时按"未达标"处理（宁可停，不要瞎跑）。
+ */
+async function judgeGoal(gid: string, goal: GoalState): Promise<{ done: boolean; note: string }> {
+  if (!db) return { done: false, note: '' }
+  try {
+    const host = db
+      .prepare(
+        `SELECT a.id AS id, a.name AS name, a.model AS model, a.base_url AS baseUrl, a.api_key AS apiKey,
+                COALESCE(a.thinking,'low') AS thinking, COALESCE(a.context_window,131072) AS contextWindow
+           FROM groups g JOIN agents a ON a.id=g.host_agent_id WHERE g.id=?1`,
+      )
+      .get(gid) as
+      | {
+          id: string
+          name: string
+          model: string
+          baseUrl: string
+          apiKey: string
+          thinking: string
+          contextWindow: number
+        }
+      | undefined
+    if (!host) return { done: false, note: '没有负责人，无法判定' }
+    const keys = await agentKeys([host], host.apiKey)
+    const ledger = findLatestRun(db as never, gid)
+    const doneList = (ledger?.tasks || []).filter((t) => t.done).map((t) => `· ${t.who}：${t.task}`)
+    const leftList = (ledger?.tasks || []).filter((t) => !t.done).map((t) => `· ${t.who}：${t.task}`)
+    const group = db.prepare('SELECT workspace_path AS ws FROM groups WHERE id=?1').get(gid) as
+      | { ws?: string }
+      | undefined
+    const workspace = workspaceFor(gid, group?.ws || '')
+    const prompt =
+      `你是团队负责人。请对照"目标 / 验收标准"判断这一轮是否已经做完。\n\n` +
+      `目标：${goal.objective || '（没写）'}\n` +
+      `验收标准：${goal.acceptance || '（没写，按目标是否达成来判断）'}\n\n` +
+      `已完成：\n${doneList.join('\n') || '（无）'}\n\n` +
+      `未完成：\n${leftList.join('\n') || '（无）'}\n\n` +
+      `只输出一行 JSON：{"done":true|false,"missing":"还缺什么（20 字以内；done=true 时留空）"}\n` +
+      `不要输出任何解释、不要用代码块。`
+    const res = await callMember(
+      gid,
+      workspace,
+      resolvedPerm(gid),
+      {
+        id: host.id,
+        name: host.name,
+        model: host.model,
+        baseUrl: host.baseUrl,
+        apiKey: keys.get(host.id) ?? host.apiKey,
+        thinking: host.thinking,
+        contextWindow: Number(host.contextWindow) || 131072,
+      },
+      prompt,
+      600,
+      'sdk',
+      true,
+      false,
+      false,
+    )
+    const text = String(res.text ?? '')
+    const m = /\{[\s\S]*\}/.exec(text)
+    if (!m) return { done: false, note: '判定没有返回可用结论' }
+    const obj = JSON.parse(m[0]) as { done?: boolean; missing?: string }
+    return { done: obj.done === true, note: String(obj.missing ?? '').slice(0, 120) }
+  } catch (e) {
+    return { done: false, note: `判定失败：${String((e as Error)?.message ?? e).slice(0, 80)}` }
+  }
+}
+
+/** 自动接着跑：一轮一轮直到做完 / 停 / 超预算 / 到轮数上限 */
+async function supervise(gid: string): Promise<void> {
+  if (!db || !gid) return
+  if (SUPERVISING.has(gid)) return
+  const cfg0 = autoCfg(gid)
+  if (!cfg0.enabled) return
+  SUPERVISING.add(gid)
+  AUTO_STOP.delete(gid)
+  let spent = 0
+  let round = 0
+  let noProgress = 0
+  const hostName = hostNameOf(gid)
+  try {
+    for (;;) {
+      const cfg = autoCfg(gid)
+      if (!cfg.enabled) break
+      if (AUTO_STOP.has(gid)) {
+        autoSay(gid, '已按你的要求停下。要继续就说「继续」。', hostName)
+        markRunStop(db as never, findLatestRun(db as never, gid)?.runId ?? '', '用户停止')
+        break
+      }
+      const pending = findUnfinishedRun(db as never, gid)
+      if (!pending) {
+        // 账本里没有未完成任务：看目标是否达标
+        const goal = goalOf(gid)
+        if (!goal.objective) {
+          if (round > 0) autoSay(gid, `自动模式结束：账本里的任务都做完了（共自动跑了 ${round} 轮）。`, hostName)
+          break
+        }
+        const verdict = await judgeGoal(gid, goal)
+        if (verdict.done) {
+          goalSet(gid, { status: 'done', note: '' })
+          autoSay(gid, `目标已达成，自动模式结束（共 ${round} 轮）。`, hostName)
+        } else {
+          goalSet(gid, { status: 'stopped', note: verdict.note })
+          autoSay(
+            gid,
+            `任务都做完了，但对照验收标准还差：${verdict.note || '（说不清，建议人工看一遍）'}。自动模式停在这里，补一句需求我就继续。`,
+            hostName,
+          )
+        }
+        break
+      }
+      if (round >= cfg.maxRounds) {
+        autoSay(gid, `自动模式到达轮数上限（${cfg.maxRounds} 轮），先停。说「继续」可以再跑。`, hostName)
+        markRunStop(db as never, pending.runId, `到达轮数上限 ${cfg.maxRounds}`)
+        break
+      }
+      if (spent >= cfg.budgetTokens) {
+        autoSay(gid, `自动模式到达预算上限（约 ${Math.round(spent / 1000)}k tokens），先停。`, hostName)
+        markRunStop(db as never, pending.runId, '到达预算上限')
+        break
+      }
+      round++
+      const beforeDone = pending.tasks.filter((t) => t.done).length
+      try {
+        await handlers.send({ groupId: gid, text: '继续', __auto: true, __autoRound: round })
+      } catch (e) {
+        autoSay(gid, `自动续跑失败：${String((e as Error)?.message ?? e).slice(0, 160)}`, hostName)
+        break
+      }
+      spent += RUN_SPEND.get(gid) ?? 0
+      const after = findUnfinishedRun(db as never, gid) ?? loadRun(db as never, pending.runId)
+      const afterDone = after ? after.tasks.filter((t) => t.done).length : beforeDone
+      if (afterDone <= beforeDone) noProgress++
+      else noProgress = 0
+      if (noProgress >= 2) {
+        autoSay(gid, '连续两轮没有新进展，自动模式先停（可能需要人看一下卡在哪）。', hostName)
+        markRunStop(db as never, pending.runId, '连续两轮无进展')
+        break
+      }
+    }
+  } catch (e) {
+    autoSay(gid, `自动模式异常中止：${String((e as Error)?.message ?? e).slice(0, 160)}`, hostName)
+  } finally {
+    SUPERVISING.delete(gid)
+  }
+}
+
+/** 定时触发：每 30 秒扫一次，到点就把触发器里那句话发给团队 */
+function startTriggerLoop(): void {
+  setInterval(() => {
+    if (!db) return
+    try {
+      const rows = db
+        .prepare("SELECT id,gid,kind,spec,text,enabled,last_at,created_at FROM team_triggers WHERE enabled=1")
+        .all() as Array<Record<string, unknown>>
+      const now = new Date()
+      for (const r of rows) {
+        const t = {
+          id: String(r.id ?? ''),
+          gid: String(r.gid ?? ''),
+          kind: String(r.kind ?? 'interval') === 'daily' ? ('daily' as const) : ('interval' as const),
+          spec: String(r.spec ?? ''),
+          text: String(r.text ?? ''),
+          enabled: Number(r.enabled ?? 1) === 1,
+          lastAt: String(r.last_at ?? ''),
+          createdAt: String(r.created_at ?? ''),
+        }
+        if (!t.gid || !t.text) continue
+        if (!triggerDue(t, now)) continue
+        if (rt(t.gid).busy) continue
+        touchTrigger(db as never, t.id)
+        autoSay(t.gid, `定时任务触发：${t.text}`, hostNameOf(t.gid))
+        void handlers.send({ groupId: t.gid, text: t.text, __trigger: true })
+      }
+    } catch (e) {
+      console.warn('[trigger] 扫描失败：', String(e))
+    }
+  }, 30_000)
+}
+
+/** 重启后把"开着自动模式、还有未完成任务"的组接上 */
+function resumeAutoRuns(): void {
+  if (!db) return
+  try {
+    const gids = listAutoGroupIds(db as never, (k) => setting(k) ?? '')
+    for (const gid of gids) {
+      setTimeout(() => {
+        autoSay(gid, '应用重开过，我从账本里接着上次没做完的继续。', hostNameOf(gid))
+        void supervise(gid)
+      }, 5000)
+    }
+    if (gids.length) console.log(`[auto] 重启后待续跑：${gids.join(', ')}`)
+  } catch {
+    /* 恢复失败不影响启动 */
+  }
+}
+
 // ─────────────────────────── HTTP ───────────────────────────
 
 async function readBody(req: IncomingMessage): Promise<string> {
@@ -10544,6 +10925,14 @@ server.listen(PORT, '127.0.0.1', () => {
       ensureLedgerTables(db as never)
     } catch (e) {
       console.warn('[ts-backend] 运行账本建表失败：', String(e))
+    }
+    // 自动模式 / 触发器：补列 + 建表，然后把上次没跑完的自动轮次接上
+    try {
+      ensureAutoSchema(db as never)
+      startTriggerLoop()
+      resumeAutoRuns()
+    } catch (e) {
+      console.warn('[ts-backend] 自动模式初始化失败：', String(e))
     }
   }
   // 巡检：默认 25 秒没有实质进展就判定卡死，打断并记录事件
