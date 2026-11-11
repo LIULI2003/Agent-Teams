@@ -13,6 +13,13 @@ import "./styles.css";
 // 侧边栏标题随页签切换
 const SIDE_TITLES = { home: "工作区", ai: "会话", chat: "会话" };
 
+/** 权限模式 → 输入框下方那枚标签的文案 */
+const PERM_LABEL = {
+  "danger-full-access": "允许完全访问",
+  "workspace-write": "仅工作区可写",
+  "read-only": "只读",
+};
+
 const FALLBACK = [
   { id: "a1", name: "deepseek", role: "推理 / 架构", status: "待命", output: "", color: "#6E8BFF" },
   { id: "a2", name: "kimi", role: "长文档 / 检索", status: "待命", output: "", color: "#111827" },
@@ -6903,8 +6910,18 @@ function App() {
   const [zoom, setZoom] = useState(null);
   // 侧边栏收起 / 展开（左上角那枚按钮，替代原来的「看板」入口）
   const [sideOpen, setSideOpen] = useState(true);
-  // 输入框上方那枚「工作区」小胶囊：点开向上弹出工作区 / 团队
+  // 输入框下面那行：工作空间 / 权限（点开向上弹出）
   const [wsPop, setWsPop] = useState(false);
+  const [wsClosing, setWsClosing] = useState(false);
+  const [permPop, setPermPop] = useState(false);
+  // 先播 140ms 的收起动画，再卸载（否则弹层是"瞬间消失"的）
+  const closeWs = useCallback(() => {
+    setWsClosing(true);
+    window.setTimeout(() => {
+      setWsPop(false);
+      setWsClosing(false);
+    }, 140);
+  }, []);
   const [filesRev, setFilesRev] = useState(0);
 
   // ★ 跑任务期间持续刷新文件树（2026-11-07 用户反馈"文件夹比代码慢"）
@@ -7627,20 +7644,34 @@ function App() {
     () => workspaces.filter((w) => !curWs || w.id !== curWs.id),
     [workspaces, curWs],
   );
-  // 点空白处 / 按 Esc 收起胶囊弹层
+  // 当前会话的权限模式（danger-full-access / workspace-write / read-only）
+  const perm = thread?.permission || (thread?.sandbox ? "workspace-write" : "danger-full-access");
+  // 点空白处 / 按 Esc 收起弹层
   useEffect(() => {
-    if (!wsPop) return;
+    if (!wsPop && !permPop) return;
     const onDown = (e) => {
-      if (!e.target.closest || (!e.target.closest(".ws-bar") && !e.target.closest(".ws-pop"))) setWsPop(false);
+      if (!e.target.closest) return;
+      if (
+        !e.target.closest(".comp-foot") &&
+        !e.target.closest(".ws-pop") &&
+        !e.target.closest(".perm-pop")
+      ) {
+        closeWs();
+        setPermPop(false);
+      }
     };
-    const onKey = (e) => { if (e.key === "Escape") setWsPop(false); };
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      closeWs();
+      setPermPop(false);
+    };
     document.addEventListener("mousedown", onDown);
     window.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("mousedown", onDown);
       window.removeEventListener("keydown", onKey);
     };
-  }, [wsPop]);
+  }, [wsPop, permPop, closeWs]);
   // 工会话归属：后端 groups 数据带 ws（WorkspacePath）时按路径匹配工作区卡片；
   // 匹配不上（含「默认工作区」这种无路径卡）就全部归第一个工作区
   // 只按真实路径归属；路径不在任何卡片里就返回 null（不再一股脑塞进第一张卡）
@@ -7817,7 +7848,7 @@ function App() {
                   <polyline points="16 9.5 13 12 16 14.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>
-              <span className="side-title" key={sidePage}>{SIDE_TITLES[sidePage]}</span>
+              <span className="side-title">会话</span>
             </div>
             {sidePage === "home" ? (
               <button className="mini" onClick={addWorkspace} title="新建工作区">＋</button>
@@ -7826,102 +7857,7 @@ function App() {
             )}
           </div>
 
-          {/* 侧边栏两页：工作区 / 会话（单聊 + 群聊合并） */}
-          <div className="ws-tabs" role="tablist">
-            <button
-              className={"ws-tab" + (sidePage === "home" ? " on" : "")}
-              onClick={() => switchTab("home")}
-            >
-              工作区
-            </button>
-            <button
-              className={"ws-tab" + (sidePage !== "home" ? " on" : "")}
-              onClick={() => switchTab(sidePage === "home" ? "ai" : sidePage)}
-            >
-              会话
-            </button>
-          </div>
-
-          
-          {sidePage === "home" ? (
-            <>
-              {/* 工作区主页：工作区卡片（初始长条形，点击向下展开为完整大卡片，内嵌该工作区的会话） */}
-              <div className="ws-cards">
-              {workspaces.map((w) => {
-                const kids = workChats.filter((g) => g.kind === "work" && wsIdOf(g) === w.id);
-                return (
-                <div key={w.id} className={"ws-card" + (openWs === w.id ? " open" : "")}>
-                  <button
-                    className="ws-card-head"
-                    onClick={() => setOpenWs(openWs === w.id ? null : w.id)}
-                    title={w.name}
-                  >
-                    <svg className={"ws-caret" + (openWs === w.id ? " open" : "")} width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-                      <path d="M3 1.5 6.5 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-                      <path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.6 3.9a1 1 0 0 0-.8-.4H2.5a1 1 0 0 0-1 1z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-                    </svg>
-                    <span className="ws-card-name">{w.name}</span>
-                    <span className="ws-card-count">{kids.length} 项</span>
-                  </button>
-                  <div className="ws-card-kids">
-                    <div className="ws-card-clip">
-                      <div className="ws-card-inner">
-                        {w.path ? <div className="ws-card-path" title={w.path}>{w.path}</div> : null}
-                        {/* 按钮行（换位）：删除工作区在左、选择群聊（小号胶囊）在右 */}
-                        <div className="ws-card-acts">
-                          <button
-                            className="ws-pick sm del"
-                            onClick={async () => {
-                              const p = String(w.path || "").toLowerCase();
-                              const teams = workChats.filter(
-                                (g) => (g.members || 0) > 0 && String(g.ws || "").toLowerCase() === p
-                              );
-                              const n = teams.length;
-                              const msg =
-                                `把工作区「${w.name}」从列表里移除？\n\n` +
-                                `该工作区下的 ${n} 个团队会保留（只是解绑），` +
-                                `仍可在「团队」面板里看到并重新加入工作区。\n` +
-                                `消息与记忆不会丢失；磁盘上的文件夹也不会被删除。`;
-                              if (!(await appConfirm(msg))) return;
-                              const r = await ask("deleteWorkspace", { workspacePath: w.path });
-                              if (r?.data?.ok) {
-                                setWsHidden((list) => [...new Set([...list, p])]);
-                                setWsExtra((list) => list.filter((x) => String(x.path || "").toLowerCase() !== p));
-                                if (openWs === w.id) setOpenWs(null);
-                                await pull();
-                              }
-                            }}
-                            title="移除工作区卡片（不影响磁盘上的文件夹）"
-                          >
-                            删除工作区
-                          </button>
-                          <button className="ws-pick sm" onClick={() => pickGroup(w)} title="选择群聊或团队进入这个工作区">
-                            选择群聊/团队
-                          </button>
-                        </div>
-                        {/* 该工作区名下的工会话：嵌在卡片里，不再平铺在侧栏底部 */}
-                        {kids.length ? (
-                          <div className="ws-card-sessions">
-                            {kids.map((g) => groupItem(g))}
-                          </div>
-                        ) : (
-                          <div className="ws-empty">
-                            <span>这个工作区还没有团队</span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                );
-              })}
-              {!workspaces.length && <div className="empty">点击右上角 ＋ 新建工作区</div>}
-              </div>
-            </>
-          ) : (
-            <>
+          <>
               {/* 会话页：单聊 + 群聊放同一页（2026-11-11）
                   以前 AI / 群聊各占一屏，两个列表都不长，却要来回切页签；
                   合并后侧边栏只留「工作区 / 会话」两个入口，也能收窄。 */}
@@ -8041,7 +7977,6 @@ function App() {
                 新建群聊
               </button>
             </>
-          )}
 
           {/* 侧边栏底部角落：概览入口 + 设置入口（概览按钮旁边） */}
           <div className="side-foot">
@@ -8339,7 +8274,7 @@ function App() {
                 ))
               )}
             </div>
-            {/* 执行中 / 工单：收成一条挂在输入框上方，点开才展开 */}
+            {/* 输入框 + 下面一行：工作空间 / 权限（参考 DSH 的排法，标签贴在框下面） */}
             <div className="composer-wrap" ref={composerRef}>
               {/* 活动流 + 执行中/工单：浮在输入框上边，聊天文字从下面穿过去 */}
               <div className="chat-overlay">
@@ -8348,20 +8283,47 @@ function App() {
                 ) : null}
               </div>
 
-              {/* 工作区胶囊：平时只有一小条，点开向上弹出（2026-11-11） */}
-              <div className="ws-bar">
+              <Composer
+                busy={!!thread?.busy}
+                onSend={send}
+                onStop={stopAll}
+                mode={stageMode}
+                onMode={setStageMode}
+                workDir={thread?.workDir}
+                sandbox={thread?.sandbox}
+              />
+
+              {/* 框下面那一行：工作空间 / 权限（无边框、就是两段小字 + 箭头） */}
+              <div className="comp-foot">
                 <button
-                  className={"ws-chip" + (wsPop ? " on" : "")}
-                  onClick={() => setWsPop((v) => !v)}
+                  className={"ctag" + (wsPop ? " on" : "")}
+                  onClick={() => { setPermPop(false); wsPop ? closeWs() : setWsPop(true); }}
                   title={curWs?.path || "还没有绑定工作区"}
                   aria-expanded={wsPop}
                 >
                   <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
                     <path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.6 3.9a1 1 0 0 0-.8-.4H2.5a1 1 0 0 0-1 1z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
                   </svg>
-                  <b>{curWs?.name || "未绑定工作区"}</b>
-                  {wsTeams.length ? <span className="ws-chip-meta">{wsTeams.length} 个团队</span> : null}
-                  <i className="ws-chip-caret" aria-hidden="true">
+                  <span>{curWs?.name || "选择工作空间"}</span>
+                  <i className="ctag-caret" aria-hidden="true">
+                    <svg viewBox="0 0 10 10" width="9" height="9">
+                      <path d="M2 6.5 5 3.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </i>
+                </button>
+
+                <button
+                  className={"ctag perm" + (perm === "danger-full-access" ? " full" : "") + (permPop ? " on" : "")}
+                  onClick={() => { setWsPop(false); setWsClosing(false); setPermPop((v) => !v); }}
+                  title="当前会话的权限模式（点开可改）"
+                  aria-expanded={permPop}
+                >
+                  <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                    <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.3" />
+                    <path d="M8 4.6v4.2M8 11.2v.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                  </svg>
+                  <span>{PERM_LABEL[perm] || "权限"}</span>
+                  <i className="ctag-caret" aria-hidden="true">
                     <svg viewBox="0 0 10 10" width="9" height="9">
                       <path d="M2 6.5 5 3.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
@@ -8369,11 +8331,35 @@ function App() {
                 </button>
               </div>
 
+              {permPop ? (
+                <div className="perm-pop" role="menu" aria-label="权限模式">
+                  <div className="perm-pop-head">权限模式</div>
+                  {[
+                    ["danger-full-access", "允许完全访问", "可读写任意路径、可执行命令"],
+                    ["workspace-write", "仅工作区可写", "只能改工作区里的文件"],
+                    ["read-only", "只读", "只能看，不能改"],
+                  ].map(([k, t, d]) => (
+                    <button
+                      key={k}
+                      className={"perm-opt" + (perm === k ? " on" : "")}
+                      onClick={async () => {
+                        setPermPop(false);
+                        await ask("groupPerm", { mode: k });
+                        await pull();
+                      }}
+                    >
+                      <b>{t}</b>
+                      <span>{d}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
               {wsPop ? (
-                <div className="ws-pop" role="dialog" aria-label="工作区与团队">
+                <div className={"ws-pop" + (wsClosing ? " closing" : "")} role="dialog" aria-label="工作区与团队">
                   <div className="ws-pop-head">
                     <span>工作区</span>
-                    <button className="ws-pop-x" onClick={() => setWsPop(false)} aria-label="关闭">✕</button>
+                    <button className="ws-pop-x" onClick={() => closeWs()} aria-label="关闭">✕</button>
                   </div>
                   <div className="ws-pop-ws">
                     <b>{curWs?.name || "未绑定工作区"}</b>
@@ -8382,12 +8368,19 @@ function App() {
 
                   <div className="ws-pop-sec">
                     团队 <i>{wsTeams.length}</i>
+                    <button
+                      className="ws-pop-add"
+                      onClick={() => { setWsPop(false); pickGroup(curWs); }}
+                      title="把已有的群聊/团队加入这个工作区"
+                    >
+                      ＋ 加入团队
+                    </button>
                   </div>
                   {wsTeams.map((g) => (
                     <div className="ws-pop-team" key={g.id}>
                       <button
                         className="ws-pop-team-main"
-                        onClick={() => { setWsPop(false); switchTab("home"); selectGroup(g.id); }}
+                        onClick={() => { closeWs(); switchTab("home"); selectGroup(g.id); }}
                         title={"打开团队：" + g.name}
                       >
                         <span className="ws-pop-team-dot" aria-hidden="true" />
@@ -8398,7 +8391,7 @@ function App() {
                         className="ws-pop-team-task"
                         title="看这个团队的任务（工作流程）"
                         onClick={async () => {
-                          setWsPop(false);
+                          closeWs();
                           switchTab("home");
                           await selectGroup(g.id);
                           setStagePane("board");
@@ -8422,7 +8415,7 @@ function App() {
                             const t = workChats.find(
                               (g) => String(g.ws || "").toLowerCase() === String(w.path || "").toLowerCase(),
                             );
-                            setWsPop(false);
+                            closeWs();
                             switchTab("home");
                             if (t) selectGroup(t.id);
                           }}
@@ -8438,21 +8431,11 @@ function App() {
                   ) : null}
 
                   <div className="ws-pop-acts">
-                    <button onClick={() => { setWsPop(false); setStagePane("files"); }}>打开文件</button>
-                    <button onClick={() => { setWsPop(false); addWorkspace(); }}>＋ 新建工作区</button>
+                    <button onClick={() => { closeWs(); setStagePane("files"); }}>打开文件</button>
+                    <button onClick={() => { closeWs(); addWorkspace(); }}>＋ 新建工作区</button>
                   </div>
                 </div>
               ) : null}
-
-              <Composer
-                busy={!!thread?.busy}
-                onSend={send}
-                onStop={stopAll}
-                mode={stageMode}
-                onMode={setStageMode}
-                workDir={thread?.workDir}
-                sandbox={thread?.sandbox}
-              />
             </div>
             </div>
             {/* 右侧面板：文件 / 代码。关闭时用等宽占位，保证聊天区宽度不变、间距为 0 */}

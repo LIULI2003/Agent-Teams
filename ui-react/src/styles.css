@@ -16614,3 +16614,109 @@ body[data-ds-dark-theme] .pane-board .mb-panel {
   color: var(--dsw-alias-state-business-primary);
   background: rgba(47, 107, 255, .05);
 }
+
+/* ============================================================================
+   COMPOSER-FOOT (2026-11-11)
+   工作空间 / 权限：不再是一枚带边框的胶囊，改成输入框下面两段小字（参考 DSH）。
+   点开仍然是向上弹出的面板，动画加了「入场从下方浮起 + 收起先缩回」。
+   ========================================================================== */
+.comp-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 8px 2px;
+}
+.ctag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--subtle);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: color 150ms ease;
+}
+.ctag:hover { color: var(--text); }
+.ctag.on { color: var(--text); }
+.ctag > span { white-space: nowrap; }
+.ctag-caret { display: inline-flex; opacity: .65; transition: transform 180ms ease; }
+.ctag.on .ctag-caret { transform: rotate(180deg); opacity: 1; }
+.ctag.perm.full { color: #d1483b; }
+.ctag.perm.full:hover { color: #b83a2e; }
+.ctag.perm.full .ctag-caret { opacity: .8; }
+
+/* 权限菜单 */
+.perm-pop {
+  position: absolute;
+  right: 10px;
+  bottom: calc(100% - 2px);
+  width: 250px;
+  z-index: 31;
+  padding: 6px;
+  background: var(--dsw-alias-bg-base);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 22px 54px -22px rgba(16, 24, 40, .55), 0 2px 8px rgba(16, 24, 40, .06);
+  transform-origin: bottom right;
+  animation: ws-in 170ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.perm-pop-head {
+  padding: 5px 8px 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .3px;
+  color: var(--subtle);
+}
+.perm-opt {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.perm-opt:hover { background: var(--inner); }
+.perm-opt b { font-size: 12px; font-weight: 600; color: var(--text); }
+.perm-opt span { font-size: 10.5px; color: var(--subtle); }
+.perm-opt.on b::after {
+  content: " ✓";
+  color: var(--dsw-alias-state-business-primary);
+  font-weight: 700;
+}
+
+/* 工作区面板：入场 / 收起动画（收起先缩回再卸载） */
+.ws-pop {
+  bottom: calc(100% - 6px) !important;
+  transform-origin: bottom left;
+  animation: ws-in 180ms cubic-bezier(.22, 1, .36, 1) both !important;
+}
+.ws-pop.closing { animation: ws-out 130ms cubic-bezier(.4, 0, 1, 1) both !important; }
+@keyframes ws-in {
+  from { opacity: 0; transform: translateY(10px) scale(.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ws-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(6px) scale(.982); }
+}
+
+.ws-pop-add {
+  margin-left: auto;
+  height: 22px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--subtle);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.ws-pop-add:hover { color: var(--dsw-alias-state-business-primary); background: rgba(47, 107, 255, .07); }
