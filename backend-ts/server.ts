@@ -10617,49 +10617,106 @@ function resumeAutoRuns(): void {
 
 // ─────────────────────────── HTTP ───────────────────────────
 
+/** 协议层的错误：带稳定错误码，handleCmd 按它映射 HTTP 状态 */
+class RpcError extends Error {
+  code: string
+  status: number
+  constructor(code: string, message: string, status = 400) {
+    super(message)
+    this.code = code
+    this.status = status
+  }
+}
+
+const MAX_BODY_BYTES = 8 * 1024 * 1024
+
 async function readBody(req: IncomingMessage): Promise<string> {
   const chunks: Buffer[] = []
-  for await (const chunk of req) chunks.push(chunk as Buffer)
+  let size = 0
+  for await (const chunk of req) {
+    const buf = chunk as Buffer
+    size += buf.length
+    if (size > MAX_BODY_BYTES) {
+      throw new RpcError('body/too-large', '请求体超过 8MB', 413)
+    }
+    chunks.push(buf)
+  }
   return Buffer.concat(chunks).toString('utf8')
 }
 
+/** 异常 → 稳定错误码。业务里抛 RpcError 最精确，其余按关键字兜底 */
+function errorOf(err: unknown): { code: string; message: string; status: number } {
+  if (err instanceof RpcError) return { code: err.code, message: err.message, status: err.status }
+  const message = String((err as Error)?.message ?? err)
+  if (/找不到|不存在|没有找到|not found/i.test(message)) {
+    return { code: 'not-found', message, status: 404 }
+  }
+  if (/为空|不是合法|必须|无效|不能|不支持|缺少/.test(message)) {
+    return { code: 'invalid', message, status: 400 }
+  }
+  return { code: 'internal', message, status: 500 }
+}
+
+function writeJson(res: ServerResponse, status: number, payload: unknown): void {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
+  res.end(JSON.stringify(payload))
+}
+
 async function handleCmd(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const raw = await readBody(req)
+  const rpcId = ''
+  const ctype = String(req.headers['content-type'] ?? '')
+  if (!ctype.toLowerCase().includes('application/json')) {
+    writeJson(res, 415, { rpcId, ok: false, error: { code: 'content-type', message: '需要 application/json' } })
+    return
+  }
+
   let body: Record<string, unknown> = {}
   try {
+    const raw = await readBody(req)
     body = raw.trim() ? (JSON.parse(raw) as Record<string, unknown>) : {}
-  } catch {
-    res.writeHead(400, { 'Content-Type': 'application/json' })
-    res.end(JSON.stringify({ cmd: '', data: null, error: 'body 不是合法 JSON', id: '' }))
+  } catch (err) {
+    const e = errorOf(err)
+    writeJson(res, err instanceof RpcError ? e.status : 400, {
+      rpcId,
+      ok: false,
+      error: { code: err instanceof RpcError ? e.code : 'body/invalid', message: e.message },
+    })
     return
   }
 
   const cmd = String(body.cmd ?? '')
   const id = String(body.id ?? '')
+  if (!cmd) {
+    writeJson(res, 400, { rpcId: id, ok: false, error: { code: 'invalid', message: 'cmd 为空' } })
+    return
+  }
   const handler = handlers[cmd]
-
-  if (handler) {
-    try {
-      const data = await handler(body)
-      res.writeHead(200, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ cmd, data, error: null, id }))
-    } catch (err) {
-      // 排查用：把堆栈打到 stdout，便于定位是哪个句柄/调用点出错
-      console.error(`[cmd:${cmd}] ${String((err as Error)?.stack ?? err)}`)
-      res.writeHead(200, { 'Content-Type': 'application/json' })
-      res.end(
-        JSON.stringify({ cmd, data: null, error: String((err as Error).message ?? err), id }),
-      )
-    }
+  if (!handler) {
+    writeJson(res, 404, { rpcId: id, ok: false, error: { code: 'not-found', message: `未实现的命令：${cmd}` } })
     return
   }
 
-  // Rust 后端已移除：没有代理目标了。
-  // 未实现的命令要明确报出来（而不是静默吞掉），这样一眼能看出缺哪个。
-  res.writeHead(200, { 'Content-Type': 'application/json' })
-  res.end(JSON.stringify({ cmd, data: null, error: `未实现的命令：${cmd}`, id }))
-}
+  // 客户端断开就不必再把结果算完（长查询尤其明显）
+  const ac = new AbortController()
+  const onClose = () => ac.abort()
+  req.on('aborted', onClose)
+  res.on('close', onClose)
 
+  try {
+    const data = await handler(body)
+    if (ac.signal.aborted) return
+    writeJson(res, 200, { rpcId: id, ok: true, value: data })
+  } catch (err) {
+    console.error(`[cmd:${cmd}] ${String((err as Error)?.stack ?? err)}`)
+    const e = errorOf(err)
+    if (!res.headersSent) {
+      writeJson(res, e.status, { rpcId: id, ok: false, error: { code: e.code, message: e.message } })
+    }
+  } finally {
+    req.off('aborted', onClose)
+    res.off('close', onClose)
+  }
+}
 
 /** 启动预热：为所有 agent 建常驻 worker，第一轮消息就不用等 6 秒冷启动 */
 async function prewarmWorkers(): Promise<void> {

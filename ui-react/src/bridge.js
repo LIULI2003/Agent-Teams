@@ -75,11 +75,32 @@ export function ask(cmd, payload = {}, timeout = 8000) {
   const base = window.__AT_BRIDGE__;
   if (!base) return Promise.resolve(null);
 
+  // 协议加固（2026-11-11）：{ rpcId, ok, value | error:{ code, message } }
+  // 客户端统一转成老的 { data, error } 形状，调用点不用改。
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), Math.max(timeout * 4, 20000));
   return fetch(base.url + "/cmd", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-AT-Token": base.token },
     body: JSON.stringify({ cmd, id: cmd + "#" + ++seq, ...payload }),
+    signal: ctl.signal,
   })
-    .then((r) => r.json())
-    .catch(() => null);
+    .then(async (r) => {
+      let j = null;
+      try {
+        j = await r.json();
+      } catch {
+        return { cmd, data: null, error: "响应不是 JSON", code: "bad-response", id: "" };
+      }
+      if (j && j.ok) return { cmd, data: j.value, error: null, id: j.rpcId || "" };
+      return {
+        cmd,
+        data: null,
+        error: j?.error?.message || "HTTP " + r.status,
+        code: j?.error?.code || "",
+        id: j?.rpcId || "",
+      };
+    })
+    .catch(() => null)
+    .finally(() => clearTimeout(timer));
 }
