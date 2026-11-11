@@ -9,9 +9,11 @@
  *   · 链式召回：prédécesseur 指针 —— spill 块里带上一段 spill 的路径与 id 范围，
  *     模型需要时可以用 read_file 顺着链一路往回读
  *
- * 另外提供会话轮换（rotate）：当某个成员的常驻会话轮次超过阈值时，
- * 换一个新会话，并用 buildRecap() 生成"回忆摘要"作为新会话的种子，
- * 避免会话无限增长导致每次都重读巨大的历史。
+ * 另外：2026-11-11 起不再用"轮数到期换会话 + 回忆摘要"这套。
+ *   上下文长度交给引擎自己的 compaction（DSH 的 compaction-basic：
+ *   阈值 min(80%·W, W−O−64k)，保留最近 16% 尾部原文、更旧的段摘要成一条消息）；
+ *   AT 只在用户手动「新会话」时换 sessionId（server.ts 的 newSession RPC）。
+ *   buildRecap() 保留但已不再被调用，仅用于需要"把最近几条压成一段"的其他地方。
  */
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'

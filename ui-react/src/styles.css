@@ -17150,3 +17150,18 @@ body[data-ds-dark-theme] .ws-pop {
   text-align: center;
 }
 .ws-restore:hover { color: var(--dsw-alias-state-business-primary); background: rgba(47, 107, 255, .07); }
+
+/* 新会话：手动轮换入口（唯一会重置成员上下文的按钮） */
+.thread-new { color: var(--dsw-alias-state-business-primary) !important; }
+.thread-new:hover { background: rgba(47, 107, 255, .10) !important; }
+.thread-note {
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--subtle);
+  white-space: nowrap;
+  animation: thread-note-in 160ms ease both;
+}
+@keyframes thread-note-in {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: none; }
+}

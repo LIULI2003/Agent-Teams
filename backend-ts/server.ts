@@ -35,7 +35,7 @@ import {
   snapshot as watchSnapshot,
   startWatchdog,
 } from './watchdog.ts'
-import { buildContext, buildRecap, type ChatMessage } from './context.ts'
+import { buildContext, type ChatMessage } from './context.ts'
 import { abortSession as inprocAbort, dropSession as inprocDropSession, ensureBooted, inprocTurn, isReady as inprocReady } from './inproc.ts'
 import { runTaskGraph, parseTestVerdict, type GraphTask } from './orchestrator.ts'
 import {
@@ -3343,7 +3343,12 @@ function diagnoseEndpoint(base: string, model: string): string | null {
 }
 
 
-// ─────────────────────── 常驻会话轮换（上下文 Inline & Spill 的落地点）───────────────────────
+// ─────────────────────── 常驻会话（2026-11-11 对齐 DSH：不再按轮数轮换）───────────────────────
+//
+// 以前：每个成员满 20 轮就换 sessionId，并灌一段"回忆摘要"当种子。
+// 现在：长度完全交给引擎的 compaction（dsh-base 默认挂 compaction-basic：
+//   压力阈值 min(80%·W, W−O−64k)，保留最近 16% 尾部原文，更旧的段摘要成一条消息），
+//   AT 只在用户手动「新会话」时换 sessionId（newSession RPC，epoch 落盘）。
 
 interface SessState {
   id: string
@@ -3351,8 +3356,6 @@ interface SessState {
 }
 
 const SESSIONS = new Map<string, SessState>()
-/** 一个常驻会话最多扛多少轮，超过就换新会话并灌回忆摘要 */
-const SESSION_MAX_TURNS = Number(process.env.AT_SESSION_MAX_TURNS ?? 20)
 
 /**
  * 思考原文最多留多少字（只留尾部）。
@@ -5449,21 +5452,14 @@ async function callMember(
       '不要介绍自己的分工，不要罗列能力清单；不要主动汇报进度。' +
       '有人 @ 你就正常回，没人问就少说。\n\n'
   let toSend = chatStyle + withIdentity(gid, member.name, member.id, prompt, sess.turns === 0, team)
-  // 群聊不做"回忆摘要"（2026-11-07）：群聊就该像微信，不需要把之前的工作区对话塞进来
-  if (team && sess.turns >= SESSION_MAX_TURNS) {
-    const history = readHistory(gid, 120)
-    const recap = buildRecap(gid, history.slice(0, -1), {
-      inlineCount: Number(process.env.AT_INLINE_COUNT ?? 12),
-      inlineChars: Number(process.env.AT_INLINE_CHARS ?? 4000),
-    })
-    sess.id = `${gid}-${member.name}-${Date.now()}`
-    sess.turns = 0
-    toSend = withIdentity(gid, member.name, member.id, `${recap}\n\n${prompt}`, true, team)
-    markRetry(gid, member.name, `会话轮换（已满 ${SESSION_MAX_TURNS} 轮），带回忆摘要重开`)
-  }
+  // ★ 2026-11-11 对齐 DSH：不再按"满 20 轮"轮换会话。
+  //   上下文的长度交给引擎自己的 compaction（compaction-basic：
+  //   阈值 min(80%·W, W−O−64k)，保留最近 16% 尾部原文，旧段摘要成一条消息）。
+  //   AT 只在用户手动「新会话」时换 sessionId（见 newSession RPC），
+  //   群聊也照旧不塞回忆摘要 —— 群聊就该像微信。
   // 提示词体积记账（2026-11-07 重建）：只有总长度（分项拆分要 contextParts 那套）
   try {
-    const n = String(toSend ?? '').length
+    const n = String(toSend ?? "").length
     runTrace(`prompt ${member.name} total=${n}字(~${Math.round(n / 1.6)}tok) fresh=${fresh}`)
   } catch {
     /* 记账失败不影响调用 */
@@ -5521,6 +5517,10 @@ async function callMember(
           realIn += Math.max(0, Number(u.input) || 0)
           realOut += Math.max(0, Number(u.output) || 0)
           realReason += Math.max(0, Number(u.reasoning) || 0)
+        },
+        // 引擎压缩（DSH compaction）：记进轨迹，排查"上下文什么时候被压过"时看得到
+        onCompact: (e) => {
+          runTrace(`compaction ${member.name} ${e.type}`)
         },
         onDelta: (d) => {
           acc += d
@@ -9291,6 +9291,31 @@ const handlers: Record<string, Handler> = {
     const thread = String(body.thread ?? '').trim() || gid
     const removed = busUnsubscribe(gid, thread, member)
     return { ok: removed, thread, member, subs: busSubscriptions(gid) }
+  },
+
+
+  /**
+   * 手动「新会话」（2026-11-11，对齐 DSH）：
+   * 保留聊天记录、工单、记忆，只把每个成员的常驻会话换成新的（epoch 落盘）。
+   * 这是 AT 里唯一会"轮换会话"的入口 —— 长度不再按轮数自动换，
+   * 交给引擎的 compaction（保留最近 16% 尾部 + 摘要旧段）。
+   */
+  newSession: (body) => {
+    const gid = currentGroupId(body)
+    if (!gid) throw new Error('还没有选中会话')
+    const ep = bumpSessionEpoch(gid)
+    let rotated = 0
+    for (const [key, st] of SESSIONS) {
+      if (!key.startsWith(`${gid}::`)) continue
+      const rest = key.slice(gid.length + 2)
+      const [member, scope, wsTag] = rest.split('::')
+      st.id = `${gid}-${member}-${scope || 'work'}-${wsTag || 'nows'}-${ep}`
+      st.turns = 0
+      rotated += 1
+    }
+    rt(gid).streams.clear()
+    runTrace(`new-session ${gid} epoch=${ep} rotated=${rotated}`)
+    return { ok: true, rotatedSessions: rotated, epoch: ep }
   },
 
 

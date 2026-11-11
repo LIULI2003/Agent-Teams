@@ -64,6 +64,8 @@ export interface TurnRequest {
   onReasoning?: (text: string) => void
   /** token 用量（每个 step 的 assistant/message 带 usage） */
   onUsage?: (u: { input: number; output: number; reasoning?: number }) => void
+  /** 引擎压缩事件（compaction/start|summary|end）：用来在轨迹里记录"什么时候压了上下文" */
+  onCompact?: (e: { type: string; data?: any }) => void
   onTool?: (event: {
     name: string
     phase: 'call' | 'result'
@@ -813,6 +815,10 @@ export async function ensureBooted(configs: AgentConfig[], maxTokens = 16384, wo
         usageHandlers.get(sid)?.({ input: inTok, output: outTok, reasoning: reasonTok })
       }
     }
+    // 上下文压缩（DSH compaction）：与工具无关，先单独分发
+    if (t.startsWith('compaction/')) {
+      compactHandlers.get(sid)?.({ type: t, data: event?.data })
+    }
     const h = toolHandlers.get(sid)
     if (!h) return
     if (t === 'tool/call' || t === 'tool/call/start' || t === 'tool/result' || t === 'tool/end') {
@@ -843,6 +849,8 @@ export async function ensureBooted(configs: AgentConfig[], maxTokens = 16384, wo
 const usageHandlers = new Map<string, (u: { input: number; output: number; reasoning?: number }) => void>()
 const streamHandlers = new Map<string, (t: string) => void>()
 const reasoningHandlers = new Map<string, (t: string) => void>()
+/** 压缩事件（DSH compaction）通知：sessionId → 回调 */
+const compactHandlers = new Map<string, (e: { type: string; data?: any }) => void>()
 const toolHandlers = new Map<string, (e: { name: string; phase: 'call' | 'result'; detail: string }) => void>()
 /** 工具参数增量：写文件时逐段吐出正文，用于代码区实时显示 */
 const liveWriteHandlers = new Map<
@@ -1330,6 +1338,7 @@ export async function inprocTurn(req: TurnRequest): Promise<TurnResult> {
     req.onDelta?.(delta)
   })
   if (req.onUsage) usageHandlers.set(req.sessionId, req.onUsage)
+  if (req.onCompact) compactHandlers.set(req.sessionId, req.onCompact)
   if (req.onTool) toolHandlers.set(req.sessionId, req.onTool)
   if (req.onReasoning) reasoningHandlers.set(req.sessionId, req.onReasoning)
   if (req.onLiveWrite) {
@@ -1483,6 +1492,7 @@ export async function inprocTurn(req: TurnRequest): Promise<TurnResult> {
   } finally {
     activeTurns--
     usageHandlers.delete(req.sessionId)
+    compactHandlers.delete(req.sessionId)
     streamHandlers.delete(req.sessionId)
     reasoningHandlers.delete(req.sessionId)
     toolHandlers.delete(req.sessionId)

@@ -6919,6 +6919,8 @@ function App() {
   const [cards, setCards] = useState(FALLBACK);
   const [thread, setThread] = useState(null);
   const [sidebar, setSidebar] = useState(null);
+  // 「新会话」后的短暂提示（几秒后自己消失）
+  const [newSessNote, setNewSessNote] = useState("");
   const [zoom, setZoom] = useState(null);
   // 侧边栏收起 / 展开（左上角那枚按钮，替代原来的「看板」入口）
   const [sideOpen, setSideOpen] = useState(true);
@@ -7319,6 +7321,26 @@ function App() {
     if (g?.data) setSidebar(g.data);
     if (a?.data) setAgentList(a.data);
   }, []);
+
+  /**
+   * 手动「新会话」（2026-11-11，对齐 DSH）：
+   * 唯一会重置成员上下文的地方 —— 聊天记录 / 工单 / 记忆都保留，
+   * 只让每个成员从干净的会话重新开始；长度不再按轮数自动轮换。
+   */
+  const newSessionNow = useCallback(async () => {
+    if (
+      !(await appConfirm(
+        "开一个新会话？\n\n聊天记录、工单、记忆都会保留；\n只让成员从干净的上下文重新开始（之后旧对话不再自动进上下文）。",
+      ))
+    )
+      return;
+    const r = await ask("newSession", { groupId: sidebar?.current });
+    await pull();
+    if (r?.data?.ok) {
+      setNewSessNote("已开新会话，成员上下文已重置");
+      window.setTimeout(() => setNewSessNote(""), 2800);
+    }
+  }, [sidebar?.current, pull]);
 
   const selectGroup = useCallback(
     async (gid) => {
@@ -8147,6 +8169,15 @@ function App() {
                               >
                                 清空
                               </button>
+                              {/* 唯一的手动轮换入口：记录都留着，只让成员从干净的上下文重新开始 */}
+                              <button
+                                className="thread-clear thread-new"
+                                title="开新会话：保留聊天记录 / 工单 / 记忆，只重置成员的上下文"
+                                onClick={newSessionNow}
+                              >
+                                新会话
+                              </button>
+                              {newSessNote ? <span className="thread-note">{newSessNote}</span> : null}
                               {sidePage === "home" && (
                               <MiniDock
                                 thread={thread}
@@ -8165,9 +8196,20 @@ function App() {
                             </div>
                             </>
                           ) : (
-                            <span className="chip">
-                              {(cards.find((c) => c.name === listSel)?.status) || "待命"}
-                            </span>
+                            <>
+                              <span className="chip">
+                                {(cards.find((c) => c.name === listSel)?.status) || "待命"}
+                              </span>
+                              {/* 单聊没有工单/巡检那套工具条，但"新会话"对单聊同样有用 */}
+                              <button
+                                className="thread-clear thread-new"
+                                title="开新会话：保留聊天记录，只重置这个 AI 的上下文"
+                                onClick={newSessionNow}
+                              >
+                                新会话
+                              </button>
+                              {newSessNote ? <span className="thread-note">{newSessNote}</span> : null}
+                            </>
                           )}
                         </div>
                         {(() => {
