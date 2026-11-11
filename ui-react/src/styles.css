@@ -18447,3 +18447,112 @@ body[data-ds-dark-theme] .pane-board .mb-act { background: rgba(255,255,255,.06)
   color: #2f6bff;
 }
 body[data-ds-dark-theme] .pane-board .fb-auto { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.10); color: #c7cfdb; }
+
+/* ============================================================================
+   BOARD v3 (2026-11-12) 成员状态 + 交互流水：让"谁把什么交给谁"看得见
+   ========================================================================== */
+.pane-board .mb-wrap { height: 100%; overflow: auto; padding: 12px 14px 18px; box-sizing: border-box; }
+
+.pane-board .mb-edge {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  transition: background 140ms ease, box-shadow 140ms ease;
+}
+.pane-board .mb-edge:hover { background: rgba(47, 107, 255, .12); }
+.pane-board .mb-edge.on {
+  background: rgba(47, 107, 255, .14);
+  box-shadow: 0 0 0 1px rgba(47, 107, 255, .35);
+}
+
+.pane-board .mb-split {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 720px) {
+  .pane-board .mb-split { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* 左：成员一行一个 */
+.pane-board .mb-members { display: flex; flex-direction: column; gap: 8px; }
+.pane-board .mb-mrow {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(15, 23, 42, .07);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .035);
+}
+.pane-board .mb-mrow.idle { opacity: .72; }
+.pane-board .mb-mrow .avatar {
+  width: 30px !important; height: 30px !important;
+  border-radius: 9px !important; font-size: 12px !important;
+  flex: none;
+}
+.pane-board .mb-mmain { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.pane-board .mb-mtop { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.pane-board .mb-mtop b { font-size: 12.5px; font-weight: 650; color: var(--text); white-space: nowrap; }
+.pane-board .mb-mlive {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 10px;
+  color: var(--subtle);
+}
+.pane-board .mb-mlive.on { color: #1d4ed8; }
+.pane-board .mb-mtop em {
+  flex: none;
+  font-style: normal; font-size: 9.5px; line-height: 16px; padding: 0 6px;
+  border-radius: 999px; background: var(--inner); color: var(--subtle);
+}
+.pane-board .mb-mbar { height: 3px; border-radius: 999px; background: rgba(15, 23, 42, .06); overflow: hidden; }
+.pane-board .mb-mbar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #93b4ff, #2f6bff); opacity: .75; }
+.pane-board .mb-mmeta { display: flex; gap: 10px; font-size: 9.5px; color: var(--subtle); }
+
+/* 右：交互流水 */
+.pane-board .mb-flows {
+  display: flex; flex-direction: column; min-width: 0;
+  border: 1px solid rgba(15, 23, 42, .07);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .035);
+  overflow: hidden;
+}
+.pane-board .mb-flows-head {
+  display: flex; align-items: baseline; gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(15, 23, 42, .05);
+}
+.pane-board .mb-flows-head b { font-size: 12px; font-weight: 650; color: var(--text); }
+.pane-board .mb-flows-head span { font-size: 10px; color: var(--subtle); }
+.pane-board .mb-flows-head button {
+  margin-left: auto; border: 0; background: transparent; cursor: pointer;
+  font-size: 10px; color: #2f6bff;
+}
+.pane-board .mb-flows-list { display: flex; flex-direction: column; max-height: 520px; overflow: auto; }
+.pane-board .mb-flow {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 7px 12px;
+  border: 0; border-bottom: 1px solid rgba(15, 23, 42, .045);
+  background: transparent; text-align: left; cursor: pointer;
+  transition: background 120ms ease;
+}
+.pane-board .mb-flow:last-child { border-bottom: 0; }
+.pane-board .mb-flow:hover { background: rgba(47, 107, 255, .05); }
+.pane-board .mb-flow-time { flex: none; width: 34px; font-size: 9.5px; color: var(--subtle); font-family: ui-monospace, Consolas, monospace; }
+.pane-board .mb-flow-hop { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--text); }
+.pane-board .mb-flow-hop i { font-style: normal; color: rgba(47, 107, 255, .8); font-size: 10px; }
+.pane-board .mb-flow-title {
+  flex: 1 1 auto; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11px; color: var(--subtle);
+}
+.pane-board .mb-flows-empty { padding: 22px 14px; font-size: 11px; color: var(--subtle); line-height: 1.6; }
+
+body[data-ds-dark-theme] .pane-board .mb-mrow,
+body[data-ds-dark-theme] .pane-board .mb-flows { background: #20242c; border-color: rgba(255,255,255,.08); box-shadow: none; }
+body[data-ds-dark-theme] .pane-board .mb-mtop b { color: #e6eaf2; }
+body[data-ds-dark-theme] .pane-board .mb-flow:hover { background: rgba(120,160,255,.08); }

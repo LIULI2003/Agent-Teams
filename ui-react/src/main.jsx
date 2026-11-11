@@ -505,180 +505,145 @@ const STEP_ACT = {
   shell: '跑命令', terminal: '跑命令', bash_persistent: '跑命令', glob: '找文件',
   grep: '搜代码', web_search: '查资料', web_fetch: '读网页', task: '派活',
   delegate: '派活', delegate_result: '交活',
+  mcp__agentteams__task_complete: '报完成',
+  mcp__agentteams__task_claim: '接活',
+  mcp__agentteams__board_list: '看任务板',
+  mcp__agentteams__board_post: '留言',
+  mcp__agentteams__memory_add: '写记忆',
 };
 function stepText(st) {
   if (!st) return { act: '', target: '' };
   const act = STEP_ACT[String(st.name || '')] || String(st.label || st.name || '');
-  return { act, target: String(st.target || '') };
+  // target 可能是 JSON（MCP 调用的参数）或整段结论：去掉换行、压成一句、限长
+  let target = String(st.target || '').replace(/\s+/g, ' ').trim();
+  if (/^[{\[]/.test(target)) target = '';
+  if (act === '报完成' || act === '接活') target = '';
+  if (target.length > 26) target = target.slice(0, 26) + '…';
+  return { act, target };
 }
 
-function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps }) {
-  const wrapRef = useRef(null);
-  const [availW, setAvailW] = useState(0);
-  useLayoutEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return;
-    const read = () => {
-      const w = el.clientWidth - 24;   // .mb-wrap 的左右 padding
-      if (w > 0) setAvailW((p) => (Math.abs(p - w) < 2 ? p : w));
-    };
-    read();
-    const ro = new ResizeObserver(read);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  // 每位成员最近一次工具动作：面板头部直接显示"正在干什么"
+function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows }) {
+  const [filter, setFilter] = useState("");
   const liveOf = useMemo(() => {
     const m = new Map();
     for (const st of steps || []) {
-      const who = String(st?.agent || '');
-      if (!who) continue;
-      m.set(who, st);
+      const who = String(st?.agent || "");
+      if (who) m.set(who, st);
     }
     return m;
   }, [steps]);
 
-  // 面板里最多两列成员卡：4 个人正好 2×2，任务卡能拿到 ~380px 的宽度
-  const cols = availW && availW < 520 ? 1 : (lanes.length > 4 ? 3 : 2);
-
-  if (!lanes.length) {
-    return <div className="mb-empty">还没有成员。把 AI 加进团队，任务会按人分列显示。</div>;
-  }
+  // 交互流水：谁把哪张工单交给了谁（created_by → assignee），按时间倒序
+  const list = useMemo(() => {
+    const rows = (flows || []).filter((f) => {
+      if (!filter) return true;
+      return f.from === filter.from && f.to === filter.to;
+    });
+    return rows.slice(0, 40);
+  }, [flows, filter]);
 
   return (
-    <div className="mb-wrap" ref={wrapRef}>
-      {/* 协作关系：谁的产出被谁接走（跨成员的依赖），比单纯按人分列更能看出配合 */}
+    <div className="mb-wrap">
+      {/* 协作链：点一条就只看这两人的交互 */}
       {edges && edges.length ? (
         <div className="mb-edges">
           <span className="mb-edges-label">协作</span>
-          {edges.map((e) => (
-            <span
-              className="mb-edge"
-              key={e.from + "→" + e.to}
-              title={`${e.from} 的产出被 ${e.to} 接走 ${e.n} 次`}
-            >
-              <b>{e.from}</b>
-              <i aria-hidden="true">→</i>
-              <b>{e.to}</b>
-              <em>×{e.n}</em>
-            </span>
-          ))}
-        </div>
-      ) : null}
-      {/* 最近动作：让"AI 在干什么"不只体现在聊天里，看板上也能看到 */}
-      {steps && steps.length ? (
-        <div className="mb-acts">
-          <span className="mb-edges-label">最近动作</span>
-          {steps.slice(-7).reverse().map((x, i) => {
-            const t = stepText(x);
+          <button
+            className={"mb-edge" + (filter ? "" : " on")}
+            onClick={() => setFilter("")}
+            title="显示全部交互"
+          >
+            全部 <em>{flows?.length || 0}</em>
+          </button>
+          {edges.map((e) => {
+            const on = filter && filter.from === e.from && filter.to === e.to;
             return (
-              <span className={"mb-act" + (x.ok === false ? " bad" : "")} key={i} title={t.target}>
-                <b>{x.agent}</b>
-                <span>{t.act || t.target || '动作'}</span>
-                {t.act && t.target ? <i>{t.target}</i> : null}
-              </span>
+              <button
+                className={"mb-edge" + (on ? " on" : "")}
+                key={e.from + "→" + e.to}
+                onClick={() =>
+                  setFilter(on ? "" : { from: e.from, to: e.to })
+                }
+                title={`${e.from} 的产出被 ${e.to} 接走 ${e.n} 次`}
+              >
+                <b>{e.from}</b>
+                <i aria-hidden="true">→</i>
+                <b>{e.to}</b>
+                <em>×{e.n}</em>
+              </button>
             );
           })}
         </div>
       ) : null}
-      <div className="mb-grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
-        {lanes.map((name) => {
-          const info = (members || []).find((m) => m.name === name) || {};
-          const cards = cardsByName.get(name) || [];
-          const st = boardStat(cards);
-          const pct = cards.length ? Math.round(((st.done + st.run) / cards.length) * 100) : 0;
-          const last = liveOf.get(name);
-          const actName = String(last?.name || '');
-          const actTarget = String(last?.target || '');
-          const stx = stepText(last);
-          const liveAct = stx.act ? stx.act + (stx.target ? '：' + stx.target : '') : '';
-          return (
-            <section
-              className={"mb-panel" + (cards.length ? "" : " idle")}
-              key={name}
-              style={{ "--mc": info.color || "#2f6bff" }}
-            >
-              <header className="mb-panel-head">
+
+      <div className="mb-split">
+        {/* 左：成员一行一个 —— 谁在干什么、手上几张活 */}
+        <div className="mb-members">
+          {lanes.map((name) => {
+            const info = (members || []).find((m) => m.name === name) || {};
+            const cards = cardsByName.get(name) || [];
+            const st = boardStat(cards);
+            const pct = cards.length ? Math.round(((st.done + st.run) / cards.length) * 100) : 0;
+            const last = liveOf.get(name);
+            const sx = stepText(last);
+            const liveAct = sx.act ? sx.act + (sx.target ? "：" + sx.target : "") : "";
+            return (
+              <div className={"mb-mrow" + (cards.length ? "" : " idle")} key={name}>
                 <Avatar name={name} src={info.avatar || ""} />
-                <span className="mb-panel-id">
-                  <b title={name}>{name}</b>
-                  <span>{info.role || "成员"}</span>
-                </span>
-                <span className={"mb-panel-live" + (liveAct ? " busy" : st.run ? " busy" : " done")}>
-                  <i />
-                  {liveAct
-                    ? liveAct
-                    : st.run
-                    ? `${st.run} 进行中`
-                    : st.wait
-                      ? `${st.wait} 待接取`
-                      : cards.length
-                        ? "已完成"
-                        : "空闲"}
-                </span>
-                <span className="mb-panel-count">{cards.length}</span>
-              </header>
-              <div className="mb-panel-bar"><i style={{ width: pct + "%" }} /></div>
-
-              <div className="mb-panel-list">
-                {cards.length ? cards.map((c) => (
-                  <button
-                    type="button"
-                    className="mb-row"
-                    key={c.key}
-                    onClick={() => onOpen(c.rep)}
-                    title={`#${c.rep.no} ${c.title}`}
-                  >
-                    <span className="mb-row-top">
-                      <span className={"mb-dot " + c.cls} aria-hidden="true" />
-                      <span className="mb-row-state">{c.text}</span>
-                      <span className="mb-row-no">
-                        #{c.rep.no}
-                        {c.rounds > 1 ? <i>×{c.rounds}</i> : null}
-                      </span>
+                <div className="mb-mmain">
+                  <div className="mb-mtop">
+                    <b title={name}>{name}</b>
+                    <span className={liveAct ? "mb-mlive on" : "mb-mlive"}>
+                      {liveAct || (st.run ? `${st.run} 进行中` : st.wait ? `${st.wait} 待接取` : cards.length ? "已完成" : "空闲")}
                     </span>
-                    <span className="mb-row-title">
-                      {c.kind === "bug" ? <em className="mb-bug">缺陷</em> : null}
-                      {c.isTest ? <em className="mb-test">测试</em> : null}
-                      {c.title || "（无标题）"}
-                    </span>
-                    {(c.files || c.ups || c.rounds > 1) ? (
-                      <span className="mb-row-foot">
-                        {c.files ? <span>{c.files} 个文件</span> : null}
-                        {c.rounds > 1 ? <span>{c.rounds} 轮派工</span> : null}
-                        {c.ups ? (
-                          <span className="mb-row-up">
-                            ↑ {c.upNames && c.upNames.length ? c.upNames.join("、") : c.ups + " 上游"}
-                          </span>
-                        ) : null}
-                      </span>
-                    ) : null}
-                  </button>
-                )) : (
-                  <div className="mb-row-empty">
-                    <i aria-hidden="true" />
-                    还没接活
+                    <em>{cards.length}</em>
                   </div>
-                )}
+                  <div className="mb-mbar">
+                    <i style={{ width: pct + "%" }} />
+                  </div>
+                  <div className="mb-mmeta">
+                    <span>待验收 {st.done}</span>
+                    <span>进行中 {st.run}</span>
+                    <span>待接取 {st.wait}</span>
+                  </div>
+                </div>
               </div>
+            );
+          })}
+        </div>
 
-              <footer className="mb-panel-foot">
-                {st.done ? <span>待验收 {st.done}</span> : null}
-                {st.run ? <span>进行中 {st.run}</span> : null}
-                {st.wait ? <span>待接取 {st.wait}</span> : null}
-                {st.bad ? <span>已作废 {st.bad}</span> : null}
-                {!st.done && !st.run && !st.wait && !st.bad ? <span>暂无任务</span> : null}
-              </footer>
-            </section>
-          );
-        })}
+        {/* 右：交互流水 —— 谁把什么交给了谁，什么时候，现在什么状态 */}
+        <div className="mb-flows">
+          <div className="mb-flows-head">
+            <b>交互</b>
+            <span>{filter ? `${filter.from} → ${filter.to}` : "全部成员的交接记录"}</span>
+            {filter ? <button onClick={() => setFilter("")}>清除筛选</button> : null}
+          </div>
+          <div className="mb-flows-list">
+            {list.length ? (
+              list.map((f) => (
+                <button className="mb-flow" key={f.key} onClick={() => f.rep && onOpen(f.rep)} title={f.title}>
+                  <span className="mb-flow-time">{f.time || "--:--"}</span>
+                  <span className="mb-flow-hop">
+                    <b>{f.from || "负责人"}</b>
+                    <i aria-hidden="true">→</i>
+                    <b>{f.to || "待指派"}</b>
+                  </span>
+                  <span className="mb-flow-title">{f.title || "（无标题）"}</span>
+                  <span className={"tg-pill " + f.cls}>{f.text}</span>
+                </button>
+              ))
+            ) : (
+              <div className="mb-flows-empty">
+                还没有交接记录。负责人派活之后，每一条"谁交给谁、做的什么、什么状态"都会出现在这里。
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );
 }
-
-/** 工单详情：面板内弹出，不再把详情塞进 300px 的侧栏 */
 function TicketDialog({ t, members, onClose, onAct }) {
   const isTask = (t.kind || "bug") === "task" || (!t.repro && !t.expected && !t.actual);
   const state = ticketState(t);
@@ -1007,6 +972,47 @@ function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRef
       .sort((a, b) => b.n - a.n)
       .slice(0, 8);
   }, [folded]);
+  // 交互流水：谁把哪张工单交给了谁（created_by → assignee），按工单号倒序
+  const flows = useMemo(() => {
+    const rows = (tickets || []).map((t) => {
+      const st = ticketState(t);
+      const raw = String(t.created_at || t.createdAt || '');
+      const m = /(\d{2}):(\d{2})/.exec(raw);
+      return {
+        key: String(t.id || t.no),
+        no: Number(t.no) || 0,
+        from: String(t.created_by || '').replace(/（负责人）$/, ''),
+        to: String(t.assignee || '').trim() || '待指派',
+        title: parseTicketMark(t.title).rest,
+        cls: st.cls,
+        text: st.text,
+        time: m ? m[1] + ':' + m[2] : '',
+        rep: t,
+      };
+    });
+    // 派活事件：负责人把活交给某人（steps 里的 delegate）
+    let seq = 0;
+    for (const st of steps || []) {
+      if (String(st?.name ?? '') !== 'delegate') continue;
+      const label = String(st.label ?? '');
+      const to = label.includes('→') ? label.split('→').pop().trim() : '';
+      const raw = String(st.at ?? st.time ?? '');
+      const m = /(\d{2}):(\d{2})/.exec(raw);
+      rows.push({
+        key: 'd' + seq++,
+        no: 1e9 - seq,
+        from: String(st.agent ?? ''),
+        to: to || '成员',
+        title: String(st.target ?? '派活'),
+        cls: 'run',
+        text: '派活',
+        time: m ? m[1] + ':' + m[2] : '',
+        rep: null,
+      });
+    }
+    return rows.sort((a, b) => b.no - a.no);
+  }, [tickets, steps]);
+
   const bugs = useMemo(
     () => (tickets || []).filter((t) => String(t.kind) === "bug" && !["closed", "rejected"].includes(String(t.status))),
     [tickets],
@@ -1233,6 +1239,7 @@ function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRef
             members={list}
             edges={edges}
             steps={steps}
+            flows={flows}
             onOpen={(t) => setOpenT(t)}
           />
         ) : null}
