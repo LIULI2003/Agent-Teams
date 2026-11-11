@@ -8291,11 +8291,37 @@ function App() {
                             </div>
                           )}
                           <div className="ws-card-acts">
-                            <button className="ws-pick sm" onClick={() => setNewTeamFor(w)} title="在这个工作区新建一个团队">
-                              新建团队
-                            </button>
                             <button className="ws-pick sm" onClick={() => pickGroup(w)} title="把已有的团队加入这个工作区">
-                              加入团队
+                              添加团队
+                            </button>
+                            <button
+                              className="ws-pick sm del"
+                              title="把工作区从列表里移除（团队与磁盘文件都保留）"
+                              onClick={async () => {
+                                const p = String(w.path || "").toLowerCase();
+                                const teams = workChats.filter(
+                                  (g) => (g.members || 0) > 0 && String(g.ws || "").toLowerCase() === p,
+                                );
+                                if (
+                                  !(await appConfirm(
+                                    `把工作区「${w.name}」从列表里移除？\n\n` +
+                                      `它下面的 ${teams.length} 个团队会保留（只是解绑），之后还能重新加回来。\n` +
+                                      `消息与记忆不会丢失；磁盘上的文件夹也不会被删除。`,
+                                  ))
+                                )
+                                  return;
+                                const r = await ask("deleteWorkspace", { workspacePath: w.path });
+                                if (r?.data?.ok) {
+                                  setWsHidden((list) => [...new Set([...list, p])]);
+                                  setWsExtra((list) =>
+                                    list.filter((x) => String(x.path || "").toLowerCase() !== p),
+                                  );
+                                  if (openWs === w.id) setOpenWs(null);
+                                  await pull();
+                                }
+                              }}
+                            >
+                              删除
                             </button>
                           </div>
                         </div>

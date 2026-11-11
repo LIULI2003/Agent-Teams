@@ -18163,3 +18163,20 @@ body[data-ds-dark-theme] .side-tab.on {
 
 /* 路径也用页面字体（等宽字体在侧栏里显得和标题不是一套） */
 .side .ws-card-path { font-family: inherit !important; letter-spacing: 0 !important; }
+
+/* 工作区卡片的两个动作：添加团队 / 删除 */
+.side .ws-card-acts { gap: 6px !important; }
+.side .ws-card-acts .ws-pick { flex: 1 1 0; }
+.side .ws-card-acts .ws-pick.del {
+  flex: 0 0 auto;
+  padding: 0 9px !important;
+  color: #b42318 !important;
+  border-color: rgba(180, 35, 24, .22) !important;
+  background: rgba(180, 35, 24, .04) !important;
+}
+.side .ws-card-acts .ws-pick.del:hover { background: rgba(180, 35, 24, .09) !important; }
+body[data-ds-dark-theme] .side .ws-card-acts .ws-pick.del {
+  color: #ff9a8f !important;
+  border-color: rgba(255, 120, 110, .28) !important;
+  background: rgba(255, 120, 110, .08) !important;
+}
