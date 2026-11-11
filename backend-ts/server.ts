@@ -3356,6 +3356,8 @@ interface SessState {
 }
 
 const SESSIONS = new Map<string, SessState>()
+/** 这条（团队|会话|成员）在本次进程里是否已经喂过历史（决定要不要补灌） */
+const ENGINE_SEEN = new Set<string>()
 
 /**
  * 思考原文最多留多少字（只留尾部）。
@@ -3807,11 +3809,19 @@ function sessionFor(gid: string, member: string, scope: 'work' | 'chat' = 'work'
       return 'nows'
     }
   })()
-  const key = `${gid}::${member}::${scope}::${wsTag}`
+  // ★ 会话再按"当前会话"分一层（2026-11-11）：多会话时每条会话一套引擎上下文
+  const conv = (() => {
+    try {
+      return convSessionOf(gid) || 'c0'
+    } catch {
+      return 'c0'
+    }
+  })()
+  const key = `${gid}::${member}::${scope}::${wsTag}::${conv}`
   let st = SESSIONS.get(key)
   if (!st) {
     const ep = sessionEpoch(gid)
-    const base = `${gid}-${member}-${scope}-${wsTag}`
+    const base = `${gid}-${member}-${scope}-${wsTag}-${conv}`
     st = { id: ep ? `${base}-${ep}` : base, turns: 0 }
     SESSIONS.set(key, st)
   }
@@ -3833,6 +3843,7 @@ function readHistory(gid: string, limit = 200): ChatMessage[] {
     since = ''
   }
   try {
+    const sid = convSessionOf(gid)
     const rows = src
       .prepare(
         `SELECT id, role, COALESCE(agent_name,'') AS author, COALESCE(content,'') AS text,
@@ -3841,9 +3852,10 @@ function readHistory(gid: string, limit = 200): ChatMessage[] {
          WHERE group_id=?1
            AND (?3='' OR COALESCE(created_at,'') >= ?3)
            AND (?4='' OR COALESCE(ws,'')='' OR COALESCE(ws,'')=?4)
+           AND (?5='' OR COALESCE(session_id,'')=?5)
          ORDER BY rowid DESC LIMIT ?2`,
       )
-      .all(gid, limit, since, wsTagOf(gid)) as Array<{ id: string; role: number; author: string; text: string; createdAt: string }>
+      .all(gid, limit, since, wsTagOf(gid), sid) as Array<{ id: string; role: number; author: string; text: string; createdAt: string }>
     return rows.reverse()
   } catch {
     return []
@@ -5111,10 +5123,171 @@ function convDb(gid: string): DatabaseSync | null {
         created_at TEXT NOT NULL, last_used_at TEXT NOT NULL, used_count INTEGER NOT NULL DEFAULT 0);
       CREATE INDEX IF NOT EXISTS idx_dm_group ON messages(group_id, created_at);
       CREATE INDEX IF NOT EXISTS idx_mem_key ON agent_memory(key);`)
+    // 多会话（2026-11-11）：老库补 session_id 列 + 会话表，再把老消息归到"初始会话"
+    ensureConvSessionSchema(conn)
     convCache.set(gid, conn)
     return conn
   } catch {
     return null
+  }
+}
+
+// ─────────────────────────── 多会话（2026-11-11 对齐 DSH）───────────────────────────
+//
+// 一个团队可以有多个"会话"：每条会话是一段独立上下文。
+// · messages.session_id 指向 conv_sessions.id
+// · 当前会话记在会话库的 settings.cur_session_<gid>
+// · 成员引擎会话 id 里带上会话 id（换会话 = 换引擎上下文）
+// · 切回旧会话且引擎里没有那段上下文时，用 readHistory 把最近几条补灌进去
+
+const CONV_SCHEMA_DONE = new WeakSet<object>()
+
+function ensureConvSessionSchema(conn: DatabaseSync): void {
+  if (!conn) return
+  try {
+    if (CONV_SCHEMA_DONE.has(conn)) return
+    const cols = conn.prepare('PRAGMA table_info(messages)').all() as Array<{ name?: string }>
+    if (!cols.some((c) => c.name === 'session_id')) {
+      try {
+        conn.exec('ALTER TABLE messages ADD COLUMN session_id TEXT')
+      } catch {
+        /* 并发下可能已经加过 */
+      }
+    }
+    conn.exec(`CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+      CREATE TABLE IF NOT EXISTS conv_sessions (
+        id TEXT PRIMARY KEY, group_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
+      CREATE INDEX IF NOT EXISTS idx_conv_sessions_gid ON conv_sessions(group_id, created_at);`)
+    CONV_SCHEMA_DONE.add(conn)
+  } catch {
+    /* 老库/权限问题：不影响主流程，后续查询会退回不带 session 的写法 */
+  }
+}
+
+/** 会话列表（按创建时间正序） */
+function listConvSessions(gid: string): Array<{ id: string; title: string; createdAt: string; updatedAt: string; count: number }> {
+  const conn = convDb(gid) ?? db
+  if (!conn || !gid) return []
+  ensureConvSessionSchema(conn)
+  try {
+    const rows = conn
+      .prepare(
+        `SELECT s.id AS id, COALESCE(s.title,'') AS title, COALESCE(s.created_at,'') AS created_at,
+                COALESCE(s.updated_at,'') AS updated_at,
+                (SELECT COUNT(*) FROM messages m WHERE m.group_id=s.group_id AND m.session_id=s.id) AS n
+         FROM conv_sessions s WHERE s.group_id=?1 ORDER BY s.created_at`,
+      )
+      .all(gid) as Array<{ id: string; title: string; created_at: string; updated_at: string; n: number }>
+    return rows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+      count: Number(r.n || 0),
+    }))
+  } catch {
+    return []
+  }
+}
+
+/** 当前会话 id（没有就建一个"初始会话"，并把历史消息归进去） */
+function convSessionOf(gid: string): string {
+  const conn = convDb(gid) ?? db
+  if (!conn || !gid) return ''
+  ensureConvSessionSchema(conn)
+  try {
+    let cur = ''
+    try {
+      const row = conn.prepare('SELECT value FROM settings WHERE key=?1').get(`cur_session_${gid}`) as
+        | { value?: string }
+        | undefined
+      cur = String(row?.value ?? '')
+    } catch {
+      cur = ''
+    }
+    const has = (id: string) =>
+      !!conn.prepare('SELECT 1 FROM conv_sessions WHERE id=?1').get(id)
+    if (cur && has(cur)) return cur
+
+    let first = conn
+      .prepare('SELECT id FROM conv_sessions WHERE group_id=?1 ORDER BY created_at DESC LIMIT 1')
+      .get(gid) as { id?: string } | undefined
+    if (!first?.id) {
+      const firstMsg = conn
+        .prepare('SELECT content FROM messages WHERE group_id=?1 AND role=1 ORDER BY rowid LIMIT 1')
+        .get(gid) as { content?: string } | undefined
+      // 迁移时 updated_at 用最后一条消息的时间，列表里才不会全显示"刚刚"
+      const lastAt = conn
+        .prepare('SELECT created_at FROM messages WHERE group_id=?1 ORDER BY rowid DESC LIMIT 1')
+        .get(gid) as { created_at?: string } | undefined
+      const guess = String(firstMsg?.content ?? '').replace(/\s+/g, ' ').trim().slice(0, 20)
+      const id = newId()
+      conn
+        .prepare('INSERT INTO conv_sessions (id, group_id, title, created_at, updated_at) VALUES (?1,?2,?3,?4,?4)')
+        .run(id, gid, guess || '初始会话', String(lastAt?.created_at || stampIso()))
+      first = { id }
+    }
+    // 老消息（没有 session_id）归到最早的那条会话
+    conn
+      .prepare("UPDATE messages SET session_id=?1 WHERE group_id=?2 AND (session_id IS NULL OR session_id='')")
+      .run(first.id, gid)
+    try {
+      conn.prepare("INSERT INTO settings (key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2").run(
+        `cur_session_${gid}`,
+        first.id,
+      )
+    } catch {
+      /* 老库没有 settings 就跳过 */
+    }
+    return first.id
+  } catch {
+    return ''
+  }
+}
+
+/** 切换当前会话 */
+function setConvSession(gid: string, sid: string): boolean {
+  const conn = convDb(gid) ?? db
+  if (!conn || !gid || !sid) return false
+  ensureConvSessionSchema(conn)
+  try {
+    const ok = conn.prepare('SELECT 1 FROM conv_sessions WHERE id=?1 AND group_id=?2').get(sid, gid)
+    if (!ok) return false
+    conn.prepare("INSERT INTO settings (key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2").run(
+      `cur_session_${gid}`,
+      sid,
+    )
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 新建一个会话并切过去 */
+function newConvSession(gid: string, title = ''): string {
+  const conn = convDb(gid) ?? db
+  if (!conn) return ''
+  ensureConvSessionSchema(conn)
+  try {
+    const n = Number(
+      (conn.prepare('SELECT COUNT(*) AS n FROM conv_sessions WHERE group_id=?1').get(gid) as { n?: number })?.n ?? 0,
+    )
+    const id = newId()
+    conn
+      .prepare('INSERT INTO conv_sessions (id, group_id, title, created_at, updated_at) VALUES (?1,?2,?3,?4,?4)')
+      .run(id, gid, title || `会话 ${n + 1}`, stampIso())
+    try {
+      conn.prepare("INSERT INTO settings (key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2").run(
+        `cur_session_${gid}`,
+        id,
+      )
+    } catch {
+      /* ignore */
+    }
+    return id
+  } catch {
+    return ''
   }
 }
 
@@ -5353,25 +5526,33 @@ function insertMessage(
   const id = newId()
   const target = convDb(gid) ?? db
   const ws = wsTagOf(gid)
+  const sid = convSessionOf(gid)
   try {
     target.prepare(
-      `INSERT INTO messages (id, group_id, agent_id, agent_name, role, content, created_at, ws)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
-    ).run(id, gid, agentId, agentName, role, text, stampIso(), ws)
+      `INSERT INTO messages (id, group_id, agent_id, agent_name, role, content, created_at, ws, session_id)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+    ).run(id, gid, agentId, agentName, role, text, stampIso(), ws, sid)
   } catch {
-    // 目标库（会话库）可能还没有 ws 列：补一次列再重试，最后才退回旧写法
+    // 目标库（会话库）可能还没有 ws/session_id 列：补一次列再重试，最后才退回旧写法
     try {
       target.exec('ALTER TABLE messages ADD COLUMN ws TEXT')
+      target.exec('ALTER TABLE messages ADD COLUMN session_id TEXT')
       target.prepare(
-        `INSERT INTO messages (id, group_id, agent_id, agent_name, role, content, created_at, ws)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
-      ).run(id, gid, agentId, agentName, role, text, stampIso(), ws)
+        `INSERT INTO messages (id, group_id, agent_id, agent_name, role, content, created_at, ws, session_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+      ).run(id, gid, agentId, agentName, role, text, stampIso(), ws, sid)
     } catch {
       target.prepare(
         `INSERT INTO messages (id, group_id, agent_id, agent_name, role, content, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`,
       ).run(id, gid, agentId, agentName, role, text, stampIso())
     }
+  }
+  // 会话的"最近活跃时间"跟着走，列表排序才准
+  try {
+    target.prepare('UPDATE conv_sessions SET updated_at=?1 WHERE id=?2').run(stampIso(), sid)
+  } catch {
+    /* 老库没有会话表就算了 */
   }
   return id
 }
@@ -5452,6 +5633,32 @@ async function callMember(
       '不要介绍自己的分工，不要罗列能力清单；不要主动汇报进度。' +
       '有人 @ 你就正常回，没人问就少说。\n\n'
   let toSend = chatStyle + withIdentity(gid, member.name, member.id, prompt, sess.turns === 0, team)
+  // ★ 多会话（2026-11-11）：成员引擎里还没有这条会话的上下文时（刚切回来 / 进程重启过），
+  //   把这条会话最近的历史补灌一次，避免模型"失忆"只能看不能续。
+  //   同一条会话在同一个进程里只补一次；新建的空会话历史为空，不会触发。
+  try {
+    const convId = convSessionOf(gid) || 'c0'
+    const seenKey = `${gid}|${convId}|${member.name}|${team ? 'w' : 'c'}`
+    if (!ENGINE_SEEN.has(seenKey)) {
+      ENGINE_SEEN.add(seenKey)
+      const hist = readHistory(gid, 20)
+      // 刚发的那条用户消息可能已经落库了：去掉最后一条，别在补灌里重复
+      if (hist.length && hist[hist.length - 1].role === 1) hist.pop()
+      if (hist.length) {
+        const lines = hist.map((m) => {
+          const who = Number(m.role) === 1 ? '用户' : String(m.author || 'AI')
+          const text = String(m.text || '').replace(/\s+/g, ' ').trim().slice(0, 600)
+          return `${who}：${text}`
+        })
+        toSend =
+          `【这条会话之前聊过（切换/恢复会话后补灌，接着往下聊，不要复述）】\n` +
+          `${lines.join('\n')}\n\n${toSend}`
+        runTrace(`backfill ${member.name} conv=${convId} lines=${lines.length}`)
+      }
+    }
+  } catch {
+    /* 补灌失败不影响这一轮 */
+  }
   // ★ 2026-11-11 对齐 DSH：不再按"满 20 轮"轮换会话。
   //   上下文的长度交给引擎自己的 compaction（compaction-basic：
   //   阈值 min(80%·W, W−O−64k)，保留最近 16% 尾部原文，旧段摘要成一条消息）。
@@ -6137,12 +6344,13 @@ const handlers: Record<string, Handler> = {
     // 已解绑的"团队"（work 组但没绑工作区）不展示聊天记录，避免解绑后还看到旧对话
     const unboundWork = String(group?.kind ?? '') === 'work' && !String(group?.workspace_path ?? '').trim()
     const msgSrc = unboundWork ? null : (convDb(gid) ?? db)
+    const msgSid = msgSrc ? convSessionOf(gid) : ''
     const msgRows = (msgSrc ?? db)
       .prepare(
         `SELECT id, group_id, agent_id, agent_name, role, content, created_at
-         FROM messages WHERE group_id=?1 ORDER BY rowid`,
+         FROM messages WHERE group_id=?1 AND (?2='' OR COALESCE(session_id,'')=?2) ORDER BY rowid`,
       )
-      .all(gid) as Array<Record<string, unknown>>
+      .all(gid, msgSid) as Array<Record<string, unknown>>
 
     const colorOf = new Map(memberRows.map((m) => [m.name, m.color || '#000000']))
     const messages = msgRows.map((m) => {
@@ -9303,19 +9511,44 @@ const handlers: Record<string, Handler> = {
   newSession: (body) => {
     const gid = currentGroupId(body)
     if (!gid) throw new Error('还没有选中会话')
-    const ep = bumpSessionEpoch(gid)
+    // 多会话（2026-11-11）：新会话 = 会话表里加一条 + 切过去
+    const sid = newConvSession(gid)
+    if (!sid) throw new Error('新建会话失败')
     let rotated = 0
     for (const [key, st] of SESSIONS) {
       if (!key.startsWith(`${gid}::`)) continue
-      const rest = key.slice(gid.length + 2)
-      const [member, scope, wsTag] = rest.split('::')
-      st.id = `${gid}-${member}-${scope || 'work'}-${wsTag || 'nows'}-${ep}`
-      st.turns = 0
+      SESSIONS.delete(key)
+      void st
       rotated += 1
     }
     rt(gid).streams.clear()
-    runTrace(`new-session ${gid} epoch=${ep} rotated=${rotated}`)
-    return { ok: true, rotatedSessions: rotated, epoch: ep }
+    runTrace(`new-session ${gid} id=${sid} rotated=${rotated}`)
+    return { ok: true, id: sid, rotatedSessions: rotated }
+  },
+
+  /** 列出当前团队的会话（标题 + 时间 + 条数 + 是否当前） */
+  sessions: (body) => {
+    const gid = currentGroupId(body)
+    if (!gid) return { items: [], current: '' }
+    const cur = convSessionOf(gid)
+    const items = listConvSessions(gid).map((s) => ({ ...s, current: s.id === cur }))
+    return { items, current: cur, gid }
+  },
+
+  /** 切到某条旧会话（成员引擎会按会话 id 重建；第一次发言会自动补灌最近历史） */
+  selectSession: (body) => {
+    const gid = currentGroupId(body)
+    if (!gid) throw new Error('还没有选中会话')
+    const sid = String(body.sessionId ?? '')
+    if (!sid) throw new Error('缺少 sessionId')
+    if (!setConvSession(gid, sid)) throw new Error('这条会话不属于当前团队')
+    // 让成员的引擎会话按新会话 id 重建（换会话 = 换上下文）
+    for (const key of [...SESSIONS.keys()]) {
+      if (key.startsWith(`${gid}::`)) SESSIONS.delete(key)
+    }
+    rt(gid).streams.clear()
+    runTrace(`select-session ${gid} id=${sid}`)
+    return { ok: true, id: sid }
   },
 
 
@@ -9341,6 +9574,12 @@ const handlers: Record<string, Handler> = {
       } catch {
         /* 主库没有残留就算了 */
       }
+    }
+    // 多会话：清空 = 这个团队的所有会话也一起清掉（下次会重新建一条"初始会话"）
+    try {
+      src.prepare('DELETE FROM conv_sessions WHERE group_id = ?1').run(gid)
+    } catch {
+      /* 老库没有会话表 */
     }
     // 换掉常驻会话，确保 AI 那边也"失忆"（epoch 落盘，重启也不回退）
     const ep = bumpSessionEpoch(gid)

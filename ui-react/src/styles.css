@@ -17530,3 +17530,70 @@ body[data-ds-dark-theme] .side { border-right-color: var(--line) !important; }
 .ws-pop-team-del:hover { color: #c0392b; background: rgba(192, 57, 43, .08); }
 /* 删除按钮出现时，人数往左让一点 */
 .ws-pop-team:hover .ws-pop-team-meta { margin-right: 18px; }
+
+/* ============================================================================
+   SESSIONS (2026-11-11)
+   团队多会话：标题栏的会话下拉（标题 + 相对时间），切换即换上下文。
+   ========================================================================== */
+.sess-wrap { position: relative; display: inline-flex; }
+.sess-btn { display: inline-flex; align-items: center; gap: 5px; max-width: 220px; }
+.sess-btn.on { background: var(--inner) !important; color: var(--text) !important; }
+.sess-btn-title { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sess-caret { font-size: 9px; opacity: .6; }
+
+.sess-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 80;
+  width: 260px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 18px 44px -20px rgba(16, 24, 40, .5), 0 2px 8px rgba(16, 24, 40, .06);
+  transform-origin: top right;
+  animation: sess-pop-in 140ms cubic-bezier(.22, 1, .36, 1) both;
+}
+@keyframes sess-pop-in {
+  from { opacity: 0; transform: translateY(-4px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+.sess-pop-head { padding: 3px 6px 6px; font-size: 10.5px; color: var(--subtle); }
+.sess-list { max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; }
+.sess-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.sess-item:hover { background: var(--inner); }
+.sess-item.on { background: rgba(47, 107, 255, .08); }
+.sess-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sess-meta { flex: none; font-size: 9.5px; color: var(--subtle); }
+.sess-new {
+  width: 100%;
+  margin-top: 5px;
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dsw-alias-state-business-primary);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.sess-new:hover { background: rgba(47, 107, 255, .08); }
+.sess-empty { padding: 6px 8px; font-size: 11px; color: var(--subtle); }
+
+/* 会话下拉：线程面板原本 overflow:hidden，会把菜单裁掉 */
+.thread-pane { overflow: visible !important; }
+.thread-head { position: relative; z-index: 40; }
+.sess-pop { z-index: 120; }

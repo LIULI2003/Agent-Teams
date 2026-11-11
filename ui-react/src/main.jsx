@@ -20,6 +20,20 @@ const PERM_LABEL = {
   "read-only": "只读",
 };
 
+/** ISO 时间 → "4分钟 / 18小时 / 9天"（会话下拉里用） */
+function relTime(iso) {
+  const t = Date.parse(String(iso || ""));
+  if (!t) return "";
+  const d = Date.now() - t;
+  if (d < 60_000) return "刚刚";
+  const m = Math.floor(d / 60_000);
+  if (m < 60) return m + "分钟";
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + "小时";
+  const day = Math.floor(h / 24);
+  return day + "天";
+}
+
 const FALLBACK = [
   { id: "a1", name: "deepseek", role: "推理 / 架构", status: "待命", output: "", color: "#6E8BFF" },
   { id: "a2", name: "kimi", role: "长文档 / 检索", status: "待命", output: "", color: "#111827" },
@@ -6939,6 +6953,12 @@ function App() {
   const [cards, setCards] = useState(FALLBACK);
   const [thread, setThread] = useState(null);
   const [sidebar, setSidebar] = useState(null);
+  // 多会话（2026-11-11）：当前团队的会话列表 + 会话下拉是否展开
+  const [sessions, setSessions] = useState([]);
+  const [sessPop, setSessPop] = useState(false);
+  // 下拉用 portal 渲染到 body（线程面板里有层叠/裁剪，直接放在头部会被气泡盖住）
+  const sessBtnRef = useRef(null);
+  const [sessPos, setSessPos] = useState({ left: 0, top: 0 });
   // 「新会话」后的短暂提示（几秒后自己消失）
   const [newSessNote, setNewSessNote] = useState("");
   const [zoom, setZoom] = useState(null);
@@ -7337,11 +7357,18 @@ function App() {
   }, [menuOpen]);
 
   const pull = useCallback(async () => {
-    const [c, t, g, a] = await Promise.all([ask("cards"), ask("thread"), ask("groups"), ask("agents")]);
+    const [c, t, g, a, ss] = await Promise.all([
+      ask("cards"),
+      ask("thread"),
+      ask("groups"),
+      ask("agents"),
+      ask("sessions"),
+    ]);
     if (c?.data) setCards(c.data);
     if (t?.data) setThread(t.data);
     if (g?.data) setSidebar(g.data);
     if (a?.data) setAgentList(a.data);
+    if (ss?.data?.items) setSessions(ss.data.items);
   }, []);
 
   /**
@@ -7352,15 +7379,16 @@ function App() {
   const newSessionNow = useCallback(async () => {
     if (
       !(await appConfirm(
-        "开一个新会话？\n\n聊天记录、工单、记忆都会保留；\n只让成员从干净的上下文重新开始（之后旧对话不再自动进上下文）。",
+        "新建一条会话？\n\n当前的会话会留在列表里（随时可以切回来）；新会话从干净的上下文开始。",
       ))
     )
       return;
+    setSessPop(false);
     const r = await ask("newSession", { groupId: sidebar?.current });
     await pull();
     if (r?.data?.ok) {
-      setNewSessNote("已开新会话，成员上下文已重置");
-      window.setTimeout(() => setNewSessNote(""), 2800);
+      setNewSessNote("已新建会话");
+      window.setTimeout(() => setNewSessNote(""), 2200);
     }
   }, [sidebar?.current, pull]);
 
@@ -7859,6 +7887,21 @@ function App() {
       window.removeEventListener("keydown", onKey);
     };
   }, [newPop]);
+
+  // 会话下拉：点空白 / Esc 收起
+  useEffect(() => {
+    if (!sessPop) return;
+    const onDown = (e) => {
+      if (!e.target.closest || (!e.target.closest(".sess-wrap") && !e.target.closest(".sess-pop"))) setSessPop(false);
+    };
+    const onKey = (e) => { if (e.key === "Escape") setSessPop(false); };
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [sessPop]);
   // 工会话归属：后端 groups 数据带 ws（WorkspacePath）时按路径匹配工作区卡片；
   // 匹配不上（含「默认工作区」这种无路径卡）就全部归第一个工作区
   // 只按真实路径归属；路径不在任何卡片里就返回 null（不再一股脑塞进第一张卡）
@@ -8255,14 +8298,59 @@ function App() {
                               >
                                 清空
                               </button>
-                              {/* 唯一的手动轮换入口：记录都留着，只让成员从干净的上下文重新开始 */}
-                              <button
-                                className="thread-clear thread-new"
-                                title="开新会话：保留聊天记录 / 工单 / 记忆，只重置成员的上下文"
-                                onClick={newSessionNow}
-                              >
-                                新会话
-                              </button>
+                              {/* 多会话下拉：标题 + 相对时间，切换即换上下文（2026-11-11） */}
+                              <span className="sess-wrap">
+                                <button
+                                  ref={sessBtnRef}
+                                  className={"thread-clear sess-btn" + (sessPop ? " on" : "")}
+                                  title="切换这个团队的会话（每条会话 = 一套独立上下文）"
+                                  onClick={() => {
+                                    const r = sessBtnRef.current?.getBoundingClientRect();
+                                    if (r) setSessPos({ left: Math.max(8, r.right - 260), top: r.bottom + 6 });
+                                    setSessPop((v) => !v);
+                                  }}
+                                >
+                                  <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                                    <circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" strokeWidth="1.3" />
+                                    <path d="M8 5v3.2l2.1 1.3" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                                  </svg>
+                                  <span className="sess-btn-title">
+                                    {sessions.find((s) => s.current)?.title || "会话"}
+                                  </span>
+                                  <i className="sess-caret" aria-hidden="true">▾</i>
+                                </button>
+                              </span>
+                              {sessPop
+                                ? createPortal(
+                                    <div
+                                      className="sess-pop"
+                                      style={{ position: "fixed", left: sessPos.left, top: sessPos.top }}
+                                    >
+                                      <div className="sess-pop-head">这个团队的会话</div>
+                                      <div className="sess-list">
+                                        {sessions.map((s) => (
+                                          <button
+                                            key={s.id}
+                                            className={"sess-item" + (s.current ? " on" : "")}
+                                            onClick={async () => {
+                                              if (s.current) { setSessPop(false); return; }
+                                              setSessPop(false);
+                                              await ask("selectSession", { sessionId: s.id });
+                                              await pull();
+                                            }}
+                                            title={s.title}
+                                          >
+                                            <span className="sess-title">{s.title || "未命名会话"}</span>
+                                            <span className="sess-meta">{relTime(s.updatedAt || s.createdAt)}</span>
+                                          </button>
+                                        ))}
+                                        {!sessions.length ? <div className="sess-empty">还没有会话</div> : null}
+                                      </div>
+                                      <button className="sess-new" onClick={newSessionNow}>＋ 新会话</button>
+                                    </div>,
+                                    document.body,
+                                  )
+                                : null}
                               {newSessNote ? <span className="thread-note">{newSessNote}</span> : null}
                               {sidePage === "home" && (
                               <MiniDock
