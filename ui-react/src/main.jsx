@@ -7368,6 +7368,14 @@ function App() {
     // 优先接"有人"的会话（空团队/空群聊接上去也是个空屏），没有再退回最后一个
     const pool = items.filter((g) => (g.members || 0) > 0);
     const last = (pool.length ? pool : items)[(pool.length ? pool : items).length - 1];
+    // ★ 页签也要跟着切：thread-body 的 chat-mode、头部按钮都看 sidePage，
+    //   不切的话会出现"群聊用的是工作区那套排版"（没有气泡）
+    if (last.kind === "work") setSidePage("home");
+    else if (last.kind === "direct") setSidePage("ai");
+    else {
+      setSidePage("chat");
+      setChatSel(true);
+    }
     ask("select", { groupId: last.id }).then(() => pull());
   }, [sidebar, pull]);
 

@@ -17445,3 +17445,6 @@ body[data-ds-dark-theme] .side { border-right-color: var(--line) !important; }
   min-height: 28px !important;
   max-height: 28px !important;
 }
+
+/* 正文列再放宽一档：52vw，封顶 1200（2278 宽时约 1184，左右各空 ~470） */
+:root { --chat-col: clamp(812px, 52vw, 1200px); }
