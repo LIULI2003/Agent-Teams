@@ -7864,116 +7864,57 @@ function App() {
           </div>
 
           <>
-              {/* 会话页：单聊 + 群聊放同一页（2026-11-11）
-                  以前 AI / 群聊各占一屏，两个列表都不长，却要来回切页签；
-                  合并后侧边栏只留「工作区 / 会话」两个入口，也能收窄。 */}
-              <div className="talk-sec">
-                <span>单聊</span>
-                <i>{agentList.length}</i>
-              </div>
+              {/* 会话列表（2026-11-11）：不再分单聊/群聊，也不再显示模型、人数、展开箭头。
+                  只留头像 + 名字；群聊用深一点的底色区分。
+                  编辑 AI / 群聊设置收进悬停出现的「⋯」，不占平时的位置。 */}
               {agentList.map((a) => (
-                <div key={a.id} className={"ws-card" + (aiEditOpen === a.id ? " open" : "")}>
+                <div className="talk-item" key={"a" + a.id}>
                   <button
-                    className="ws-card-head"
+                    className="talk-row"
                     onClick={() => { switchTab("ai"); openDirect(a); }}
-                    title={"和 " + a.name + " 对话"}
+                    title={a.name}
                   >
-                    <svg
-                      className={"ws-caret" + (aiEditOpen === a.id ? " open" : "")}
-                      width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"
-                      onClick={(e) => { e.stopPropagation(); setAiEditOpen(aiEditOpen === a.id ? null : a.id); }}
-                      style={{ cursor: "pointer" }}
-                    >
-                      <path d="M3 1.5 6.5 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
                     <Avatar name={a.name} src={a.avatar} />
-                    <span className="ws-card-name">{a.name}</span>
-                    <span className="ws-card-count">{a.model || "未配模型"}</span>
+                    <span className="talk-name">{a.name}</span>
                   </button>
-                  <div className="ws-card-kids">
-                    <div className="ws-card-clip">
-                      <div className="ai-card-actions">
-                        <button className="ws-pick" onClick={() => { switchTab("ai"); openDirect(a); setAiEditOpen(null); }}>对话</button>
-                        <button className="ws-pick" onClick={() => { setAgentPick(a.name); setShowAgents(true); setAiEditOpen(null); }}>编辑</button>
-                        <button className="ws-pick del" onClick={async () => {
-                          if (!(await appConfirm("删除 AI「" + a.name + "」？"))) return;
-                          await ask("deleteAgent", { agentId: a.id });
-                          setAiEditOpen(null);
-                          await pull();
-                        }}>删除</button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-              {!agentList.length && <div className="empty">还没有 AI，点右上角 ＋ 新增成员</div>}
-
-              <div className="talk-sec">
-                <span>群聊</span>
-                <i>{groupChats.length}</i>
-              </div>
-              {groupChats.map((g) => (
-                <div key={g.id} className={"ws-card" + (grpEditOpen === g.id ? " open" : "")}>
                   <button
-                    className="ws-card-head group-head"
-                    onClick={() => {
-                      switchTab("chat");
-                      setChatSel(true);
-                      openChat(g.id);
-                    }}
-                    title={"进入群聊：" + g.name}
+                    className="talk-more"
+                    onClick={() => { setAgentPick(a.name); setShowAgents(true); }}
+                    title="编辑这个 AI"
+                    aria-label="编辑 AI"
                   >
-                    <span
-                      className="ws-caret-hit"
-                      onClick={(e) => { e.stopPropagation(); setGrpEditOpen(grpEditOpen === g.id ? null : g.id); }}
-                      title="设置 / 删除"
-                    >
-                      <svg className={"ws-caret" + (grpEditOpen === g.id ? " open" : "")} width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-                        <path d="M3 1.5 6.5 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    </span>
-                    <span className="gc-main">
-                      {g.avatar ? (
-                        <Avatar name={g.name} src={g.avatar} />
-                      ) : (
-                        <span className="gc-initial">{(g.name || "#").trim().charAt(0).toUpperCase()}</span>
-                      )}
-                    </span>
-                    <span className="gc-name">{g.name}</span>
-                    <span className="ws-card-count">{g.members} 人</span>
+                    ⋯
                   </button>
-                  <div className="ws-card-kids">
-                    <div className="ws-card-clip">
-                      <div className="gc-member-line">
-                        <span className="gc-mlabel">成员</span>
-                        <span className="gc-members">
-                          {(g.avatars || []).map((m, i) => (
-                            <span className="gc-mini" key={(m.name || "") + i}>
-                              <Avatar name={m.name} src={m.avatar} />
-                            </span>
-                          ))}
-                          {!(g.avatars || []).length && <span className="hint">暂无</span>}
-                        </span>
-                      </div>
-                      <div className="ai-card-actions">
-                        <button className="ws-pick del" onClick={async () => {
-                          if (!(await appConfirm("删除群聊「" + g.name + "」？"))) return;
-                          await ask("deleteGroup", { groupId: g.id });
-                          setGrpEditOpen(null);
-                          await pull();
-                        }}>删除</button>
-                        <button className="ws-pick" onClick={() => { selectGroup(g.id); setShowGroup(true); setGrpEditOpen(null); }}>设置</button>
-                      </div>
-                    </div>
-                  </div>
                 </div>
               ))}
-              {!groupChats.length && (
-                <div className="empty" style={{ padding: "8px 0" }}>
-                  还没有群聊
-                  <br />
-                  <span className="hint">群聊 = 多个 AI 一起回答</span>
+
+              {groupChats.map((g) => (
+                <div className="talk-item group" key={"g" + g.id}>
+                  <button
+                    className="talk-row"
+                    onClick={() => { switchTab("chat"); setChatSel(true); openChat(g.id); }}
+                    title={g.name}
+                  >
+                    {g.avatar ? (
+                      <Avatar name={g.name} src={g.avatar} />
+                    ) : (
+                      <span className="talk-ava dark">{(g.name || "#").trim().charAt(0).toUpperCase()}</span>
+                    )}
+                    <span className="talk-name">{g.name}</span>
+                  </button>
+                  <button
+                    className="talk-more"
+                    onClick={() => { selectGroup(g.id); setShowGroup(true); }}
+                    title="群聊设置"
+                    aria-label="群聊设置"
+                  >
+                    ⋯
+                  </button>
                 </div>
+              ))}
+
+              {!agentList.length && !groupChats.length && (
+                <div className="empty" style={{ padding: "10px 0" }}>还没有会话，点右上角 ＋ 新增</div>
               )}
 
               <button className="talk-add" onClick={() => setShowNew(true)}>
