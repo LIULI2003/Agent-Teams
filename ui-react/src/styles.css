@@ -17948,3 +17948,114 @@ body[data-ds-dark-theme] .pane-board .mb-edge { background: rgba(120, 160, 255, 
 body[data-ds-dark-theme] .pane-board .mb-edge b { color: #e6eaf2; }
 body[data-ds-dark-theme] .pane-board .mb-edge em { background: rgba(120, 160, 255, .18); color: #a9c1ff; }
 body[data-ds-dark-theme] .pane-board .mb-row-up { color: #7b8494; }
+
+/* ============================================================================
+   SIDE-WS (2026-11-11) 侧边栏恢复"工作区"页：工作区 + 它下面的团队
+   ========================================================================== */
+.side-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 2px 2px;
+  margin: 2px 0 4px;
+  flex-wrap: wrap;
+}
+.side-tab {
+  flex: 1 1 0;
+  height: 24px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--subtle);
+  font-size: 11px;
+  cursor: pointer;
+}
+.side-tab:hover { background: var(--inner); color: var(--text); }
+.side-tab.on {
+  background: var(--dsw-alias-bg-base);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .08), 0 0 0 1px rgba(15, 23, 42, .06);
+}
+
+.ws-side { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: auto; }
+.ws-side-group { display: flex; flex-direction: column; gap: 1px; margin-bottom: 4px; }
+.ws-side-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.ws-side-head svg { flex: none; color: var(--subtle); }
+.ws-side-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-side-head:hover { background: var(--inner); }
+.ws-side-head.on { background: rgba(47, 107, 255, .07); }
+
+.ws-side-team {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 26px;
+  padding: 0 7px 0 20px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--subtle);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.ws-side-team:hover { background: var(--inner); color: var(--text); }
+.ws-side-team.on { background: var(--inner); color: var(--text); font-weight: 500; }
+.ws-side-team span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-side-team em {
+  flex: none;
+  font-style: normal;
+  font-size: 9.5px;
+  color: var(--subtle);
+  background: var(--inner);
+  border-radius: 999px;
+  padding: 0 5px;
+  line-height: 15px;
+}
+.ws-side-dot {
+  width: 5px; height: 5px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+.ws-side-team.on .ws-side-dot { background: var(--dsw-alias-state-business-primary); }
+.ws-side-empty { padding: 2px 8px 4px 20px; font-size: 10px; color: var(--subtle); opacity: .8; }
+
+/* 侧边栏页签：改成浅色分段控件（原来是黑底白字的胶囊，压在浅色卡上太重） */
+.side-tabs {
+  background: rgba(15, 23, 42, .045);
+  border-radius: 9px;
+  padding: 3px !important;
+  gap: 2px !important;
+  margin: 2px 0 6px !important;
+}
+.side-tab { height: 24px !important; border-radius: 7px !important; }
+body:not([data-ds-dark-theme]) .side-tab.on {
+  background: #fff !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .10), 0 0 0 1px rgba(15, 23, 42, .05) !important;
+  border-color: transparent !important;
+}
+body[data-ds-dark-theme] .side-tabs { background: rgba(255, 255, 255, .05); }
+body[data-ds-dark-theme] .side-tab.on {
+  background: rgba(255, 255, 255, .10) !important;
+  color: #e6eaf2 !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}

@@ -7009,6 +7009,8 @@ function App() {
   const [zoom, setZoom] = useState(null);
   // 侧边栏收起 / 展开（左上角那枚按钮，替代原来的「看板」入口）
   const [sideOpen, setSideOpen] = useState(true);
+  // 侧边栏两页：工作区（工作区 + 团队）/ 会话（单聊 + 群聊）
+  const [sideView, setSideView] = useState("ws");
   // 输入框下面那行：工作空间 / 权限（点开向上弹出）
   const [wsPop, setWsPop] = useState(false);
   const [wsClosing, setWsClosing] = useState(false);
@@ -8108,7 +8110,7 @@ function App() {
                   <polyline points="16 9.5 13 12 16 14.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>
-              <span className="side-title">会话</span>
+              <span className="side-title">{sideView === "ws" ? "工作区" : "会话"}</span>
             </div>
             <div className="head-add">
               <button
@@ -8170,6 +8172,27 @@ function App() {
             </div>
           </div>
 
+          {/* 两页切换：工作区 / 会话（2026-11-11 恢复） */}
+          <div className="side-tabs" role="tablist">
+            <button
+              className={"side-tab" + (sideView === "ws" ? " on" : "")}
+              role="tab"
+              aria-selected={sideView === "ws"}
+              onClick={() => setSideView("ws")}
+            >
+              工作区
+            </button>
+            <button
+              className={"side-tab" + (sideView === "talk" ? " on" : "")}
+              role="tab"
+              aria-selected={sideView === "talk"}
+              onClick={() => setSideView("talk")}
+            >
+              会话
+            </button>
+          </div>
+
+          {sideView === "talk" ? (
           <>
               {/* 会话列表（2026-11-11）：只留头像 + 名字；群聊用深一点的底色区分。
                   行上不挂任何按钮 —— 编辑 AI / 群设置都在「＋」和设置里。 */}
@@ -8205,6 +8228,54 @@ function App() {
                 <div className="empty" style={{ padding: "10px 0" }}>还没有会话，点右上角 ＋ 新建</div>
               )}
             </>
+          ) : (
+            <div className="ws-side">
+              {workspaces.map((w) => {
+                const teams = workChats.filter((g) => g.kind === "work" && wsIdOf(g) === w.id);
+                const on = curWs?.id === w.id;
+                return (
+                  <div className="ws-side-group" key={w.id}>
+                    <button
+                      className={"ws-side-head" + (on ? " on" : "")}
+                      title={w.path || w.name}
+                      onClick={async () => {
+                        const t = teams.find((g) => (g.members || 0) > 0) || teams[0];
+                        if (!t) { setNewTeamFor(w); return; }
+                        setListSel(t.id);
+                        await selectGroup(t.id);
+                        switchTab("home");
+                      }}
+                    >
+                      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                        <path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.6 3.9a1 1 0 0 0-.8-.4H2.5a1 1 0 0 0-1 1z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                      </svg>
+                      <span>{w.name}</span>
+                    </button>
+                    {teams.map((g) => (
+                      <button
+                        key={g.id}
+                        className={"ws-side-team" + (sidebar?.current === g.id ? " on" : "")}
+                        title={`${g.name} · ${g.members || 0} 人`}
+                        onClick={async () => {
+                          setListSel(g.id);
+                          await selectGroup(g.id);
+                          switchTab("home");
+                        }}
+                      >
+                        <i className="ws-side-dot" aria-hidden="true" />
+                        <span>{g.name}</span>
+                        <em>{g.members || 0}</em>
+                      </button>
+                    ))}
+                    {!teams.length ? <div className="ws-side-empty">还没有团队</div> : null}
+                  </div>
+                );
+              })}
+              {!workspaces.length ? (
+                <div className="empty" style={{ padding: "10px 0" }}>还没有工作区，点右上角 ＋ 新建</div>
+              ) : null}
+            </div>
+          )}
 
           {/* 侧边栏底部角落：概览入口 + 设置入口（概览按钮旁边） */}
           <div className="side-foot">
