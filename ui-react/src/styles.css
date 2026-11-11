@@ -16319,3 +16319,61 @@ body[data-ds-dark-theme] .pane-board .mb-panel {
   -webkit-app-region: no-drag;
 }
 .side-toggle.floating:hover { border-color: rgba(47, 107, 255, .38); color: var(--text); }
+
+/* ============================================================================
+   FILE-PANE-TOOLBAR (2026-11-11)
+   文件面板工具栏：目录独占一行会把按钮挤成三行，最后只剩一个「…」挂单。
+   重排成两段：
+     ① 目录（弹性）+「…」+ 收起面板
+     ② 文件操作 / 运行 / 视图（一行，放不下才换行）
+   ========================================================================== */
+.pane-files .pane-tools.fp-rootbar {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  flex-wrap: nowrap !important;
+  gap: 6px !important;
+  margin: 0 0 8px !important;
+  padding: 0 !important;
+}
+.pane-files .fp-rootline {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  width: 100% !important;
+  flex: 0 0 auto !important;
+  min-width: 0;
+}
+.pane-files .fp-rootline .fp-rootinput {
+  flex: 1 1 auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+}
+.pane-files .fp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+}
+.pane-files .fp-btn {
+  width: 24px !important;
+  height: 24px !important;
+  flex: none;
+}
+.pane-files .fp-more-wrap { flex: none; }
+
+/* 收起按钮跟着工具栏一起缩小：不再用 32px 宽 + 左侧分隔线（那是旧版独占一行时的样式） */
+.pane-files .fp-btn.fp-close {
+  width: 24px !important;
+  margin-left: 0 !important;
+  padding-left: 0 !important;
+  border: 1px solid transparent !important;
+  border-radius: 7px !important;
+}
+.pane-files .fp-btn.fp-close:hover { border-color: var(--line) !important; }
+
+/* 工具栏图标统一 24×24：7 个图标 + 间距 186px，200px 宽的文件面板一行放得下 */
+.pane-files .fp-actions .fp-btn { width: 24px !important; }
+
+.pane-files .fp-actions .fp-btn { min-width: 24px !important; }
