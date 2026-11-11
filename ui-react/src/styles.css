@@ -17286,3 +17286,61 @@ body[data-ds-dark-theme] .side .talk-row.group:hover { background: rgba(255, 255
   border-radius: 7px !important;
 }
 .ws-restore { padding: 3px 4px !important; font-size: 9.5px !important; }
+
+/* ============================================================================
+   WS-POP-V7 (2026-11-11)
+   字回大一档；底部两个按钮改成"文字动作"（无边框、无大块留白）。
+   ========================================================================== */
+.ws-pop { width: 256px !important; }
+
+.ws-row-main b { font-size: 12px !important; }
+.ws-row-main span { font-size: 10px !important; }
+.ws-row-n { font-size: 10px !important; line-height: 16px !important; }
+.ws-pop-sec { font-size: 11px !important; }
+.ws-pop-add { font-size: 10.5px !important; }
+.ws-add-team { font-size: 11.5px !important; height: 26px !important; }
+.ws-pop-team-name { font-size: 12.5px !important; }
+.ws-pop-team-meta { font-size: 10.5px !important; }
+.ws-pop-team-main { height: 26px !important; }
+.ws-pop-team-task { font-size: 10px !important; height: 19px !important; }
+.ws-restore { font-size: 10.5px !important; }
+
+.ws-pop-acts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 3px !important;
+  padding: 4px 2px 1px !important;
+  border-top: 1px solid var(--line);
+}
+.ws-pop-acts .ws-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--subtle);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.ws-pop-acts .ws-act:hover { background: var(--inner); color: var(--text); }
+.ws-pop-acts .ws-act.primary { color: var(--dsw-alias-state-business-primary); }
+.ws-pop-acts .ws-act.primary:hover { background: rgba(47, 107, 255, .08); }
+
+/* 覆盖旧的两枚"大按钮"：文字动作不撑满、不要边框和底色 */
+.ws-pop-acts .ws-act {
+  flex: 0 0 auto !important;
+  height: 24px !important;
+  padding: 0 7px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--subtle) !important;
+  font-size: 11.5px !important;
+}
+.ws-pop-acts .ws-act:hover { background: var(--inner) !important; color: var(--text) !important; }
+.ws-pop-acts .ws-act.primary { color: var(--dsw-alias-state-business-primary) !important; }
+.ws-pop-acts .ws-act.primary:hover { background: rgba(47, 107, 255, .08) !important; }

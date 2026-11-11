@@ -8550,8 +8550,15 @@ function App() {
                   )}
 
                   <div className="ws-pop-acts">
-                    <button onClick={() => { closeWs(); setStagePane("files"); }}>打开文件</button>
-                    <button onClick={() => { closeWs(); addWorkspace(); }}>＋ 新建工作区</button>
+                    <button className="ws-act" onClick={() => { closeWs(); setStagePane("files"); }}>
+                      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                        <path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.6 3.9a1 1 0 0 0-.8-.4H2.5a1 1 0 0 0-1 1z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                      </svg>
+                      打开文件
+                    </button>
+                    <button className="ws-act primary" onClick={() => { closeWs(); addWorkspace(); }}>
+                      ＋ 新建工作区
+                    </button>
                   </div>
                   {/* 以前删掉的工作区会被记住并隐藏：这里可以一次性恢复，避免"我明明建过却看不到" */}
                   {wsHidden.length ? (
