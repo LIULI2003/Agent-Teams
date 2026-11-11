@@ -522,8 +522,15 @@ function stepText(st) {
   return { act, target };
 }
 
-function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows }) {
-  const [filter, setFilter] = useState("");
+function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows, pair, onPair, ledger }) {
+  const filter = pair;
+  const [openName, setOpenName] = useState("");
+  // 任务结论：工单 id → 账本里的 output（交互流水的"结果"列）
+  const outOf = useMemo(() => {
+    const m = new Map();
+    for (const t of ledger?.tasks || []) if (t.ticketId) m.set(t.ticketId, String(t.output || ""));
+    return m;
+  }, [ledger]);
   const liveOf = useMemo(() => {
     const m = new Map();
     for (const st of steps || []) {
@@ -550,7 +557,7 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows 
           <span className="mb-edges-label">协作</span>
           <button
             className={"mb-edge" + (filter ? "" : " on")}
-            onClick={() => setFilter("")}
+            onClick={() => onPair(null)}
             title="显示全部交互"
           >
             全部 <em>{flows?.length || 0}</em>
@@ -562,7 +569,7 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows 
                 className={"mb-edge" + (on ? " on" : "")}
                 key={e.from + "→" + e.to}
                 onClick={() =>
-                  setFilter(on ? "" : { from: e.from, to: e.to })
+                  onPair(on ? null : { from: e.from, to: e.to })
                 }
                 title={`${e.from} 的产出被 ${e.to} 接走 ${e.n} 次`}
               >
@@ -588,7 +595,16 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows 
             const sx = stepText(last);
             const liveAct = sx.act ? sx.act + (sx.target ? "：" + sx.target : "") : "";
             return (
-              <div className={"mb-mrow" + (cards.length ? "" : " idle")} key={name}>
+              <div
+                className={"mb-mrow" + (cards.length ? "" : " idle") + (openName === name ? " open" : "")}
+                key={name}
+                role="button"
+                tabIndex={0}
+                onClick={() => setOpenName(openName === name ? "" : name)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") setOpenName(openName === name ? "" : name);
+                }}
+              >
                 <Avatar name={name} src={info.avatar || ""} />
                 <div className="mb-mmain">
                   <div className="mb-mtop">
@@ -606,6 +622,43 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows 
                     <span>进行中 {st.run}</span>
                     <span>待接取 {st.wait}</span>
                   </div>
+                  {openName === name ? (
+                    <div className="mb-mexp">
+                      {cards.slice(0, 6).map((c) => (
+                        <button
+                          className="mb-exp-task"
+                          key={c.key}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpen(c.rep);
+                          }}
+                          title={c.title}
+                        >
+                          <span className={"mb-dot " + c.cls} />
+                          <span>{c.title || "（无标题）"}</span>
+                          <em>#{c.rep.no}</em>
+                        </button>
+                      ))}
+                      {!cards.length ? <div className="mb-exp-sec">这个成员还没有任务</div> : null}
+                      <div className="mb-exp-sec">最近动作</div>
+                      {(steps || [])
+                        .filter((x) => x.agent === name)
+                        .slice(-6)
+                        .reverse()
+                        .map((x, i) => {
+                          const t = stepText(x);
+                          return (
+                            <div className={"mb-exp-step" + (x.ok === false ? " bad" : "")} key={i}>
+                              <span>{t.act || x.name}</span>
+                              <i>{t.target}</i>
+                            </div>
+                          );
+                        })}
+                      {!(steps || []).some((x) => x.agent === name) ? (
+                        <div className="mb-exp-sec">这一轮还没有动作</div>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
               </div>
             );
@@ -617,7 +670,7 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows 
           <div className="mb-flows-head">
             <b>交互</b>
             <span>{filter ? `${filter.from} → ${filter.to}` : "全部成员的交接记录"}</span>
-            {filter ? <button onClick={() => setFilter("")}>清除筛选</button> : null}
+            {filter ? <button onClick={() => onPair(null)}>清除筛选</button> : null}
           </div>
           <div className="mb-flows-list">
             {list.length ? (
@@ -630,6 +683,16 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows 
                     <b>{f.to || "待指派"}</b>
                   </span>
                   <span className="mb-flow-title">{f.title || "（无标题）"}</span>
+                  {(() => {
+                    const raw = String(outOf.get(f.rep?.id || "") || "").replace(/\s+/g, " ").trim();
+                    if (!raw) return <span className="mb-flow-result empty">—</span>;
+                    return (
+                      <span className="mb-flow-result" title={raw}>
+                        {raw.slice(0, 40)}
+                        {raw.length > 40 ? "…" : ""}
+                      </span>
+                    );
+                  })()}
                   <span className={"tg-pill " + f.cls}>{f.text}</span>
                 </button>
               ))
@@ -805,7 +868,15 @@ const TG_CARD_H = 96;
 const TG_GAP_Y = 12;
 const TG_TOP = 34;
 
-function TaskGraph({ groups, onOpen }) {
+function TaskGraph({ groups: allGroups, onOpen, pair }) {
+  // 协作链筛选：只留下这两位成员相关的任务（含他们的直接上游）
+  const groups = useMemo(() => {
+    if (!pair) return allGroups
+    const hit = (n) => n === pair.from || n === pair.to
+    return allGroups.filter(
+      (g) => hit(g.owner) || (g.upstreams || []).some((u) => hit(u.owner)),
+    )
+  }, [allGroups, pair]);
   // 依赖层级：上游层 + 1（环用 guard 兜底）
   const levels = useMemo(() => {
     const byKey = new Map(groups.map((g) => [g.key, g]));
@@ -882,6 +953,7 @@ function TaskGraph({ groups, onOpen }) {
       <div className="tg-head">
         <b>{groups.length} 个任务</b>
         <span>{depCount ? `${depCount} 条依赖 · ${levels.length} 层` : "彼此没有依赖，可以并行"}</span>
+        {pair ? <span className="tg-filter">{pair.from} → {pair.to}</span> : null}
         <span className="tg-legend">
           <i className="tg-lg run" />进行中 {counts.run || 0}
           <i className="tg-lg done" />待验收 {counts.done || 0}
@@ -946,7 +1018,9 @@ function TaskGraph({ groups, onOpen }) {
     </div>
   );
 }
-function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRefresh, onClose, auto, onOpenAuto }) {
+function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRefresh, onClose, auto, onOpenAuto, ledger }) {
+  // 协作链筛选（成员看板 + 任务图共用）
+  const [pair, setPair] = useState(null);
   const list = members || [];
   const msgs = messages || [];
 
@@ -1240,6 +1314,9 @@ function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRef
             edges={edges}
             steps={steps}
             flows={flows}
+            pair={pair}
+            onPair={setPair}
+            ledger={ledger}
             onOpen={(t) => setOpenT(t)}
           />
         ) : null}
@@ -1247,7 +1324,7 @@ function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRef
           <FeedTab handoffs={handoffs} toolSteps={toolSteps} codeSteps={codeSteps} />
         ) : null}
         {tab === "dag" ? (
-          <TaskGraph groups={folded.groups} onOpen={(t) => setOpenT(t)} />
+          <TaskGraph groups={folded.groups} onOpen={(t) => setOpenT(t)} pair={pair} />
         ) : null}
       </div>
 
@@ -9256,6 +9333,7 @@ function App() {
                   <div className="pane-board">
                     <FlowBoard
                       auto={auto}
+                      ledger={thread?.ledger}
                       onOpenAuto={(pos) => {
                         if (pos) setAutoPos(pos);
                         setAutoPop((v) => !v);

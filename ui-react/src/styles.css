@@ -18556,3 +18556,51 @@ body[data-ds-dark-theme] .pane-board .mb-mrow,
 body[data-ds-dark-theme] .pane-board .mb-flows { background: #20242c; border-color: rgba(255,255,255,.08); box-shadow: none; }
 body[data-ds-dark-theme] .pane-board .mb-mtop b { color: #e6eaf2; }
 body[data-ds-dark-theme] .pane-board .mb-flow:hover { background: rgba(120,160,255,.08); }
+
+/* ============================================================================
+   BOARD v3.1 (2026-11-12)：结果列 / 成员展开 / 任务图筛选标记
+   ========================================================================== */
+.pane-board .mb-flow-result {
+  flex: 0 1 220px;
+  min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 10px; color: #64748b;
+}
+.pane-board .mb-flow-result.empty { color: rgba(100, 116, 139, .45); }
+.pane-board .mb-mrow { cursor: pointer; transition: border-color 140ms ease, box-shadow 160ms ease; }
+.pane-board .mb-mrow:hover { border-color: rgba(47, 107, 255, .28); }
+.pane-board .mb-mrow.open { border-color: rgba(47, 107, 255, .35); box-shadow: 0 8px 22px -18px rgba(15, 23, 42, .5); }
+.pane-board .mb-mexp {
+  grid-column: 1 / -1;
+  display: flex; flex-direction: column; gap: 4px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(15, 23, 42, .10);
+}
+.pane-board .mb-exp-task {
+  display: flex; align-items: center; gap: 6px;
+  width: 100%; padding: 4px 2px;
+  border: 0; background: transparent; cursor: pointer;
+  font-size: 10.5px; color: var(--text); text-align: left;
+}
+.pane-board .mb-exp-task:hover { color: #2f6bff; }
+.pane-board .mb-exp-task > span:nth-child(2) {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pane-board .mb-exp-task em { font-style: normal; font-size: 9px; color: var(--subtle); }
+.pane-board .mb-exp-sec { margin-top: 6px; font-size: 9.5px; font-weight: 600; color: var(--subtle); }
+.pane-board .mb-exp-step {
+  display: flex; align-items: baseline; gap: 6px;
+  font-size: 10px; color: var(--subtle);
+}
+.pane-board .mb-exp-step span { flex: none; color: var(--text); }
+.pane-board .mb-exp-step i { font-style: normal; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #2f6bff; }
+.pane-board .mb-exp-step.bad span, .pane-board .mb-exp-step.bad i { color: #b42318; }
+.pane-board .tg-filter {
+  margin-left: 8px;
+  font-size: 10px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(47, 107, 255, .10);
+  color: #2f6bff;
+}

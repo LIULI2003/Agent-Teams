@@ -6493,6 +6493,8 @@ const handlers: Record<string, Handler> = {
       members: memberRows.map((m) => ({ name: m.name, color: m.color || '#000000', avatar: m.avatar })),
       messages,
       tickets: listTickets(gid),
+      // 本轮账本：交互流水用它补一句任务结论（output）
+      ledger: findLatestRun(db as never, gid),
       steps: r.steps,
       stream: r.streams.size ? [...r.streams.values()].join('') : '',
       streams: Object.fromEntries(r.streams),
