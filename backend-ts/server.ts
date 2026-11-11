@@ -10470,6 +10470,10 @@ function hostNameOf(gid: string): string {
  */
 async function judgeGoal(gid: string, goal: GoalState): Promise<{ done: boolean; note: string }> {
   if (!db) return { done: false, note: '' }
+  // 没写验收标准就不额外调模型：任务全做完即视为完成（省钱，也少一次可能失败的调用）
+  if (!String(goal.acceptance || '').trim()) return { done: true, note: '' }
+  // 判定本身可以关掉（AT_AUTO_JUDGE=0）：某些网关下让模型自评不稳定
+  if (process.env.AT_AUTO_JUDGE === '0') return { done: false, note: '已关闭自动判定（AT_AUTO_JUDGE=0）' }
   try {
     const host = db
       .prepare(
@@ -10505,26 +10509,29 @@ async function judgeGoal(gid: string, goal: GoalState): Promise<{ done: boolean;
       `未完成：\n${leftList.join('\n') || '（无）'}\n\n` +
       `只输出一行 JSON：{"done":true|false,"missing":"还缺什么（20 字以内；done=true 时留空）"}\n` +
       `不要输出任何解释、不要用代码块。`
-    const res = await callMember(
-      gid,
-      workspace,
-      resolvedPerm(gid),
-      {
-        id: host.id,
-        name: host.name,
-        model: host.model,
-        baseUrl: host.baseUrl,
-        apiKey: keys.get(host.id) ?? host.apiKey,
-        thinking: host.thinking,
-        contextWindow: Number(host.contextWindow) || 131072,
-      },
-      prompt,
-      600,
-      'sdk',
-      true,
-      false,
-      false,
-    )
+    const res = await Promise.race([
+      callMember(
+        gid,
+        workspace,
+        resolvedPerm(gid),
+        {
+          id: host.id,
+          name: host.name,
+          model: host.model,
+          baseUrl: host.baseUrl,
+          apiKey: keys.get(host.id) ?? host.apiKey,
+          thinking: host.thinking,
+          contextWindow: Number(host.contextWindow) || 131072,
+        },
+        prompt,
+        600,
+        'sdk',
+        true,
+        false,
+        false,
+      ),
+      new Promise<never>((_, rej) => setTimeout(() => rej(new Error('判定超时（60s）')), 60_000)),
+    ])
     const text = String(res.text ?? '')
     const m = /\{[\s\S]*\}/.exec(text)
     if (!m) return { done: false, note: '判定没有返回可用结论' }
