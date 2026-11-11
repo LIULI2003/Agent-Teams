@@ -7991,59 +7991,57 @@ function App() {
                     </svg>
                     新建群聊
                   </button>
+                  {/* 设置入口：原来行尾的「⋯」并到这里（单聊 = 编辑 AI，群聊/团队 = 会话设置） */}
+                  {sidebar?.current ? (
+                    <button
+                      className="new-pop-item"
+                      onClick={() => {
+                        setNewPop(false);
+                        if (isMulti) { selectGroup(sidebar.current); setShowGroup(true); }
+                        else { setAgentPick(listSel); setShowAgents(true); }
+                      }}
+                    >
+                      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                        <circle cx="8" cy="8" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                        <path d="M8 1.8v1.7M8 12.5v1.7M1.8 8h1.7M12.5 8h1.7M3.7 3.7l1.2 1.2M11.1 11.1l1.2 1.2M12.3 3.7l-1.2 1.2M4.9 11.1l-1.2 1.2" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                      </svg>
+                      当前会话设置
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
             </div>
           </div>
 
           <>
-              {/* 会话列表（2026-11-11）：不再分单聊/群聊，也不再显示模型、人数、展开箭头。
-                  只留头像 + 名字；群聊用深一点的底色区分。
-                  编辑 AI / 群聊设置收进悬停出现的「⋯」，不占平时的位置。 */}
+              {/* 会话列表（2026-11-11）：只留头像 + 名字；群聊用深一点的底色区分。
+                  行上不挂任何按钮 —— 编辑 AI / 群设置都在「＋」和设置里。 */}
               {agentList.map((a) => (
-                <div className="talk-item" key={"a" + a.id}>
-                  <button
-                    className="talk-row"
-                    onClick={() => { switchTab("ai"); openDirect(a); }}
-                    title={a.name}
-                  >
-                    <Avatar name={a.name} src={a.avatar} />
-                    <span className="talk-name">{a.name}</span>
-                  </button>
-                  <button
-                    className="talk-more"
-                    onClick={() => { setAgentPick(a.name); setShowAgents(true); }}
-                    title="编辑这个 AI"
-                    aria-label="编辑 AI"
-                  >
-                    ⋯
-                  </button>
-                </div>
+                <button
+                  className="talk-row"
+                  key={"a" + a.id}
+                  onClick={() => { switchTab("ai"); openDirect(a); }}
+                  title={a.name}
+                >
+                  <Avatar name={a.name} src={a.avatar} />
+                  <span className="talk-name">{a.name}</span>
+                </button>
               ))}
 
               {groupChats.map((g) => (
-                <div className="talk-item group" key={"g" + g.id}>
-                  <button
-                    className="talk-row"
-                    onClick={() => { switchTab("chat"); setChatSel(true); openChat(g.id); }}
-                    title={g.name}
-                  >
-                    {g.avatar ? (
-                      <Avatar name={g.name} src={g.avatar} />
-                    ) : (
-                      <span className="talk-ava dark">{(g.name || "#").trim().charAt(0).toUpperCase()}</span>
-                    )}
-                    <span className="talk-name">{g.name}</span>
-                  </button>
-                  <button
-                    className="talk-more"
-                    onClick={() => { selectGroup(g.id); setShowGroup(true); }}
-                    title="群聊设置"
-                    aria-label="群聊设置"
-                  >
-                    ⋯
-                  </button>
-                </div>
+                <button
+                  className="talk-row group"
+                  key={"g" + g.id}
+                  onClick={() => { switchTab("chat"); setChatSel(true); openChat(g.id); }}
+                  title={g.name}
+                >
+                  {g.avatar ? (
+                    <Avatar name={g.name} src={g.avatar} />
+                  ) : (
+                    <span className="talk-ava dark">{(g.name || "#").trim().charAt(0).toUpperCase()}</span>
+                  )}
+                  <span className="talk-name">{g.name}</span>
+                </button>
               ))}
 
               {!agentList.length && !groupChats.length && (
@@ -8096,17 +8094,17 @@ function App() {
                 <div className="empty" style={{ padding: 40, textAlign: "center" }}>
                   <p style={{ fontSize: 15, marginBottom: 8 }}>
                     {sidePage === "home"
-                      ? "点左侧工作区卡片进入会话"
+                      ? "点左侧任意会话，或从右上角 ＋ 新建"
                       : sidePage === "ai"
-                        ? "点左侧 AI 卡片开始对话"
-                        : "点左侧群卡片进入群聊"}
+                        ? "点左侧任意 AI 开始对话"
+                        : "点左侧任意群聊，或从右上角 ＋ 新建群聊"}
                   </p>
                   <p className="hint">
                     {sidePage === "home"
-                      ? "左侧「＋」新建工作区（绑定一个真实文件夹）"
+                      ? "工作区与团队在输入框上方的工作区标签里管理"
                       : sidePage === "ai"
-                        ? "左侧点任意 AI 的「对话」"
-                        : "左侧右上角「＋」新建群聊，把多个 AI 拉进来"}
+                        ? "左侧点任意 AI 即可开始"
+                        : "右上角「＋ → 新建群聊」，把多个 AI 拉进来"}
                   </p>
                 </div>
               )}
@@ -8351,7 +8349,7 @@ function App() {
                     ) : (
                       <p className="hint" style={{ padding: 20 }}>
                         {sidePage === "home"
-                          ? "这个工作区里还没有团队 —— 在上面点「选择群聊/团队」把一个团队加进来"
+                          ? "这个工作区里还没有团队 —— 点输入框上方的工作区标签，再「＋ 加入」"
                           : sidePage === "ai"
                             ? "左边选一个 AI 开始对话"
                             : "群聊页签里还没有群"}

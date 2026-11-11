@@ -17165,3 +17165,55 @@ body[data-ds-dark-theme] .ws-pop {
   from { opacity: 0; transform: translateY(-2px); }
   to { opacity: 1; transform: none; }
 }
+
+/* ============================================================================
+   TALK-ROWS (2026-11-11 v2)
+   行上不再挂「⋯」：改成纯按钮；侧边栏再收到 156。
+   ========================================================================== */
+.layout:not(.side-collapsed) { grid-template-columns: 156px minmax(0, 1fr) !important; }
+
+.side .talk-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 40px;
+  margin-bottom: 3px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+.side .talk-row:hover { background: var(--inner); }
+.side .talk-row .avatar {
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 8px !important;
+  font-size: 11px !important;
+  flex: none;
+}
+.side .talk-row .talk-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 群聊：深一档底色 + 深色首字块 */
+.side .talk-row.group { background: rgba(23, 32, 58, .06); }
+.side .talk-row.group:hover { background: rgba(23, 32, 58, .10); }
+body[data-ds-dark-theme] .side .talk-row.group { background: rgba(255, 255, 255, .06); }
+body[data-ds-dark-theme] .side .talk-row.group:hover { background: rgba(255, 255, 255, .10); }
+.side .talk-row.group .talk-name { font-weight: 600; }
+
+/* 行不再包在 .talk-item 里，要显式禁止拉伸（.side 是 flex column + gap） */
+.side .talk-row {
+  flex: 0 0 auto !important;
+  margin-bottom: 0 !important;
+}
