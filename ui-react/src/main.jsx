@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
-import { ask, isHosted, onPush, bindPush } from "./bridge.js";
+import { ask, connectEvents, isHosted, onPush, bindPush } from "./bridge.js";
 import { findProvider, modelsOf, normalizeBase } from "./providers.js";
 import GenBackdrop from "./GenBackdrop.jsx";
 import FilePanel from "./FilePanel.jsx";
@@ -7565,6 +7565,16 @@ function App() {
       window.setTimeout(() => setNewSessNote(""), 2200);
     }
   }, [sidebar?.current, pull]);
+
+  // /events 订阅：thread 变了立刻上屏（轮询继续兜底其它数据）
+  useEffect(() => {
+    const gid = sidebar?.current;
+    if (!gid) return;
+    const close = connectEvents(gid, (value) => {
+      if (value) setThread(value);
+    });
+    return () => close();
+  }, [sidebar?.current]);
 
   const selectGroup = useCallback(
     async (gid) => {

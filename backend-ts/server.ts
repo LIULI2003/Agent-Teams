@@ -10782,6 +10782,96 @@ const server = createServer((req, res) => {
 type PtySession = { id: string; pty: import('node-pty').IPty; ws: unknown }
 const ptySessions = new Map<string, PtySession>()
 
+/**
+ * /events：一条 WebSocket 承载多条逻辑流（2026-11-11，Step 2）
+ *
+ * 帧协议照抄 DSH 的思路：
+ *   client → { type: 'open', stream, gid, seq } | { type: 'cancel', stream }
+ *   server → { type: 'ready' } | { type: 'item', stream, seq, value } | { type: 'error', code, message } | { type: 'end' }
+ *
+ * 现在只有 thread 一条流：1.2 秒算一次 thread 快照，内容没变就不发。
+ * 客户端拿 seq 做单调去重；断线重连后从 open 里带回来（服务端先推全量，seq 继续加）。
+ */
+function attachEvents(ws: import('ws').WebSocket, url: URL): void {
+  const gidParam = url.searchParams.get('gid') || ''
+  let timer: ReturnType<typeof setInterval> | null = null
+  let seq = 0
+  let lastJson = ''
+  const beat = setInterval(() => {
+    try {
+      ws.ping()
+    } catch {
+      /* socket 已关 */
+    }
+  }, 20_000)
+
+  const send = (obj: unknown) => {
+    try {
+      ws.send(JSON.stringify(obj))
+    } catch {
+      /* 发送失败等 close 事件收尾 */
+    }
+  }
+
+  const stop = () => {
+    if (timer) clearInterval(timer)
+    timer = null
+  }
+
+  const pushThread = () => {
+    try {
+      const gid = gidParam || String(currentGroupId({}) || '')
+      if (!gid) return
+      const value = handlers.thread({ groupId: gid })
+      const json = JSON.stringify(value)
+      if (json === lastJson) return
+      lastJson = json
+      seq += 1
+      send({ type: 'item', stream: 'thread', seq, value })
+    } catch (e) {
+      send({ type: 'error', stream: 'thread', code: 'internal', message: String((e as Error)?.message ?? e) })
+    }
+  }
+
+  ws.on('message', (raw) => {
+    let msg: Record<string, unknown> = {}
+    try {
+      msg = JSON.parse(String(raw)) as Record<string, unknown>
+    } catch {
+      send({ type: 'error', code: 'invalid', message: '帧不是 JSON' })
+      return
+    }
+    const type = String(msg.type ?? '')
+    const stream = String(msg.stream ?? 'thread')
+    if (type === 'cancel') {
+      stop()
+      send({ type: 'end', stream })
+      return
+    }
+    if (type !== 'open') return
+    if (stream !== 'thread') {
+      send({ type: 'error', stream, code: 'not-found', message: `未知的流：${stream}` })
+      return
+    }
+    const from = Number(msg.seq ?? 0)
+    if (Number.isFinite(from) && from > seq) seq = from
+    stop()
+    send({ type: 'ready', stream })
+    pushThread()
+    timer = setInterval(pushThread, 1200)
+  })
+
+  const done = () => {
+    stop()
+    clearInterval(beat)
+  }
+  ws.on('close', done)
+  ws.on('error', done)
+  ws.on('pong', () => {
+    /* 浏览器自动回 pong；这里只用来确认连接活着 */
+  })
+}
+
 async function attachPty(ws: import('ws').WebSocket, url: URL): Promise<void> {
   let ptyMod: typeof import('node-pty')
   try {
@@ -10880,6 +10970,10 @@ void (async () => {
         socket.destroy()
         return
       }
+      if (url.pathname === '/events') {
+        wss.handleUpgrade(req, socket, head, (ws) => attachEvents(ws, url))
+        return
+      }
       if (url.pathname !== '/pty') {
         socket.destroy()
         return
@@ -10888,7 +10982,7 @@ void (async () => {
         void attachPty(ws, url)
       })
     })
-    console.log('[pty] WebSocket /pty 已就绪')
+    console.log('[pty] WebSocket /pty 已就绪 | /events 已就绪')
   } catch (e) {
     console.warn('[pty] ws 不可用，终端功能关闭：', String((e as Error)?.message ?? e))
   }

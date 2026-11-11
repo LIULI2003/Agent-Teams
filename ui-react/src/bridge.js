@@ -104,3 +104,69 @@ export function ask(cmd, payload = {}, timeout = 8000) {
     .catch(() => null)
     .finally(() => clearTimeout(timer));
 }
+
+/**
+ * /events WebSocket：一条连接订阅服务端推送（2026-11-11，Step 2）
+ * 帧：server → ready / item{stream,seq,value} / error / end；client → open / cancel。
+ * 断线按指数退避重连，seq 单调去重。
+ */
+export function connectEvents(gid, onItem) {
+  const base = window.__AT_BRIDGE__;
+  if (!base || !gid) return () => {};
+  const wsUrl =
+    String(base.url).replace(/^http/, "ws").replace(/\/$/, "") + "/events?gid=" + encodeURIComponent(gid);
+  let ws = null;
+  let closed = false;
+  let retry = 0;
+  let seq = 0;
+
+  const open = () => {
+    if (closed) return;
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch {
+      return;
+    }
+    ws.onopen = () => {
+      retry = 0;
+      try {
+        ws.send(JSON.stringify({ type: "open", stream: "thread", gid, seq }));
+      } catch {
+        /* ignore */
+      }
+    };
+    ws.onmessage = (e) => {
+      try {
+        const m = JSON.parse(e.data);
+        if (m.type === "item" && m.stream === "thread" && Number(m.seq) > seq) {
+          seq = Number(m.seq);
+          if (m.value) onItem(m.value);
+        }
+      } catch {
+        /* 坏帧忽略 */
+      }
+    };
+    ws.onclose = () => {
+      if (closed) return;
+      retry += 1;
+      const wait = Math.min(15000, 500 * 2 ** Math.min(retry, 5));
+      setTimeout(open, wait);
+    };
+    ws.onerror = () => {
+      try {
+        ws.close();
+      } catch {
+        /* ignore */
+      }
+    };
+  };
+  open();
+  return () => {
+    closed = true;
+    try {
+      ws && ws.close();
+    } catch {
+      /* ignore */
+    }
+  };
+}
