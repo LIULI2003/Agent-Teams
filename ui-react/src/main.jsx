@@ -499,7 +499,7 @@ function boardStat(cards) {
  * 成员看板：一列一位 AI。
  * 卡片 = 折叠后的逻辑任务（同一件活跨轮次只出现一次） + 未关闭的缺陷单。
  */
-function MemberBoard({ lanes, cardsByName, members, onOpen }) {
+function MemberBoard({ lanes, cardsByName, members, onOpen, edges }) {
   const wrapRef = useRef(null);
   const [availW, setAvailW] = useState(0);
   useLayoutEffect(() => {
@@ -524,6 +524,24 @@ function MemberBoard({ lanes, cardsByName, members, onOpen }) {
 
   return (
     <div className="mb-wrap" ref={wrapRef}>
+      {/* 协作关系：谁的产出被谁接走（跨成员的依赖），比单纯按人分列更能看出配合 */}
+      {edges && edges.length ? (
+        <div className="mb-edges">
+          <span className="mb-edges-label">协作</span>
+          {edges.map((e) => (
+            <span
+              className="mb-edge"
+              key={e.from + "→" + e.to}
+              title={`${e.from} 的产出被 ${e.to} 接走 ${e.n} 次`}
+            >
+              <b>{e.from}</b>
+              <i aria-hidden="true">→</i>
+              <b>{e.to}</b>
+              <em>×{e.n}</em>
+            </span>
+          ))}
+        </div>
+      ) : null}
       <div className="mb-grid" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {lanes.map((name) => {
           const info = (members || []).find((m) => m.name === name) || {};
@@ -582,7 +600,11 @@ function MemberBoard({ lanes, cardsByName, members, onOpen }) {
                       <span className="mb-row-foot">
                         {c.files ? <span>{c.files} 个文件</span> : null}
                         {c.rounds > 1 ? <span>{c.rounds} 轮派工</span> : null}
-                        {c.ups ? <span>↑ {c.ups} 上游</span> : null}
+                        {c.ups ? (
+                          <span className="mb-row-up">
+                            ↑ {c.upNames && c.upNames.length ? c.upNames.join("、") : c.ups + " 上游"}
+                          </span>
+                        ) : null}
                       </span>
                     ) : null}
                   </button>
@@ -846,6 +868,26 @@ function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRef
 
   // 逻辑任务：同一件活跨轮次只算一次（折叠逻辑见 foldTickets 的注释）
   const folded = useMemo(() => foldTickets(tickets, ""), [tickets]);
+  // 协作边：上游的负责人 → 下游的负责人（跨成员依赖），看板顶部用一排小胶囊展示
+  const edges = useMemo(() => {
+    const m = new Map();
+    for (const g of folded.groups) {
+      const to = String(g.owner || "").trim();
+      for (const u of g.crossUps || []) {
+        const from = String(u.owner || "").trim();
+        if (!from || !to || from === to) continue;
+        const k = from + "\u0000" + to;
+        m.set(k, (m.get(k) || 0) + 1);
+      }
+    }
+    return [...m.entries()]
+      .map(([k, n]) => {
+        const [from, to] = k.split("\u0000");
+        return { from, to, n };
+      })
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 8);
+  }, [folded]);
   const bugs = useMemo(
     () => (tickets || []).filter((t) => String(t.kind) === "bug" && !["closed", "rejected"].includes(String(t.status))),
     [tickets],
@@ -875,6 +917,8 @@ function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRef
         rounds: g.rounds || 1,
         files: Array.isArray(g.rep.deliverable) ? g.rep.deliverable.length : 0,
         ups: (g.crossUps || []).length,
+        // 上游是谁：跨成员依赖的上游负责人（去重），卡片上直接写出名字
+        upNames: Array.from(new Set((g.crossUps || []).map((u) => String(u.owner || "").trim()).filter(Boolean))),
         isTest: g.isTest,
         kind: "task",
       }, ticketState(g.rep))),
@@ -1055,6 +1099,7 @@ function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRef
             lanes={lanes}
             cardsByName={cardsByName}
             members={list}
+            edges={edges}
             onOpen={(t) => setOpenT(t)}
           />
         ) : null}

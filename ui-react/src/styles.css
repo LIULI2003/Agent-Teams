@@ -17890,3 +17890,61 @@ body[data-ds-dark-theme] .pane-board .mb-panel-foot {
   border-top-color: rgba(255, 255, 255, .06) !important;
   background: rgba(255, 255, 255, .02) !important;
 }
+
+/* ============================================================================
+   BOARD-EDGES (2026-11-11)
+   看板顶部一排"协作"胶囊：A → B ×n（A 的产出被 B 接走多少次）
+   ========================================================================== */
+.pane-board .mb-edges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border: 1px solid rgba(15, 23, 42, .06);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .72);
+}
+.pane-board .mb-edges-label {
+  margin-right: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: #94a3b8;
+}
+.pane-board .mb-edge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(47, 107, 255, .07);
+  font-size: 10.5px;
+  color: #334155;
+  white-space: nowrap;
+  cursor: default;
+}
+.pane-board .mb-edge b { font-weight: 600; color: #0f172a; }
+.pane-board .mb-edge i { font-style: normal; color: #2f6bff; font-size: 10px; }
+.pane-board .mb-edge em {
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #2f6bff;
+  background: rgba(47, 107, 255, .10);
+  border-radius: 999px;
+  padding: 0 5px;
+}
+.pane-board .mb-row-up { color: #7c8aa0; }
+
+body[data-ds-dark-theme] .pane-board .mb-edges {
+  background: rgba(255, 255, 255, .04);
+  border-color: rgba(255, 255, 255, .07);
+}
+body[data-ds-dark-theme] .pane-board .mb-edges-label { color: #7b8494; }
+body[data-ds-dark-theme] .pane-board .mb-edge { background: rgba(120, 160, 255, .12); color: #c7cfdb; }
+body[data-ds-dark-theme] .pane-board .mb-edge b { color: #e6eaf2; }
+body[data-ds-dark-theme] .pane-board .mb-edge em { background: rgba(120, 160, 255, .18); color: #a9c1ff; }
+body[data-ds-dark-theme] .pane-board .mb-row-up { color: #7b8494; }
