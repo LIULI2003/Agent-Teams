@@ -16934,3 +16934,71 @@ body[data-ds-dark-theme] .talk-item.group .talk-row:hover { background: rgba(255
 }
 .new-pop-item:hover { background: var(--inner); }
 .new-pop-item svg { color: var(--subtle); flex: none; }
+
+/* ============================================================================
+   WS-GLASS (2026-11-11)
+   工作空间标签改成"液态玻璃"，并且点开后不是另起一个弹层，而是标签自己
+   平滑长大成面板（JS 里用 FLIP 从标签矩形放大到面板矩形）。
+   ========================================================================== */
+.dock-stack > .dock-box { border-top-left-radius: 24px !important; }
+
+.ws-tabchip {
+  align-self: flex-start;
+  margin: 0 0 6px 0 !important;
+  height: 28px !important;
+  padding: 0 12px !important;
+  border: 1px solid rgba(255, 255, 255, .62) !important;
+  border-radius: 12px !important;
+  background: linear-gradient(155deg, rgba(255, 255, 255, .86), rgba(255, 255, 255, .56)) !important;
+  backdrop-filter: blur(24px) saturate(1.85);
+  -webkit-backdrop-filter: blur(24px) saturate(1.85);
+  box-shadow:
+    0 10px 26px -12px rgba(16, 24, 40, .30),
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    inset 0 -1px 0 rgba(255, 255, 255, .45) !important;
+  transition: opacity 140ms ease;
+}
+.ws-tabchip.open { opacity: 0; pointer-events: none; }
+
+.ws-pop {
+  bottom: calc(100% - 4px) !important;
+  border-radius: 16px !important;
+  border: 1px solid rgba(255, 255, 255, .7) !important;
+  background: linear-gradient(160deg, rgba(255, 255, 255, .90), rgba(255, 255, 255, .72)) !important;
+  backdrop-filter: blur(30px) saturate(1.9);
+  -webkit-backdrop-filter: blur(30px) saturate(1.9);
+  box-shadow:
+    0 26px 64px -26px rgba(16, 24, 40, .5),
+    0 2px 8px rgba(16, 24, 40, .06),
+    inset 0 1px 0 rgba(255, 255, 255, .95) !important;
+  transform-origin: 0 0 !important;
+  animation: none !important;
+}
+.ws-pop.closing { animation: none !important; }
+.ws-pop > * { animation: glass-content-in 150ms ease 60ms both; }
+@keyframes glass-content-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+body[data-ds-dark-theme] .ws-tabchip {
+  border-color: rgba(255, 255, 255, .14) !important;
+  background: linear-gradient(155deg, rgba(46, 54, 72, .78), rgba(28, 34, 47, .66)) !important;
+  box-shadow:
+    0 12px 30px -12px rgba(0, 0, 0, .6),
+    inset 0 1px 0 rgba(255, 255, 255, .12) !important;
+}
+body[data-ds-dark-theme] .ws-pop {
+  border-color: rgba(255, 255, 255, .14) !important;
+  background: linear-gradient(160deg, rgba(44, 52, 70, .92), rgba(28, 34, 47, .86)) !important;
+  box-shadow:
+    0 26px 64px -26px rgba(0, 0, 0, .75),
+    inset 0 1px 0 rgba(255, 255, 255, .12) !important;
+}
+
+/* 面板位置跟输入框对齐：左边贴框左缘，底部停在框上方 6px（标签收起后那块空间正好给它） */
+.ws-pop {
+  left: 20px !important;
+  bottom: calc(100% - 28px) !important;
+  width: 360px;
+}

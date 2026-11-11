@@ -6928,14 +6928,65 @@ function App() {
   const [permPop, setPermPop] = useState(false);
   // 侧边栏「＋」的下拉：新建 AI / 新建群聊
   const [newPop, setNewPop] = useState(false);
-  // 先播 140ms 的收起动画，再卸载（否则弹层是"瞬间消失"的）
+  // 工作空间：标签本身就是弹层的来源，点开时标签自己"长大"成面板（FLIP）
+  const wsTabRef = useRef(null);
+  const wsPopRef = useRef(null);
+  /** 标签 → 面板：从标签的屏幕矩形放大到面板的真实矩形 */
+  const morphWsOpen = useCallback(() => {
+    const el = wsPopRef.current;
+    const tab = wsTabRef.current;
+    if (!el || !tab) return;
+    const from = tab.getBoundingClientRect();
+    const to = el.getBoundingClientRect();
+    if (!to.width || !to.height) return;
+    const sx = from.width / to.width;
+    const sy = from.height / to.height;
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    el.style.transformOrigin = "0 0";
+    el.animate(
+      [
+        { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.55, borderRadius: "22px" },
+        { transform: "none", opacity: 1, borderRadius: "16px" },
+      ],
+      { duration: 260, easing: "cubic-bezier(.22, 1, .36, 1)" },
+    );
+  }, []);
+  // 收起：面板缩回标签的位置，再卸载
   const closeWs = useCallback(() => {
+    const el = wsPopRef.current;
+    const tab = wsTabRef.current;
+    if (!el || !tab) {
+      setWsPop(false);
+      return;
+    }
+    const from = el.getBoundingClientRect();
+    const to = tab.getBoundingClientRect();
+    const sx = Math.max(0.04, to.width / from.width);
+    const sy = Math.max(0.04, to.height / from.height);
+    const dx = to.left - from.left;
+    const dy = to.top - from.top;
     setWsClosing(true);
-    window.setTimeout(() => {
+    const anim = el.animate(
+      [
+        { transform: "none", opacity: 1, borderRadius: "16px" },
+        { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: 0.25, borderRadius: "22px" },
+      ],
+      { duration: 190, easing: "cubic-bezier(.4, 0, 1, 1)", fill: "forwards" },
+    );
+    const done = () => {
       setWsPop(false);
       setWsClosing(false);
-    }, 140);
+    };
+    anim.onfinish = done;
+    // 兜底：动画事件没来也要收回去
+    window.setTimeout(done, 260);
   }, []);
+  // 面板挂载后立刻从标签位置展开（同一帧内测量，避免先闪一下再动）
+  useLayoutEffect(() => {
+    if (!wsPop || wsClosing) return;
+    morphWsOpen();
+  }, [wsPop, wsClosing, morphWsOpen]);
   const [filesRev, setFilesRev] = useState(0);
 
   // ★ 跑任务期间持续刷新文件树（2026-11-07 用户反馈"文件夹比代码慢"）
@@ -8293,7 +8344,8 @@ function App() {
                 sandbox={thread?.sandbox}
                 wsTab={
                   <button
-                    className={"ws-tabchip" + (wsPop ? " on" : "")}
+                    ref={wsTabRef}
+                    className={"ws-tabchip" + (wsPop ? " open" : "")}
                     onClick={() => { setPermPop(false); wsPop ? closeWs() : setWsPop(true); }}
                     title={curWs?.path || "还没有绑定工作区"}
                     aria-expanded={wsPop}
@@ -8355,7 +8407,7 @@ function App() {
               ) : null}
 
               {wsPop ? (
-                <div className={"ws-pop" + (wsClosing ? " closing" : "")} role="dialog" aria-label="工作区与团队">
+                <div ref={wsPopRef} className={"ws-pop" + (wsClosing ? " closing" : "")} role="dialog" aria-label="工作区与团队">
                   <div className="ws-pop-head">
                     <span>工作区</span>
                     <button className="ws-pop-x" onClick={() => closeWs()} aria-label="关闭">✕</button>
