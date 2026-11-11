@@ -85,6 +85,7 @@ import {
   type FaultRecord,
 } from './fault.ts'
 import { icoToPng } from './ico2png.ts'
+import { prepareIsolated } from './worktree.ts'
 import { providerCatalog, MAX_MODELS_PER_PROVIDER } from './providers.ts'
 import {
   backupDir,
@@ -2469,6 +2470,30 @@ async function runMode(params: {
   try {
     outcomes = await runTaskGraph(graphTasks, {
     workspace,
+    // 任务隔离（2026-11-12）：每个任务在自己的 worktree / 影子目录里干活，
+    // 跑完把产出收割回主目录，失败整个丢弃 —— 两个人同时改同一文件不再互相覆盖。
+    // AT_ISOLATE=0 可临时关掉（排障用）。
+    isolate:
+      process.env.AT_ISOLATE === '0'
+        ? undefined
+        : (t: GraphTask) => {
+            const iso = prepareIsolated(workspace, t.id)
+            runTrace(`isolate ${t.id} mode=${iso.mode} dir=${iso.dir}`)
+            return {
+              dir: iso.dir,
+              harvest: (member: string) => {
+                const h = iso.harvest({ member })
+                iso.cleanup()
+                return {
+                  summary: h.summary,
+                  conflicts: (h.conflicts || []).map((c) => c.file),
+                  merged: h.merged || [],
+                  added: h.added || [],
+                }
+              },
+              discard: () => iso.cleanup(),
+            }
+          },
     // 契约正文：每个任务开跑都带着同一份基准，成员不用自己猜
     contract: contractBrief,
     // 整轮上限：某个任务卡住不让整轮永远挂着（排队里的直接判超时收尾）
@@ -2477,7 +2502,9 @@ async function runMode(params: {
     // 工作模式是串行的（规划 → 任务 → 收口），任务内部再被并发压着，
     // 整个等待时间就被乘上去了。4 个成员的组正好能一次跑完。
     concurrency: Number(process.env.AT_TASK_CONCURRENCY ?? 4),
-    call: (owner, ask, persist, busy) => {
+    call: (owner, ask, persist, busy, cwd) => {
+      // 隔离模式下 cwd 是任务的 worktree；没给就用主工作区
+      const workDir = String(cwd || '').trim() || workspace
       // ★ 每派一个任务前先看"用户是不是已经按了终止"（2026-11-09）
       //   以前 stop 只打断正在跑的那一次调用，任务图会继续派下一个，
       //   于是界面看着"停止了"，后台还在写文件、还在花钱。
@@ -2493,7 +2520,7 @@ async function runMode(params: {
       // 而团队里明明还有别的成员能用 —— 团队的意义就是有人不行别人顶上。
       //
       // busy 是调度器告诉我们的"现在谁正忙"，替补必须避开他们。
-      const doCall = async (target: ModeMember) => {
+      const doCall = async (target: ModeMember, dir: string) => {
         // token 记账：工作模式的任务图是**最花钱的路径**（每个成员都要真跑模型），
         // 但它以前完全不记账 —— 面板上只有规划轮的数字，
         // 真正干活的那部分的消耗一个都看不到。
@@ -2518,7 +2545,7 @@ async function runMode(params: {
         const stepsBefore = rt(gid).steps.length
         const res = await callMember(
           gid,
-          workspace,
+          dir,
           permission,
           target,
           ask,
@@ -2589,7 +2616,7 @@ async function runMode(params: {
         //   · 原负责人网关挂了 → 逐个换替补，直到有人接上
         //   · 原负责人本轮已确认挂掉 → 直接熔断跳过（不再白失败一次）
         //   · 全员都不行 → 给出"谁因为什么不行"的汇总
-        const out = await failoverRun(m, (target) => doCall(target), busyNow)
+        const out = await failoverRun(m, (target) => doCall(target, workDir), busyNow)
         if (out.reason === 'ok') {
           // ★ "连上了但什么都没产出" → 换同团队的另一个人再试一次（2026-11-09）
           //
@@ -2604,7 +2631,7 @@ async function runMode(params: {
             const alt = members.find((x) => x.name !== usedBy && !busyNow.has(x.name))
             if (alt) {
               runTrace(`task-reassign ${usedBy}->${alt.name}（原成员无产出，换人重试）`)
-              const out2 = await failoverRun(alt, (target) => doCall(target), busyNow)
+              const out2 = await failoverRun(alt, (target) => doCall(target, workDir), busyNow)
               if (out2.reason === 'ok' && out2.res.ok) {
                 return {
                   text: out2.res.text,
