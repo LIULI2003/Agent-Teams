@@ -18129,3 +18129,26 @@ body[data-ds-dark-theme] .side-tab.on {
 .side .ws-side-team em { font-size: 10px !important; line-height: 16px !important; }
 .side .ws-card-acts .ws-pick { height: 24px !important; font-size: 10.5px !important; }
 .side .ws-empty { font-size: 10.5px !important; }
+
+/* 团队行：后面跟成员头像（最多 4 个叠一点），不再显示"N 人" */
+.side .ws-team-avas { display: inline-flex; align-items: center; flex: none; }
+.side .ws-team-ava {
+  width: 16px;
+  height: 16px;
+  margin-left: -5px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid var(--dsw-alias-bg-base);
+  background: var(--inner);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.side .ws-team-ava:first-child { margin-left: 0; }
+.side .ws-team-ava .avatar {
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 4px !important;
+  font-size: 8px !important;
+  min-width: 0 !important;
+}

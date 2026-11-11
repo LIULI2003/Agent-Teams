@@ -8264,7 +8264,7 @@ function App() {
                                 <button
                                   key={g.id}
                                   className={"ws-side-team" + (sidebar?.current === g.id ? " on" : "")}
-                                  title={`${g.name} · ${g.members || 0} 人`}
+                                  title={g.name}
                                   onClick={async () => {
                                     setListSel(g.id);
                                     await selectGroup(g.id);
@@ -8273,7 +8273,15 @@ function App() {
                                 >
                                   <i className="ws-side-dot" aria-hidden="true" />
                                   <span>{g.name}</span>
-                                  <em>{g.members || 0}</em>
+                                  {(g.avatars || []).length ? (
+                                    <span className="ws-team-avas">
+                                      {(g.avatars || []).slice(0, 4).map((m, i) => (
+                                        <span className="ws-team-ava" key={(m.name || "") + i} title={m.name}>
+                                          <Avatar name={m.name} src={m.avatar} />
+                                        </span>
+                                      ))}
+                                    </span>
+                                  ) : null}
                                 </button>
                               ))}
                             </div>
