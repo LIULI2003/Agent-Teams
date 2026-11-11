@@ -7579,6 +7579,15 @@ function App() {
   };
 
   const send = async (text, model) => {
+    // ★ 工作区还没有团队：先别发，提示去加人（2026-11-11）
+    //   以前这种工作区点进去直接弹"选团队"，取消后就是空屏、还没输入框；
+    //   现在能进来，但发消息时给一句明确提示。
+    if (sidePage === "home" && !(thread?.members || []).length) {
+      if (await appConfirm("这个工作区还没有团队，先加一个团队才能派活。\n\n现在去「加入团队」？")) {
+        pickGroup(curWs);
+      }
+      return;
+    }
     // 工作区 = 真派活；AI / 群聊 = 纯聊天（2026-11-07）
     // 以前两者都走 runMode，于是群聊里会冒出来"计划书/任务板/派卡"那套工作模式的话。
     const chatOnly = sidePage !== "home";
@@ -8514,14 +8523,18 @@ function App() {
                           key={w.id}
                           className={"ws-row" + (on ? " on" : "") + (live ? "" : " zero")}
                           title={w.path || w.name}
-                          onClick={() => {
+                          onClick={async () => {
                             if (on) { closeWs(); return; }
-                            // 只切到"有人"的团队；没有就直接进「加入团队」
-                            const t = liveTeams[0];
+                            // 优先进"有人"的团队；只有空壳团队也进去（能看到空态和输入框，
+                            // 发送时会提示先加团队），一个团队记录都没有才弹"选团队"
+                            const t = liveTeams[0] || teams[0];
                             closeWs();
+                            if (!t) { pickGroup(w); return; }
+                            // 先选中再切页签：反过来的话 switchTab 里"清理非绑定会话"的逻辑
+                            // 会拿旧会话判断、把刚设的 listSel 又清掉（表现就是只剩空提示）
+                            setListSel(t.id);
+                            await selectGroup(t.id);
                             switchTab("home");
-                            if (t) selectGroup(t.id);
-                            else pickGroup(w);
                           }}
                         >
                           <span className="ws-row-mark" aria-hidden="true" />
@@ -8553,7 +8566,7 @@ function App() {
                         <div className="ws-pop-team" key={g.id}>
                           <button
                             className="ws-pop-team-main"
-                            onClick={() => { closeWs(); switchTab("home"); selectGroup(g.id); }}
+                            onClick={async () => { closeWs(); setListSel(g.id); await selectGroup(g.id); switchTab("home"); }}
                             title={"打开团队：" + g.name}
                           >
                             <span className="ws-pop-team-dot" aria-hidden="true" />
@@ -8565,8 +8578,9 @@ function App() {
                             title="看这个团队的任务（工作流程）"
                             onClick={async () => {
                               closeWs();
-                              switchTab("home");
+                              setListSel(g.id);
                               await selectGroup(g.id);
+                              switchTab("home");
                               setStagePane("board");
                             }}
                           >
