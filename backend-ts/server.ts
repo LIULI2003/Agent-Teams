@@ -2001,6 +2001,9 @@ async function runMode(params: {
     `1) 先判断这件事你自己答就行，还是需要成员分工去做；\n` +
     `2) 需要分工就拆成具体任务派下去，成员做完由你收口；\n` +
     `3) 你自己能一句话讲清的，就直接回答，别为了分工而分工；\n` +
+    // ★ 2026-11-12 实测：用户让"新建一个文件"，负责人直接回"已完成"却不派活、也不写文件。
+    `3.1) **但涉及写/改文件时例外**：新建、修改、删除、修复、重构都属于"要动手"，必须拆成任务派给成员（你只有只读权限，写不了）；\\n` +
+    `     tasks 为空 = 这一轮什么都没做。零任务的输出只允许用于纯问答（不需要动文件的问题）。\\n` +
     `4) 每个任务必须小到"一轮能写完 1~3 个文件"，并给出产出文件路径（deliverable）与验收方式（verify）；\n` +
     `5) tasks 之间如果有先后关系，用 deps 指明依赖的任务 id（前端依赖后端契约、测试依赖前后端完成）。\n` +
     // ★ ask 要短。分工列表会把 ask 原样展示给用户，长的描述既难读，
@@ -2299,8 +2302,25 @@ async function runMode(params: {
   }
 
   if (tasks.length === 0) {
-    // 工作模式：负责人判断“我自己答就行” → 把它那句 reply 直接落库
+    // 工作模式：负责人判断"我自己答就行" → 把它那句 reply 直接落库
     const direct = String(plan.reply ?? '').trim() || String(planTurn.text ?? '').trim()
+    // ★ 只读规划之后，"零任务"不能再当成"我顺手做完了"：
+    //   成员一个没动、也没有任何写文件调用 → 如实告诉用户"没派活、没写文件"。
+    const wroteThisRound = rt(gid).steps.some((st) =>
+      /^(write|write_file|create_file|edit|str_replace|apply_patch)$/i.test(String(st.name ?? '')),
+    )
+    const actionable = /新建|创建|修改|改成|实现|修复|重构|删除|加上|补上|写一个|写到|生成/.test(String(text ?? ''))
+    if (mode === 'Work' && actionable && !wroteThisRound) {
+      runTrace('plan-empty actionable：零任务且没写文件，按"没做"如实回报')
+      const honest =
+        '这一轮我没有拆出任务，也没有写任何文件（规划轮是只读的，写文件必须派给成员）。\n\n' +
+        '如果你要的是改文件，回一句「拆成任务做」，我就按任务派给成员；如果只是问问题，可以直接继续问。'
+      insertMessage(gid, 2, host.id, host.name, direct ? `${direct}\n\n${honest}` : honest)
+      return {
+        replies: [{ agent: host.name, text: honest, ok: true, channel: 'work', elapsedMs: 0 }],
+        mode,
+      }
+    }
     if (direct) {
       insertMessage(gid, 2, host.id, host.name, direct)
       return { replies: [{ agent: host.name, text: direct, ok: true, channel: 'work', elapsedMs: 0 }], mode }
