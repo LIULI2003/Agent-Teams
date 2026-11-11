@@ -7454,12 +7454,15 @@ function App() {
    */
   const autoPickedRef = useRef(false);
   useEffect(() => {
-    if (autoPickedRef.current) return;
     if (!sidebar) return;
     const items = sidebar.items || [];
+    // 已经有选中的会话：把"这次自动接过了"的锁复位，下次没有会话时还能再接
+    if (sidebar.current && items.some((g) => g.id === sidebar.current)) {
+      autoPickedRef.current = false;
+      return;
+    }
+    if (autoPickedRef.current) return;
     // current 指向一个已经不存在的会话（比如刚把当前团队删了）也算"没选中"
-    const stale = !!sidebar.current && items.length > 0 && !items.some((g) => g.id === sidebar.current);
-    if (sidebar.current && !stale) return;
     if (!items.length) return;
     autoPickedRef.current = true;
     // 优先接"有人"的会话（空团队/空群聊接上去也是个空屏），没有再退回最后一个
@@ -8654,7 +8657,7 @@ function App() {
                     )}
                   </div>
                 </div>
-              ) : sidePage === "home" && !(thread?.members || []).length ? (
+              ) : hasSession && sidePage === "home" && !(thread?.members || []).length ? (
                 <p className="hint" style={{ padding: 20 }}>
                   这个工作区里还没有团队 —— 点输入框上方的工作区标签，再「＋ 加入」
                 </p>
