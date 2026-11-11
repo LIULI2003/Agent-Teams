@@ -8385,7 +8385,7 @@ function App() {
             <div
               className="composer-wrap"
               ref={composerRef}
-              style={sidebar?.current ? undefined : { display: "none" }}
+              style={hasSession ? undefined : { display: "none" }}
             >
               {/* 活动流 + 执行中/工单：浮在输入框上边，聊天文字从下面穿过去 */}
               <div className="chat-overlay">
