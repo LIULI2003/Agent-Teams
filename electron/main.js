@@ -138,7 +138,19 @@ async function invoke(info, cmd, payload = {}) {
     headers: { "Content-Type": "application/json", "X-AT-Token": info.token },
     body: JSON.stringify({ cmd, id: `${cmd}#${Date.now()}`, ...payload }),
   });
-  return res.json();
+  const j = await res.json();
+  // 新协议 { rpcId, ok, value | error }：这里转回渲染层一直用的 { data, error }
+  if (j && typeof j.ok === "boolean") {
+    if (j.ok) return { cmd, data: j.value, error: null, id: j.rpcId || "" };
+    return {
+      cmd,
+      data: null,
+      error: j.error?.message || `HTTP ${res.status}`,
+      code: j.error?.code || "",
+      id: j.rpcId || "",
+    };
+  }
+  return j;
 }
 
 let win = null;
