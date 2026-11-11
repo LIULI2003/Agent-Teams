@@ -6880,8 +6880,8 @@ function App() {
   const [thread, setThread] = useState(null);
   const [sidebar, setSidebar] = useState(null);
   const [zoom, setZoom] = useState(null);
-  // 工作流程里出现「写入/修改」成功后，让文件树 + 代码面板自动重读
-  const [showFlow, setShowFlow] = useState(false);   // 工作流程看板
+  // 侧边栏收起 / 展开（左上角那枚按钮，替代原来的「看板」入口）
+  const [sideOpen, setSideOpen] = useState(true);
   const [filesRev, setFilesRev] = useState(0);
 
   // ★ 跑任务期间持续刷新文件树（2026-11-07 用户反馈"文件夹比代码慢"）
@@ -7737,10 +7737,25 @@ function App() {
         </div>
       </div>
 
-      <div className="layout">
+      <div className={"layout" + (sideOpen ? "" : " side-collapsed")}>
         <aside className="side">
           <div className="side-head">
-            <span className="side-title" key={sidePage}>{SIDE_TITLES[sidePage]}</span>
+            <div className="side-head-left">
+              <button
+                className="side-toggle"
+                onClick={() => setSideOpen(false)}
+                title="收起侧边栏"
+                aria-label="收起侧边栏"
+                aria-expanded="true"
+              >
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="16" rx="3.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
+                  <line x1="9.5" y1="4" x2="9.5" y2="20" stroke="currentColor" strokeWidth="1.7" />
+                  <polyline points="16 9.5 13 12 16 14.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+              <span className="side-title" key={sidePage}>{SIDE_TITLES[sidePage]}</span>
+            </div>
             {sidePage === "home" && (
               <button className="mini" onClick={addWorkspace} title="新建工作区">＋</button>
             )}
@@ -8404,10 +8419,19 @@ function App() {
         </main>
       </div>
 
-      {!showFlow ? (
-        <button className="flow-toggle" onClick={() => setStagePane(stagePane === "board" ? null : "board")} title="在右侧面板打开工作流程看板">
-          <span className="ft-dot" />
-          看板
+      {!sideOpen ? (
+        <button
+          className="side-toggle floating"
+          onClick={() => setSideOpen(true)}
+          title="展开侧边栏"
+          aria-label="展开侧边栏"
+          aria-expanded="false"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="3.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
+            <line x1="9.5" y1="4" x2="9.5" y2="20" stroke="currentColor" strokeWidth="1.7" />
+            <polyline points="13 9.5 16 12 13 14.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </button>
       ) : null}
 

@@ -16272,3 +16272,50 @@ body[data-ds-dark-theme] .pane-board .mb-panel {
 }
 /* 输入框上方的活动条 / 执行中卡片也跟着同列宽，不再比消息更宽 */
 .composer-wrap .chat-overlay { left: 0; right: 0; }
+
+/* ============================================================================
+   SIDE-COLLAPSE (2026-11-11)
+   左上角原来那枚「看板」浮钮盖住了侧边栏标题，也不该占这个位置。
+   改成侧边栏自己的收/放按钮：收起后侧边栏整列让给聊天区，左上角留一枚浮钮。
+   ========================================================================== */
+.layout { transition: grid-template-columns .22s cubic-bezier(.16, 1, .3, 1), gap .22s ease; }
+.layout.side-collapsed {
+  grid-template-columns: 0 minmax(0, 1fr) !important;
+  gap: 0 !important;
+}
+.layout.side-collapsed .side {
+  opacity: 0 !important;
+  visibility: hidden;
+  padding: 0 !important;
+  border: 0 !important;
+  min-width: 0 !important;
+  overflow: hidden;
+  pointer-events: none !important;
+}
+.side-head-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.side-toggle {
+  flex: none;
+  width: 22px; height: 22px;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--subtle);
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+.side-toggle:hover { background: var(--inner); color: var(--text); }
+.side-toggle:focus-visible { outline: 2px solid rgba(47, 107, 255, .45); outline-offset: 1px; }
+.side-toggle.floating {
+  position: fixed;
+  left: 14px; top: 10px;
+  z-index: 95;
+  width: 30px; height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 2px 8px rgba(16, 24, 40, .08);
+  -webkit-app-region: no-drag;
+}
+.side-toggle.floating:hover { border-color: rgba(47, 107, 255, .38); color: var(--text); }
