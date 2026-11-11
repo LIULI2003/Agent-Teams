@@ -18604,3 +18604,132 @@ body[data-ds-dark-theme] .pane-board .mb-flow:hover { background: rgba(120,160,2
   background: rgba(47, 107, 255, .10);
   color: #2f6bff;
 }
+
+/* ============================================================================
+   AURORA GLASS (2026-11-12) 白底 + 液态磨砂玻璃 + 粒子 + 荧光呼吸
+   ========================================================================== */
+:root {
+  --at-glass-bg: rgba(255, 255, 255, .62);
+  --at-glass-brd: rgba(255, 255, 255, .78);
+  --at-glass-shadow: 0 10px 34px -22px rgba(15, 23, 42, .45), inset 0 1px 0 rgba(255, 255, 255, .9);
+  --at-neon: #2f6bff;
+  --at-neon-soft: rgba(47, 107, 255, .55);
+}
+
+body:not([data-ds-dark-theme]) {
+  background: #ffffff !important;
+}
+
+/* 背景：白底 + 极淡的极光 + 粒子层（纯 CSS，无 JS） */
+.layout::before,
+.stage::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(680px 420px at 8% -6%, rgba(47, 107, 255, .10), transparent 62%),
+    radial-gradient(560px 380px at 98% 4%, rgba(147, 51, 234, .08), transparent 60%),
+    radial-gradient(620px 420px at 62% 108%, rgba(16, 185, 129, .08), transparent 62%);
+}
+.layout::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: .55;
+  background-image:
+    radial-gradient(1.6px 1.6px at 12% 24%, rgba(47, 107, 255, .55), transparent 60%),
+    radial-gradient(1.4px 1.4px at 34% 68%, rgba(47, 107, 255, .38), transparent 60%),
+    radial-gradient(1.8px 1.8px at 58% 18%, rgba(147, 51, 234, .40), transparent 60%),
+    radial-gradient(1.3px 1.3px at 76% 52%, rgba(16, 185, 129, .40), transparent 60%),
+    radial-gradient(1.5px 1.5px at 88% 82%, rgba(47, 107, 255, .35), transparent 60%),
+    radial-gradient(1.2px 1.2px at 22% 86%, rgba(147, 51, 234, .35), transparent 60%);
+  animation: atParticles 26s linear infinite;
+}
+@keyframes atParticles {
+  0%   { transform: translate3d(0, 0, 0); }
+  50%  { transform: translate3d(-14px, -22px, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
+
+/* 液态磨砂玻璃：看板 / 卡片 / 成员行 / 任务节点 */
+.pane-board,
+.thread-pane,
+.side,
+.dock-box,
+.mb-mrow,
+.mb-flows,
+.mb-edges,
+.tg-node,
+.tg-wrap .tg-col-head {
+  background: var(--at-glass-bg) !important;
+  backdrop-filter: blur(20px) saturate(1.5) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.5) !important;
+  border: 1px solid var(--at-glass-brd) !important;
+  box-shadow: var(--at-glass-shadow) !important;
+}
+.mb-mrow,
+.tg-node {
+  border-radius: 14px !important;
+  transition: transform 160ms ease, box-shadow 200ms ease, border-color 160ms ease;
+}
+.mb-mrow:hover,
+.tg-node:hover {
+  transform: translateY(-1px);
+  border-color: rgba(47, 107, 255, .38) !important;
+  box-shadow: 0 16px 40px -24px rgba(15, 23, 42, .5), 0 0 0 1px rgba(47, 107, 255, .12) !important;
+}
+
+/* 荧光呼吸灯：运行中的状态、协作链、自动运行点 */
+.mb-mlive.on,
+.tg-pill.run,
+.mb-panel-live.busy,
+.fb-stat.run {
+  animation: atBreath 2.6s ease-in-out infinite;
+}
+@keyframes atBreath {
+  0%, 100% { text-shadow: 0 0 0 rgba(47, 107, 255, 0); }
+  50% { text-shadow: 0 0 10px rgba(47, 107, 255, .55); }
+}
+.auto-dot.live,
+.mb-dot.run {
+  box-shadow: 0 0 0 0 rgba(47, 107, 255, .55);
+  animation: atNeonPulse 2s ease-out infinite;
+}
+@keyframes atNeonPulse {
+  0%   { box-shadow: 0 0 0 0 rgba(47, 107, 255, .45); }
+  70%  { box-shadow: 0 0 0 8px rgba(47, 107, 255, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(47, 107, 255, 0); }
+}
+.mb-edge.on {
+  box-shadow: 0 0 0 1px rgba(47, 107, 255, .35), 0 0 18px rgba(47, 107, 255, .28) !important;
+}
+
+/* 尊重减弱动效偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .layout::after,
+  .mb-mlive.on,
+  .tg-pill.run,
+  .auto-dot.live,
+  .mb-dot.run,
+  .fb-stat.run {
+    animation: none !important;
+  }
+}
+
+/* 深色模式不叠白光 */
+body[data-ds-dark-theme] .pane-board,
+body[data-ds-dark-theme] .thread-pane,
+body[data-ds-dark-theme] .side,
+body[data-ds-dark-theme] .dock-box,
+body[data-ds-dark-theme] .mb-mrow,
+body[data-ds-dark-theme] .mb-flows,
+body[data-ds-dark-theme] .mb-edges,
+body[data-ds-dark-theme] .tg-node {
+  background: rgba(24, 28, 36, .72) !important;
+  border-color: rgba(255, 255, 255, .10) !important;
+  box-shadow: 0 10px 34px -22px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .06) !important;
+}
