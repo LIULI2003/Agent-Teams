@@ -8593,19 +8593,6 @@ function App() {
                             <span className="ws-pop-team-name">{g.name}</span>
                             <span className="ws-pop-team-meta">{g.members} 人</span>
                           </button>
-                          <button
-                            className="ws-pop-team-task"
-                            title="看这个团队的任务（工作流程）"
-                            onClick={async () => {
-                              closeWs();
-                              setListSel(g.id);
-                              await selectGroup(g.id);
-                              switchTab("home");
-                              setStagePane("board");
-                            }}
-                          >
-                            任务
-                          </button>
                         </div>
                       ))}
                     </>
