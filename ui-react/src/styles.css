@@ -17380,3 +17380,32 @@ body[data-ds-dark-theme] .side .talk-row.group:hover { background: rgba(255, 255
   margin: 0 !important;
 }
 body[data-ds-dark-theme] .side { border-right-color: var(--line) !important; }
+
+/* ============================================================================
+   AVATAR-UNIFY (2026-11-11)
+   聊天里的头像大小不统一：带图片的 .avatar.img 被后面一条 36px 的全局规则
+   撑高了（26x36），而文字头像还是 26x26。这里统一成 26x26 方块。
+   ========================================================================== */
+.bubble-who .avatar,
+.bubble-who .avatar.img,
+.bubble-who .avatar img {
+  width: 26px !important;
+  height: 26px !important;
+  min-width: 26px !important;
+  flex: 0 0 26px !important;
+  border-radius: 8px !important;
+}
+.bubble-who .avatar img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  padding: 0 !important;
+  border-radius: 8px !important;
+}
+
+/* ============================================================================
+   CHAT-COLUMN-V2 (2026-11-11)
+   窗口拉到 2278 时，正文列还是死 812，左右各空 650px，看着很散。
+   改成随窗口长但封顶：≤1765 宽保持 812（之前的观感），更宽时最多长到 1040。
+   ========================================================================== */
+:root { --chat-col: clamp(812px, 46vw, 1040px); }
