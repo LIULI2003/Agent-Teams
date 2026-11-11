@@ -18744,3 +18744,39 @@ body[data-ds-dark-theme] .pane-board .tg-node {
 }
 body[data-ds-dark-theme] .pane-board,
 body[data-ds-dark-theme] .pane-board::before { background: #14171d !important; }
+
+/* 内外框统一：看板底色、内层 flow-full、卡片都是同一个白 + 同一套描边 */
+.pane-board,
+.pane-board .flow-full,
+.pane-board .fb-body,
+.pane-board .mb-wrap,
+.pane-board .tg-scroll {
+  background: #ffffff !important;
+}
+.pane-board .flow-full {
+  background-image: none !important;
+}
+.pane-board .mb-mrow,
+.pane-board .mb-flows,
+.pane-board .mb-edges,
+.pane-board .mb-acts,
+.pane-board .tg-node {
+  background: #ffffff !important;
+  border: 1px solid rgba(15, 23, 42, .08) !important;
+}
+.pane-board {
+  border: 1px solid rgba(15, 23, 42, .08) !important;
+}
+body[data-ds-dark-theme] .pane-board,
+body[data-ds-dark-theme] .pane-board .flow-full,
+body[data-ds-dark-theme] .pane-board .fb-body,
+body[data-ds-dark-theme] .pane-board .mb-wrap,
+body[data-ds-dark-theme] .pane-board .tg-scroll { background: #14171d !important; }
+body[data-ds-dark-theme] .pane-board .mb-mrow,
+body[data-ds-dark-theme] .pane-board .mb-flows,
+body[data-ds-dark-theme] .pane-board .mb-edges,
+body[data-ds-dark-theme] .pane-board .mb-acts,
+body[data-ds-dark-theme] .pane-board .tg-node {
+  background: #1a1d24 !important;
+  border-color: rgba(255, 255, 255, .08) !important;
+}
