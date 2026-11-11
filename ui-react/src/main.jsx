@@ -981,7 +981,7 @@ function TaskGraph({ groups, onOpen }) {
     </div>
   );
 }
-function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRefresh, onClose }) {
+function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRefresh, onClose, auto, onOpenAuto }) {
   const list = members || [];
   const msgs = messages || [];
 
@@ -1161,6 +1161,19 @@ function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRef
           {stat.wait ? <span className="fb-stat wait"><i />{stat.wait} 待接取</span> : null}
           {stat.done ? <span className="fb-stat done"><i />{stat.done} 待验收</span> : null}
         </div>
+
+        <button
+          className={"fb-auto auto-btn" + (auto?.auto?.enabled ? " on" : "")}
+          onClick={(ev) => {
+            const r = ev.currentTarget.getBoundingClientRect();
+            onOpenAuto({ left: Math.max(8, Math.min(window.innerWidth - 360, r.right - 360)), top: r.bottom + 8 });
+          }}
+          title="自动模式：一轮结束后自动继续，直到做完 / 超预算 / 需要人决策"
+        >
+          <i className={"auto-dot" + (auto?.running ? " live" : "")} aria-hidden="true" />
+          自动
+          {auto?.auto?.enabled ? <b>{auto.auto.maxRounds} 轮</b> : null}
+        </button>
 
         <button
           className={"fb-mem" + (memOpen ? " on" : "")}
@@ -7125,7 +7138,7 @@ function App() {
   const [auto, setAuto] = useState(null);
   const [autoPop, setAutoPop] = useState(false);
   const autoBtnRef = useRef(null);
-  const [autoPos, setAutoPos] = useState({ left: 0, top: 0 });
+  const [autoPos, setAutoPos] = useState({ left: Math.max(8, window.innerWidth - 392), top: 72 });
   // 下拉用 portal 渲染到 body（线程面板里有层叠/裁剪，直接放在头部会被气泡盖住）
   const sessBtnRef = useRef(null);
   const [sessPos, setSessPos] = useState({ left: 0, top: 0 });
@@ -8602,21 +8615,6 @@ function App() {
                             {/* 执行中 / 工单 / 工作流程：只在工作区显示（2026-11-07）
                                 AI / 群聊是纯聊天，不显示工单、工作流程、执行中 */}
                             <div className="thread-tools">
-                              {/* 自动模式：一轮结束后自动接着跑（supervisor） */}
-                              <button
-                                ref={autoBtnRef}
-                                className={"thread-clear auto-btn" + (auto?.auto?.enabled ? " on" : "")}
-                                title="自动模式：一轮结束后自动继续，直到做完 / 超预算 / 需要人决策"
-                                onClick={() => {
-                                  const r = autoBtnRef.current?.getBoundingClientRect();
-                                  if (r) setAutoPos({ left: Math.max(8, r.left - 150), top: r.bottom + 8 });
-                                  setAutoPop((v) => !v);
-                                }}
-                              >
-                                <i className={"auto-dot" + (auto?.running ? " live" : "")} aria-hidden="true" />
-                                自动
-                                {auto?.auto?.enabled ? <em>{auto?.auto?.maxRounds}轮</em> : null}
-                              </button>
                               <button
                                 className="thread-clear"
                                 title="清空这个会话的聊天记录（不动记忆与工单）"
@@ -8853,22 +8851,7 @@ function App() {
                                     document.body,
                                   )
                                 : null}
-                              {sidePage === "home" && (
-                              <MiniDock
-                                thread={thread}
-                                members={thread?.members}
-                                workerNames={workerNames}
-                                onTicketAct={async (kind, ticketId, patch) => {
-                                  if (kind === "assign") {
-                                    await ask("ticketAssign", { ticketId, ...patch });
-                                  } else {
-                                    await ask("ticketStatus", { ticketId, ...patch });
-                                  }
-                                  await pull();
-                                }}
-                              />
-                              )}
-                            </div>
+                                                          </div>
                             </>
                           ) : (
                             <>
@@ -9271,6 +9254,11 @@ function App() {
                   //   和代码区共用同一个位置，不再单独开一个浮层。
                   <div className="pane-board">
                     <FlowBoard
+                      auto={auto}
+                      onOpenAuto={(pos) => {
+                        if (pos) setAutoPos(pos);
+                        setAutoPop((v) => !v);
+                      }}
                       members={cards.length ? cards : thread?.members}
                       messages={thread?.messages}
                       steps={thread?.steps}

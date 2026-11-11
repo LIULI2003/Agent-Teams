@@ -18420,3 +18420,30 @@ body[data-ds-dark-theme] .tg-node::before { background: rgba(255, 255, 255, .16)
 }
 body[data-ds-dark-theme] .pane-board .mb-acts { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.07); }
 body[data-ds-dark-theme] .pane-board .mb-act { background: rgba(255,255,255,.06); }
+
+/* 看板头部的「自动」入口（从聊天区搬过来，2026-11-11） */
+.pane-board .fb-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, .10);
+  background: #fff;
+  color: #475569;
+  font-size: 11px;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+}
+.pane-board .fb-auto:hover { border-color: rgba(47, 107, 255, .35); }
+.pane-board .fb-auto.on { border-color: rgba(47, 107, 255, .35); color: #2f6bff; }
+.pane-board .fb-auto b {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(47, 107, 255, .10);
+  color: #2f6bff;
+}
+body[data-ds-dark-theme] .pane-board .fb-auto { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.10); color: #c7cfdb; }
