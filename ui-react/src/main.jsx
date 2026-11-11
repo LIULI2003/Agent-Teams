@@ -8488,6 +8488,16 @@ function App() {
                     <button onClick={() => { closeWs(); setStagePane("files"); }}>打开文件</button>
                     <button onClick={() => { closeWs(); addWorkspace(); }}>＋ 新建工作区</button>
                   </div>
+                  {/* 以前删掉的工作区会被记住并隐藏：这里可以一次性恢复，避免"我明明建过却看不到" */}
+                  {wsHidden.length ? (
+                    <button
+                      className="ws-restore"
+                      onClick={() => { setWsHidden([]); }}
+                      title="把之前移除的工作区重新显示出来"
+                    >
+                      恢复已移除的 {wsHidden.length} 个工作区
+                    </button>
+                  ) : null}
                 </div>
               ) : null}
             </div>

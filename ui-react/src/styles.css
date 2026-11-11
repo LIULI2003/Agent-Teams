@@ -17136,3 +17136,17 @@ body[data-ds-dark-theme] .ws-pop {
 
 /* 诊断：面板先用不透明底，确认文字不会再透出来 */
 .ws-pop { background: var(--dsw-alias-bg-base) !important; }
+
+.ws-restore {
+  width: 100%;
+  margin: 3px 0 0;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--subtle);
+  font-size: 10px;
+  cursor: pointer;
+  text-align: center;
+}
+.ws-restore:hover { color: var(--dsw-alias-state-business-primary); background: rgba(47, 107, 255, .07); }
