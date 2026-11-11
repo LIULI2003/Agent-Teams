@@ -7409,8 +7409,10 @@ function App() {
   useEffect(() => {
     if (autoPickedRef.current) return;
     if (!sidebar) return;
-    if (sidebar.current) return;
     const items = sidebar.items || [];
+    // current 指向一个已经不存在的会话（比如刚把当前团队删了）也算"没选中"
+    const stale = !!sidebar.current && items.length > 0 && !items.some((g) => g.id === sidebar.current);
+    if (sidebar.current && !stale) return;
     if (!items.length) return;
     autoPickedRef.current = true;
     // 优先接"有人"的会话（空团队/空群聊接上去也是个空屏），没有再退回最后一个
@@ -8693,6 +8695,8 @@ function App() {
                               if (!(await appConfirm(`彻底删除团队「${g.name}」？\n\n它的对话、工单、记忆都会被清空，无法恢复。`))) return;
                               const r = await ask("deleteGroup", { groupId: g.id });
                               if (r?.error || (r?.data && r.data.ok === false)) return;
+                              // 删的可能是当前会话：允许自动重选一个，别停在白屏
+                              autoPickedRef.current = false;
                               await pull();
                             }}
                           >
@@ -8913,7 +8917,7 @@ function App() {
       {showNew ? <NewGroupPanel onClose={() => setShowNew(false)} onCreated={pull} /> : null}
       {showPick ? (
         <PickGroupPanel
-          onDeleted={() => pull()}
+          onDeleted={() => { autoPickedRef.current = false; pull(); }}
           groups={sidebar?.items || []}
           agents={agentList}
           current={sidebar?.current}
@@ -8957,7 +8961,7 @@ function App() {
         <GroupPanel
           groupId={sidebar?.current}
           onClose={() => setShowGroup(false)}
-          onSaved={() => pull()}
+          onSaved={() => { autoPickedRef.current = false; pull(); }}
         />
       ) : null}
     </div>

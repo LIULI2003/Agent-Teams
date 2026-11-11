@@ -10142,6 +10142,15 @@ const handlers: Record<string, Handler> = {
       del('DELETE FROM groups WHERE id = ?1', id)
     }
 
+    // 删掉的正好是"当前会话"时，把当前会话指针也清掉（否则界面会挂在一个已删除的 id 上）
+    try {
+      const cur = String(setting('current_group') ?? '')
+      if (cur && ids.has(cur)) {
+        db.prepare("DELETE FROM settings WHERE key IN ('current_group','current.group')").run()
+      }
+    } catch {
+      /* ignore */
+    }
     if (String(setting('current.group') ?? '') === gid) {
       try {
         db.prepare("DELETE FROM settings WHERE key='current.group'").run()
