@@ -904,11 +904,14 @@ function TaskGraph({ groups: allGroups, onOpen, pair }) {
   // 每个任务的坐标 + 每条依赖的连线（纯几何，量都不量）
   const layout = useMemo(() => {
     const pos = new Map();
+    // 卡片少的列相对最多的列上下居中（不然第 2 层孤零零挂在顶上）
+    const maxRows = Math.max(1, ...levels.map((l) => l.items.length));
     for (const l of levels) {
+      const offset = ((maxRows - l.items.length) * (TG_CARD_H + TG_GAP_Y)) / 2;
       l.items.forEach((g, i) => {
         pos.set(g.key, {
           x: l.depth * (TG_COL_W + TG_GAP_X),
-          y: TG_TOP + i * (TG_CARD_H + TG_GAP_Y),
+          y: TG_TOP + offset + i * (TG_CARD_H + TG_GAP_Y),
           d: l.depth,
         });
       });
