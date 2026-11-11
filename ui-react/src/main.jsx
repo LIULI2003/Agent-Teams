@@ -7829,14 +7829,20 @@ function App() {
     // ★ 发送期间持续轮询（2026-11-07）
     // 以前 send 要等所有成员都说完才返回，界面在这 5~20 秒里一片空白。
     // 实际上每个成员说完就落库了，这里每 300ms 拉一次 → 谁说完谁先上屏。
+    // 工作模式：job 化（Step 3）—— 立刻返回 jobId，进度靠 /events 推送，
+    // 不用再把这次请求挂住十几秒。纯聊天仍然同步拿回复。
     let r;
-    const tick = setInterval(() => {
-      pull();
-    }, 300);
-    try {
-      r = await ask("send", model ? { text, model, chatOnly } : { text, chatOnly });
-    } finally {
-      clearInterval(tick);
+    if (!chatOnly) {
+      r = await ask("sendAsync", model ? { text, model, chatOnly: false } : { text, chatOnly: false });
+    } else {
+      const tick = setInterval(() => {
+        pull();
+      }, 300);
+      try {
+        r = await ask("send", model ? { text, model, chatOnly: true } : { text, chatOnly: true });
+      } finally {
+        clearInterval(tick);
+      }
     }
     if (!r?.data?.ok) return;
     // 卡片模式看不到对话气泡 → 发送后自动切到列表模式

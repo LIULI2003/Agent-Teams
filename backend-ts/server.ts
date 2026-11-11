@@ -6762,6 +6762,51 @@ const handlers: Record<string, Handler> = {
     }
   },
 
+  // ── Step 3：长任务 job 化（2026-11-11）──
+  // send 仍然同步（聊天模式靠它拿回复）；工作模式改用 sendAsync：
+  // 立刻返回 jobId，进度靠 /events 推送 thread，刷新页面也不会丢这一轮。
+  sendAsync: (body) => {
+    if (!db) throw new Error('数据库不可用')
+    const gid = currentGroupId(body)
+    if (!gid) throw new Error('还没有选中会话')
+    if (rt(gid).busy) return { ok: true, busy: true, jobId: '' }
+    const jobId = `job-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+    JOBS.set(jobId, { gid, startedAt: Date.now(), status: 'running' })
+    runTrace(`job start ${jobId} gid=${gid}`)
+    void (async () => {
+      const job = JOBS.get(jobId)
+      try {
+        await handlers.send({ ...(body as Record<string, unknown>), groupId: gid, __job: jobId })
+        if (job) job.status = 'done'
+        runTrace(`job done ${jobId}`)
+      } catch (e) {
+        if (job) {
+          job.status = 'error'
+          job.error = String((e as Error)?.message ?? e).slice(0, 300)
+        }
+        runTrace(`job fail ${jobId} ${String((e as Error)?.message ?? e)}`)
+      }
+    })()
+    return { ok: true, jobId }
+  },
+
+  jobState: (body) => {
+    const gid = currentGroupId(body)
+    let current: { id: string; gid: string; startedAt: number; status: string; error?: string } | null = null
+    for (const [id, j] of JOBS) {
+      if (j.gid === gid && j.status === 'running') {
+        current = { id, ...j }
+        break
+      }
+    }
+    return {
+      gid,
+      busy: Boolean(rt(gid).busy),
+      job: current,
+      jobs: [...JOBS.entries()].slice(-8).map(([id, j]) => ({ id, gid: j.gid, status: j.status, startedAt: j.startedAt })),
+    }
+  },
+
   tickets: (body) => ({ gid: currentGroupId(body), items: listTickets(currentGroupId(body)) }),
 
   // ── 自动模式 / 目标 / 触发器（2026-11-11） ──
@@ -10394,6 +10439,9 @@ const handlers: Record<string, Handler> = {
 
 const SUPERVISING = new Set<string>()
 const AUTO_STOP = new Set<string>()
+
+/** 长任务 job：一轮工作跑在后台，界面靠 /events 看进度（Step 3） */
+const JOBS = new Map<string, { gid: string; startedAt: number; status: 'running' | 'done' | 'error'; error?: string }>()
 
 function autoSay(gid: string, text: string, hostName = ''): void {
   try {
