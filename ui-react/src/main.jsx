@@ -6355,7 +6355,14 @@ function AgentPanel({ onClose, pickName, embedded = false }) {
     if (r?.data) {
       setList(r.data);
       // pickName：从 AI 卡「编辑」进来时，直接选中那个 AI（找不到就回落到第一个）
-      setCur((c) => c || r.data.find((a) => a.name === pickName) || r.data[0] || null);
+      setCur((c) =>
+        c ||
+        // pickName = "__new__"：从「＋ → 新建 AI」进来，直接给一张空白表单
+        (pickName === "__new__" ? { ...blank } : null) ||
+        r.data.find((a) => a.name === pickName) ||
+        r.data[0] ||
+        null,
+      );
     }
   }, [pickName]);
 
@@ -6919,6 +6926,8 @@ function App() {
   const [wsPop, setWsPop] = useState(false);
   const [wsClosing, setWsClosing] = useState(false);
   const [permPop, setPermPop] = useState(false);
+  // 侧边栏「＋」的下拉：新建 AI / 新建群聊
+  const [newPop, setNewPop] = useState(false);
   // 先播 140ms 的收起动画，再卸载（否则弹层是"瞬间消失"的）
   const closeWs = useCallback(() => {
     setWsClosing(true);
@@ -7678,6 +7687,21 @@ function App() {
       window.removeEventListener("keydown", onKey);
     };
   }, [wsPop, permPop, closeWs]);
+
+  // 侧边栏「＋」下拉：点空白 / Esc 收起
+  useEffect(() => {
+    if (!newPop) return;
+    const onDown = (e) => {
+      if (!e.target.closest || !e.target.closest(".head-add")) setNewPop(false);
+    };
+    const onKey = (e) => { if (e.key === "Escape") setNewPop(false); };
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [newPop]);
   // 工会话归属：后端 groups 数据带 ws（WorkspacePath）时按路径匹配工作区卡片；
   // 匹配不上（含「默认工作区」这种无路径卡）就全部归第一个工作区
   // 只按真实路径归属；路径不在任何卡片里就返回 null（不再一股脑塞进第一张卡）
@@ -7856,11 +7880,47 @@ function App() {
               </button>
               <span className="side-title">会话</span>
             </div>
-            {sidePage === "home" ? (
-              <button className="mini" onClick={addWorkspace} title="新建工作区">＋</button>
-            ) : (
-              <button className="mini" onClick={() => { setAgentPick(null); setShowAgents(true); }} title="新增成员">＋</button>
-            )}
+            <div className="head-add">
+              <button
+                className={"mini" + (newPop ? " on" : "")}
+                onClick={() => setNewPop((v) => !v)}
+                title="新建"
+                aria-label="新建"
+                aria-expanded={newPop}
+              >
+                ＋
+              </button>
+              {newPop ? (
+                <div className="new-pop" role="menu">
+                  <button
+                    className="new-pop-item"
+                    onClick={() => {
+                      setNewPop(false);
+                      setAgentPick("__new__");
+                      setShowAgents(true);
+                    }}
+                  >
+                    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                      <rect x="3" y="4.5" width="10" height="8" rx="2.6" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                      <path d="M8 2.6v2M5.6 8h.02M10.4 8h.02" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    </svg>
+                    新建 AI
+                  </button>
+                  <button
+                    className="new-pop-item"
+                    onClick={() => {
+                      setNewPop(false);
+                      setShowNew(true);
+                    }}
+                  >
+                    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                      <path d="M13.4 7.7a5.4 5.4 0 0 1-7.9 4.7L2.6 13.4l1-2.8A5.4 5.4 0 1 1 13.4 7.7z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
+                    </svg>
+                    新建群聊
+                  </button>
+                </div>
+              ) : null}
+            </div>
           </div>
 
           <>
@@ -7914,15 +7974,8 @@ function App() {
               ))}
 
               {!agentList.length && !groupChats.length && (
-                <div className="empty" style={{ padding: "10px 0" }}>还没有会话，点右上角 ＋ 新增</div>
+                <div className="empty" style={{ padding: "10px 0" }}>还没有会话，点右上角 ＋ 新建</div>
               )}
-
-              <button className="talk-add" onClick={() => setShowNew(true)}>
-                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-                  <path d="M6 2v8M2 6h8" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                </svg>
-                新建群聊
-              </button>
             </>
 
           {/* 侧边栏底部角落：概览入口 + 设置入口（概览按钮旁边） */}

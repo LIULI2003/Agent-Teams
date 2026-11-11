@@ -16893,3 +16893,44 @@ body[data-ds-dark-theme] .talk-item.group .talk-row:hover { background: rgba(255
   border-bottom-left-radius: 0 !important;
   border-bottom-right-radius: 0 !important;
 }
+
+/* ============================================================================
+   NEW-POP (2026-11-11)
+   侧边栏右上角「＋」：点开是下拉，而不是直接打开某个面板。
+   ========================================================================== */
+.head-add { position: relative; flex: none; }
+.head-add .mini.on { background: var(--text); color: var(--card); }
+.new-pop {
+  position: absolute;
+  right: 0;
+  top: 30px;
+  z-index: 40;
+  width: 148px;
+  padding: 4px;
+  background: var(--dsw-alias-bg-base);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  box-shadow: 0 16px 40px -18px rgba(16, 24, 40, .5), 0 2px 6px rgba(16, 24, 40, .06);
+  transform-origin: top right;
+  animation: new-pop-in 150ms cubic-bezier(.22, 1, .36, 1) both;
+}
+@keyframes new-pop-in {
+  from { opacity: 0; transform: translateY(-4px) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+.new-pop-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.new-pop-item:hover { background: var(--inner); }
+.new-pop-item svg { color: var(--subtle); flex: none; }
