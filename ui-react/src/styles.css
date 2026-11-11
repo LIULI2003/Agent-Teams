@@ -16882,3 +16882,14 @@ body[data-ds-dark-theme] .talk-item.group .talk-row:hover { background: rgba(255
   font-size: 11px;
   font-weight: 700;
 }
+
+/* 标签与输入框接缝：框的左上圆角取消，改成标签的圆角 ——
+   否则框的 24px 圆角会在标签左下角"缩"进去，露出一块缺口。 */
+.dock-stack > .dock-box {
+  border-top-left-radius: 0 !important;
+}
+.ws-tabchip {
+  border-top-left-radius: 22px !important;
+  border-bottom-left-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
