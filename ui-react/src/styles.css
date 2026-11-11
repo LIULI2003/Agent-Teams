@@ -17240,3 +17240,6 @@ body[data-ds-dark-theme] .side .talk-row.group:hover { background: rgba(255, 255
   background: transparent !important;
   border: 1px dashed var(--line-strong);
 }
+
+/* 空团队：圆点也变灰，和"有人的团队"区分 */
+.ws-pop-team-dot.off { background: var(--line-strong) !important; }

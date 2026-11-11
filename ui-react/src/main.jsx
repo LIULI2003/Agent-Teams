@@ -7717,9 +7717,18 @@ function App() {
 
   // 输入框那枚工作区胶囊的数据：当前工作区 + 它下面的团队 + 其他工作区
   const curWs = useMemo(() => {
-    const p = String(filesRoot || "").toLowerCase();
-    return workspaces.find((w) => String(w.path || "").toLowerCase() === p) || workspaces[0] || null;
-  }, [filesRoot, workspaces]);
+    // ★ 优先看"当前这条会话绑定的工作区"（groups.workspace_path），而不是 thread.workDir：
+    //   workDir 在文件夹不存在/引擎回退时可能是空的，会一路回落到 workspaces[0]，
+    //   表现就是"切了会话，面板还停在上一个工作区"。
+    const cur = (sidebar?.items || []).find((g) => g.id === sidebar?.current);
+    const p = String(cur?.ws || filesRoot || "").toLowerCase();
+    return (
+      workspaces.find((w) => String(w.path || "").toLowerCase() === p) ||
+      workspaces.find((w) => String(w.path || "").toLowerCase() === String(filesRoot || "").toLowerCase()) ||
+      workspaces[0] ||
+      null
+    );
+  }, [sidebar?.items, sidebar?.current, filesRoot, workspaces]);
   const wsTeams = useMemo(
     () =>
       workChats.filter(
@@ -8456,22 +8465,27 @@ function App() {
                   {/* 全部工作区：一行一个，点一下就切过去（切到它名下的第一个团队） */}
                   <div className="ws-list">
                     {workspaces.map((w) => {
-                      const n = workChats.filter((g) => g.kind === "work" && wsIdOf(g) === w.id).length;
+                      const teams = workChats.filter((g) => g.kind === "work" && wsIdOf(g) === w.id);
+                      // 只有"有人"的团队才算数：0 人的空壳团队单独标成「空团队」，不算"有团队"
+                      const live = teams.filter((g) => (g.members || 0) > 0).length;
+                      const label = live
+                        ? `${live} 团队`
+                        : teams.length
+                          ? `${teams.length} 空团队`
+                          : "没团队";
                       const on = curWs?.id === w.id;
                       return (
                         <button
                           key={w.id}
-                          className={"ws-row" + (on ? " on" : "") + (n ? "" : " zero")}
+                          className={"ws-row" + (on ? " on" : "") + (live ? "" : " zero")}
                           title={w.path || w.name}
                           onClick={() => {
                             if (on) { closeWs(); return; }
-                            const t = workChats.find(
-                              (g) => String(g.ws || "").toLowerCase() === String(w.path || "").toLowerCase(),
-                            );
+                            // 打开这个工作区名下的第一个团队（空团队也打开，方便进去加成员）
+                            const t = teams[0];
                             closeWs();
                             switchTab("home");
                             if (t) selectGroup(t.id);
-                            // 这个工作区还没有团队：直接把"选团队"的流程打开
                             else pickGroup(w);
                           }}
                         >
@@ -8480,9 +8494,7 @@ function App() {
                             <b>{w.name}</b>
                             <span>{w.path || "没有绑定文件夹"}</span>
                           </span>
-                          <span className={"ws-row-n" + (n ? "" : " zero")}>
-                            {n ? n + " 团队" : "没团队"}
-                          </span>
+                          <span className={"ws-row-n" + (live ? "" : " zero")}>{label}</span>
                         </button>
                       );
                     })}
@@ -8506,9 +8518,11 @@ function App() {
                         onClick={() => { closeWs(); switchTab("home"); selectGroup(g.id); }}
                         title={"打开团队：" + g.name}
                       >
-                        <span className="ws-pop-team-dot" aria-hidden="true" />
+                        <span className={"ws-pop-team-dot" + (g.members ? "" : " off")} aria-hidden="true" />
                         <span className="ws-pop-team-name">{g.name}</span>
-                        <span className="ws-pop-team-meta">{g.members || 0} 人</span>
+                        <span className="ws-pop-team-meta">
+                          {g.members ? `${g.members} 人` : "空团队"}
+                        </span>
                       </button>
                       <button
                         className="ws-pop-team-task"
