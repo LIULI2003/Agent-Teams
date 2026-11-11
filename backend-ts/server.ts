@@ -2500,11 +2500,19 @@ async function runMode(params: {
         : (t: GraphTask) => {
             const iso = prepareIsolated(workspace, t.id)
             runTrace(`isolate ${t.id} mode=${iso.mode} dir=${iso.dir}`)
+            // Windows 上偶尔删不干净（文件被占用）——清理失败只记日志，不能让收割失败
+            const safeCleanup = () => {
+              try {
+                iso.cleanup()
+              } catch (e) {
+                runTrace(`isolate cleanup fail ${t.id} ${String((e as Error)?.message ?? e).slice(0, 120)}`)
+              }
+            }
             return {
               dir: iso.dir,
               harvest: (member: string) => {
                 const h = iso.harvest({ member })
-                iso.cleanup()
+                safeCleanup()
                 return {
                   summary: h.summary,
                   conflicts: (h.conflicts || []).map((c) => c.file),
@@ -2512,7 +2520,7 @@ async function runMode(params: {
                   added: h.added || [],
                 }
               },
-              discard: () => iso.cleanup(),
+              discard: () => safeCleanup(),
             }
           },
     // 契约正文：每个任务开跑都带着同一份基准，成员不用自己猜
