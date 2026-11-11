@@ -16255,7 +16255,7 @@ body[data-ds-dark-theme] .pane-board .mb-panel {
    标题栏、消息、输入框各占一条边，也不成组。
    这里给会话一个 880px 的正文列并居中：三块共用同一条竖线。
    ========================================================================== */
-:root { --chat-col: 880px; }
+:root { --chat-col: 812px; }
 
 .stage-main .thread-head {
   padding-left: max(14px, calc((100% - var(--chat-col)) / 2)) !important;
