@@ -18718,3 +18718,29 @@ body[data-ds-dark-theme] .pane-board .tg-node {
   border-color: rgba(255, 255, 255, .10) !important;
   box-shadow: none !important;
 }
+
+/* 看板背景改回纯白（2026-11-12 用户要求）：极光去掉，粒子保留在白底之上 */
+.pane-board {
+  background: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.pane-board::before {
+  background: #ffffff !important;
+}
+/* 卡片保持磨砂玻璃，但白底之上提高一点不透明度，避免发灰 */
+.pane-board .mb-mrow,
+.pane-board .mb-flows,
+.pane-board .mb-edges,
+.pane-board .mb-acts {
+  background: rgba(255, 255, 255, .82) !important;
+}
+.pane-board .tg-node {
+  background: #ffffff !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: rgba(15, 23, 42, .08) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .05) !important;
+}
+body[data-ds-dark-theme] .pane-board,
+body[data-ds-dark-theme] .pane-board::before { background: #14171d !important; }
