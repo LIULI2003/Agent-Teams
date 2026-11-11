@@ -18152,3 +18152,14 @@ body[data-ds-dark-theme] .side-tab.on {
   font-size: 8px !important;
   min-width: 0 !important;
 }
+
+/* 侧边栏里的按钮默认是浏览器 UA 字体（Arial），统一跟页面字体 */
+.side button,
+.side input,
+.side textarea,
+.side select {
+  font-family: inherit;
+}
+
+/* 路径也用页面字体（等宽字体在侧栏里显得和标题不是一套） */
+.side .ws-card-path { font-family: inherit !important; letter-spacing: 0 !important; }
