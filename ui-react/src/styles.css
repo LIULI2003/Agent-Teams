@@ -17217,3 +17217,26 @@ body[data-ds-dark-theme] .side .talk-row.group:hover { background: rgba(255, 255
   flex: 0 0 auto !important;
   margin-bottom: 0 !important;
 }
+
+/* 面板再收：300 → 272；工作区行右侧区分「N 团队 / 没团队」 */
+.ws-pop { width: 272px !important; padding: 5px !important; }
+.ws-row { padding: 4px 5px !important; gap: 7px !important; }
+.ws-row-main b { font-size: 11px !important; }
+.ws-row-main span { font-size: 9px !important; }
+.ws-row-n {
+  font-size: 9px !important;
+  line-height: 15px !important;
+  padding: 0 5px !important;
+}
+.ws-row-n.zero {
+  background: transparent !important;
+  color: var(--subtle) !important;
+  opacity: .7;
+  padding: 0 !important;
+}
+
+/* 没团队的工作区：左侧圆点改成空心虚线，提示"这里还没挂团队" */
+.ws-row.zero .ws-row-mark {
+  background: transparent !important;
+  border: 1px dashed var(--line-strong);
+}

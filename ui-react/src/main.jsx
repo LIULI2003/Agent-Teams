@@ -8461,7 +8461,7 @@ function App() {
                       return (
                         <button
                           key={w.id}
-                          className={"ws-row" + (on ? " on" : "")}
+                          className={"ws-row" + (on ? " on" : "") + (n ? "" : " zero")}
                           title={w.path || w.name}
                           onClick={() => {
                             if (on) { closeWs(); return; }
@@ -8480,7 +8480,9 @@ function App() {
                             <b>{w.name}</b>
                             <span>{w.path || "没有绑定文件夹"}</span>
                           </span>
-                          <span className="ws-row-n">{n}</span>
+                          <span className={"ws-row-n" + (n ? "" : " zero")}>
+                            {n ? n + " 团队" : "没团队"}
+                          </span>
                         </button>
                       );
                     })}
