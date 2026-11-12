@@ -4354,12 +4354,29 @@ function withIdentity(
   }
   const teamRuleBlock = teamRule ? `\n【团队规则】\n${teamRule}\n` : ''
   if (cardMode !== 'full') {
+    // ★ 2026-11-13：共享上下文接进每个成员的提示（以前只有 full 模式才带）
+    //   ① 记忆池：别人做完了什么、踩了什么坑，不用重复探索；
+    //   ② 看板信箱：成员之间可以留言/提问（MCP 写入，这里读出来）。
+    //   两段都有长度上限（记忆池 6 条、信箱内部截断），不至于把提示撑爆。
+    let shared = ''
+    try {
+      const mem = memoryHint(gid)
+      if (mem) shared += `\n\n${mem}`
+    } catch {
+      /* 记忆池读不到就不加 */
+    }
+    try {
+      const inbox = boardHint(db as never, gid, memberName)
+      if (inbox) shared += `\n\n${inbox}`
+    } catch {
+      /* 信箱读不到就不加 */
+    }
     return (
       `【你是本团队的「${role}」】\n` +
       `· 这一轮只做下面这一个任务，不要探索与本任务无关的文件；\n` +
       `· 代码必须用 write 写进工作区，不要贴在回复里；\n` +
       `· 想清楚就直接做，思考控制在 10 行以内；\n` +
-      `· 规范与字段以【契约】为准，契约没写的选最简单的做法并在汇报里注明。${teamRuleBlock}\n` +
+      `· 规范与字段以【契约】为准，契约没写的选最简单的做法并在汇报里注明。${teamRuleBlock}${shared}\n` +
       `${prompt}`
     )
   }
