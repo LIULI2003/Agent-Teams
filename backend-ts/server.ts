@@ -6898,7 +6898,7 @@ const handlers: Record<string, Handler> = {
       const pkgPath = join(ws, 'package.json')
       if (existsSync(pkgPath)) {
         try {
-          const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { scripts?: Record<string, string> }
+          const pkg = JSON.parse(readFileSync(pkgPath, 'utf8').replace(/^\\uFEFF/, '')) as { scripts?: Record<string, string> }
           const sc = pkg.scripts || {}
           if (sc.build) cmds.push('npm run build')
           if (sc.test && !/no test specified/i.test(String(sc.test))) cmds.push('npm test --silent')
