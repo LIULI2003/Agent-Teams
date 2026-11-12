@@ -15616,12 +15616,10 @@ body[data-ds-dark-theme] .pane-board .fr-detail code { background: rgba(255, 255
   font-variant-numeric: tabular-nums;
 }
 .pane-board .fb-tab.on { color: var(--text); font-weight: 600; }
-.pane-board .fb-tab.on::after {
-  content: "";
-  position: absolute; left: 11px; right: 11px; bottom: -1px;
-  height: 2px; border-radius: 2px 2px 0 0;
-  background: var(--dsw-alias-state-business-primary);
-}
+/* 2026-11-13 用户要求：页签到「白色胶囊」样式之后，旧的 2px 下划线
+   （bottom:-1px）就变成胶囊顶上/底下多出来的一条线了，去掉。
+   选中态靠白底 + 轻微投影表达，足够清楚。 */
+.pane-board .fb-tab.on::after { display: none !important; content: none !important; }
 .pane-board .fb-tab.on i { color: var(--dsw-alias-state-business-primary); background: rgba(47, 107, 255, .12); }
 
 .pane-board .fb-body { flex: 1 1 auto; min-height: 0; position: relative; overflow: hidden; }
@@ -18326,7 +18324,7 @@ body[data-ds-dark-theme] .auto-input, body[data-ds-dark-theme] .auto-grid select
 .tg-node {
   position: absolute;
   display: flex; flex-direction: column; gap: 6px;
-  padding: 10px 11px 9px 13px;
+  padding: 10px 11px 9px;
   border: 1px solid rgba(15, 23, 42, .08);
   border-radius: 11px;
   background: var(--dsw-alias-bg-base);
@@ -18337,13 +18335,10 @@ body[data-ds-dark-theme] .auto-input, body[data-ds-dark-theme] .auto-grid select
   box-sizing: border-box;
   transition: border-color 140ms ease, box-shadow 160ms ease, transform 140ms ease;
 }
-.tg-node::before {
-  content: "";
-  position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px; border-radius: 2px;
-  background: #cbd5e1;
-}
-.tg-node.run::before { background: #2f6bff; }
-.tg-node.done::before { background: #10b981; }
+/* 2026-11-13 用户要求：卡片边上不要那条状态色竖线。
+   状态已经由右上角的「待验收 / 进行中」胶囊和连线的颜色表达，
+   左边再挂一条 2px 的线只是噪音。 */
+.tg-node::before { display: none !important; content: none !important; }
 .tg-node:hover {
   border-color: rgba(47, 107, 255, .30);
   box-shadow: 0 12px 26px -18px rgba(15, 23, 42, .45);
