@@ -109,7 +109,7 @@ export interface HarvestResult {
 export type Baseline = Map<string, string>
 
 /** 算一个文件的指纹（内容 hash；读不了就退回 mtime+size） */
-function fingerprint(abs: string): string {
+export function fingerprint(abs: string): string {
   try {
     const st = statSync(abs)
     if (st.isDirectory()) return 'dir'
@@ -262,40 +262,7 @@ function prepareShadow(
   warnings: string[],
 ): IsolatedWorkspace {
   const dir = join(holder, `${safeId}-${Date.now().toString(36)}-shadow`)
-  mkdirSync(dir, { recursive: true })
-  // 复制源码（跳过重目录）
-  try {
-    cpSync(ws, dir, {
-      recursive: true,
-      filter: (src) => {
-        const name = basename(src)
-        if (src === ws) return true
-        if (HEAVY_DIRS.has(name)) return false
-        return true
-      },
-      force: true,
-      errorOnExist: false,
-    })
-  } catch (e) {
-    warnings.push(`源码复制不完整：${String((e as Error)?.message ?? e).slice(0, 160)}`)
-  }
-  // 重目录能建联接就建（省磁盘，行为跟主目录一致）
-  for (const heavy of HEAVY_DIRS) {
-    const src = join(ws, heavy)
-    if (!existsSync(src)) continue
-    const dst = join(dir, heavy)
-    if (existsSync(dst)) continue
-    try {
-      // Windows 目录联接（不需要管理员权限）
-      execFileSync('cmd.exe', ['/d', '/s', '/c', `mklink /J "${dst}" "${src}"`], {
-        stdio: 'ignore',
-        timeout: 20000,
-      })
-    } catch {
-      // 建不了就算了：任务里没有依赖照样能写代码
-      warnings.push(`依赖目录 ${heavy} 没有联接过去（该目录下不可写）`)
-    }
-  }
+  warnings.push(...copyWorkspace(ws, dir))
   return {
     mode: 'shadow',
     dir,
@@ -310,6 +277,56 @@ function prepareShadow(
     },
     harvest: (opts) => harvestShadow(ws, dir, baseline, 'shadow', opts),
   }
+}
+
+/**
+ * 把工作区复制成一个独立目录（跳过重目录，能建联接就建）。
+ *
+ * 抽出来给两个地方用：
+ *   · 任务隔离的影子模式
+ *   · 整轮暂存区（P0，2026-11-13）：一整轮先在暂存区里跑，人工确认后才合回主目录
+ *
+ * 返回 warnings（复制不完整 / 依赖目录没联接上），由调用方如实上报。
+ */
+export function copyWorkspace(src: string, dst: string): string[] {
+  const warnings: string[] = []
+  mkdirSync(dst, { recursive: true })
+  const ws = resolve(src)
+  try {
+    cpSync(ws, dst, {
+      recursive: true,
+      filter: (p) => {
+        if (p === ws) return true
+        return !HEAVY_DIRS.has(basename(p))
+      },
+      force: true,
+      errorOnExist: false,
+    })
+  } catch (e) {
+    warnings.push(`源码复制不完整：${String((e as Error)?.message ?? e).slice(0, 160)}`)
+  }
+  // 重目录能建联接就建（省磁盘，行为跟主目录一致）
+  for (const heavy of HEAVY_DIRS) {
+    // ★ 唯独 .git 不能联接：联过去等于任务在副本里执行 git 命令也会动到主仓库的
+    //   index/分支（暂存区里跑 `git add` 会把主目录的暂存区搞乱）。
+    //   副本里没有 .git 时 git 命令会直接报"不是仓库"，比悄悄改主仓库安全。
+    if (heavy === '.git') continue
+    const from = join(ws, heavy)
+    if (!existsSync(from)) continue
+    const to = join(dst, heavy)
+    if (existsSync(to)) continue
+    try {
+      // Windows 目录联接（不需要管理员权限）
+      execFileSync('cmd.exe', ['/d', '/s', '/c', `mklink /J "${to}" "${from}"`], {
+        stdio: 'ignore',
+        timeout: 20000,
+      })
+    } catch {
+      // 建不了就算了：任务里没有依赖照样能写代码
+      warnings.push(`依赖目录 ${heavy} 没有联接过去（该目录下不可写）`)
+    }
+  }
+  return warnings
 }
 
 /**

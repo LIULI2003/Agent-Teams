@@ -147,6 +147,43 @@ export function openRun(
   }
 }
 
+/**
+ * 往已有的一轮里追加任务（失败自动重编排用，P1，2026-11-13）。
+ *
+ * 替代任务也是这一轮的一部分：它们必须进账本，
+ * 否则收口/续跑时看不到"还有替代任务没做完"，中断后也无从恢复。
+ */
+export function appendRunTasks(db: LedgerDb, runId: string, tasks: LedgerTask[]): void {
+  if (!db || !tasks.length) return
+  try {
+    ensureLedgerTables(db)
+    const now = nowIso()
+    for (const t of tasks) {
+      db.prepare(
+        `INSERT INTO work_run_items
+           (run_id,task_id,who,task,deliverable,deps,verify,output,ticket_id,done,updated_at)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,'','',0,?8)
+         ON CONFLICT(run_id,task_id) DO UPDATE SET
+           who=excluded.who, task=excluded.task, deliverable=excluded.deliverable,
+           deps=excluded.deps, verify=excluded.verify, updated_at=excluded.updated_at`,
+      ).run(
+        runId,
+        t.id,
+        t.who,
+        String(t.task ?? ''),
+        JSON.stringify(t.deliverable ?? []),
+        JSON.stringify(t.deps ?? []),
+        String(t.verify ?? ''),
+        now,
+      )
+    }
+    // 这一轮重新进入 running：替代任务还没跑完，不能被当成已完成
+    db.prepare("UPDATE work_runs SET status='running', updated_at=?1 WHERE id=?2").run(now, runId)
+  } catch (e) {
+    console.warn('[ledger] 追加任务失败：', String(e))
+  }
+}
+
 /** 记一个任务的产出 */
 export function markTask(
   db: LedgerDb,

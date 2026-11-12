@@ -38,6 +38,24 @@ import {
 import { buildContext, type ChatMessage } from './context.ts'
 import { abortSession as inprocAbort, dropSession as inprocDropSession, ensureBooted, inprocTurn, isReady as inprocReady } from './inproc.ts'
 import { runTaskGraph, parseTestVerdict, type GraphTask } from './orchestrator.ts'
+import { formatVerifyReport, verifyWorkspace } from './verify.ts'
+import {
+  applyPendingMerge,
+  applyRound,
+  decideMerge,
+  diffRound,
+  discardPendingMerge,
+  ensureMergeTables,
+  formatDiffForChat,
+  latestPendingMerge,
+  listMergeHistory,
+  prepareRoundStage,
+  savePendingMerge,
+  stageAlive,
+  type PendingMerge,
+  type RoundDiff,
+  type RoundStage,
+} from './mergegate.ts'
 import {
   ensureBoardTables,
   publishTask,
@@ -50,6 +68,7 @@ import {
   boardHint,
 } from './board.ts'
 import {
+  appendRunTasks,
   closeRun,
   ensureLedgerTables,
   findLatestRun,
@@ -75,7 +94,8 @@ import {
   type GoalState,
 } from './auto.ts'
 import { TICKET_STATES, ticketStatusOk } from './ticketflow.ts'
-import { normalizeDeps, planTasks, serializeSameOwner } from './taskplan.ts'
+import { applyMilestoneGates, normalizeDeps, planTasks, serializeSameOwner } from './taskplan.ts'
+import { buildReplanPrompt, parseReplanTasks } from './replan.ts'
 import {
   classifyFault,
   describeFault,
@@ -258,6 +278,28 @@ function goalSet(gid: string, patch: Partial<GoalState>): GoalState {
 
 function triggerRows(gid: string) {
   return db ? listTriggers(db as never, gid) : []
+}
+
+// ───────────────── 验证门 / 合并确认的按组设置（P0，2026-11-13） ─────────────────
+//
+// · verify.cmd.<gid>   这个组额外的验证命令（覆盖自动探测；多行表示多条）
+// · merge.auto.<gid>   1 = 自动合并（不再人工确认）；0 = 必须人工确认
+// 默认：自动模式开着 → 自动合并（无人值守）；否则人工确认。
+function verifyCmdOf(gid: string): string {
+  return String(setting(`verify.cmd.${gid}`) ?? '').trim()
+}
+
+function mergeAutoOf(gid: string): boolean {
+  const raw = String(setting(`merge.auto.${gid}`) ?? '').trim()
+  if (raw === '1' || /^true$/i.test(raw)) return true
+  if (raw === '0' || /^false$/i.test(raw)) return false
+  if (process.env.AT_AUTO_MERGE === '1') return true
+  if (process.env.AT_AUTO_MERGE === '0') return false
+  return autoCfg(gid).enabled
+}
+
+function mergeAutoSet(gid: string, on: boolean): void {
+  setSetting(`merge.auto.${gid}`, on ? '1' : '0')
 }
 
 // ───────────────────────── 离线授权（机器码 + RSA 验签） ─────────────────────────
@@ -1931,6 +1973,12 @@ async function runMode(params: {
   }
   const roster = others.map(rosterOf).join('、') || '（没有其他成员）'
   const teamSize = others.length + 1
+  // ★ 任务上限放开（P2，2026-11-13）
+  //   以前写死 4 个：4 人团队做多天的项目时，第 5 个任务起就不拆了，
+  //   负责人只能把"前端两个页面 + 后端 + 测试"硬塞进 4 个任务里。
+  //   现在默认 12，可用 AT_MAX_TASKS 调；里程碑（M1/M2…）让多阶段项目有节奏，
+  //   不至于一口气排 20 个任务把并发和预算撑爆。
+  const maxRoundTasks = Math.max(1, Math.min(24, Number(process.env.AT_MAX_TASKS ?? 12) || 12))
 
   // 本轮的账本 id：续跑时复用上一轮的 id（新开一轮才生成新的）
   let runId = `wr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
@@ -2005,6 +2053,8 @@ async function runMode(params: {
     `3.1) **但涉及写/改文件时例外**：新建、修改、删除、修复、重构都属于"要动手"，必须拆成任务派给成员（你只有只读权限，写不了）；\\n` +
     `     tasks 为空 = 这一轮什么都没做。零任务的输出只允许用于纯问答（不需要动文件的问题）。\\n` +
     `4) 每个任务必须小到"一轮能写完 1~3 个文件"，并给出产出文件路径（deliverable）与验收方式（verify）；\n` +
+    `   **verify 必填**：必须是一条系统真能执行的命令（例如 \`npm run build\`、\`node --check src/x.js\`、\`mvn -q -DskipTests compile\`），` +
+    `不要写"人工检查""确保可用"这类跑不了的话 —— 系统会真的去跑它，跑不过就打回。\n` +
     `5) tasks 之间如果有先后关系，用 deps 指明依赖的任务 id（前端依赖后端契约、测试依赖前后端完成）。\n` +
     // ★ ask 要短。分工列表会把 ask 原样展示给用户，长的描述既难读，
     //   又是输出预算被吃光的主因（实测一次规划 4 个任务就超预算截断）。
@@ -2015,7 +2065,11 @@ async function runMode(params: {
     `那样只有 owner 会干活，另一个人从头到尾闲着（实测发生过：分工说两个人，实际只有一个人动）。\n` +
     `8) **按人拆任务**：M1 里每个开发者一个任务（前端一个、后端一个…），` +
     `这些任务互相**不设依赖**，这样几个人可以同时开工；M2 是一个测试任务，deps 指向所有开发任务。` +
-    `任务总数上限 4 个。单个任务内部仍然允许写很多文件（文件粒度 ≠ 任务粒度）。\n` +
+    `任务总数上限 ${maxRoundTasks} 个（大项目可以按里程碑放开；单个任务内部仍然允许写很多文件，文件粒度 ≠ 任务粒度）。\n` +
+    // ★ 里程碑（P2，2026-11-13）：多天大项目靠它分层，别一口气排 12 个任务
+    `8.1) 跨多个阶段/多天的项目用 milestone 标阶段（"M1"/"M2"…）：同阶段内并行，` +
+    `**上一阶段的测试全过才开下一阶段**（系统会自动补依赖，你只要把阶段标对）。` +
+    `每个阶段都要有一个 phase:"test" 的测试任务；一个阶段放不下就拆两个阶段，不要堆在一个阶段里。\n` +
     `9) **你不许自己改工作区文件**：禁止使用 write / edit / str_replace 等写文件工具。` +
     `需要动代码 → 必须拆成 tasks 派给成员；你自己只做规划、分派、收口。\n` +
     // ★ 思考纪律：规划轮最容易用思维去"消化"文件清单
@@ -2056,7 +2110,7 @@ async function runMode(params: {
     `只输出一个 JSON，不要别的内容：\n` +
     `{"reply":"（能直接回答才写）",` +
     `"tasks":[{"id":"t1","to":"成员名","ask":"任务描述","deliverable":["src/server.js"],` +
-    `"deps":[],"verify":"可选","phase":"dev 或 test"}],` +
+    `"deps":[],"verify":"必填：一条能跑的命令（编译/测试/语法检查）","milestone":"M1","phase":"dev 或 test"}],` +
     `"contract":"统一响应体/业务码/接口路径/关键字段/命名约定"}\n` +
     // ★ contract 必填（2026-11-09）
     //   执行成员看不到技能文档，也拿不到计划书（规划轮禁止写文档），
@@ -2272,6 +2326,13 @@ async function runMode(params: {
         planned.unmatched.map((x) => `${x.to}：${x.ask}`).join('｜'),
     )
   }
+  // ★ 上限兜底：模型可能无视"最多 N 个"，这里硬裁一次并如实告诉用户（P2）
+  let tasksTruncated = 0
+  if (!resumeState && planned.tasks.length > maxRoundTasks) {
+    tasksTruncated = planned.tasks.length - maxRoundTasks
+    planned.tasks = planned.tasks.slice(0, maxRoundTasks)
+    console.warn(`[work-mode] 规划了 ${planned.tasks.length + tasksTruncated} 个任务，超出上限 ${maxRoundTasks}，已截断 ${tasksTruncated} 个`)
+  }
   // ★ 续跑：用账本里的任务清单，不动规划结果
   const tasks = resumeState ? resumeState.tasks : planned.tasks
 
@@ -2388,6 +2449,16 @@ async function runMode(params: {
           `其余任务可能还没被拆出来。回复「继续」我会接着拆剩下的。）`,
       )
     }
+    if (tasksTruncated > 0) {
+      insertMessage(
+        gid,
+        2,
+        host.id,
+        host.name,
+        `（这轮规划了 ${tasks.length + tasksTruncated} 个任务，超过单轮上限 ${maxRoundTasks}，` +
+          `已先跑前 ${maxRoundTasks} 个。剩下的可以用 milestone 分阶段，或调 AT_MAX_TASKS。）`,
+      )
+    }
   }
   // 目录由开发成员自己创建（2026-11-07 用户要求）
   // 写文件工具本身会 mkdir(recursive) 补建父目录，不需要后台预建：
@@ -2405,14 +2476,25 @@ async function runMode(params: {
     // ★ 把 phase 带进来（2026-11-09）：负责人现在自己派测试任务，
     //   标了 "phase":"test" 的任务才会走测试提示 + 硬校验 last-run.log。
     //   以前这里漏了 phase，导致 testGuide 永远不生效。
-    phase: t.phase,
+    phase: (t as { phase?: 'dev' | 'test' }).phase,
+    // ★ 里程碑（P2，2026-11-13）：同一阶段内并行、跨阶段串行（见 applyMilestoneGates）
+    milestone: (t as { milestone?: string }).milestone,
   }))
 
-  // 依赖归一化 + 同成员串行（都在 taskplan 里，方便单测）
+  // 依赖归一化 + 里程碑闸门 + 同成员串行（都在 taskplan 里，方便单测）
   const depPlan = normalizeDeps(graphTasks)
   if (depPlan.unresolved.length) {
     console.warn(
       `[work-mode] 有 ${depPlan.unresolved.length} 条依赖对不上任务 id（已按无依赖处理）：${depPlan.unresolved.join('、')}`,
+    )
+  }
+  // ★ 里程碑真正接进主链路（P2，2026-11-13）
+  //   以前 applyMilestoneGates 写好了却没人调用 —— 计划里标了 M1/M2 等于没标，
+  //   多个阶段全部同时开跑。这里把"上一阶段测试全过才开下一阶段"变成真实依赖。
+  if (graphTasks.some((t) => String(t.milestone ?? '').trim())) {
+    const gate = applyMilestoneGates(graphTasks)
+    runTrace(
+      `milestones ${gate.batches.map((b) => `${b.milestone || 'none'}:${b.ids.length}`).join(', ')}`,
     )
   }
   // 同一个成员不能并发调（inproc 引擎按成员配置算签名，并发会互相把引擎踢掉重启），
@@ -2474,6 +2556,31 @@ async function runMode(params: {
     )
   }
 
+  // ★ 整轮暂存区（P0，2026-11-13）
+  //
+  // 这一轮**所有任务**都跑在 `workspace` 的一份副本里（stage），主目录不动。
+  // 收口前在 stage 里跑 build && test；通过了才（人工确认或 auto-merge）合回主目录。
+  //
+  // 为什么要多这一层：任务级隔离只能防"两个任务互相覆盖"，防不了
+  // "四个任务都写完了、但整个项目编译不过"—— 那时坏代码已经在主目录里了。
+  // 整轮暂存让"验证不过 → 主目录一个字节没变"成为可能。
+  //
+  // AT_STAGE=0 可关掉（排障 / 小改动时想直接落盘）。
+  const stageEnabled = process.env.AT_STAGE !== '0' && process.env.AT_ISOLATE !== '0'
+  let stage: RoundStage | null = null
+  if (stageEnabled) {
+    try {
+      stage = prepareRoundStage(workspace, runId, { reuse: Boolean(resumeState) })
+      runTrace(`stage ready ${stage.dir} reused=${stage.reused} warnings=${stage.warnings.length}`)
+      for (const w of stage.warnings.slice(0, 3)) runTrace(`stage warn ${w}`)
+    } catch (e) {
+      stage = null
+      runTrace(`stage fail ${String((e as Error)?.message ?? e).slice(0, 160)}`)
+    }
+  }
+  /** 任务实际写文件、跑验证的根目录：有暂存区就是暂存区 */
+  const execWs = stage?.dir ?? workspace
+
   // ── 测试关卡：开发交付 → 测试人员实测 → 通过后才轮到负责人验收 ──
   // 没有绑定「测试」身份卡的成员时，这一关整体跳过（不凭空造人）。
   const tester = testerOf(gid, members)
@@ -2488,17 +2595,20 @@ async function runMode(params: {
   // 现在：任务图抛错 → 账本标记 interrupted（保住已完成的部分）→
   // 照常走收口流程告诉用户"哪些做完了、哪些没做完、说继续就能接着干"。
   let outcomes: Awaited<ReturnType<typeof runTaskGraph>>
-  try {
-    outcomes = await runTaskGraph(graphTasks, {
-    workspace,
+  // ★ 任务图的依赖单独拿出来（P1，2026-11-13）：
+  //   失败重编排要再用**同一套**回调 / 隔离 / 契约跑第二张图，
+  //   复制一份的话两边行为会漂移（工单、账本、记忆池都要跟着走）。
+  const graphDeps: Parameters<typeof runTaskGraph>[1] = {
+    // 任务在暂存区里跑（没有暂存区就是主目录）
+    workspace: execWs,
     // 任务隔离（2026-11-12）：每个任务在自己的 worktree / 影子目录里干活，
-    // 跑完把产出收割回主目录，失败整个丢弃 —— 两个人同时改同一文件不再互相覆盖。
+    // 跑完把产出收割回"本轮工作区"（暂存区），失败整个丢弃 —— 两个人同时改同一文件不再互相覆盖。
     // AT_ISOLATE=0 可临时关掉（排障用）。
     isolate:
       process.env.AT_ISOLATE === '0'
         ? undefined
         : (t: GraphTask) => {
-            const iso = prepareIsolated(workspace, t.id)
+            const iso = prepareIsolated(execWs, t.id)
             runTrace(`isolate ${t.id} mode=${iso.mode} dir=${iso.dir}`)
             // Windows 上偶尔删不干净（文件被占用）——清理失败只记日志，不能让收割失败
             const safeCleanup = () => {
@@ -2532,8 +2642,8 @@ async function runMode(params: {
     // 整个等待时间就被乘上去了。4 个成员的组正好能一次跑完。
     concurrency: Number(process.env.AT_TASK_CONCURRENCY ?? 4),
     call: (owner, ask, persist, busy, cwd) => {
-      // 隔离模式下 cwd 是任务的 worktree；没给就用主工作区
-      const workDir = String(cwd || '').trim() || workspace
+      // 隔离模式下 cwd 是任务的 worktree；没给就用本轮工作区（暂存区）
+      const workDir = String(cwd || '').trim() || execWs
       // ★ 每派一个任务前先看"用户是不是已经按了终止"（2026-11-09）
       //   以前 stop 只打断正在跑的那一次调用，任务图会继续派下一个，
       //   于是界面看着"停止了"，后台还在写文件、还在花钱。
@@ -2960,7 +3070,7 @@ async function runMode(params: {
             o.owner,
             '待复核',
             `产物已交付但验收未通过：${o.title}`,
-            o.verifyOutput.slice(-600) || '（验收命令无输出）',
+            o.verifyOutput?.slice(-600) || '（验收命令无输出）',
           )
         } catch {
           /* ignore */
@@ -2968,7 +3078,9 @@ async function runMode(params: {
       }
     },
     log: (m) => console.log(m),
-    })
+  }
+  try {
+    outcomes = await runTaskGraph(graphTasks, graphDeps)
   } catch (e) {
     // 任务图中途炸了：保住已完成的部分，账本标记为中断，交给用户一句「继续」
     const reason = String((e as Error)?.message ?? e).slice(0, 200)
@@ -3021,6 +3133,275 @@ async function runMode(params: {
     return { replies: [], mode }
   }
 
+  // ── 失败自动重编排（P1，2026-11-13）──────────────────────────────
+  //
+  // blocked 的任务不能就这么停着等用户说"继续"：
+  // 负责人应该看完报错、把失败的那块拆成**更小的替代任务**，再跑一张图。
+  // 只做一轮（AT_REPLAN_MAX 默认 1），避免"拆了又失败、失败又拆"无限烧钱。
+  const replanMax = Math.max(0, Math.min(2, Number(process.env.AT_REPLAN_MAX ?? 1)))
+  let replanNote = ''
+  const failedForReplan = outcomes.filter((o) => !o.ok && o.attempt > 0)
+  if (replanMax > 0 && failedForReplan.length > 0 && process.env.AT_REPLAN !== '0') {
+    try {
+      insertMessage(
+        gid,
+        2,
+        host.id,
+        host.name,
+        `有 ${failedForReplan.length} 个任务没做成（${failedForReplan.map((o) => o.title).join('、')}）。` +
+          `我把报错交给负责人，让它拆替代任务接着干 —— 不用你再催一遍。`,
+      )
+      const replanTaskCap = Math.max(1, Number(process.env.AT_REPLAN_TASKS ?? 3))
+      const prompt = buildReplanPrompt({
+        request: text,
+        roster: members.map((m) => m.name).join('、') || host.name,
+        failed: failedForReplan.map((o) => ({
+          id: o.id,
+          owner: o.owner,
+          ask: o.title,
+          reason: [o.text?.slice(-600), o.verifyOutput?.slice(-600)].filter(Boolean).join('\n'),
+          verify: o.verifyCmd,
+          verifyOutput: o.verifyOutput,
+          attempt: o.attempt,
+        })),
+        maxTasks: replanTaskCap,
+        doneTitles: outcomes.filter((o) => o.ok).map((o) => o.title),
+      })
+      const rr = await callWithFailover(host, prompt, false, true, planBudget)
+      if (!rr.ok) {
+        replanNote = `重编排调用失败：${String(rr.rawError ?? rr.text ?? '').slice(0, 200)}`
+        runTrace(`replan fail ${replanNote.slice(0, 120)}`)
+      } else {
+        const parsed = parseReplanTasks(
+          String(rr.text ?? ''),
+          (name) => members.find((m) => m.name === name)?.name ?? null,
+          replanTaskCap,
+          { existingIds: new Set([...graphTasks.map((t) => t.id), ...outcomes.map((o) => o.id)]) },
+        )
+        if (!parsed.tasks.length) {
+          replanNote = parsed.error || '负责人没有拆出替代任务'
+          insertMessage(gid, 2, host.id, host.name, `重编排没成功：${replanNote}。这部分需要你看一眼再决定。`)
+          runTrace(`replan empty ${replanNote.slice(0, 120)}`)
+        } else {
+          const replanGraph: GraphTask[] = parsed.tasks.map((t) => ({
+            id: t.id,
+            title: t.ask.slice(0, 40),
+            owner: t.owner,
+            ask: t.ask,
+            deps: [...t.deps],
+            deliverable: [...t.deliverable],
+            verify: t.verify,
+            phase: 'dev' as const,
+          }))
+          normalizeDeps(replanGraph)
+          serializeSameOwner(replanGraph)
+          if (db) {
+            appendRunTasks(
+              db as never,
+              runId,
+              replanGraph.map((t) => ({
+                id: t.id,
+                who: t.owner,
+                task: t.ask,
+                deliverable: [...t.deliverable],
+                deps: [...t.deps],
+                verify: t.verify ?? '',
+              })),
+            )
+          }
+          for (const t of replanGraph) {
+            try {
+              ticketOf.set(
+                t.id,
+                createDispatchTicket(gid, host.name, t.owner, t.ask, {
+                  deps: t.deps,
+                  deliverable: t.deliverable,
+                  taskKey: t.id,
+                }, steps),
+              )
+            } catch {
+              /* 工单失败不影响调度 */
+            }
+          }
+          insertMessage(
+            gid,
+            2,
+            host.id,
+            host.name,
+            `替代任务（${replanGraph.length} 个）：\n` +
+              replanGraph.map((t) => `· ${t.owner} → ${t.ask.slice(0, 60)}`).join('\n'),
+          )
+          runTrace(`replan start ${replanGraph.map((t) => t.id).join(',')}`)
+          const out2 = await runTaskGraph(replanGraph, graphDeps)
+          outcomes = [...outcomes, ...out2]
+          const ok2 = out2.filter((o) => o.ok).length
+          replanNote = `替代任务 ${out2.length} 个，完成 ${ok2} 个`
+          insertMessage(
+            gid,
+            2,
+            host.id,
+            host.name,
+            ok2 === out2.length && out2.length > 0
+              ? `替代任务已全部完成（${ok2}/${out2.length}）。`
+              : `替代任务完成 ${ok2}/${out2.length}，剩下的会在收口结论里如实列出。`,
+          )
+        }
+      }
+    } catch (e) {
+      replanNote = `重编排异常：${String((e as Error)?.message ?? e).slice(0, 200)}`
+      runTrace(`replan error ${replanNote.slice(0, 160)}`)
+    }
+  }
+
+  // ── 收口验证门 + 合并确认（P0，2026-11-13）────────────────────────
+  //
+  // 顺序不能反：
+  //   ① 在"本轮工作区"（有暂存区就是暂存区）跑 build && test；
+  //   ② 不通过 → **不合并**，主目录一个字节都不动，账本记 interrupted；
+  //   ③ 通过 → auto-merge 开着就自动合，否则挂起等人确认。
+  //
+  // 以前这一步在收口模型之后，而且只发一条消息、不影响"完成"判定 ——
+  // 于是负责人可以一边说"全部完成"，一边构建是红的。
+  let gateOk = true
+  let gateNote = ''
+  let mergeState: 'none' | 'applied' | 'pending' | 'blocked' = stage ? 'pending' : 'none'
+  let pendingMerge: PendingMerge | null = null
+  let roundDiff: RoundDiff | null = null
+  try {
+    const gate = await verifyWorkspace(execWs, {
+      explicit: verifyCmdOf(gid),
+      timeoutMs: Number(process.env.AT_ROUND_VERIFY_TIMEOUT_MS ?? 15 * 60 * 1000),
+    })
+    gateOk = gate.ok
+    gateNote = formatVerifyReport(gate)
+    runTrace(
+      `round-gate ${gid} ${gate.ok ? 'ok' : gate.skipped ? 'skip' : 'fail'} ` +
+        gate.commands.map((c) => `${c.cmd}:${c.code}`).join(', '),
+    )
+    if (stage) {
+      roundDiff = diffRound(stage)
+      const chatDiff = formatDiffForChat(roundDiff)
+      if (!gate.ok) {
+        // ★ 验证不过 = 不合并。这是这一整套改造的核心承诺：
+        //   "跑不起来"的代码永远进不了主目录，用户的工作区始终是能跑的状态。
+        mergeState = 'blocked'
+        pendingMerge = savePendingMerge(db as never, {
+          gid,
+          runId,
+          status: 'blocked',
+          summary: roundDiff.summary,
+          diff: roundDiff,
+          baseline: stage.baseline,
+          stageDir: stage.dir,
+          workspace,
+          note: `验证未通过：${gate.reason}`,
+        })
+        runTrace(`merge blocked ${gid} ${pendingMerge.id}`)
+        insertMessage(
+          gid,
+          2,
+          host.id,
+          host.name,
+          `构建/测试没过，这一轮**没有合并**（主目录一个字节都没动）：\n\n${gateNote.slice(-1600)}\n\n` +
+            `${chatDiff}\n\n` +
+            `改动暂存在隔离区：${stage.dir}\n` +
+            `回复「重跑验证」可以再验一次；回复「丢弃本轮」放弃这批改动；` +
+            `确认改动本身没问题（比如只是本机没装依赖）也可以直接回「合并」强制合并。`,
+        )
+      } else if (mergeAutoOf(gid)) {
+        const applied = applyRound(stage)
+        stage = null
+        mergeState = applied.ok ? 'applied' : 'blocked'
+        runTrace(`merge auto ${gid} ${applied.ok ? 'ok' : 'fail'}`)
+        insertMessage(
+          gid,
+          2,
+          host.id,
+          host.name,
+          applied.ok
+            ? `构建/测试通过，已自动合并回主目录：\n${applied.summary}`
+            : `构建/测试通过，但合并失败：\n${applied.summary}\n工作区保持原样，可以先手动看一下。`,
+        )
+      } else {
+        pendingMerge = savePendingMerge(db as never, {
+          gid,
+          runId,
+          summary: roundDiff.summary,
+          diff: roundDiff,
+          baseline: stage.baseline,
+          stageDir: stage.dir,
+          workspace,
+        })
+        runTrace(`merge pending ${gid} ${pendingMerge.id} files=${roundDiff.files.length}`)
+        insertMessage(
+          gid,
+          2,
+          host.id,
+          host.name,
+          `构建/测试通过。改动**还在隔离区，尚未合并**：\n\n${chatDiff}\n\n` +
+            `回复「合并」把这轮改动合进主目录；回复「丢弃本轮」放弃；回复「查看改动」再看一遍 diff。\n` +
+            `（不想每次确认：说「打开自动合并」，之后验证通过就直接合并。）`,
+        )
+      }
+    } else if (!gate.ok) {
+      // 没开暂存（AT_STAGE=0）：主目录已经被改了，只能如实报告
+      mergeState = 'blocked'
+      insertMessage(
+        gid,
+        2,
+        host.id,
+        host.name,
+        `构建/测试没过，这一轮不能算完成：\n\n${gateNote.slice(-1600)}`,
+      )
+    }
+  } catch (e) {
+    gateOk = false
+    gateNote = `验证门执行异常：${String((e as Error)?.message ?? e).slice(0, 300)}`
+    runTrace(`round-gate error ${String((e as Error)?.message ?? e).slice(0, 160)}`)
+    if (stage) {
+      mergeState = 'blocked'
+      try {
+        roundDiff = diffRound(stage)
+        pendingMerge = savePendingMerge(db as never, {
+          gid,
+          runId,
+          status: 'blocked',
+          summary: roundDiff.summary,
+          diff: roundDiff,
+          baseline: stage.baseline,
+          stageDir: stage.dir,
+          workspace,
+          note: '验证门执行异常',
+        })
+        insertMessage(
+          gid,
+          2,
+          host.id,
+          host.name,
+          `验证门本身跑挂了（${gateNote}）。为了安全**没有合并**，改动还在隔离区。\n\n` +
+            `回复「重跑验证」再试一次；确认没问题也可以直接回「合并」强制合并，或「丢弃本轮」放弃。`,
+        )
+      } catch {
+        /* 连 diff 都算不出来：至少保证不合并 */
+      }
+    }
+  }
+
+  // 账本收尾：只有"任务全交付 + 验证通过 + 已合并"才算 done，
+  // 其余一律 interrupted —— 这样"继续"和自动模式都不会把半成品当完成。
+  const roundComplete =
+    outcomes.length > 0 &&
+    outcomes.every((o) => o.ok) &&
+    gateOk &&
+    (mergeState === 'applied' || mergeState === 'none')
+  if (db) {
+    try {
+      closeRun(db as never, runId, roundComplete ? 'done' : 'interrupted')
+    } catch {
+      /* ignore */
+    }
+  }
+
   // ★ 全部通过后，自动把项目跑起来给用户看（2026-11-08 用户要求）
   //   "开发+测试完成后，负责人要展示项目运行出来"——
   //   以前收口只给一段文字；现在收口前先真的启动，并把地址/日志位置写进汇报。
@@ -3032,7 +3413,9 @@ async function runMode(params: {
       existsSync(resolvePath(workspace, 'frontend/package.json')) ||
       existsSync(resolvePath(workspace, 'backend/pom.xml')) ||
       existsSync(resolvePath(workspace, 'pom.xml'))
-    if (allOk && hasApp) {
+    // 只有"验证通过 + 已经合并进主目录"才自动启动：
+    // 改动还在隔离区时启动的是旧代码，等于骗用户"已经跑起来了"。
+    if (allOk && hasApp && gateOk && (mergeState === 'applied' || mergeState === 'none')) {
       const r = handlers.fileRun({ path: workspace })
       if (r?.ok) {
         const labels = (r.items || []).map((x) => x.label).join('、') || r.cmd || '已启动'
@@ -3069,11 +3452,23 @@ async function runMode(params: {
     }
   })
 
-  const digest = results.map((x) => `${x.to}：${x.text.slice(0, 1200)}`).join('\n\n')
+  const digest =
+    results.map((x) => `${x.to}：${x.text.slice(0, 1200)}`).join('\n\n') +
+    (replanNote ? `\n\n【失败重编排】${replanNote}` : '')
   const passed = outcomes.filter((o) => o.ok).length
   const verified = outcomes.filter((o) => o.verified).length
   const pendingReview = outcomes.filter((o) => o.ok && !o.verified).length
   const tested = outcomes.filter((o) => o.gateReport).length
+  // ★ 收口结论必须建立在"验证过 + 已合并"事实上，不能让模型自由发挥（2026-11-13）
+  const mergeNote =
+    mergeState === 'applied'
+      ? '合并状态：验证通过，改动已合并进主目录。'
+      : mergeState === 'pending'
+        ? '合并状态：验证通过，但改动**还在隔离区、尚未合并**。答复里必须明确说"等你确认后合并"，不能说已经完成。'
+        : mergeState === 'blocked'
+          ? '合并状态：构建/测试**未通过**，改动**没有合并**，主目录保持原样。答复必须如实说没跑通、卡在哪一步。'
+          : ''
+  const gateBlock = gateNote ? `【收口验证门】\n${gateNote}\n\n${mergeNote}\n\n` : mergeNote ? `${mergeNote}\n\n` : ''
   // ★ 收口调用必须自己兜住异常。
   //
   // 以前这里是裸的 await：收口这一轮模型调用一失败（超时/引擎退出/网络抖动），
@@ -3100,6 +3495,9 @@ async function runMode(params: {
       `。\n\n` +
       (okList.length ? `已交付：${okList.join('、')}\n\n` : '') +
       (badList.length ? `未完成：${badList.join('、')}\n\n` : '') +
+      (replanNote ? `失败重编排：${replanNote}\n\n` : '') +
+      (gateNote ? `${gateNote}\n\n` : '') +
+      (mergeNote ? `${mergeNote}\n\n` : '') +
       `（收口时负责人生成总结失败：${reason}。以上是系统根据任务结果自动汇总的。）`
     insertMessage(gid, 2, host.id, host.name, local)
     return { agent: host.name, text: local, ok: true, channel: 'work', elapsedMs: 0 }
@@ -3110,6 +3508,7 @@ async function runMode(params: {
     const fr = await callWithFailover(
       host,
       `你派出去的任务回来了：\n\n${digest}\n\n` +
+        gateBlock +
         (noOutput.length ? `注意：${noOutput.join('、')} 本轮没有写出任何文件，请在答复里明确说明哪部分还没落地。\n\n` : '') +
         (pendingReview
           ? `验收待复核：${pendingReview} 个任务产物已落盘但验收命令没过或无法执行。` +
@@ -3151,139 +3550,229 @@ async function runMode(params: {
     console.warn(`[work-mode] 收口调用异常，改用本地摘要：${reason}`)
     final = localSummary(reason)
   }
-  // 账本收尾：这一轮跑完了
-  if (db) {
-    try {
-      closeRun(db as never, runId, outcomes.every((o) => o.ok) ? 'done' : 'interrupted')
-    } catch {
-      /* ignore */
-    }
-  }
   const replies: Array<Record<string, unknown>> = []
-  // 成员产出不进聊天（已在工单里），聊天里只有负责人
-  // 收口前统一验证（P0，2026-11-13）：构建/测试不过，不许说"做完了"
-  try {
-    const v = handlers.verifyRun({ groupId: gid })
-    if (v && !v.skipped && !v.ok) {
-      const tail = (v.commands || []).map((c) => '$ ' + c.cmd + ' → exit ' + c.code + '\n' + c.tail).join('\n\n')
-      runTrace('verify gate fail ' + gid)
-      insertMessage(gid, 2, host.id, host.name, '构建/测试没过，这一轮不能算完成：\n\n' + tail.slice(-1400))
-    } else if (v && !v.skipped) {
-      runTrace('verify gate ok ' + gid)
-    }
-  } catch {
-    /* 验证失败不影响收口 */
-  }
-
+  // 成员产出不进聊天（已在工单里），聊天里只有负责人。
+  // 验证门与合并已在收口模型之前处理完（见上面的 round-gate 段），这里只负责把结论交出去。
   replies.push(final)
   return { replies, mode, dispatched }
 }
 async function runProjectAsync(gid: string, pid: string): Promise<void> {
   if (!db) return
   const r = rt(gid)
+  if (r.busy) return
   r.busy = true
+  const startedAt = Date.now()
   try {
-    const deadline = Date.now() + 30 * 60 * 1000
-    for (let round = 0; round < 24; round++) {
-      if (Date.now() > deadline) break
-      const tasks = projectTasks(pid)
-      const doneIds = new Set(
-        tasks.filter((t) => String(t.status) === 'done').map((t) => String(t.id)),
+    // ── 项目层接回主链路（P2，2026-11-13）────────────────────────────
+    //
+    // 以前 project_tasks 有一套自己的循环：顺手写主目录、没有任务隔离、
+    // 失败重试最多 3 次、验证只在最后跑一条命令。跟工作模式完全是两套行为。
+    //
+    // 现在把项目任务翻译成 GraphTask，交给同一个 runTaskGraph：
+    //   · 每个任务同样有隔离工作区（影子目录），跑完收割；
+    //   · verify_cmd 由系统在收割后执行，失败带证据返工一次；
+    //   · 依赖 / 并发 / 截止时间与工作模式一致；
+    //   · 任务状态回写 project_tasks（看板仍能按项目进度展示）。
+    const rows = projectTasks(pid).filter((t) => String(t.status) !== 'done')
+    if (!rows.length) {
+      db.prepare("UPDATE projects SET status='done', updated_at=?1 WHERE id=?2").run(nowStamp(), pid)
+      autoSay(gid, '项目里的任务都做完了。', hostNameOf(gid))
+      return
+    }
+
+    // 成员：按项目角色的优先顺序挑人（找不到角色就派第一个人）
+    const memberRows = db
+      .prepare(
+        `SELECT a.id AS id, a.name AS name, a.model AS model, a.base_url AS baseUrl, a.api_key AS apiKey,
+                COALESCE(ga.role,'') AS role
+         FROM group_agents ga JOIN agents a ON a.id=ga.agent_id
+         WHERE ga.group_id=?1 ORDER BY a.name`,
       )
-      const ready = tasks.find((t) => {
-        if (String(t.status) === 'done') return false
-        let deps: string[] = []
-        try {
-          deps = JSON.parse(String(t.deps ?? '[]')) as string[]
-        } catch {
-          deps = []
-        }
-        return deps.every((d) => doneIds.has(d))
-      })
-      if (!ready) break
+      .all(gid) as Array<{
+      id: string
+      name: string
+      model: string
+      baseUrl: string
+      apiKey: string
+      role: string
+    }>
+    if (!memberRows.length) {
+      autoSay(gid, '这个会话还没有成员，项目任务没法人派。', hostNameOf(gid))
+      return
+    }
+    const allAgents = db.prepare('SELECT id, api_key FROM agents').all() as Array<{ id: string; api_key: string }>
+    const keys = await agentKeys(allAgents, allAgents.map((a) => a.api_key).join('|'))
+    const members = memberRows.map((m) => ({
+      id: m.id,
+      name: m.name,
+      model: m.model,
+      baseUrl: m.baseUrl,
+      apiKey: keys.get(m.id) ?? process.env.AGENT_KEY ?? '',
+      thinking: 'low',
+    }))
+    const pickFor = (role: string) =>
+      memberRows.find((m) => role && (m.role.includes(role) || m.name.includes(role))) ??
+      memberRows.find((m) => role && role.includes(m.name)) ??
+      memberRows[0]
 
-      const tid = String(ready.id)
-      const title = String(ready.title ?? '')
-      const role = String(ready.role ?? '')
-      const prompt = String(readProjectPrompt(tid))
-      const verify = String(ready.verify ?? '')
-      const member = pickMemberFor(pid, role)
-      if (!member) break
-
-      db.prepare("UPDATE project_tasks SET status='running', assignee=?1, updated_at=?2 WHERE id=?3").run(
-        member.name,
-        nowStamp(),
-        tid,
-      )
-
-      let ok = false
-      let lastErr = ''
-      let attempts = 0
-      while (attempts < 3 && !ok) {
-        attempts += 1
-        db.prepare("UPDATE project_tasks SET status='running', updated_at=?1 WHERE id=?2").run(nowStamp(), tid)
-        const ask =
-          `【项目任务 ${tid}】${title}\n\n要求：${prompt}\n\n` +
+    const ws = workspaceFor(gid, workspacePath({ groupId: gid }))
+    const graph: GraphTask[] = rows.map((t) => {
+      const tid = String(t.id)
+      const role = String(t.role ?? '')
+      let deps: string[] = []
+      try {
+        deps = JSON.parse(String(t.deps ?? '[]')) as string[]
+      } catch {
+        deps = []
+      }
+      const title = String(t.title ?? '')
+      return {
+        id: tid,
+        title: title.slice(0, 40),
+        owner: pickFor(role).name,
+        ask:
+          `【项目任务】${title}\n\n${readProjectPrompt(tid)}\n\n` +
           `工作目录就是项目根目录，直接创建/修改文件，不要问我确认。` +
-          (lastErr ? `\n\n上一次的验证报错如下，请先修掉再交付：\n---\n${lastErr}\n---` : '')
+          (String(t.verify ?? '').trim() ? `\n验收命令：${String(t.verify).trim()}` : ''),
+        deps: deps.filter((d) => rows.some((x) => String(x.id) === d)),
+        // 项目模板没有 deliverable 清单 → 用"工作区真的动过"来判交付
+        deliverable: [],
+        verify: String(t.verify ?? '').trim() || undefined,
+      }
+    })
+
+    autoSay(
+      gid,
+      `开始跑项目（${graph.length} 个任务）：${graph.map((t) => t.title).slice(0, 6).join('、')}` +
+        (graph.length > 6 ? '…' : ''),
+      hostNameOf(gid),
+    )
+    runTrace(`project-run ${pid} tasks=${graph.length}`)
+
+    await runTaskGraph(graph, {
+      workspace: ws,
+      concurrency: Number(process.env.AT_PROJECT_CONCURRENCY ?? 2),
+      deadlineMs: Number(process.env.AT_PROJECT_DEADLINE_MS ?? 45 * 60 * 1000),
+      isolate:
+        process.env.AT_ISOLATE === '0'
+          ? undefined
+          : (t: GraphTask) => {
+              const iso = prepareIsolated(ws, `proj-${t.id}`)
+              return {
+                dir: iso.dir,
+                harvest: (member: string) => {
+                  const h = iso.harvest({ member })
+                  try {
+                    iso.cleanup()
+                  } catch {
+                    /* ignore */
+                  }
+                  return {
+                    summary: h.summary,
+                    conflicts: (h.conflicts || []).map((c) => c.file),
+                    merged: h.merged || [],
+                    added: h.added || [],
+                  }
+                },
+                discard: () => {
+                  try {
+                    iso.cleanup()
+                  } catch {
+                    /* ignore */
+                  }
+                },
+              }
+            },
+      call: async (owner, ask, _persist, _busy, cwd) => {
+        if (stopRequestedSince(gid, startedAt)) {
+          return { text: '', ok: false, error: '已被用户终止' }
+        }
+        const m = members.find((x) => x.name === owner) ?? members[0]
         const res = await callMember(
           gid,
-          workspacePath({}),
+          String(cwd || '').trim() || ws,
           'workspace-write',
-          {
-            id: member.id,
-            name: member.name,
-            model: member.model,
-            baseUrl: member.baseUrl,
-            apiKey: member.apiKey,
-          },
+          m,
           ask,
-          // 这是"要写文件"的活，预算必须够。
-          // 原来硬编码 4096：一份 5.4KB 的 PROJECT_PLAN.md 就吃掉 2234 tokens，
-          // 再写一个文件就到顶 → 工具调用参数被截断 → harness 判"没有产出"
-          // → 走重试轮 → 反而更慢。项目任务走工作模式预算。
           outputBudget('work'),
           'headless',
           false,
           false,
           true,
         )
-        const text = res.text ?? ''
-        // token 记账：项目任务这条路径以前不记账，
-        // 但它有最多 3 次的重试循环 —— 失败重试是真金白银的重跑。
         try {
           const u = res.usage
           recordUsage(
             gid,
-            member.name,
+            m.name,
             u && u.input > 0 ? u.input : Math.round((String(ask).length + 200) / 4),
-            u && u.output > 0 ? u.output : Math.round(String(text).length / 4),
+            u && u.output > 0 ? u.output : Math.round(String(res.text ?? '').length / 4),
             u?.reasoning ?? 0,
           )
         } catch {
           /* 记账失败不影响主流程 */
         }
-        const blocked = text.includes('Permission approval required')
-        const [verifyOk, verifyOut] = runVerifyCmd(workspacePath({}), verify)
-        if (verify.trim() === '') {
-          ok = text.trim() !== '' && !blocked
-          lastErr = ''
-        } else {
-          ok = verifyOk && !blocked
-          lastErr = blocked ? '上一轮工具调用被权限系统拦截，没有产生任何文件。请直接写文件。' : verifyOut
+        return { text: String(res.text ?? ''), ok: Boolean(res.ok), actualOwner: m.name }
+      },
+      onTaskStart: (t) => {
+        try {
+          db.prepare("UPDATE project_tasks SET status='running', assignee=?1, updated_at=?2 WHERE id=?3").run(
+            t.owner,
+            nowStamp(),
+            t.id,
+          )
+        } catch {
+          /* ignore */
         }
-        db.prepare(
-          'UPDATE project_tasks SET status=?1, attempts=?2, output=?3, last_error=?4, updated_at=?5 WHERE id=?6',
-        ).run(
-          ok ? 'done' : 'pending',
-          attempts,
-          Array.from(text).slice(0, 4000).join(''),
-          Array.from(lastErr).slice(0, 1500).join(''),
-          nowStamp(),
-          tid,
-        )
-      }
+      },
+      onTaskEnd: (o) => {
+        // 项目任务的"完成"必须包含 verify：
+        // 产物写出来但编译不过 = 没完成（这跟工作模式的 ok/verified 语义一致）。
+        const done = o.ok && (o.verified || !o.verifyCmd)
+        try {
+          db.prepare(
+            'UPDATE project_tasks SET status=?1, attempts=?2, output=?3, last_error=?4, updated_at=?5 WHERE id=?6',
+          ).run(
+            done ? 'done' : 'failed',
+            o.attempt,
+            Array.from(String(o.text ?? '')).slice(0, 4000).join(''),
+            Array.from(String(o.verifyOutput ?? '')).slice(-1500).join(''),
+            nowStamp(),
+            o.id,
+          )
+        } catch {
+          /* ignore */
+        }
+      },
+      handoffOf: () => '',
+      addHandoff: () => {},
+      log: (m) => console.log(m),
+      isCancelled: () => stopRequestedSince(gid, startedAt),
+    })
+
+    const left = projectTasks(pid).filter((t) => String(t.status) !== 'done')
+    const doneCount = projectTasks(pid).length - left.length
+    try {
+      db.prepare("UPDATE projects SET status=?1, updated_at=?2 WHERE id=?3").run(
+        left.length ? 'running' : 'done',
+        nowStamp(),
+        pid,
+      )
+    } catch {
+      /* ignore */
     }
+    autoSay(
+      gid,
+      left.length
+        ? `项目跑了一轮：完成 ${doneCount} 个，还剩 ${left.length} 个（${left.map((t) => String(t.title)).slice(0, 6).join('、')}）。回复「继续」可以接着跑。`
+        : `项目完成：${doneCount} 个任务全部通过验收。`,
+      hostNameOf(gid),
+    )
+    runTrace(`project-run done ${pid} done=${doneCount} left=${left.length}`)
+  } catch (e) {
+    const reason = String((e as Error)?.message ?? e).slice(0, 300)
+    console.error(`[project] 执行失败：${reason}`)
+    autoSay(gid, `项目执行中断：${reason}。已完成的任务保留在项目里，回复「继续」可以接着跑。`, hostNameOf(gid))
   } finally {
     r.busy = false
   }
@@ -5621,6 +6110,113 @@ function settleOpenRuns(gid: string, reason = "结束"): void {
   }
 }
 
+/**
+ * 合并确认的聊天指令（P0，2026-11-13）。
+ *
+ * 没有做 UI 按钮之前，"人工确认"就是一句话：
+ *   合并 / 丢弃本轮 / 查看改动 / 重跑验证 / 打开自动合并 / 关闭自动合并。
+ *
+ * 这些指令必须在进入工作模式**之前**截住 —— 否则会花一次规划往返，
+ * 而且规划出来的任务会从旧的主目录开始，把待合并的那批改动绕过去。
+ */
+async function handleMergeIntent(
+  gid: string,
+  text: string,
+): Promise<Record<string, unknown> | null> {
+  if (!db) return null
+  const t = String(text ?? '').trim()
+  const isApply = /^(合并|应用|合并本轮|应用改动|确认合并|合并吧)[!！。.\s]*$/i.test(t)
+  const isDiscard = /^(丢弃|丢弃本轮|不要了|回滚|放弃本轮)[!！。.\s]*$/i.test(t)
+  const isShow = /^(查看改动|看看改动|看改动|改动清单|diff|变更)[!！。.\s]*$/i.test(t)
+  const isRecheck = /^(重跑验证|重新验证|再验一次|重新跑验证)[!！。.\s]*$/i.test(t)
+  const isAutoOn = /^(打开自动合并|开启自动合并|自动合并)$/i.test(t)
+  const isAutoOff = /^(关闭自动合并|取消自动合并|手动确认合并)$/i.test(t)
+  if (!isApply && !isDiscard && !isShow && !isRecheck && !isAutoOn && !isAutoOff) return null
+
+  insertMessage(gid, 1, null, null, t)
+  const say = (msg: string): void => {
+    try {
+      insertMessage(gid, 2, null, hostNameOf(gid), msg)
+    } catch {
+      /* ignore */
+    }
+  }
+  if (rt(gid).busy) {
+    say('这一轮还在跑（或者上一轮还没收尾），等它结束再处理合并。')
+    return { ok: true, busy: true }
+  }
+
+  if (isAutoOn || isAutoOff) {
+    mergeAutoSet(gid, isAutoOn)
+    say(
+      isAutoOn
+        ? '好，之后验证通过就直接合并，不再问你。'
+        : '好，之后每轮改动都会先挂起，等你说「合并」再进主目录。',
+    )
+    return { ok: true, auto: mergeAutoOf(gid) }
+  }
+
+  const rec = latestPendingMerge(db as never, gid)
+  if (!rec) {
+    say('现在没有待合并的改动。等这一轮任务跑完、构建/测试过了，我会把 diff 拿给你确认。')
+    return { ok: true, pending: 0 }
+  }
+
+  if (isShow) {
+    say(
+      `${rec.summary}\n\n状态：${rec.status === 'blocked' ? '验证未通过（未合并）' : '等待你确认合并'}` +
+        (stageAlive(rec) ? '' : '\n⚠ 暂存目录已经不在了，只能丢弃。'),
+    )
+    return { ok: true, id: rec.id }
+  }
+
+  if (isRecheck) {
+    if (!stageAlive(rec)) {
+      decideMerge(db as never, rec.id, 'blocked', '暂存区不存在')
+      say(`这轮改动的暂存目录已经不在了：${rec.stageDir}。只能回复「丢弃本轮」清掉记录。`)
+      return { ok: true, id: rec.id, alive: false }
+    }
+    const r = await verifyWorkspace(rec.stageDir, {
+      explicit: verifyCmdOf(gid),
+      timeoutMs: Number(process.env.AT_ROUND_VERIFY_TIMEOUT_MS ?? 15 * 60 * 1000),
+    })
+    const report = formatVerifyReport(r)
+    say(
+      report +
+        (r.ok
+          ? '\n\n验证通过。回复「合并」应用这批改动。'
+          : '\n\n还是没过。改动继续留在隔离区，主目录没动。'),
+    )
+    runTrace(`merge recheck ${gid} ${r.ok ? 'ok' : 'fail'}`)
+    return { ok: true, id: rec.id, verified: r.ok }
+  }
+
+  if (isDiscard) {
+    discardPendingMerge(db as never, rec)
+    say('已丢弃这一轮的改动，主目录保持原样。')
+    runTrace(`merge discard ${gid} ${rec.id}`)
+    return { ok: true, discarded: rec.id }
+  }
+
+  // isApply
+  if (!stageAlive(rec)) {
+    decideMerge(db as never, rec.id, 'blocked', '暂存区不存在')
+    say(`这轮改动的暂存目录已经不在了：${rec.stageDir}。没有东西可以合并。`)
+    return { ok: true, id: rec.id }
+  }
+  const applied = applyPendingMerge(db as never, rec)
+  say(applied.ok ? `已合并：\n${applied.summary}` : `合并失败：\n${applied.summary}`)
+  if (applied.ok && rec.runId) {
+    try {
+      closeRun(db as never, rec.runId, 'done')
+    } catch {
+      /* ignore */
+    }
+  }
+  runTrace(`merge apply-by-chat ${gid} ${applied.ok ? 'ok' : 'fail'}`)
+  return { ok: true, merged: applied.ok, id: rec.id }
+}
+
 
 
 function rt(gid: string): Runtime {
@@ -6641,6 +7237,37 @@ const handlers: Record<string, Handler> = {
       .get(gid) as { id: string; workspace_path?: string; kind?: string; mode?: string } | undefined
     if (!group) throw new Error('找不到这个会话')
 
+    // ── 合并确认 / 待合并拦截（P0，2026-11-13）──────────────────────
+    //
+    // ① 「合并 / 丢弃 / 查看改动 / 重跑验证 / 自动合并开关」是本地指令，不走模型；
+    // ② 还有未合并的暂存改动时，不允许开新一轮：
+    //    新一轮会从旧主目录复制，等于把上一轮的产出绕过去（用户会以为白干了）。
+    if (group.kind === 'work') {
+      const handled = await handleMergeIntent(gid, text)
+      if (handled) return handled
+      if (!body.__auto && !body.__trigger) {
+        const pending = latestPendingMerge(db as never, gid)
+        if (pending) {
+          insertMessage(gid, 1, null, null, text)
+          try {
+            insertMessage(
+              gid,
+              2,
+              null,
+              hostNameOf(gid),
+              `上一轮的改动还在隔离区没处理（${pending.status === 'blocked' ? '构建/测试没过' : '等你确认合并'}）。\n\n` +
+                `先回复「合并」把改动落进主目录，或回复「丢弃本轮」放弃它，再说新需求 ——\n` +
+                `否则新一轮会从旧主目录开始，上一轮的产出会被绕过去。\n\n` +
+                `（回复「查看改动」可以先看 diff。）`,
+            )
+          } catch {
+            /* ignore */
+          }
+          return { ok: true, pendingMerge: pending.id, replies: [] }
+        }
+      }
+    }
+
     // ★ 「运行 / run」交给**负责人自己**执行（2026-11-08 用户要求）
     //   以前是我在后台直接 spawn，用户看不到负责人参与，也装不了依赖。
     //   现在：让负责人用 shell 工具真的把项目跑起来（装依赖 → 启动 → 报地址）。
@@ -6898,43 +7525,117 @@ const handlers: Record<string, Handler> = {
 
   // ── 全局验证门（P0，2026-11-13）──────────────────────────────────
   // 一轮干完之后跑一次"这个项目到底能不能构建/通过测试"。不通过就不该说"做完了"。
-  // 检测顺序：AT_VERIFY_CMD 环境变量 → package.json 的 build/test → pom.xml → 无。
-  verifyRun: (body) => {
+  // 检测顺序：本组 verify.cmd 设置 / AT_VERIFY_CMD → package.json 的 build/test
+  //          → pom.xml → 子模块（frontend / backend …）→ 无。
+  // 真正的执行在 verify.ts（异步、写日志、GBK/UTF-8 自适应解码）。
+  verifyRun: async (body) => {
     if (!db) throw new Error('数据库不可用')
     const gid = currentGroupId(body)
-    const explicit = String(body.path ?? '')
-    const ws = explicit || workspaceFor(gid, String(body.workspace ?? ''))
+    const explicitPath = String(body.path ?? '')
+    const ws = explicitPath || workspaceFor(gid, String(body.workspace ?? ''))
     if (!ws || !existsSync(ws)) throw new Error('工作区不存在')
-    const cmds: string[] = []
-    const envCmd = String(process.env.AT_VERIFY_CMD ?? '').trim()
-    if (envCmd) cmds.push(envCmd)
-    if (!cmds.length) {
-      const pkgPath = join(ws, 'package.json')
-      if (existsSync(pkgPath)) {
-        try {
-          const pkg = JSON.parse(readFileSync(pkgPath, 'utf8').replace(/^\\uFEFF/, '')) as { scripts?: Record<string, string> }
-          const sc = pkg.scripts || {}
-          if (sc.build) cmds.push('npm run build')
-          if (sc.test && !/no test specified/i.test(String(sc.test))) cmds.push('npm test --silent')
-        } catch {
-          /* package.json 坏了就当没有 */
-        }
-      } else if (existsSync(join(ws, 'pom.xml'))) {
-        cmds.push('mvn -q -DskipTests package')
+    const explicitCmd = String(body.verifyCmd ?? body.explicit ?? '').trim() || verifyCmdOf(gid)
+    const timeoutMs = Number(body.timeoutMs ?? 0) || 10 * 60 * 1000
+    // 允许调用方传一个"只看前 N 条"的限制？不需要：detect 内部已经封顶 8 条。
+    const report = await verifyWorkspace(ws, { explicit: explicitCmd, timeoutMs })
+    runTrace(
+      `verifyRun ${gid} ${report.ok ? 'ok' : report.skipped ? 'skip' : 'fail'} ` +
+        report.commands.map((x) => `${x.cmd}:${x.code}`).join(', '),
+    )
+    return {
+      ok: report.ok,
+      skipped: report.skipped,
+      unknown: report.unknown,
+      reason: report.reason,
+      elapsedMs: report.elapsedMs,
+      summary: formatVerifyReport(report),
+      commands: report.commands.map((c) => ({
+        cmd: c.cmd,
+        cwd: c.cwd,
+        label: c.label,
+        code: c.code,
+        ok: c.ok,
+        tail: c.tail,
+        missing: c.missing,
+        environmental: c.environmental,
+        timedOut: c.timedOut,
+      })),
+    }
+  },
+
+  // ── 合并确认（P0，2026-11-13）────────────────────────────────────
+  // 整轮改动先落在暂存区，验证通过后才允许合回主目录。
+  // 默认要人确认；打开 auto-merge 后由系统直接合并（无人值守用）。
+  mergeList: (body) => {
+    if (!db) throw new Error('数据库不可用')
+    ensureMergeTables(db as never)
+    const gid = currentGroupId(body)
+    return {
+      gid,
+      auto: mergeAutoOf(gid),
+      pending: latestPendingMerge(db as never, gid),
+      history: listMergeHistory(db as never, gid, Number(body.limit ?? 10)),
+    }
+  },
+
+  mergeApply: (body) => {
+    if (!db) throw new Error('数据库不可用')
+    const gid = currentGroupId(body)
+    ensureMergeTables(db as never)
+    const wantId = String(body.mergeId ?? body.mgId ?? '').trim()
+    const rec = wantId
+      ? (listMergeHistory(db as never, gid, 50).find((x) => x.id === wantId) ?? null)
+      : latestPendingMerge(db as never, gid)
+    if (!rec) throw new Error('没有待合并的改动')
+    if (!stageAlive(rec)) {
+      decideMerge(db as never, rec.id, 'blocked', '暂存区不存在')
+      throw new Error(`这轮改动的暂存目录已经不在了：${rec.stageDir}`)
+    }
+    const r = applyPendingMerge(db as never, rec)
+    if (r.ok && rec.runId) {
+      try {
+        closeRun(db as never, rec.runId, 'done')
+      } catch {
+        /* ignore */
       }
     }
-    if (!cmds.length) return { ok: true, skipped: true, reason: '没找到可执行的构建/测试命令', commands: [] }
-    const results: Array<{ cmd: string; code: number; tail: string }> = []
-    for (const cmd of cmds) {
-      const r = spawnSync(cmd, { cwd: ws, shell: true, timeout: 15 * 60 * 1000, encoding: 'utf8' })
-      const out = String(r.stdout ?? '') + String(r.stderr ?? '')
-      const tail = out.split(/\r?\n/).filter(Boolean).slice(-25).join('\n')
-      results.push({ cmd, code: typeof r.status === 'number' ? r.status : 1, tail })
-      if (r.status !== 0) break
-    }
-    const ok = results.every((x) => x.code === 0)
-    runTrace(`verifyRun ${gid} ${ok ? 'ok' : 'fail'} ${results.map((x) => x.cmd + ':' + x.code).join(', ')}`)
-    return { ok, skipped: false, commands: results }
+    runTrace(`merge apply ${gid} ${rec.id} ${r.ok ? 'ok' : 'fail'}`)
+    return { ok: r.ok, summary: r.summary, conflicts: r.conflicts, warnings: r.warnings }
+  },
+
+  mergeDiscard: (body) => {
+    if (!db) throw new Error('数据库不可用')
+    const gid = currentGroupId(body)
+    ensureMergeTables(db as never)
+    const wantId = String(body.mergeId ?? body.mgId ?? '').trim()
+    const rec = wantId
+      ? (listMergeHistory(db as never, gid, 50).find((x) => x.id === wantId) ?? null)
+      : latestPendingMerge(db as never, gid)
+    if (!rec) throw new Error('没有待丢弃的改动')
+    discardPendingMerge(db as never, rec)
+    runTrace(`merge discard ${gid} ${rec.id}`)
+    return { ok: true, discarded: rec.id }
+  },
+
+  /** 开关 auto-merge；不开的时候每个工作轮都要人点一次「合并」 */
+  mergeAuto: (body) => {
+    if (!db) throw new Error('数据库不可用')
+    const gid = currentGroupId(body)
+    const on = body.on === undefined ? !mergeAutoOf(gid) : Boolean(body.on)
+    mergeAutoSet(gid, on)
+    auditLog('mergeAuto', `${gid} ${on ? 'on' : 'off'}`)
+    return { ok: true, gid, auto: mergeAutoOf(gid) }
+  },
+
+  /** 设置/清除本组的验证命令（空字符串 = 回到自动探测） */
+  verifyCmd: (body) => {
+    if (!db) throw new Error('数据库不可用')
+    const gid = currentGroupId(body)
+    // 注意：body.cmd 是 RPC 的方法名（外层协议占用了），这里必须用 verifyCmd / text
+    const cmd = String(body.verifyCmd ?? body.text ?? '').trim()
+    if (cmd) setSetting(`verify.cmd.${gid}`, cmd.slice(0, 4000))
+    else setSetting(`verify.cmd.${gid}`, '')
+    return { ok: true, gid, cmd: verifyCmdOf(gid) }
   },
 
   tickets: (body) => ({ gid: currentGroupId(body), items: listTickets(currentGroupId(body)) }),
@@ -10688,6 +11389,20 @@ async function supervise(gid: string): Promise<void> {
     for (;;) {
       const cfg = autoCfg(gid)
       if (!cfg.enabled) break
+      // 有改动卡在隔离区（等确认 / 验证没过）→ 自动模式必须先停：
+      // 不处理就开新一轮的话，新任务会从旧主目录复制，把待合并的产出绕过去。
+      const stuckMerge = latestPendingMerge(db as never, gid)
+      if (stuckMerge) {
+        autoSay(
+          gid,
+          stuckMerge.status === 'blocked'
+            ? '上一轮的改动验证没过、还留在隔离区没合并。自动模式先停 —— 你看一眼，回复「重跑验证」或「丢弃本轮」再继续。'
+            : '上一轮的改动还在隔离区等你确认合并。自动模式先停 —— 回复「合并」或「丢弃本轮」再继续。',
+          hostName,
+        )
+        markRunStop(db as never, stuckMerge.runId, '待合并确认')
+        break
+      }
       if (AUTO_STOP.has(gid)) {
         autoSay(gid, '已按你的要求停下。要继续就说「继续」。', hostName)
         markRunStop(db as never, findLatestRun(db as never, gid)?.runId ?? '', '用户停止')
@@ -10823,6 +11538,91 @@ function resumeAutoRuns(): void {
     if (gids.length) console.log(`[auto] 重启后待续跑：${gids.join(', ')}`)
   } catch {
     /* 恢复失败不影响启动 */
+  }
+}
+
+/**
+ * 进程重启后的账本恢复（P1，2026-11-13）。
+ *
+ * 崩溃/被杀时正在跑的轮次会停在 status='running'：
+ *   · 不修 → 账本永远显示"还在跑"，自动模式也找不到"未完成"的轮次；
+ *   · 修成 interrupted → 已完成的任务记录都保留，回复「继续」能从断点接上。
+ *
+ * 自动模式开着的会话交给 resumeAutoRuns 直接接上，这里不重复喊话；
+ * 其余会话留一句人话，告诉用户"干到哪了、怎么继续"。
+ * 另外把"隔离区还有改动没合并"也提醒一次 —— 否则用户以为活丢了。
+ */
+function recoverRunsOnBoot(): void {
+  if (!db) return
+  let crashed: Array<Record<string, unknown>> = []
+  try {
+    crashed = db.prepare("SELECT id,gid FROM work_runs WHERE status='running'").all() as Array<
+      Record<string, unknown>
+    >
+  } catch {
+    return
+  }
+  let fixed = 0
+  for (const row of crashed) {
+    const runId = String(row.id ?? '')
+    const gid = String(row.gid ?? '')
+    if (!runId || !gid) continue
+    try {
+      closeRun(db as never, runId, 'interrupted')
+      markRunStop(db as never, runId, '进程重启：上一轮未收口')
+      fixed += 1
+    } catch {
+      continue
+    }
+    if (autoCfg(gid).enabled) continue
+    const st = loadRun(db as never, runId)
+    const done = st?.tasks.filter((t) => t.done).length ?? 0
+    const total = st?.tasks.length ?? 0
+    setTimeout(() => {
+      try {
+        insertMessage(
+          gid,
+          2,
+          null,
+          hostNameOf(gid),
+          `应用上次退出时这一轮还没收口（${done}/${total} 个任务已完成）。` +
+            `已完成的部分都还在；回复「继续」我会从账本接着干，不会重做已经完成的活。`,
+        )
+      } catch {
+        /* 会话库打不开就算了 */
+      }
+    }, 6000)
+  }
+  if (fixed) console.log(`[recover] 已把 ${fixed} 个中断轮次标记为 interrupted`)
+
+  // 待合并的改动：重启后记录还在，提醒用户处理（不处理的话新一轮会从旧主目录开始）
+  try {
+    const rows = db
+      .prepare(
+        "SELECT gid, COUNT(*) AS n FROM pending_merges WHERE status IN ('pending','blocked') GROUP BY gid",
+      )
+      .all() as Array<{ gid?: string; n?: number }>
+    for (const r of rows) {
+      const gid = String(r.gid ?? '')
+      const n = Number(r.n ?? 0)
+      if (!gid || !n) continue
+      setTimeout(() => {
+        try {
+          insertMessage(
+            gid,
+            2,
+            null,
+            hostNameOf(gid),
+            `还有 ${n} 轮改动留在隔离区没合并（应用重开过，记录还在）。` +
+              `回复「查看改动」看 diff，回复「合并」应用，或回复「丢弃本轮」放弃。`,
+          )
+        } catch {
+          /* ignore */
+        }
+      }, 7000)
+    }
+  } catch {
+    /* 老库没有这张表 */
   }
 }
 
@@ -11400,6 +12200,19 @@ server.listen(PORT, '127.0.0.1', () => {
       resumeAutoRuns()
     } catch (e) {
       console.warn('[ts-backend] 自动模式初始化失败：', String(e))
+    }
+    // 待合并的整轮改动（P0，2026-11-13）：建表；重启后记录还在，diff 还能看
+    try {
+      ensureMergeTables(db as never)
+    } catch (e) {
+      console.warn('[ts-backend] 合并表初始化失败：', String(e))
+    }
+    // 崩溃恢复（P1，2026-11-13）：把上次没来得及收口的轮次标记为 interrupted，
+    // 并提醒用户"干到哪了、怎么继续 / 还有改动没合并"。
+    try {
+      recoverRunsOnBoot()
+    } catch (e) {
+      console.warn('[ts-backend] 崩溃恢复失败：', String(e))
     }
   }
   // 巡检：默认 25 秒没有实质进展就判定卡死，打断并记录事件

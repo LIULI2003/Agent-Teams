@@ -13,8 +13,8 @@
  */
 
 import { existsSync, readdirSync, statSync } from 'node:fs'
-import { spawn } from 'node:child_process'
 import { isAbsolute, join, resolve } from 'node:path'
+import { runVerifyCommand } from './verify.ts'
 
 export interface GraphTask {
   id: string
@@ -54,6 +54,12 @@ export interface TaskOutcome {
   verified: boolean
   /** 验收命令因环境原因跑不起来（沙箱拦截 / 缺依赖 / 端口占用），无法判定对错 */
   verifyUnknown: boolean
+  /** 任务卡上的验收命令（系统实际执行的那条）；没写就是空 */
+  verifyCmd?: string
+  /** 系统是否真的执行了验收命令 */
+  verifyRan?: boolean
+  /** 验收命令退出码 0 */
+  verifyOk?: boolean
   blocked: boolean
   attempt: number
   elapsedMs: number
@@ -245,116 +251,6 @@ function fileDelivered(workspace: string, rel: string): boolean {
   } catch {
     return false
   }
-}
-
-/**
- * 跑验收命令，返回 { ok, output, ran }
- *
- * ★ 输出的解码要特别小心：
- *   cmd.exe 在简体中文 Windows 上输出 GBK。如果用 `String(chunk)` 直接转，
- *   每个字节会被当成 UTF-8 解一遍 → 中文全变成乱码（实测输出
- *   "'xxx' ²»ÊÇÄÚ²¿»òÍâ²¿ÃüÁî£¬Ò²²»ÊÇ¿ÉÔËÐÐµÄ³ÌÐò"）。
- *   而"命令不存在"这个判断恰恰依赖中文文本 —— 乱码了就判不出来，
- *   环境性失败会被误判成"代码写错了"，于是触发无意义的返工重试。
- *
- * 所以：buffer 收集 → 结束时统一按 GBK 解码（UTF-8 内容也能正常显示）。
- */
-function runVerify(
-  workspace: string,
-  cmd: string,
-  timeoutMs = 120000,
-): Promise<{ ok: boolean; output: string; ran: boolean }> {
-  return new Promise((done) => {
-    const chunks: Buffer[] = []
-    let ran = false
-    const child = spawn('cmd.exe', ['/d', '/s', '/c', cmd], {
-      cwd: workspace,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    const timer = setTimeout(() => {
-      try {
-        child.kill()
-      } catch {
-        /* ignore */
-      }
-    }, timeoutMs)
-    const collect = (d: Buffer | string): void => {
-      const buf = Buffer.isBuffer(d) ? d : Buffer.from(String(d), 'utf8')
-      chunks.push(buf)
-      // 只保留尾部，避免长时间命令撑爆内存
-      if (chunks.length > 200) chunks.splice(0, chunks.length - 200)
-    }
-    child.stdout?.on('data', collect)
-    child.stderr?.on('data', collect)
-    child.on('close', (code) => {
-      clearTimeout(timer)
-      ran = true
-      const raw = Buffer.concat(chunks)
-      done({ ok: code === 0, output: decodeCmdOutput(raw), ran })
-    })
-    child.on('error', (e) => {
-      clearTimeout(timer)
-      // 命令根本起不来（cmd.exe 缺失、权限被拒）→ 没跑起来，不算"验收不通过"
-      done({ ok: false, output: String(e).slice(0, 400), ran: false })
-    })
-  })
-}
-
-/**
- * 把 cmd.exe 的输出解成可读文本。
- *
- * 优先按 GBK（简体中文 Windows 的控制台默认编码）解；
- * 解出来有大量替换字符就说明猜错了编码，退回 UTF-8。
- */
-function decodeCmdOutput(raw: Buffer): string {
-  if (!raw.length) return ''
-  for (const enc of ['gbk', 'utf-8']) {
-    try {
-      const s = new TextDecoder(enc).decode(raw)
-      // U+FFFD 太多 = 编码猜错了
-      const bad = (s.match(/\uFFFD/g) || []).length
-      if (bad === 0 || bad < s.length * 0.05) return s
-    } catch {
-      /* 试下一个 */
-    }
-  }
-  return raw.toString('utf8')
-}
-
-/**
- * 验收命令的失败是"代码不对"还是"环境不让跑"？
- *
- * 这条判断决定了失败要不要重试、要不要连坐下游。
- *
- * 实测（2026-11-04 的项目组会话）里，验收命令失败绝大多数属于后者：
- *   · 沙箱禁止起进程（EPERM / 拒绝访问）
- *   · 依赖没装（npm ci 未跑、mvn 仓库不可达）
- *   · 服务端口被占用、Playwright 浏览器起不来
- * 这些情况下让开发"再改一遍代码"是白花钱 —— 代码可能本来就是对的。
- *
- * ★ 为什么要判编码：cmd.exe 的输出是 GBK（简体中文 Windows）。
- *   "不是内部或外部命令" 这句话在 UTF-8 下是乱码，
- *   正则匹配不到 → 环境性失败会被误判成"代码写错了"。
- *   所以先按 GBK 解码再判。
- */
-function verifyFailureIsEnvironmental(output: string): boolean {
-  const s = String(output ?? '')
-  if (!s.trim()) return false
-  return /EPERM|EACCES|拒绝访问|没有权限|Access is denied|Permission denied|sandbox|沙箱/i.test(s)
-}
-
-/**
- * 验收命令是不是**根本没跑起来**（命令不存在 / 不是可执行程序）。
- *
- * 这跟"代码写错了"是两回事：
- *   · `npm run build` 报 "不是内部或外部命令" → 依赖没装，是环境问题
- *   · `npm run build` 报 "编译错误" → 是代码问题
- * 混为一谈的后果：环境问题会触发"让开发再改一遍代码"，白花钱且改不好。
- */
-function verifyCommandMissing(output: string): boolean {
-  const s = String(output ?? '')
-  return /不是内部或外部命令|not recognized as an internal or external command|无法将.*项识别为 cmdlet/i.test(s)
 }
 
 /** 拓扑调度 + 验收门 */
@@ -566,6 +462,8 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
     let last: TaskOutcome | null = null
     // 测试关卡打回的报告：下一轮提示要带上它，否则开发根本不知道要改什么
     let testFeedback = ''
+    // ★ 验收命令的失败证据（P0，2026-11-13）：带命令 + 输出尾部让成员返工一次
+    let verifyFeedback = ''
     // 上一轮的产物是否齐全（决定第二次要不要再调模型）
     let lastFilesOk = false
     // 上一轮模型的正文（第二轮只复验时保留，别把正文弄丢）
@@ -591,17 +489,19 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       gatePassed = true
       // ★ 第二次尝试是不是要重新调模型，取决于**第一次到底缺什么**：
       //   · 产物没写出来 → 必须让模型再写一遍
-      //   · 产物写齐了、只是验收没跑过 → 只重跑验收命令，不该再调模型（纯烧钱）
-      // 以前不区分这两种情况，验收一失败就把整个开发流程重跑一遍。
-      const needsModelCall = attempt === 1 || !lastFilesOk
+      //   · 产物写齐了、验收命令真跑失败了 → 带着报错让模型修一次（不是白重跑命令）
+      //   · 验收命令跑不起来（环境问题）→ 不返工、也不重复调模型
+      const needsModelCall = attempt === 1 || !lastFilesOk || Boolean(verifyFeedback)
       const narrow = !needsModelCall
         ? '' // 不调模型
         : attempt === 2
           ? testFeedback
             ? `（测试人员验收未通过：请按下述测试报告返工后重新交付）\n${testFeedback}\n\n` +
               `只修测试报告里提到的问题，不要重写无关部分。\n\n${t.ask}`
-            : `（上一轮没有产出合格的交付物，这次只做一件事）\n` +
-              `只写文件：${t.deliverable.join('、') || '把代码写进工作区'}，不要探索、不要装依赖、不要起服务。\n\n${t.ask}`
+            : verifyFeedback
+              ? `${verifyFeedback}\n\n只修让这条命令失败的地方，不要重写无关部分。\n\n${t.ask}`
+              : `（上一轮没有产出合格的交付物，这次只做一件事）\n` +
+                `只写文件：${t.deliverable.join('、') || '把代码写进工作区'}，不要探索、不要装依赖、不要起服务。\n\n${t.ask}`
           : buildAsk(t)
       // ★ 准备隔离工作区（2026-11-04）
       //   隔离目录只在这个任务里"活"着：成员在它里面写文件，
@@ -692,21 +592,27 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
         touched = before ? [...after].filter(([p, sig]) => before.get(p) !== sig).length : 0
         filesOk = touched > 0
       }
-      // 交付门：只判产物
+      // ── 每任务验收（P0，2026-11-13）──────────────────────────────
       //
-      // ★ 开发不做验收（2026-11-05）：任务级 verify 命令已取消。
-      //   开发只负责把文件写出来；"对不对、能不能跑"由阶段测试任务统一判。
-      //   这样开发不必自己写验收命令，也不会出现"我测我自己"。
-      //   runVerify 仍保留在文件里，供阶段测试任务（测试成员）调用。
-      const verified = filesOk
+      // 任务卡上的 verify_cmd 由**系统执行**，不是成员自述"我跑过了"。
+      // 三种结果要分开，否则又会回到"一条命令失败连坐整条依赖链"：
+      //   ① 跑通 → verified=true
+      //   ② 命令不存在 / 被环境拦截 → "验不了"：产物已落盘，不返工、不阻断下游
+      //   ③ 真的编译/测试失败 → 带着命令与输出尾部返工一次；第二次仍失败就如实记"未通过"
+      //
+      // 测试任务例外：它的证据是 tests/last-run.log（测试员自己跑命令并重定向），
+      // 再让系统跑一遍 verify 等于同一件事付两次钱。
       let verifyUnknown = false
       let verifyOutput = ''
-      // ★ 测试任务必须真的跑了命令（2026-11-09）
-      //   实测：测试员（GLM）只写了 playwright 测试文件，没跑 npx playwright test 就 task_complete。
-      //   提示词里说了"要跑"它也不跑，所以这里做系统侧硬校验：
-      //   测试任务必须留下 tests/last-run.log（testGuide 第 5 条要求把命令输出重定向进去）。
-      //   文件不存在或为空 → 判"未验证"，不能算通过。
+      let verifyRan = false
+      let verifyOk = false
+      const verifyCmd = String(t.verify ?? '').trim()
       if (t.phase === 'test') {
+        // ★ 测试任务必须真的跑了命令（2026-11-09）
+        //   实测：测试员（GLM）只写了 playwright 测试文件，没跑 npx playwright test 就 task_complete。
+        //   提示词里说了"要跑"它也不跑，所以这里做系统侧硬校验：
+        //   测试任务必须留下 tests/last-run.log（testGuide 第 5 条要求把命令输出重定向进去）。
+        //   文件不存在或为空 → 判"未验证"，不能算通过。
         const runLog = join(deps.workspace, 'tests', 'last-run.log')
         try {
           const st = statSync(runLog)
@@ -720,7 +626,34 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
           verifyUnknown = true
           verifyOutput = '测试任务没有运行任何测试（缺 tests/last-run.log）'
         }
+      } else if (filesOk && verifyCmd) {
+        try {
+          const vr = await runVerifyCommand(
+            deps.workspace,
+            verifyCmd,
+            Number(process.env.AT_TASK_VERIFY_TIMEOUT_MS ?? 5 * 60 * 1000),
+          )
+          verifyRan = true
+          verifyOk = vr.ok
+          verifyOutput =
+            `$ ${verifyCmd} → exit ${vr.code}${vr.timedOut ? '（超时）' : ''}` +
+            (vr.tail ? `\n${vr.tail}` : '')
+          if (!vr.ok && (vr.missing || vr.environmental)) {
+            // 环境问题：代码可能本来就是对的，别让开发白改一遍
+            verifyUnknown = true
+            verifyOutput =
+              `（验收命令没跑起来：${vr.missing ? '命令不存在，依赖没装' : '被环境拦截'}）\n` + verifyOutput
+          }
+          log(
+            `[orchestrator] ${t.id} 验收 ${vr.ok ? 'ok' : vr.missing || vr.environmental ? '无法判定' : 'fail'}：${verifyCmd}`,
+          )
+        } catch (e) {
+          verifyUnknown = true
+          verifyOutput = `验收命令执行异常：${String((e as Error)?.message ?? e).slice(0, 300)}`
+        }
       }
+      // 交付成立的判据仍是"产物写出来了"（ok），verified 才代表"命令也过了"
+      const verified = filesOk && (verifyCmd && t.phase !== 'test' ? verifyOk : !verifyUnknown)
 
       last = {
         id: t.id,
@@ -728,8 +661,11 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
         owner: t.owner,
         // ★ 交付成立的判据是"产物写出来了"，不是"验收命令 exit 0"
         ok: filesOk,
-        verified: filesOk && verified,
+        verified,
         verifyUnknown,
+        verifyCmd,
+        verifyRan,
+        verifyOk,
         blocked: false,
         attempt,
         elapsedMs: Date.now() - started,
@@ -757,13 +693,19 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       // per-task 的测试关卡已删除（2026-11-05）：测试现在只在计划里的
       // 阶段测试任务（phase='test'）中发生，一个阶段测一次，不再逐任务测。
 
-      // ★ 还要返工的条件：交付没成立，或测试明确打回。
-      //   验收命令跑不了（环境问题）不构成返工理由 —— 产物齐就是交付成立。
-      if (last.ok && gatePassed) break
+      // ★ 还要返工的条件：交付没成立，或验收命令**真的**跑失败了（环境问题不算）。
+      //   第二次仍然失败就收手，如实记"未通过"，把输出交给收口/全局验证门判断。
+      const verifyRework = filesOk && verifyRan && !verifyOk && !verifyUnknown
+      if (verifyRework && attempt === 1) {
+        verifyFeedback =
+          `（任务卡上的验收命令没有通过，请先修掉再交付）\n` +
+          `命令：${verifyCmd}\n输出尾部：\n${verifyOutput.slice(-1500)}`
+      }
+      if (last.ok && gatePassed && !(verifyRework && attempt === 1)) break
       log(
         `[orchestrator] ${t.id} 第 ${attempt} 次未通过：文件 ${files.length}/${t.deliverable.length}` +
           (touched >= 0 ? `，工作区改动 ${touched} 处` : '') +
-          `，验收 ${verified ? 'ok' : verifyUnknown ? '无法判定' : 'fail'}` +
+          `，验收 ${verified ? 'ok' : verifyUnknown ? '无法判定' : verifyRan ? 'fail' : '未跑'}` +
           (gatePassed ? '' : '，测试打回'),
       )
     }

@@ -185,10 +185,40 @@ function applyDwmRound(w) {
 
 /**
  * 启动 TypeScript 后端（backend-ts/server.ts）。
- * @param {string} db - SQLite 路径
- * @returns {Promise<number|null>} 成功返回监听端口，失败返回 null
+ *
+ * ★ 进程守护（P1，2026-11-13）
+ *   以前后端一崩，Electron 只会打一行 "TS 后端退出"，然后：
+ *     · global.__bridge 还指着死端口 → 界面所有按钮无响应；
+ *     · 没有重启 → 用户只能关掉应用重开，"无人值守"根本谈不上。
+ *   现在：
+ *     · 意外退出 → 按 1s / 2s / 4s … 退避重启（10 分钟内最多 5 次）；
+ *     · 重启成功 → 更新 bridge 并刷新窗口（前端重新握手）；
+ *     · 主动退出（关窗 / Cmd+Q）→ 不重启，避免"关不掉"。
+ *   服务端那边配合做"重启后按账本恢复"（server.ts 的 recoverRunsOnBoot）。
  */
-async function startTsBackend(db) {
+
+let quitting = false;
+/** @type {null | { db: string, port: number, child: any, restarts: number[], timer: any }} */
+let tsSupervisor = null;
+
+function tsLogToFile(tag, text) {
+  try {
+    const tsLogPath = pathMod.join(__dirname, "..", "Release", "data", "ts-backend.log");
+    fs.appendFileSync(
+      tsLogPath,
+      `[${new Date().toISOString()}] ${tag} ${String(text).slice(0, 800)}\n`,
+      "utf8",
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * 起一个 TS 后端进程并等它健康。
+ * @returns {Promise<{child: any, port: number}|null>}
+ */
+async function launchTsBackend(db, preferredPort) {
   const tsEntry = pathMod.join(__dirname, "..", "backend-ts", "server.ts");
   if (!fs.existsSync(tsEntry)) {
     log("找不到 TS 后端入口", tsEntry);
@@ -198,7 +228,7 @@ async function startTsBackend(db) {
   const bundledNode = pathMod.join(__dirname, "..", "vendor", "node", "node.exe");
   const useBundled = fs.existsSync(bundledNode);
   const nodeExe = useBundled ? bundledNode : process.execPath;
-  const port = await findFreePort(BACKEND_PORT);
+  const port = await findFreePort(preferredPort || BACKEND_PORT);
 
   const child = spawn(
     nodeExe,
@@ -218,46 +248,76 @@ async function startTsBackend(db) {
     },
   );
   tsBackend = child;
-  // ★ 把 TS 后端的启动输出写进文件（2026-11-08）
-  //   Electron 的 console.log 在打包后看不到，导致"TS 后端为什么没起来"永远查不到，
-  //   只能看到界面上一句"后端版本较旧"（其实是回退到 C# 后端了）。
-  const tsLogPath = pathMod.join(pathMod.join(__dirname, ".."), "Release", "data", "ts-backend.log");
-  const tsLog = (tag, text) => {
-    try {
-      fs.appendFileSync(
-        tsLogPath,
-        `[${new Date().toISOString()}] ${tag} ${String(text).slice(0, 800)}\n`,
-        "utf8",
-      );
-    } catch {
-      /* ignore */
-    }
-  };
-
   child.stdout.on("data", (d) => {
     const line = String(d).trim();
-    if (line) { log("[ts]", line.slice(0, 300)); tsLog("[out]", line); }
+    if (line) { log("[ts]", line.slice(0, 300)); tsLogToFile("[out]", line); }
   });
   child.stderr.on("data", (d) => {
     const line = String(d).trim();
-    if (line && !line.includes("ExperimentalWarning")) { log("[ts!]", line.slice(0, 300)); tsLog("[err]", line); }
+    if (line && !line.includes("ExperimentalWarning")) { log("[ts!]", line.slice(0, 300)); tsLogToFile("[err]", line); }
   });
-  child.on("exit", (code) => { log("TS 后端退出", code); tsLog("[exit]", String(code)); });
 
   log("TS 后端监听", port);
   for (let i = 0; i < 60; i++) {
     await new Promise((r) => setTimeout(r, 500));
     try {
       const res = await fetch(`http://127.0.0.1:${port}/health`);
-      if (res.ok) return port;
+      if (res.ok) return { child, port };
     } catch {
       /* 还没起来 */
     }
     if (child.exitCode !== null) break;
   }
+  try { child.kill(); } catch { /* ignore */ }
   return null;
 }
 
+/** 后端意外退出：退避重启；主动退出则什么都不做 */
+function onTsBackendExit(code) {
+  const sup = tsSupervisor;
+  if (!sup) return;
+  tsLogToFile("[exit]", String(code));
+  // 端口没了：先让渲染进程的所有调用立刻失败，而不是等 90s 超时
+  global.__bridge = null;
+  if (quitting) return;
+
+  const now = Date.now();
+  sup.restarts = sup.restarts.filter((t) => now - t < 10 * 60 * 1000);
+  if (sup.restarts.length >= 5) {
+    log("TS 后端 10 分钟内崩了 5 次，停止自动重启（请查看 Release/data/ts-backend.log）");
+    tsLogToFile("[restart]", "give-up after 5 crashes");
+    return;
+  }
+  sup.restarts.push(now);
+  const delay = Math.min(30000, 1000 * Math.pow(2, sup.restarts.length - 1));
+  log(`TS 后端退出（${code}），${delay}ms 后第 ${sup.restarts.length} 次重启`);
+  clearTimeout(sup.timer);
+  sup.timer = setTimeout(async () => {
+    if (quitting) return;
+    const r = await launchTsBackend(sup.db, sup.port);
+    if (!r) {
+      // 起不来也算一次失败，继续退避（不无限递归：restarts 会累积到上限）
+      onTsBackendExit("launch-failed");
+      return;
+    }
+    sup.child = r.child;
+    sup.port = r.port;
+    r.child.on("exit", (c) => onTsBackendExit(c));
+    global.__bridge = { port: r.port, token: "", exe: "typescript" };
+    log("TS 后端已恢复", r.port);
+    tsLogToFile("[restart]", "ok port=" + r.port);
+    // 让前端重新握手/拉一次全量状态（内存里的流已经随进程没了）
+    try { win?.webContents.reloadIgnoringCache(); } catch { /* ignore */ }
+  }, delay);
+}
+
+async function startTsBackend(db) {
+  const r = await launchTsBackend(db, BACKEND_PORT);
+  if (!r) return null;
+  tsSupervisor = { db, port: r.port, child: r.child, restarts: [], timer: null };
+  r.child.on("exit", (code) => onTsBackendExit(code));
+  return r.port;
+}
 async function createWindow() {
   const exe = backendPath();   // C# 后端（--classic 回退用）
 
@@ -579,6 +639,15 @@ app.on("child-process-gone", (_e, details) => {
 });
 app.on("window-all-closed", () => {
   log("window-all-closed，应用退出");
+  quitting = true;
+  try {
+    if (tsSupervisor) {
+      clearTimeout(tsSupervisor.timer);
+      tsSupervisor.child?.kill();
+    }
+  } catch {
+    /* ignore */
+  }
   try {
     backend?.kill();
   } catch {
@@ -587,6 +656,15 @@ app.on("window-all-closed", () => {
   app.quit();
 });
 app.on("before-quit", () => {
+  quitting = true;
+  try {
+    if (tsSupervisor) {
+      clearTimeout(tsSupervisor.timer);
+      tsSupervisor.child?.kill();
+    }
+  } catch {
+    /* ignore */
+  }
   try {
     backend?.kill();
   } catch {
