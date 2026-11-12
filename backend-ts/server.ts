@@ -3161,6 +3161,20 @@ async function runMode(params: {
   }
   const replies: Array<Record<string, unknown>> = []
   // 成员产出不进聊天（已在工单里），聊天里只有负责人
+  // 收口前统一验证（P0，2026-11-13）：构建/测试不过，不许说"做完了"
+  try {
+    const v = handlers.verifyRun({ groupId: gid })
+    if (v && !v.skipped && !v.ok) {
+      const tail = (v.commands || []).map((c) => '$ ' + c.cmd + ' → exit ' + c.code + '\n' + c.tail).join('\n\n')
+      runTrace('verify gate fail ' + gid)
+      insertMessage(gid, 2, host.id, host.name, '构建/测试没过，这一轮不能算完成：\n\n' + tail.slice(-1400))
+    } else if (v && !v.skipped) {
+      runTrace('verify gate ok ' + gid)
+    }
+  } catch {
+    /* 验证失败不影响收口 */
+  }
+
   replies.push(final)
   return { replies, mode, dispatched }
 }
