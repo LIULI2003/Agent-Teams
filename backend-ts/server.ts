@@ -6882,6 +6882,47 @@ const handlers: Record<string, Handler> = {
     }
   },
 
+  // ── 全局验证门（P0，2026-11-13）──────────────────────────────────
+  // 一轮干完之后跑一次"这个项目到底能不能构建/通过测试"。不通过就不该说"做完了"。
+  // 检测顺序：AT_VERIFY_CMD 环境变量 → package.json 的 build/test → pom.xml → 无。
+  verifyRun: (body) => {
+    if (!db) throw new Error('数据库不可用')
+    const gid = currentGroupId(body)
+    const explicit = String(body.path ?? '')
+    const ws = explicit || workspaceFor(gid, String(body.workspace ?? ''))
+    if (!ws || !existsSync(ws)) throw new Error('工作区不存在')
+    const cmds: string[] = []
+    const envCmd = String(process.env.AT_VERIFY_CMD ?? '').trim()
+    if (envCmd) cmds.push(envCmd)
+    if (!cmds.length) {
+      const pkgPath = join(ws, 'package.json')
+      if (existsSync(pkgPath)) {
+        try {
+          const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { scripts?: Record<string, string> }
+          const sc = pkg.scripts || {}
+          if (sc.build) cmds.push('npm run build')
+          if (sc.test && !/no test specified/i.test(String(sc.test))) cmds.push('npm test --silent')
+        } catch {
+          /* package.json 坏了就当没有 */
+        }
+      } else if (existsSync(join(ws, 'pom.xml'))) {
+        cmds.push('mvn -q -DskipTests package')
+      }
+    }
+    if (!cmds.length) return { ok: true, skipped: true, reason: '没找到可执行的构建/测试命令', commands: [] }
+    const results: Array<{ cmd: string; code: number; tail: string }> = []
+    for (const cmd of cmds) {
+      const r = spawnSync(cmd, { cwd: ws, shell: true, timeout: 15 * 60 * 1000, encoding: 'utf8' })
+      const out = String(r.stdout ?? '') + String(r.stderr ?? '')
+      const tail = out.split(/\r?\n/).filter(Boolean).slice(-25).join('\n')
+      results.push({ cmd, code: typeof r.status === 'number' ? r.status : 1, tail })
+      if (r.status !== 0) break
+    }
+    const ok = results.every((x) => x.code === 0)
+    runTrace(`verifyRun ${gid} ${ok ? 'ok' : 'fail'} ${results.map((x) => x.cmd + ':' + x.code).join(', ')}`)
+    return { ok, skipped: false, commands: results }
+  },
+
   tickets: (body) => ({ gid: currentGroupId(body), items: listTickets(currentGroupId(body)) }),
 
   // ── 自动模式 / 目标 / 触发器（2026-11-11） ──
