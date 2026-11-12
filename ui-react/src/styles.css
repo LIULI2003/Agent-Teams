@@ -18775,3 +18775,34 @@ body[data-ds-dark-theme] .pane-board .tg-node {
   background: #1a1d24 !important;
   border-color: rgba(255, 255, 255, .08) !important;
 }
+
+/* ============================================================================
+   BOARD-NO-NESTED-FRAME (2026-11-13 用户要求)
+   "为何在背景上套了一个框，直接放在外层框里"
+
+   原因：看板从「整窗浮层」搬进右侧面板后，`.flow-full` 的整窗底色
+   `body:not([data-ds-dark-theme]) .flow-full { background:#f4f7fc }` 仍然生效
+   （它的选择器权重比 `.pane-board .flow-full` 高），于是面板里多出一块灰底；
+   再加上「内外框统一」给 `.pane-board` 加的 1px 描边，看起来就是
+   外层框里又套了一个框。
+
+   现在：面板内不再画第二层底色/描边，内容直接落在外层容器上。
+   ========================================================================== */
+body .pane-board {
+  border: 0 !important;
+  background: transparent !important;
+}
+body .pane-board::before {
+  background: transparent !important;
+}
+/* 顶掉整窗版遗留的 #f4f7fc 灰底（权重必须压过 body:not(...) .flow-full） */
+body:not([data-ds-dark-theme]) .pane-board .flow-full,
+body[data-ds-dark-theme] .pane-board .flow-full {
+  background: transparent !important;
+  background-image: none !important;
+}
+body:not([data-ds-dark-theme]) .pane-board .fb-body,
+body:not([data-ds-dark-theme]) .pane-board .mb-wrap,
+body:not([data-ds-dark-theme]) .pane-board .tg-scroll {
+  background: transparent !important;
+}
