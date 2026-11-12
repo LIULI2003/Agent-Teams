@@ -314,18 +314,24 @@ function parseTicketMark(title) {
   return { mark, rest: s.replace(/\s+/g, " ").trim(), isTest };
 }
 
-/** 逻辑任务指纹：同一个负责人 + 同一组产出文件 = 同一件活。
-    跨轮次时 task 号会变、标题措辞略有差异，产出文件集合才是硬证据。 */
+/** 逻辑任务指纹：同一个负责人 + 同一组产出文件 + 同一段标题 = 同一件活。
+    跨轮次时 task 号会变、标题措辞略有差异，产出文件集合是硬证据；
+    ★ 但产出文件不能单独当指纹（2026-11-13 修）：
+      验证类任务的产出都是 tests/last-run.log，只按文件折叠会把
+      「跑后端编译」「跑前后端构建」「验证修复」三件不同的活合成一张卡 ——
+      左栏显示 kimi 1 件，右边交互流水却有 7 条，看起来就是数据不同步。
+      所以即使有产出文件，也要带上标题前缀（去掉【测试】等标记后的前 24 字）。
+ */
 function ticketFingerprint(t, owner) {
   const files = Array.isArray(t.deliverable)
     ? Array.from(new Set(t.deliverable.map((x) => String(x).trim()).filter(Boolean)))
     : [];
-  // 没有产出文件的任务（验收/体检类）退化成标题前缀。
   // 只取前 24 字：后端把标题截到 60 字，测试轮因为多了【测试】前缀，
   // 尾巴会被多砍一截，不截前缀的话同一件事会因为尾巴对不上而散成两张卡。
+  const titleKey = parseTicketMark(t.title).rest.slice(0, 24).replace(/\s+/g, "");
   const key = files.length
-    ? files.slice().sort().join("|")
-    : "@" + parseTicketMark(t.title).rest.slice(0, 24);
+    ? files.slice().sort().join("|") + "#" + titleKey
+    : "@" + titleKey;
   return owner + "" + key;
 }
 
@@ -485,11 +491,15 @@ const MEM_KIND = {
 
 /** 一列卡片的状态统计 */
 function boardStat(cards) {
-  const s = { run: 0, wait: 0, done: 0, bad: 0, total: cards.length };
+  const s = { run: 0, wait: 0, done: 0, pending: 0, bad: 0, total: cards.length };
   for (const c of cards) {
     if (c.cls === "run") s.run++;
-    else if (c.cls === "done") s.done++;
-    else if (c.cls === "bad") s.bad++;
+    else if (c.cls === "done") {
+      s.done++;
+      // 「待验收/待回归」还没有真正结束；「已完成」才是闭环。
+      // 两个数分开，左栏标题才不会一边写"已完成"、下面又写"待验收 4"。
+      if (String(c.text || "").includes("待")) s.pending++;
+    } else if (c.cls === "bad") s.bad++;
     else s.wait++;
   }
   return s;
@@ -590,6 +600,9 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
             const info = (members || []).find((m) => m.name === name) || {};
             const cards = cardsByName.get(name) || [];
             const st = boardStat(cards);
+            // 件活 vs 派工次数：卡是按"逻辑任务"折叠的，交互流水按"每次交接"记；
+            // 把两个数都摆出来，才不会出现"左边 kimi 1、右边 7 条"的错觉。
+            const rounds = cards.reduce((n, c) => n + Number(c.rounds || 1), 0);
             const pct = cards.length ? Math.round(((st.done + st.run) / cards.length) * 100) : 0;
             const last = liveOf.get(name);
             const sx = stepText(last);
@@ -610,15 +623,18 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
                   <div className="mb-mtop">
                     <b title={name}>{name}</b>
                     <span className={liveAct ? "mb-mlive on" : "mb-mlive"}>
-                      {liveAct || (st.run ? `${st.run} 进行中` : st.wait ? `${st.wait} 待接取` : cards.length ? "已完成" : "空闲")}
+                      {liveAct || (st.run ? `${st.run} 进行中` : st.wait ? `${st.wait} 待接取` : st.pending ? `${st.pending} 待验收` : cards.length ? "已完成" : "空闲")}
                     </span>
-                    <em>{cards.length}</em>
+                    <em title={`${cards.length} 件活 / 共 ${rounds} 次派工`}>
+                      {cards.length}
+                      {rounds > cards.length ? <i className="mb-mround">×{rounds}</i> : null}
+                    </em>
                   </div>
                   <div className="mb-mbar">
                     <i style={{ width: pct + "%" }} />
                   </div>
                   <div className="mb-mmeta">
-                    <span>待验收 {st.done}</span>
+                    <span>待验收 {st.pending}</span>
                     <span>进行中 {st.run}</span>
                     <span>待接取 {st.wait}</span>
                   </div>
@@ -1237,12 +1253,17 @@ function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRef
     <div className="flow-full">
       <header className="fb-head">
         <span className="fb-name">工作流程</span>
-        <span className="fb-sub">{lanes.length} 成员 · {(tickets || []).length} 张工单</span>
+        <span className="fb-sub">
+          {lanes.length} 成员 · {(tickets || []).length} 张工单
+          {folded.groups.length !== (tickets || []).length
+            ? ` · ${folded.groups.length} 件活（重试已折叠）`
+            : ''}
+        </span>
 
         <div className="fb-stats">
           {stat.run ? <span className="fb-stat run"><i />{stat.run} 进行中</span> : null}
           {stat.wait ? <span className="fb-stat wait"><i />{stat.wait} 待接取</span> : null}
-          {stat.done ? <span className="fb-stat done"><i />{stat.done} 待验收</span> : null}
+          {stat.pending ? <span className="fb-stat done"><i />{stat.pending} 待验收</span> : null}
         </div>
 
         <button

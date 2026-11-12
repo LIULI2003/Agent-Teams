@@ -18503,6 +18503,10 @@ body[data-ds-dark-theme] .pane-board .fb-auto { background: rgba(255,255,255,.06
   font-style: normal; font-size: 9.5px; line-height: 16px; padding: 0 6px;
   border-radius: 999px; background: var(--inner); color: var(--subtle);
 }
+/* 件活 × 派工次数：同一件活的重复轮次不再让人以为"只干了一次" */
+.pane-board .mb-mtop em .mb-mround {
+  font-style: normal; margin-left: 3px; font-size: 8.5px; opacity: .65;
+}
 .pane-board .mb-mbar { height: 3px; border-radius: 999px; background: rgba(15, 23, 42, .06); overflow: hidden; }
 .pane-board .mb-mbar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #93b4ff, #2f6bff); opacity: .75; }
 .pane-board .mb-mmeta { display: flex; gap: 10px; font-size: 9.5px; color: var(--subtle); }
