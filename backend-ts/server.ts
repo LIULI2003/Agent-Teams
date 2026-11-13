@@ -50,6 +50,7 @@ import {
   latestPendingMerge,
   listMergeHistory,
   prepareRoundStage,
+  removeStageDir,
   savePendingMerge,
   stageAlive,
   type PendingMerge,
@@ -5437,6 +5438,121 @@ function purgeConvStore(gid: string): number {
   return cleared
 }
 
+/**
+ * 清掉一个团队的**全部运行数据**（2026-11-14 用户要求）。
+ *
+ * 原来的"解绑只解绑、数据保留"是错的：团队重新绑到工作区后，
+ * 历史工单、看板、账本、记忆又全回来了，用户会以为"删了没删干净"。
+ *
+ * 这里保留团队本身（groups / group_agents / 名称 / 模板 / 角色），
+ * 只清运行数据 —— 重新绑工作区后是一个干净的团队，但成员配置还在。
+ *
+ * 清理范围：
+ *   · 会话库（聊天 / 工单 / 工单事件 / 身份记忆）
+ *   · work_runs / work_run_items（看板账本、续跑）
+ *   · team_runs / team_run_items（旧账本）
+ *   · tickets / ticket_events
+ *   · board_tasks / board_msgs / 游标、memory_pool
+ *   · delegations / conv_sessions
+ *   · projects / project_tasks / project_memory
+ *   · pending_merges（以及磁盘上的整轮暂存目录）
+ *   · team_bindings / team_triggers
+ *   · 按组存的设置（自动模式 / 目标 / verify.cmd / 权限 / 合并开关）
+ */
+function purgeTeamData(gid: string): number {
+  if (!db || !gid) return 0
+  let purged = 0
+
+  // ① 暂存目录路径要先记下来：pending_merges 行删掉后就查不到了
+  const stageDirs: string[] = []
+  try {
+    const rows = db.prepare('SELECT stage_dir FROM pending_merges WHERE gid=?1').all(gid) as Array<{
+      stage_dir?: string
+    }>
+    for (const r of rows) if (r.stage_dir) stageDirs.push(String(r.stage_dir))
+  } catch {
+    /* 老库没有这张表 */
+  }
+
+  // ② 会话库必须按"解绑前"的工作区路径来算 —— 调用方要在这之前别改 workspace_path
+  try {
+    purged += purgeConvStore(gid)
+  } catch {
+    /* 会话库可能本来就不存在 */
+  }
+
+  const del = (sql: string, ...args: unknown[]): void => {
+    try {
+      purged += Number(db!.prepare(sql).run(...(args as never[])).changes ?? 0)
+    } catch {
+      /* 表/列不存在（老库）就算清过 */
+    }
+  }
+
+  // ③ 运行账本（先子后父）
+  del('DELETE FROM work_run_items WHERE run_id IN (SELECT id FROM work_runs WHERE gid=?1)', gid)
+  del('DELETE FROM work_runs WHERE gid=?1', gid)
+  del('DELETE FROM team_run_items WHERE run_id IN (SELECT id FROM team_runs WHERE gid=?1)', gid)
+  del('DELETE FROM team_runs WHERE gid=?1', gid)
+
+  // ④ 工单 + 事件
+  del('DELETE FROM ticket_events WHERE ticket_id IN (SELECT id FROM tickets WHERE gid=?1)', gid)
+  del('DELETE FROM tickets WHERE gid=?1', gid)
+
+  // ⑤ 看板 / 记忆 / 委托 / 会话索引 / 触发器 / 待合并 / 绑定
+  del('DELETE FROM board_tasks WHERE gid=?1', gid)
+  del('DELETE FROM board_msgs WHERE gid=?1', gid)
+  del('DELETE FROM board_cursor WHERE gid=?1', gid)
+  del('DELETE FROM memory_cursor WHERE gid=?1', gid)
+  del('DELETE FROM memory_pool WHERE gid=?1', gid)
+  del('DELETE FROM delegations WHERE gid=?1', gid)
+  del('DELETE FROM conv_sessions WHERE group_id=?1', gid)
+  del('DELETE FROM team_bindings WHERE team_id=?1', gid)
+  del('DELETE FROM team_triggers WHERE gid=?1', gid)
+  del('DELETE FROM pending_merges WHERE gid=?1', gid)
+  del('DELETE FROM messages WHERE group_id=?1', gid)
+
+  // ⑥ 项目层（project_tasks / project_memory 按 project_id 清）
+  let projectIds: string[] = []
+  try {
+    projectIds = (db.prepare('SELECT id FROM projects WHERE gid=?1').all(gid) as Array<{ id?: string }>).map((r) =>
+      String(r.id ?? ''),
+    )
+  } catch {
+    /* 老库没项目表 */
+  }
+  for (const pid of projectIds) {
+    del('DELETE FROM project_memory WHERE project_id=?1', pid)
+    del('DELETE FROM project_tasks WHERE project_id=?1', pid)
+  }
+  del('DELETE FROM projects WHERE gid=?1', gid)
+
+  // ⑦ 按组保存的设置项
+  for (const key of [
+    `auto.${gid}`,
+    `goal.${gid}`,
+    `merge.auto.${gid}`,
+    `verify.cmd.${gid}`,
+    `perm.${gid}`,
+    `sess_epoch_${gid}`,
+  ]) {
+    del('DELETE FROM settings WHERE key=?1', key)
+  }
+
+  // ⑧ 全局记忆里带这个 gid 的键（老版本格式）
+  del('DELETE FROM agent_memory WHERE key LIKE ?1', `%${gid}%`)
+
+  // ⑨ 磁盘上的整轮暂存目录
+  for (const dir of stageDirs) {
+    try {
+      removeStageDir(dir)
+    } catch {
+      /* 被占用就留着，不影响数据一致性 */
+    }
+  }
+  return purged
+}
+
 /** 组当前绑定的工作区路径（读库，不依赖内存） */
 function currentWorkspaceOf(gid: string): string {
   if (!db) return ''
@@ -9977,38 +10093,20 @@ const handlers: Record<string, Handler> = {
     if (!db) throw new Error('数据库不可用')
     const gid = String(body.groupId ?? '')
     if (!gid) throw new Error('groupId 为空')
-    // 先算好会话库连接再解绑（路径依赖 workspace_path）
-    // 顺序很关键：先按"解绑前"的工作区把会话库清掉，再去解绑，否则路径算不到旧文件
-    const purged = purgeConvStore(gid)
+    // 先按"解绑前"的工作区把会话库/运行数据全清掉，再去解绑，
+    // 否则路径算不到旧文件；团队本身（成员/角色/名称）保留，重新绑定时是干净的。
+    const nameRow = db.prepare("SELECT COALESCE(name,'') AS name FROM groups WHERE id=?1").get(gid) as
+      | { name?: string }
+      | undefined
+    if (!nameRow) throw new Error('找不到这个团队')
+    const purged = purgeTeamData(gid)
     const r = db
       .prepare("UPDATE groups SET workspace_path = '', workspace_group_id = NULL WHERE id = ?1")
       .run(gid)
     if (Number(r.changes ?? 0) === 0) throw new Error('找不到这个团队')
     clearCurrentGroup(gid)
-    for (const sql of [
-      'DELETE FROM messages WHERE group_id = ?1',
-      'DELETE FROM tickets WHERE gid = ?1',
-      'DELETE FROM team_runs WHERE gid = ?1',
-      'DELETE FROM memory_pool WHERE gid = ?1',
-      'DELETE FROM agent_memory WHERE group_id = ?1',
-    ]) {
-      try {
-        purged += Number(db.prepare(sql).run(gid).changes ?? 0)
-      } catch {
-        /* 表可能不存在 */
-      }
-    }
-    try {
-      for (const sql of [
-        'DELETE FROM ticket_events WHERE ticket_id NOT IN (SELECT id FROM tickets)',
-        'DELETE FROM team_run_items WHERE run_id NOT IN (SELECT id FROM team_runs)',
-      ]) {
-        db.prepare(sql).run()
-      }
-    } catch {
-      /* 同上 */
-    }
-    return { ok: true, id: gid, purged }
+    auditLog('unbindTeam', `team=${gid} name=${nameRow.name ?? ''} purged=${purged}`)
+    return { ok: true, id: gid, purged, cleared: true }
   },
 
   deleteWorkspace: (body) => {
@@ -10026,40 +10124,37 @@ const handlers: Record<string, Handler> = {
     const names: string[] = []
     if (!hard) {
       for (const t of teams) {
+        // ★ 先清数据再解绑（顺序不能反：会话库路径依赖解绑前的 workspace_path）。
+        //   团队本身保留，但聊天/工单/看板/账本/记忆/项目全部清空 ——
+        //   重新绑工作区不会再把历史带回来（2026-11-14 用户要求）。
+        const purged = purgeTeamData(t.id)
         db.prepare("UPDATE groups SET workspace_path = '', workspace_group_id = NULL WHERE id = ?1").run(t.id)
-        purgeConvStore(t.id)
         const n = db.prepare("SELECT COALESCE(name,'') AS name FROM groups WHERE id=?1").get(t.id) as
           | { name?: string }
           | undefined
         if (n?.name) names.push(n.name)
+        runTrace(`deleteWorkspace detach ${t.id} purged=${purged}`)
       }
       for (const t of teams) clearCurrentGroup(t.id)
+      // 工作区级的身份/知识（persona / knowledge / skills）也一起清掉，
+      // 否则同一个目录重新加回来还会带出旧人格与知识库。
+      try {
+        db.prepare('DELETE FROM workspace_identities WHERE lower(workspace_path) = lower(?1)').run(ws)
+      } catch {
+        /* 老库没有这张表 */
+      }
       auditLog('deleteWorkspace.detach', `path=${ws} teams=${names.join(',')}`)
       return { ok: true, path: ws, detached: teams.length, teams: 0, files: 0, names, mode: 'detach' }
     }
     let deletedTeams = 0
     let deletedFiles = 0
     for (const t of teams) {
-      const dbPath = convDbPath(t.kind, t.agent ?? '_', t.path, t.id)
+      // 数据先全清，再删团队本身
+      purgeTeamData(t.id)
       try {
-        if (convCache.has(t.id)) convCache.get(t.id)?.close()
-        convCache.delete(t.id)
+        db.prepare('DELETE FROM group_agents WHERE group_id = ?1').run(t.id)
       } catch {
-        /* 连接已关 */
-      }
-      if (removeQuiet(dbPath)) deletedFiles += 1
-      removeQuiet(`${dbPath}-journal`)
-      removeQuiet(`${dbPath}-wal`)
-      for (const sql of [
-        'DELETE FROM messages WHERE group_id = ?1',
-        'DELETE FROM agent_memory WHERE key LIKE ?1',
-        'DELETE FROM group_agents WHERE group_id = ?1',
-      ]) {
-        try {
-          db.prepare(sql).run(sql.includes('LIKE') ? `%:${t.id}::%` : t.id)
-        } catch {
-          /* 表/参数差异忽略 */
-        }
+        /* 已删 */
       }
       const n = db.prepare("SELECT COALESCE(name,'') AS name FROM groups WHERE id=?1").get(t.id) as
         | { name?: string }
@@ -10071,6 +10166,11 @@ const handlers: Record<string, Handler> = {
         /* 已删 */
       }
       deletedTeams += 1
+    }
+    try {
+      db.prepare('DELETE FROM workspace_identities WHERE lower(workspace_path) = lower(?1)').run(ws)
+    } catch {
+      /* 老库没有这张表 */
     }
     auditLog('deleteWorkspace.hard', `path=${ws} deleted=${names.join(',')}`)
     return { ok: true, path: ws, teams: deletedTeams, files: deletedFiles, names }
@@ -11146,29 +11246,10 @@ const handlers: Record<string, Handler> = {
     }
 
     for (const id of ids) {
-      try {
-        purged += purgeConvStore(id)
-      } catch {
-        /* 会话库可能不存在 */
-      }
-      // 运行账本（先子后父）
-      del('DELETE FROM work_run_items WHERE run_id IN (SELECT id FROM work_runs WHERE gid = ?1)', id)
-      del('DELETE FROM work_runs WHERE gid = ?1', id)
-      del('DELETE FROM team_run_items WHERE run_id IN (SELECT id FROM team_runs WHERE gid = ?1)', id)
-      del('DELETE FROM team_runs WHERE gid = ?1', id)
-      // 工单（先事件后主表）
-      del('DELETE FROM ticket_events WHERE ticket_id IN (SELECT id FROM tickets WHERE gid = ?1)', id)
-      del('DELETE FROM tickets WHERE gid = ?1', id)
-      // 记忆 / 看板 / 总线 / 绑定
-      del('DELETE FROM memory_pool WHERE gid = ?1', id)
-      del('DELETE FROM board_tasks WHERE gid = ?1', id)
-      del('DELETE FROM board_msgs WHERE gid = ?1', id)
-      del('DELETE FROM team_bindings WHERE team_id = ?1', id)
-      // 成员与消息
-      del('DELETE FROM messages WHERE group_id = ?1', id)
+      // 运行数据统一走 purgeTeamData（聊天/工单/看板/账本/记忆/项目/暂存…）
+      purged += purgeTeamData(id)
+      // 团队本身：成员绑定 + 组记录
       del('DELETE FROM group_agents WHERE group_id = ?1', id)
-      // 这个分组的设置项（权限、当前会话标记等）
-      del('DELETE FROM settings WHERE key = ?1', `perm.${id}`)
       del('DELETE FROM groups WHERE id = ?1', id)
     }
 
