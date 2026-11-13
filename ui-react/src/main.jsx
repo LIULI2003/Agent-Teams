@@ -603,10 +603,18 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
             // 件活 vs 派工次数：卡是按"逻辑任务"折叠的，交互流水按"每次交接"记；
             // 把两个数都摆出来，才不会出现"左边 kimi 1、右边 7 条"的错觉。
             const rounds = cards.reduce((n, c) => n + Number(c.rounds || 1), 0);
-            const pct = cards.length ? Math.round(((st.done + st.run) / cards.length) * 100) : 0;
             const last = liveOf.get(name);
             const sx = stepText(last);
             const liveAct = sx.act ? sx.act + (sx.target ? "：" + sx.target : "") : "";
+            const stateCls = liveAct ? "on" : st.run ? "s-run" : st.wait ? "s-wait" : st.pending ? "s-done" : cards.length ? "s-closed" : "";
+            // 只有一种状态时，状态行已经说清楚了，不再重复第二行/进度条；
+            // 混合状态才需要分段条 + 明细（避免打印"4 待验收 … 待验收 4"两遍）。
+            const activeKinds = [st.pending, st.run, st.wait].filter((n) => n > 0).length;
+            const showBar = activeKinds > 1 || st.run > 0 || st.wait > 0;
+            // 卡片底部补一句"最近做了什么"：比只放一个数字更有信息量，
+            // 也让左侧一列不至于空荡荡（有实时动作时状态行已经在说，不重复）。
+            const recent = liveAct ? null : (steps || []).slice().reverse().find((x) => x.agent === name);
+            const recentTxt = recent ? stepText(recent) : null;
             return (
               <div
                 className={"mb-mrow" + (cards.length ? "" : " idle") + (openName === name ? " open" : "")}
@@ -622,22 +630,35 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
                 <div className="mb-mmain">
                   <div className="mb-mtop">
                     <b title={name}>{name}</b>
-                    <span className={liveAct ? "mb-mlive on" : "mb-mlive"}>
+                    <span className={"mb-mlive" + (stateCls ? " " + stateCls : "")}>
                       {liveAct || (st.run ? `${st.run} 进行中` : st.wait ? `${st.wait} 待接取` : st.pending ? `${st.pending} 待验收` : cards.length ? "已完成" : "空闲")}
                     </span>
                     <em title={`${cards.length} 件活 / 共 ${rounds} 次派工`}>
-                      {cards.length}
+                      {cards.length}<span className="mb-munit">件</span>
                       {rounds > cards.length ? <i className="mb-mround">×{rounds}</i> : null}
                     </em>
                   </div>
-                  <div className="mb-mbar">
-                    <i style={{ width: pct + "%" }} />
-                  </div>
-                  <div className="mb-mmeta">
-                    <span>待验收 {st.pending}</span>
-                    <span>进行中 {st.run}</span>
-                    <span>待接取 {st.wait}</span>
-                  </div>
+                  {showBar ? (
+                    <div className="mb-mbar" aria-hidden="true">
+                      {st.pending ? <i className="s-done" style={{ flex: st.pending }} /> : null}
+                      {st.run ? <i className="s-run" style={{ flex: st.run }} /> : null}
+                      {st.wait ? <i className="s-wait" style={{ flex: st.wait }} /> : null}
+                    </div>
+                  ) : null}
+                  {activeKinds > 1 ? (
+                    <div className="mb-mmeta">
+                      {st.pending ? <span className="m-done"><i />{st.pending} 待验收</span> : null}
+                      {st.run ? <span className="m-run"><i />{st.run} 进行中</span> : null}
+                      {st.wait ? <span className="m-wait"><i />{st.wait} 待接取</span> : null}
+                    </div>
+                  ) : null}
+                  {recentTxt && (recentTxt.act || recentTxt.target) ? (
+                    <div className="mb-mlast">
+                      <span>最近</span>
+                      {recentTxt.act || "动作"}
+                      {recentTxt.target ? `：${recentTxt.target}` : ""}
+                    </div>
+                  ) : null}
                   {openName === name ? (
                     <div className="mb-mexp">
                       {cards.slice(0, 6).map((c) => (
@@ -685,33 +706,50 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
         <div className="mb-flows">
           <div className="mb-flows-head">
             <b>交互</b>
-            <span>{filter ? `${filter.from} → ${filter.to}` : "全部成员的交接记录"}</span>
+            <span>
+              {filter ? `${filter.from} → ${filter.to}` : "全部成员的交接记录"}
+              {` · ${list.length} 条`}
+            </span>
             {filter ? <button onClick={() => onPair(null)}>清除筛选</button> : null}
           </div>
           <div className="mb-flows-list">
             {list.length ? (
-              list.map((f) => (
-                <button className="mb-flow" key={f.key} onClick={() => f.rep && onOpen(f.rep)} title={f.title}>
-                  <span className="mb-flow-time">{f.time || "--:--"}</span>
-                  <span className="mb-flow-hop">
-                    <b>{f.from || "负责人"}</b>
-                    <i aria-hidden="true">→</i>
-                    <b>{f.to || "待指派"}</b>
-                  </span>
-                  <span className="mb-flow-title">{f.title || "（无标题）"}</span>
-                  {(() => {
-                    const raw = String(outOf.get(f.rep?.id || "") || "").replace(/\s+/g, " ").trim();
-                    if (!raw) return <span className="mb-flow-result empty">—</span>;
-                    return (
-                      <span className="mb-flow-result" title={raw}>
-                        {raw.slice(0, 40)}
-                        {raw.length > 40 ? "…" : ""}
+              list.map((f) => {
+                // 结果里常带 ✅/⛔ 前缀：图标已经由状态点表达，正文只留文字
+                const raw = String(outOf.get(f.rep?.id || "") || "")
+                  .replace(/\s+/g, " ")
+                  .replace(/^[✅⛔🟡]\s*/, "")
+                  .trim();
+                const title = f.title || "（无标题）";
+                // 结果经常只是把标题复述一遍（成员回复"已完成：<任务名>"），
+                // 开头十几个字一样就不占一列了，右侧留给真正的新信息。
+                const redundant = Boolean(raw) && raw.slice(0, 12) === title.slice(0, 12);
+                return (
+                  <button className="mb-flow" key={f.key} onClick={() => f.rep && onOpen(f.rep)} title={f.title}>
+                    <span className="mb-flow-top">
+                      <span className="mb-flow-time">{f.time || "--:--"}</span>
+                      <span className="mb-flow-hop">
+                        <b>{f.from || "负责人"}</b>
+                        <i aria-hidden="true">→</i>
+                        <b>{f.to || "待指派"}</b>
                       </span>
-                    );
-                  })()}
-                  <span className={"tg-pill " + f.cls}>{f.text}</span>
-                </button>
-              ))
+                      <span className={"mb-flow-state " + f.cls}>
+                        <i aria-hidden="true" />
+                        {f.text}
+                      </span>
+                    </span>
+                    <span className="mb-flow-bottom">
+                      <span className="mb-flow-title">{title}</span>
+                      {raw && !redundant ? (
+                        <span className="mb-flow-result" title={raw}>
+                          {raw.slice(0, 60)}
+                          {raw.length > 60 ? "…" : ""}
+                        </span>
+                      ) : null}
+                    </span>
+                  </button>
+                );
+              })
             ) : (
               <div className="mb-flows-empty">
                 还没有交接记录。负责人派活之后，每一条"谁交给谁、做的什么、什么状态"都会出现在这里。
@@ -878,9 +916,9 @@ function FeedTab({ handoffs, toolSteps, codeSteps }) {
  * 这一版**完全不算 DOM**：卡片固定尺寸、按层和序号算出坐标，
  * 连线由几何推导 —— 布局不可能再塌，滚动/换宽度也不影响。
  */
-const TG_COL_W = 236;
-const TG_GAP_X = 48;
-const TG_CARD_H = 96;
+const TG_COL_W = 244;
+const TG_GAP_X = 44;
+const TG_CARD_H = 100;
 const TG_GAP_Y = 12;
 const TG_TOP = 34;
 
