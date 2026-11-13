@@ -5553,8 +5553,38 @@ function purgeTeamData(gid: string): number {
   return purged
 }
 
-/** 组当前绑定的工作区路径（读库，不依赖内存） */
-function currentWorkspaceOf(gid: string): string {
+/**
+ * 启动时把历史上"已解绑但数据还留着"的团队清一遍（2026-11-14）。
+ *
+ * 旧版本解绑只清会话库，tickets / work_runs / projects 还在；
+ * 不主动清的话，重新绑工作区又会把旧看板带回来。
+ */
+function purgeDetachedTeamsOnBoot(): void {
+  if (!db) return
+  let rows: Array<{ id?: string; name?: string }> = []
+  try {
+    rows = db
+      .prepare(
+        "SELECT id, COALESCE(name,'') AS name FROM groups WHERE kind='work' AND COALESCE(workspace_path,'')=''",
+      )
+      .all() as Array<{ id?: string; name?: string }>
+  } catch {
+    return
+  }
+  let total = 0
+  for (const r of rows) {
+    const gid = String(r.id ?? '')
+    if (!gid) continue
+    const n = purgeTeamData(gid)
+    if (n) {
+      total += n
+      console.log(`[purge] 解绑团队 ${r.name || gid} 清掉 ${n} 条历史数据`)
+    }
+  }
+  if (total) console.log(`[purge] 启动清理完成：${rows.length} 个解绑团队，共 ${total} 条`)
+}
+
+/** 组当前绑定的工作区路径（读库，不依赖内存） */function currentWorkspaceOf(gid: string): string {
   if (!db) return ''
   const row = db.prepare("SELECT COALESCE(workspace_path,'') AS ws FROM groups WHERE id=?1").get(gid) as
     | { ws?: string }
@@ -12300,6 +12330,12 @@ server.listen(PORT, '127.0.0.1', () => {
       recoverRunsOnBoot()
     } catch (e) {
       console.warn('[ts-backend] 崩溃恢复失败：', String(e))
+    }
+    // 历史遗留：已经解绑、但工单/账本/项目还没清的团队，启动时补清一次
+    try {
+      purgeDetachedTeamsOnBoot()
+    } catch (e) {
+      console.warn('[ts-backend] 解绑团队清理失败：', String(e))
     }
   }
   // 巡检：默认 25 秒没有实质进展就判定卡死，打断并记录事件
