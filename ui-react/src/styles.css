@@ -19461,3 +19461,41 @@ body[data-ds-dark-theme] .ws-act { color: #8b95a5; }
 body[data-ds-dark-theme] .ws-act:hover { background: rgba(255, 255, 255, .08); color: #e6eaf2; }
 
 
+
+/* ============================================================================
+   TEAM-CREATE-TAGS (2026-11-14 用户要求)
+   新增团队时把每个成员的「标签」露出来（后端存 group_agents.role）。
+   选中才出现输入框；不选中保持原来 44px 一行的高度。
+   ========================================================================== */
+.pick-grid.vert .pick-card.has-tag {
+  display: block !important;
+  height: auto !important;
+  padding: 4px 8px 7px !important;
+}
+.pick-grid.vert .pick-card.has-tag .pick-row {
+  height: 26px !important;
+  min-height: 26px !important;
+}
+.pick-tag-input {
+  width: 100%;
+  height: 24px;
+  margin-top: 4px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border: 1px solid rgba(15, 23, 42, .10);
+  border-radius: 7px;
+  background: #fff;
+  color: #0f172a;
+  font-size: 11px;
+  outline: none;
+}
+.pick-tag-input::placeholder { color: #a3aebf; }
+.pick-tag-input:focus {
+  border-color: #2f6bff;
+  box-shadow: 0 0 0 2px rgba(47, 107, 255, .12);
+}
+body[data-ds-dark-theme] .pick-tag-input {
+  background: #20242c;
+  border-color: rgba(255, 255, 255, .12);
+  color: #e6eaf2;
+}

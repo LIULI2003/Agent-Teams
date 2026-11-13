@@ -2993,6 +2993,7 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
   const [agents, setAgents] = useState([]);
   const [agentAvatar, setAgentAvatar] = useState({});
   const [picked, setPicked] = useState({});     // agentId -> true（只记"选没选"）
+  const [tags, setTags] = useState({});         // agentId -> 标签（后端="角色"，派活用）
   // ★ 去身份卡（2026-11-09）：成员只记录"选了谁"；负责人/技能在左侧选
   const [skill, setSkill] = useState("");       // 项目技能（单选，只给负责人）
   const [skills, setSkills] = useState([]);     // 技能库清单
@@ -3092,8 +3093,11 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
 
   const create = async () => {
     if (!name.trim()) { setMsg("先给团队起个名字"); return; }
-    // 去标签（2026-11-09）：成员只记录"选了谁"，能力由负责人按人数拆活决定
-    const members = Object.keys(picked).map((agentId) => ({ agentId }));
+    // 成员 = 选中的人 + 各自标签（后端存到 group_agents.role，派活/测试关卡都用它）
+    const members = Object.keys(picked).map((agentId) => ({
+      agentId,
+      tag: String(tags[agentId] || "").trim(),
+    }));
     if (!members.length) { setMsg("至少选择一个 AI"); return; }
     const r = await ask("createTeam", {
       name: name.trim(),
@@ -3108,7 +3112,7 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
       await loadTeams();
       setMsg("团队「" + name.trim() + "」已创建");
       setName(""); setAvatar("👥"); setPrompt(""); setPicked({}); setChooseFor(null);
-      setSkill(""); setHostId("");
+      setTags({}); setSkill(""); setHostId("");
       closeMorph();
       setTimeout(() => setMsg(""), 2400);
     } else setMsg(r?.error || r?.data?.error || "创建失败");
@@ -3394,18 +3398,28 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                 </div>
 
                 <div className="ts-right">
-                  <h4>选择 AI 成员（点一下选中；负责人与测试员在左边指定）</h4>
+                  <h4>选择 AI 成员（选中后可填标签；负责人与测试员在左边指定）</h4>
                   <div className="pick-grid vert">
                 {agents.map((a) => {
                   const on = Object.prototype.hasOwnProperty.call(picked, a.id);
                   return (
-                    <div className={"pick-card" + (on ? " on" : "")} key={a.id}>
+                    <div className={"pick-card" + (on ? " on has-tag" : "")} key={a.id}>
                       <div className="pick-row">
                         <button
                           className="pick-main"
                           onClick={() => setPicked((p) => {
                             const n = { ...p };
-                            if (on) delete n[a.id]; else n[a.id] = true;
+                            if (on) {
+                              delete n[a.id];
+                              setTags((t) => {
+                                const x = { ...t };
+                                delete x[a.id];
+                                return x;
+                              });
+                            } else {
+                              n[a.id] = true;
+                              setTags((t) => ({ ...t, [a.id]: t[a.id] || "" }));
+                            }
                             return n;
                           })}
                         >
@@ -3413,6 +3427,18 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                           <span className="pick-name">{a.name}</span>
                         </button>
                       </div>
+                      {on ? (
+                        <input
+                          className="pick-tag-input"
+                          value={tags[a.id] || ""}
+                          maxLength={12}
+                          placeholder="标签：后端 / 前端 / 测试"
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) =>
+                            setTags((t) => ({ ...t, [a.id]: e.target.value }))
+                          }
+                        />
+                      ) : null}
                     </div>
                   );
                 })}
