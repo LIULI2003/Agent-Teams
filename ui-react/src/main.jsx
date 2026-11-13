@@ -8,6 +8,7 @@ import FilePanel from "./FilePanel.jsx";
 import { highlightCode, highlightHtmlBlocks } from "./highlight.js";
 import PtyTerminal from "./pty.jsx";
 import TaskFlow from "./taskflow.jsx";
+import { dedupeFlowRows, dedupeHandoffs } from "./flowEvents.js";
 import "./styles.css";
 
 // 侧边栏标题随页签切换
@@ -532,7 +533,7 @@ function stepText(st) {
   return { act, target };
 }
 
-function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows, pair, onPair, ledger, onTab }) {
+function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows, pair, onPair, ledger, onTab, focusName, onFocusMember }) {
   const filter = pair;
   const [openName, setOpenName] = useState("");
   // 悬停联动：鼠标停在成员上 → 高亮他的交接；停在交接上 → 点亮两端的人
@@ -540,6 +541,7 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
   const [hoverFlow, setHoverFlow] = useState(null);
   const focus = new Set();
   if (hoverName) focus.add(hoverName);
+  if (focusName) focus.add(focusName);
   if (hoverFlow) {
     if (hoverFlow.from) focus.add(hoverFlow.from);
     if (hoverFlow.to) focus.add(hoverFlow.to);
@@ -561,14 +563,15 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
   const runningCount = lanes.filter((n) => liveOf.get(n)).length;
 
   // 交互流水：谁把哪张工单交给了谁（created_by → assignee），按时间倒序
-  const list = useMemo(() => {
-    const rows = (flows || []).filter((f) => {
-      if (!filter) return true;
-      return f.from === filter.from && f.to === filter.to;
+  const flowRows = useMemo(() => {
+    return (flows || []).filter((f) => {
+      if (filter) return f.from === filter.from && f.to === filter.to;
+      if (focusName) return f.from === focusName || f.to === focusName;
+      return true;
     });
-    return rows.slice(0, 40);
-  }, [flows, filter]);
-  const flowTotal = (flows || []).length;
+  }, [flows, filter, focusName]);
+  const flowTotal = flowRows.length;
+  const list = flowRows.slice(0, 40);
 
   return (
     <div className="mb-wrap">
@@ -663,6 +666,19 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
                       {cards.length}<span className="mb-munit">件</span>
                       {rounds > cards.length ? <i className="mb-mround">×{rounds}</i> : null}
                     </em>
+                    <button
+                      className={"mb-mpin" + (focusName === name ? " on" : "")}
+                      title={focusName === name ? "取消只看" : `只看 ${name} 的交接`}
+                      aria-label={focusName === name ? "取消只看" : `只看 ${name} 的交接`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onFocusMember?.(focusName === name ? "" : name);
+                      }}
+                    >
+                      <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+                        <path d="M9.8 2.2 13.8 6.2 11.9 6.7 9.3 9.3 9.2 12 7.5 10.3 4.2 13.6 2.4 11.8 5.7 8.5 4 6.8 6.7 6.7 9.3 4.1z" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
+                      </svg>
+                    </button>
                     <span className={"mb-mchev" + (openName === name ? " open" : "")} aria-hidden="true">
                       <svg viewBox="0 0 10 10" width="10" height="10">
                         <path d="M3 1.5 6.5 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -739,12 +755,25 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
           <div className="mb-flows-head">
             <b>交互</b>
             <span>
-              {filter ? `${filter.from} → ${filter.to}` : "全部成员的交接记录"}
+              {filter
+                ? `${filter.from} → ${filter.to}`
+                : focusName
+                  ? `只看 ${focusName} 的交接`
+                  : "全部成员的交接记录"}
               {` · ${
                 flowTotal > list.length ? `最近 ${list.length} / ${flowTotal}` : flowTotal
               } 条`}
             </span>
-            {filter ? <button onClick={() => onPair(null)}>清除筛选</button> : null}
+            {filter || focusName ? (
+              <button
+                onClick={() => {
+                  onPair(null);
+                  onFocusMember?.("");
+                }}
+              >
+                清除筛选
+              </button>
+            ) : null}
           </div>
           <div className="mb-flows-list">
             {list.length ? (
@@ -804,8 +833,17 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
                   <span className="mb-beam"><i /></span>
                   <span className="mb-node b" />
                 </div>
-                <b>还没有交接记录</b>
-                <span>负责人派活之后，这里会一条条长出“谁交给谁、做了什么、什么状态”。</span>
+                <b>{focusName ? `${focusName} 还没有交接记录` : "还没有交接记录"}</b>
+                <span>
+                  {focusName
+                    ? "可以点上面的「清除筛选」看全部成员，或者等负责人把活派给他。"
+                    : "负责人派活之后，这里会一条条长出“谁交给谁、做了什么、什么状态”。"}
+                </span>
+                {focusName ? (
+                  <button className="mb-empty-more" onClick={() => onFocusMember?.("")}>
+                    看全部成员的交接
+                  </button>
+                ) : null}
                 {(steps || []).length ? (
                   <button className="mb-empty-more" onClick={() => onTab?.("feed")}>
                     先看动态里的 {(steps || []).length} 条工具 / 代码动作
@@ -917,6 +955,7 @@ function FeedTab({ handoffs, toolSteps, codeSteps }) {
   }, [handoffs, toolSteps, codeSteps]);
   const shown = kind === "all" ? items : items.filter((x) => x.k === kind);
   const count = (k) => (k === "all" ? items.length : items.filter((x) => x.k === k).length);
+  const viaLabel = (v) => (v === "ticket" ? "工单指派" : v === "delegate" ? "调派" : v === "mention" ? "@提及" : "");
 
   return (
     <div className="fd-wrap">
@@ -933,7 +972,15 @@ function FeedTab({ handoffs, toolSteps, codeSteps }) {
       </div>
       <div className={"fd-list" + (shown.length ? "" : " empty")}>
         {shown.length ? shown.slice(0, 200).map((x, i) => (
-          <div className={"fd-row k-" + x.k} key={i}>
+          <div
+            className={"fd-row k-" + x.k}
+            key={i}
+            title={
+              x.k === "handoff" && x.sources?.length
+                ? `来源：${x.sources.map(viaLabel).filter(Boolean).join(" / ")}`
+                : undefined
+            }
+          >
             <span className="fd-time">{hhmm(x.t)}</span>
             <span className={"fd-tag " + x.k}>
               {x.k === "handoff" ? "交接" : x.k === "tool" ? "工具" : "代码"}
@@ -985,15 +1032,43 @@ const TG_CARD_H = 100;
 const TG_GAP_Y = 12;
 const TG_TOP = 34;
 
-function TaskGraph({ groups: allGroups, onOpen, pair }) {
-  // 协作链筛选：只留下这两位成员相关的任务（含他们的直接上游）
+function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters }) {
+  const [scope, setScope] = useState("all");
+  const [zoom, setZoom] = useState(1);
+  const scrollRef = useRef(null);
+  // 协作链 + 固定成员筛选（两者已在 FlowBoard 互斥）
+  const scopedBase = useMemo(() => {
+    let list = allGroups || [];
+    if (focusName) {
+      list = list.filter(
+        (g) => g.owner === focusName || (g.upstreams || []).some((u) => u.owner === focusName),
+      );
+    }
+    if (pair) {
+      const hit = (n) => n === pair.from || n === pair.to;
+      list = list.filter(
+        (g) => hit(g.owner) || (g.upstreams || []).some((u) => hit(u.owner)),
+      );
+    }
+    return list;
+  }, [allGroups, pair, focusName]);
   const groups = useMemo(() => {
-    if (!pair) return allGroups
-    const hit = (n) => n === pair.from || n === pair.to
-    return allGroups.filter(
-      (g) => hit(g.owner) || (g.upstreams || []).some((u) => hit(u.owner)),
-    )
-  }, [allGroups, pair]);
+    if (scope === "open") {
+      return scopedBase.filter((g) => !["closed", "rejected"].includes(String(g.rep?.status || "")));
+    }
+    if (scope === "run") {
+      return scopedBase.filter((g) => ticketState(g.rep).cls === "run");
+    }
+    return scopedBase;
+  }, [scopedBase, scope]);
+  const hiddenByScope = scopedBase.length - groups.length;
+  const countOf = (k) =>
+    k === "all"
+      ? scopedBase.length
+      : k === "open"
+        ? scopedBase.filter((g) => !["closed", "rejected"].includes(String(g.rep?.status || ""))).length
+        : scopedBase.filter((g) => ticketState(g.rep).cls === "run").length;
+  const clampZoom = (z) => Math.min(1.4, Math.max(0.55, Math.round(z * 100) / 100));
   // 依赖层级：上游层 + 1（环用 guard 兜底）
   const levels = useMemo(() => {
     const byKey = new Map(groups.map((g) => [g.key, g]));
@@ -1058,6 +1133,20 @@ function TaskGraph({ groups: allGroups, onOpen, pair }) {
     return { pos, edges, w, h };
   }, [groups, levels]);
 
+  const fit = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el || !layout.w) return;
+    setZoom(clampZoom(Math.min(1, (el.clientWidth - 24) / layout.w)));
+  }, [layout.w]);
+  // 图比可视区宽时自动适应一次；用户手动缩放后不再强制
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      const el = scrollRef.current;
+      if (el && layout.w > el.clientWidth - 24) fit();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [layout.w, groups.length, fit]);
+
   const depCount = groups.reduce((n, g) => n + ((g.upstreams || []).length), 0);
   const counts = groups.reduce(
     (acc, g) => {
@@ -1074,6 +1163,7 @@ function TaskGraph({ groups: allGroups, onOpen, pair }) {
         <b>{groups.length} 个任务</b>
         <span>{depCount ? `${depCount} 条依赖 · ${levels.length} 层` : "彼此没有依赖，可以并行"}</span>
         {pair ? <span className="tg-filter">{pair.from} → {pair.to}</span> : null}
+        {focusName ? <span className="tg-filter">只看 {focusName}</span> : null}
         <span className="tg-legend">
           <i className="tg-lg run" />进行中 {counts.run || 0}
           <i className="tg-lg done" />待验收 {counts.done || 0}
@@ -1081,11 +1171,72 @@ function TaskGraph({ groups: allGroups, onOpen, pair }) {
         </span>
       </div>
 
+      {scopedBase.length ? (
+        <div className="tg-tools">
+          <div className="tg-scope">
+            {[["all", "全部"], ["open", "未完成"], ["run", "进行中"]].map(([k, label]) => (
+              <button
+                key={k}
+                className={"tg-chip" + (scope === k ? " on" : "")}
+                onClick={() => setScope(k)}
+              >
+                {label}<i>{countOf(k)}</i>
+              </button>
+            ))}
+          </div>
+          {hiddenByScope > 0 ? (
+            <button className="tg-hidden" onClick={() => setScope("all")}>
+              已隐藏 {hiddenByScope} 个已完成 · 显示全部
+            </button>
+          ) : null}
+          <div className="tg-zoom" role="group" aria-label="缩放">
+            <button className="tg-zbtn" onClick={() => setZoom((z) => clampZoom(z - 0.1))} title="缩小">−</button>
+            <button className="tg-zval" onClick={() => setZoom(1)} title="恢复 100%">{Math.round(zoom * 100)}%</button>
+            <button className="tg-zbtn" onClick={() => setZoom((z) => clampZoom(z + 0.1))} title="放大">＋</button>
+            <button className="tg-zbtn wide" onClick={fit} title="适应面板宽度">适应</button>
+          </div>
+        </div>
+      ) : null}
+
       {!groups.length ? (
-        <div className="tg-empty">这个会话还没有拆出任务。负责人派活之后，依赖关系会画在这里。</div>
+        <div className="tg-empty">
+          {allGroups?.length ? (
+            <>
+              <b>当前筛选下没有任务</b>
+              <span>清除协作链/成员筛选，或切回「全部」状态。</span>
+              <button
+                className="tg-empty-btn"
+                onClick={() => {
+                  setScope("all");
+                  onClearFilters?.();
+                }}
+              >
+                清除筛选
+              </button>
+            </>
+          ) : (
+            <>
+              <b>还没有任务图</b>
+              <ol>
+                <li>在输入框里描述目标，让负责人拆成工单。</li>
+                <li>负责人把工单指派给成员，任务就会出现在节点里。</li>
+                <li>有依赖关系的任务会自动连线；点节点可以看工单详情。</li>
+              </ol>
+            </>
+          )}
+        </div>
       ) : (
-        <div className="tg-scroll">
-          <div className="tg-canvas" style={{ width: layout.w, height: layout.h }}>
+        <div className="tg-scroll" ref={scrollRef}>
+          <div className="tg-zoom-space" style={{ width: layout.w * zoom, height: layout.h * zoom }}>
+            <div
+              className="tg-canvas"
+              style={{
+                width: layout.w,
+                height: layout.h,
+                transform: `scale(${zoom})`,
+                transformOrigin: "top left",
+              }}
+            >
             <svg className="tg-edges" width={layout.w} height={layout.h} aria-hidden="true">
               {layout.edges.map((e) => (
                 <path key={e.key} d={e.d} fill="none" stroke="rgba(47,107,255,.35)" strokeWidth="1.4" strokeLinecap="round" />
@@ -1132,6 +1283,7 @@ function TaskGraph({ groups: allGroups, onOpen, pair }) {
                 </button>
               );
             })}
+            </div>
           </div>
         </div>
       )}
@@ -1139,8 +1291,52 @@ function TaskGraph({ groups: allGroups, onOpen, pair }) {
   );
 }
 function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, onRefresh, onClose, auto, onOpenAuto, ledger }) {
-  // 协作链筛选（成员看板 + 任务图共用）
-  const [pair, setPair] = useState(null);
+  // 协作链筛选 + 固定成员：两者互斥，按团队持久化，切页签/重开面板/刷新都保留
+  const [pair, setPairState] = useState(null);
+  const [focusName, setFocusNameState] = useState("");
+  const filterKey = gid ? `at.flow.filters.${gid}` : "";
+  const [filtersHydrated, setFiltersHydrated] = useState("");
+  useEffect(() => {
+    setFiltersHydrated("");
+    setPairState(null);
+    setFocusNameState("");
+    if (!filterKey) return;
+    try {
+      const raw = localStorage.getItem(filterKey);
+      const v = raw ? JSON.parse(raw) : null;
+      if (v && typeof v === "object") {
+        const p = v.pair;
+        if (p && typeof p.from === "string" && typeof p.to === "string" && p.from && p.to) {
+          setPairState({ from: p.from, to: p.to });
+        } else if (typeof v.focusName === "string" && v.focusName.trim()) {
+          setFocusNameState(v.focusName.trim());
+        }
+      }
+    } catch {
+      /* 损坏/禁用 localStorage：从空筛选开始 */
+    }
+    setFiltersHydrated(filterKey);
+  }, [filterKey]);
+  useEffect(() => {
+    if (!filterKey || filtersHydrated !== filterKey) return;
+    try {
+      localStorage.setItem(filterKey, JSON.stringify({ pair, focusName }));
+    } catch {
+      /* 忽略配额/禁用 */
+    }
+  }, [filterKey, pair, focusName, filtersHydrated]);
+  const setPair = (v) => {
+    setPairState(v);
+    if (v) setFocusNameState("");
+  };
+  const setFocusMember = (name) => {
+    setFocusNameState(name || "");
+    if (name) setPairState(null);
+  };
+  const clearFilters = () => {
+    setPairState(null);
+    setFocusNameState("");
+  };
   const list = members || [];
   const msgs = messages || [];
 
@@ -1182,6 +1378,7 @@ function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, 
         text: st.text,
         time: m ? m[1] + ':' + m[2] : '',
         rep: t,
+        via: 'ticket',
       };
     });
     // 派活事件：负责人把活交给某人（steps 里的 delegate）
@@ -1202,6 +1399,7 @@ function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, 
         text: '派活',
         time: m ? m[1] + ':' + m[2] : '',
         rep: null,
+        via: 'delegate',
       });
     }
     // 消息里的 @队友 也算一次交接（否则看板"交互"比"动态"少一截）
@@ -1227,11 +1425,12 @@ function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, 
           text: "提及",
           time: tm ? tm[1] + ":" + tm[2] : "",
           rep: null,
+          via: "mention",
         });
         i += hit.length;
       }
     }
-    return rows.sort((a, b) => b.no - a.no);
+    return dedupeFlowRows(rows).sort((a, b) => b.no - a.no);
   }, [tickets, steps, members, msgs]);
 
   const bugs = useMemo(
@@ -1321,6 +1520,7 @@ function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, 
         text: `#${t.no} ${String(t.title || "").trim()}`.trim(),
         ticket: String(t.id),
         no: t.no,
+        via: "ticket",
       });
     });
     (steps || []).forEach((st) => {
@@ -1334,6 +1534,7 @@ function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, 
         time: String(st.ts || ""),
         text: String(st.target || "已派发任务"),
         ticket: m ? m[1] : "",
+        via: "delegate",
       });
     });
     const names = list.map((m) => m.name).filter(Boolean).sort((a, b) => b.length - a.length);
@@ -1345,11 +1546,11 @@ function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, 
         const rest = text.slice(i + 1, i + 25).replace(/^\s+/, "");
         const hit = names.find((n2) => rest.startsWith(n2));
         if (!hit || hit === from) continue;
-        push({ from, to: hit, time: String(m.time || ""), text: text.slice(0, 120) });
+        push({ from, to: hit, time: String(m.time || ""), text: text.slice(0, 120), via: "mention" });
         i += hit.length;
       }
     });
-    return out;
+    return dedupeHandoffs(out);
   }, [tickets, steps, msgs, list]);
 
   const toolSteps = steps || [];
@@ -1385,7 +1586,7 @@ function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, 
   }, [gid]);
   useEffect(() => {
     loadMerge();
-  }, [loadMerge, busy, (tickets || []).length]);
+  }, [loadMerge, busy, (tickets || []).length, (messages || []).length]);
   useEffect(() => {
     if (!mergeMsg) return;
     const t = setTimeout(() => setMergeMsg(""), 4200);
@@ -1398,6 +1599,16 @@ function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, 
     if (!pendingMerge?.diff) return null;
     try {
       return JSON.parse(pendingMerge.diff);
+    } catch {
+      return null;
+    }
+  }, [pendingMerge]);
+  const mergeReport = useMemo(() => {
+    if (!pendingMerge?.report) return null;
+    if (typeof pendingMerge.report === "object") return pendingMerge.report;
+    try {
+      const r = JSON.parse(pendingMerge.report);
+      return r && typeof r === "object" ? r : null;
     } catch {
       return null;
     }
@@ -1548,6 +1759,21 @@ function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, 
         ))}
       </nav>
 
+      {focusName || pair ? (
+        <div className="fb-filters">
+          {focusName ? (
+            <button className="fb-filter" onClick={() => setFocusMember("")} title="清除成员筛选">
+              只看 <b>{focusName}</b> <i aria-hidden="true">×</i>
+            </button>
+          ) : null}
+          {pair ? (
+            <button className="fb-filter" onClick={() => setPair(null)} title="清除协作链筛选">
+              {pair.from} → {pair.to} <i aria-hidden="true">×</i>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       <div className="fb-body">
         {tab === "board" ? (
           <MemberBoard
@@ -1562,13 +1788,21 @@ function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, 
             ledger={ledger}
             onOpen={(t) => setOpenT(t)}
             onTab={setTab}
+            focusName={focusName}
+            onFocusMember={setFocusMember}
           />
         ) : null}
         {tab === "feed" ? (
           <FeedTab handoffs={handoffs} toolSteps={toolSteps} codeSteps={codeSteps} />
         ) : null}
         {tab === "dag" ? (
-          <TaskGraph groups={folded.groups} onOpen={(t) => setOpenT(t)} pair={pair} />
+          <TaskGraph
+            groups={folded.groups}
+            onOpen={(t) => setOpenT(t)}
+            pair={pair}
+            focusName={focusName}
+            onClearFilters={clearFilters}
+          />
         ) : null}
       </div>
 
@@ -1585,6 +1819,40 @@ function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, 
               <span className="add">+{mergeDiff?.totalAdd ?? 0}</span>
               <span className="del">−{mergeDiff?.totalDel ?? 0}</span>
               {mergeInfo?.auto ? <span className="auto">自动合并已开</span> : null}
+            </div>
+            <div className="mrg-verify">
+              <div className={"mrg-verify-head" + (mergeReport ? (mergeReport.ok ? " ok" : " bad") : "")}>
+                <b>验证结果</b>
+                <span>
+                  {mergeReport
+                    ? mergeReport.ok
+                      ? "构建 / 测试通过"
+                      : mergeReport.skipped
+                        ? "没有可执行的验证命令（已跳过）"
+                        : mergeReport.unknown
+                          ? "环境原因，无法判定"
+                          : "构建 / 测试未通过"
+                    : "这条旧记录没有验证报告"}
+                </span>
+                {mergeReport?.reason ? <em>{mergeReport.reason}</em> : null}
+              </div>
+              {mergeReport?.commands?.length
+                ? mergeReport.commands.map((c, i) => (
+                    <details className="mrg-cmd" key={i} open={!c.ok}>
+                      <summary>
+                        <span className={"mrg-cmd-code " + (c.ok ? "ok" : "bad")}>
+                          {c.ok ? "✓" : "✕"} {c.code}
+                        </span>
+                        <b>{c.label || c.cmd}</b>
+                        <code>{c.cmd}</code>
+                        {c.missing ? <i className="warn">命令不存在</i> : null}
+                        {c.environmental ? <i className="warn">环境性失败</i> : null}
+                        {c.timedOut ? <i className="warn">超时</i> : null}
+                      </summary>
+                      <pre>{c.tail || "（没有输出）"}</pre>
+                    </details>
+                  ))
+                : null}
             </div>
             {mergeDiff?.conflicts?.length ? (
               <div className="mrg-warn">
@@ -2152,7 +2420,7 @@ function StepTimeline({ steps, busy }) {
 }
 
 /** 输入坞：固定在 AI 卡片区底部，输入直接与当前群聊的 AI 模型对话 */
-function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandbox, wsTab, permBtn }) {
+function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandbox, wsTab, permBtn, mergeBtn }) {
   const taRef = useRef(null);
   const [text, setText] = useState("");
   const [models, setModels] = useState(null);
@@ -2284,6 +2552,7 @@ function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandb
         )}
         </button>
         {permBtn || null}
+        {mergeBtn || null}
         {slashResult ? (
           <div className="slash-result">
             <div className="slash-result-text">{slashResult}</div>
@@ -4236,6 +4505,7 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
   onToggleBoard,
   codeOpen,
   boardOpen,
+  mergePending = null,
   filesOpen = true,
   onToggleFiles}) {
   const [moreOpen, setMoreOpen] = useState(false);   // 更多操作下拉
@@ -4634,10 +4904,21 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
           </button>
           <button
             className={"icon-btn fp-btn" + (boardOpen ? " on" : "")}
-            title={boardOpen ? "收起工作流程" : "打开工作流程（取代代码区）"}
+            title={
+              mergePending
+                ? mergePending.status === "blocked"
+                  ? "工作流程：验证未通过，有待处理的改动"
+                  : "工作流程：有一轮改动待确认合并"
+                : boardOpen
+                  ? "收起工作流程"
+                  : "打开工作流程（取代代码区）"
+            }
             onClick={() => onToggleBoard && onToggleBoard()}
           >
             <FpIcon kind="dag" size={16} />
+            {mergePending ? (
+              <span className={"fp-merge-dot" + (mergePending.status === "blocked" ? " bad" : "")} aria-hidden="true" />
+            ) : null}
           </button>
           <button
             className={"icon-btn fp-btn" + (termOpen ? " on" : "")}
@@ -9603,6 +9884,18 @@ function App() {
                     </i>
                   </button>
                 }
+                mergeBtn={
+                  thread?.pendingMerge ? (
+                    <button
+                      className={"merge-chip" + (thread.pendingMerge.status === "blocked" ? " blocked" : "")}
+                      onClick={() => setStagePane("board")}
+                      title={thread.pendingMerge.note || "这一轮的改动还在隔离区，点开确认合并"}
+                    >
+                      <i aria-hidden="true" />
+                      {thread.pendingMerge.status === "blocked" ? "验证未过 · 待处理" : "待合并"}
+                    </button>
+                  ) : null
+                }
               />
 
               {permPop ? (
@@ -9876,6 +10169,7 @@ function App() {
         onToggleBoard={() => setStagePane((v) => (v === "board" ? null : "board"))}
         codeOpen={codeOpen}
         boardOpen={stagePane === "board"}
+        mergePending={thread?.pendingMerge || null}
         filesOpen={filesOpen}
         onToggleFiles={() => setFilesOpen((v) => !v)}
       />
