@@ -7062,7 +7062,11 @@ const handlers: Record<string, Handler> = {
       .prepare('SELECT id,name,workspace_path,kind,mode FROM groups WHERE id=?1')
       .get(gid) as { id: string; name?: string; workspace_path?: string; kind?: string; mode?: string } | undefined
 
-    const workspace = workspaceFor(gid, group?.workspace_path)
+    // 已解绑的"团队"（work 组但没绑工作区）不展示聊天记录，避免解绑后还看到旧对话；
+    // 看板数据（工单 / 账本 / 步骤）同理 —— 工作区都删了，右栏还挂着旧看板
+    // 就是"删了还在"。这里统一返回空，并给前端一个 unbound 标记去处理面板。
+    const unboundWork = String(group?.kind ?? '') === 'work' && !String(group?.workspace_path ?? '').trim()
+    const workspace = unboundWork ? '' : workspaceFor(gid, group?.workspace_path)
 
     const memberRows = db
       .prepare(
@@ -7073,8 +7077,6 @@ const handlers: Record<string, Handler> = {
       )
       .all(gid) as Array<{ id: string; name: string; color: string; avatar: string }>
 
-    // 已解绑的"团队"（work 组但没绑工作区）不展示聊天记录，避免解绑后还看到旧对话
-    const unboundWork = String(group?.kind ?? '') === 'work' && !String(group?.workspace_path ?? '').trim()
     const msgSrc = unboundWork ? null : (convDb(gid) ?? db)
     const msgSid = msgSrc ? convSessionOf(gid) : ''
     const msgRows = (msgSrc ?? db)
@@ -7114,17 +7116,19 @@ const handlers: Record<string, Handler> = {
     const perms = resolvedPerm(gid)
     return {
       group: group?.name ?? '',
+      // 解绑后不再指向一个"看起来像工作区"的沙盒目录
       workDir: workspace,
+      unbound: unboundWork,
       permission: perms,
       sandbox: perms !== 'danger-full-access',
       members: memberRows.map((m) => ({ name: m.name, color: m.color || '#000000', avatar: m.avatar })),
       messages,
-      tickets: listTickets(gid),
-      // 本轮账本：交互流水用它补一句任务结论（output）
-      ledger: findLatestRun(db as never, gid),
-      steps: r.steps,
-      stream: r.streams.size ? [...r.streams.values()].join('') : '',
-      streams: Object.fromEntries(r.streams),
+      // 工作区没了，看板/账本/步骤都不该再显示上一批活
+      tickets: unboundWork ? [] : listTickets(gid),
+      ledger: unboundWork ? null : findLatestRun(db as never, gid),
+      steps: unboundWork ? [] : r.steps,
+      stream: unboundWork ? '' : r.streams.size ? [...r.streams.values()].join('') : '',
+      streams: unboundWork ? {} : Object.fromEntries(r.streams),
       // 内部轮次的思考文本（规划书等）：界面放在"思考框"里，思考完就消失
       reasoning: (() => {
         const now = Date.now()
@@ -7149,14 +7153,14 @@ const handlers: Record<string, Handler> = {
         }
         return out
       })(),
-      busy: r.busy,
-      liveWrite: r.liveWrite,
+      busy: unboundWork ? false : r.busy,
+      liveWrite: unboundWork ? '' : r.liveWrite,
       // 本轮写出的文件路径：文件树靠它增量插入（一个个长出来，而不是全量刷新）
-      livePaths: r.livePaths,
+      livePaths: unboundWork ? [] : r.livePaths,
       // 活动流：谁正在思考、已经等了多久（界面顶部的「正在思考」条就吃这个）
       activity: (() => {
         // 这一轮没在跑就别报"正在…"：否则按钮已变回箭头，巡检条还挂着"正在输出"
-        if (!r.busy) return []
+        if (!r.busy || unboundWork) return []
         const snap = watchSnapshot(gid)
         const now = Date.now()
         const p2 = (n: number) => String(n).padStart(2, '0')
@@ -7194,7 +7198,7 @@ const handlers: Record<string, Handler> = {
       // 以前没有任何地方告诉前端"上一轮还有活没干完"，
       // 用户只能靠回忆重发一遍同样的需求 → 重复规划 + 重复烧钱。
       pendingRun: (() => {
-        if (!db) return null
+        if (!db || unboundWork) return null
         try {
           const st = findUnfinishedRun(db as never, gid)
           if (!st) return null
@@ -7215,6 +7219,8 @@ const handlers: Record<string, Handler> = {
       })(),
       // 当前会话的项目（与 Rust thread 一致：取最新一个，没有就 null）
       project: (() => {
+        // 工作区解绑后，旧项目不该继续挂在面板上
+        if (unboundWork) return null
         const row = db
           .prepare('SELECT id, name, status FROM projects WHERE gid=?1 ORDER BY created_at DESC LIMIT 1')
           .get(gid) as { id?: string; name?: string; status?: string } | undefined

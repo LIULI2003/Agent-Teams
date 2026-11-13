@@ -7724,10 +7724,15 @@ function App() {
     if (autoPickedRef.current) return;
     // current 指向一个已经不存在的会话（比如刚把当前团队删了）也算"没选中"
     if (!items.length) return;
+    // ★ 不自动接"已解绑工作区"的团队（2026-11-14）：
+    //   工作区删掉后团队只是解绑，但它的看板/工单还在库里。
+    //   自动接上去 = 又把那个空的/旧的看板翻开，看起来像"删了还在"。
+    const selectable = items.filter((g) => g.kind !== "work" || String(g.ws || "").trim());
+    if (!selectable.length) return;
     autoPickedRef.current = true;
     // 优先接"有人"的会话（空团队/空群聊接上去也是个空屏），没有再退回最后一个
-    const pool = items.filter((g) => (g.members || 0) > 0);
-    const last = (pool.length ? pool : items)[(pool.length ? pool : items).length - 1];
+    const pool = selectable.filter((g) => (g.members || 0) > 0);
+    const last = (pool.length ? pool : selectable)[(pool.length ? pool : selectable).length - 1];
     // ★ 页签也要跟着切：thread-body 的 chat-mode、头部按钮都看 sidePage，
     //   不切的话会出现"群聊用的是工作区那套排版"（没有气泡）
     if (last.kind === "work") setSidePage("home");
@@ -8061,6 +8066,12 @@ function App() {
     }
   }, [sidePage, sidebar, thread?.gid, listSel]);
 
+  // ★ 团队已从工作区解绑（工作区被删）：右栏不该继续挂着旧看板/旧文件。
+  //   后端 thread 已经不再返回 tickets/ledger/steps，这里把面板也收掉（2026-11-14）。
+  useEffect(() => {
+    if (thread?.unbound) setStagePane(null);
+  }, [thread?.unbound]);
+
   // 主动选会话时，把它记到对应页签
   const openChat = useCallback(
     async (gid) => {
@@ -8255,6 +8266,8 @@ function App() {
           // 解绑后立刻把聊天区清空，别等下一次刷新还显示旧对话
           setThread(null);
           setListSel(null);
+          // 右栏面板也一起收掉：团队都移出工作区了，看板不该还挂着
+          setStagePane(null);
           return pull();
         });
           }
@@ -8590,6 +8603,16 @@ function App() {
                                     list.filter((x) => String(x.path || "").toLowerCase() !== p),
                                   );
                                   if (openWs === w.id) setOpenWs(null);
+                                  // ★ 删的就是当前面板所在的工作区：把面板一起收掉。
+                                  //   团队只是解绑、数据保留，但"右栏还挂着刚才那个看板"
+                                  //   会让人以为没删干净（2026-11-14 用户反馈）。
+                                  const curGid = String(sidebar?.current || listSel || "");
+                                  if (teams.some((g) => g.id === curGid)) {
+                                    setThread(null);
+                                    setListSel(null);
+                                    setStagePane(null);
+                                    await ask("select", { groupId: "" }).catch(() => {});
+                                  }
                                   await pull();
                                 }
                               }}
