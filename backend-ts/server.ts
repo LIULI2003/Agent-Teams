@@ -55,6 +55,7 @@ import {
   stageAlive,
   type PendingMerge,
   type RoundDiff,
+  updatePendingMerge,
   type RoundStage,
 } from './mergegate.ts'
 import {
@@ -3296,6 +3297,7 @@ async function runMode(params: {
           stageDir: stage.dir,
           workspace,
           note: `验证未通过：${gate.reason}`,
+          report: gate,
         })
         runTrace(`merge blocked ${gid} ${pendingMerge.id}`)
         insertMessage(
@@ -3332,6 +3334,7 @@ async function runMode(params: {
           baseline: stage.baseline,
           stageDir: stage.dir,
           workspace,
+          report: gate,
         })
         runTrace(`merge pending ${gid} ${pendingMerge.id} files=${roundDiff.files.length}`)
         insertMessage(
@@ -3373,6 +3376,14 @@ async function runMode(params: {
           stageDir: stage.dir,
           workspace,
           note: '验证门执行异常',
+          report: {
+            ok: false,
+            skipped: false,
+            reason: gateNote,
+            unknown: true,
+            elapsedMs: 0,
+            commands: [],
+          },
         })
         insertMessage(
           gid,
@@ -6327,6 +6338,15 @@ async function handleMergeIntent(
       timeoutMs: Number(process.env.AT_ROUND_VERIFY_TIMEOUT_MS ?? 15 * 60 * 1000),
     })
     const report = formatVerifyReport(r)
+    try {
+      updatePendingMerge(db as never, rec.id, {
+        status: r.ok ? 'pending' : 'blocked',
+        note: r.ok ? '重新验证通过' : `重新验证未通过：${r.reason}`,
+        report: r,
+      })
+    } catch {
+      /* 回写失败不影响这次验证结果 */
+    }
     say(
       report +
         (r.ok
@@ -7360,6 +7380,24 @@ const handlers: Record<string, Handler> = {
               .slice(0, 8)
               .map((t) => ({ id: t.id, who: t.who, task: t.task.slice(0, 80) })),
           }
+        } catch {
+          return null
+        }
+      })(),
+      // 待合并的轻量摘要：入口按钮/输入框下面要能提示，不塞完整 diff/report
+      pendingMerge: (() => {
+        if (unboundWork) return null
+        try {
+          const pm = latestPendingMerge(db as never, gid)
+          return pm
+            ? {
+                id: pm.id,
+                status: pm.status,
+                summary: pm.summary,
+                note: pm.note,
+                createdAt: pm.createdAt,
+              }
+            : null
         } catch {
           return null
         }

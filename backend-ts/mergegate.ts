@@ -453,6 +453,8 @@ export interface PendingMerge {
   createdAt: string
   decidedAt: string
   note: string
+  /** 验证门结构化报告（VerifyReport JSON）；旧记录为空字符串 */
+  report: string
 }
 
 export interface MergeDb {
@@ -477,12 +479,18 @@ CREATE TABLE IF NOT EXISTS pending_merges (
   workspace TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
   decided_at TEXT NOT NULL DEFAULT '',
-  note TEXT NOT NULL DEFAULT ''
+  note TEXT NOT NULL DEFAULT '',
+  report TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_pm_gid ON pending_merges(gid, created_at);
 `
 
+const ensuredMergeDbs = new WeakSet<object>()
+
 export function ensureMergeTables(db: MergeDb): void {
+  // thread 每次轮询都会查 pending merges；建表/补列只做一次即可，避免每 2 秒
+  // 对同一个连接跑一遍 CREATE + 两个必然失败的 ALTER。
+  if (ensuredMergeDbs.has(db as object)) return
   try {
     db.exec(MERGE_SQL)
     // 老库（先有表、后加的列）：逐列补，失败当"已存在"
@@ -491,6 +499,12 @@ export function ensureMergeTables(db: MergeDb): void {
     } catch {
       /* 列已存在 */
     }
+    try {
+      db.exec("ALTER TABLE pending_merges ADD COLUMN report TEXT NOT NULL DEFAULT ''")
+    } catch {
+      /* 列已存在 */
+    }
+    ensuredMergeDbs.add(db as object)
   } catch (e) {
     console.warn('[merge] 建表失败：', String(e))
   }
@@ -512,6 +526,8 @@ export function savePendingMerge(
     stageDir: string
     workspace: string
     note?: string
+    /** 结构化验证报告（直接存 JSON；不传则空） */
+    report?: unknown
   },
 ): PendingMerge {
   ensureMergeTables(db)
@@ -520,6 +536,12 @@ export function savePendingMerge(
     typeof rec.baseline === 'string'
       ? rec.baseline
       : JSON.stringify(Object.fromEntries((rec.baseline ?? new Map()).entries()))
+  const reportJson =
+    rec.report === undefined || rec.report === null || rec.report === ''
+      ? ''
+      : typeof rec.report === 'string'
+        ? rec.report
+        : JSON.stringify(rec.report)
   const full: PendingMerge = {
     id,
     gid: rec.gid,
@@ -533,11 +555,12 @@ export function savePendingMerge(
     createdAt: nowIso(),
     decidedAt: '',
     note: String(rec.note ?? '').slice(0, 1000),
+    report: reportJson.slice(0, 200_000),
   }
   db.prepare(
     `INSERT INTO pending_merges
-       (id,gid,run_id,status,summary,diff,baseline,stage_dir,workspace,created_at,decided_at,note)
-     VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,'',?11)`,
+       (id,gid,run_id,status,summary,diff,baseline,stage_dir,workspace,created_at,decided_at,note,report)
+     VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,'',?11,?12)`,
   ).run(
     full.id,
     full.gid,
@@ -550,6 +573,7 @@ export function savePendingMerge(
     full.workspace,
     full.createdAt,
     full.note,
+    full.report,
   )
   return full
 }
@@ -569,7 +593,42 @@ function rowToPending(r: Record<string, unknown> | undefined): PendingMerge | nu
     createdAt: String(r.created_at ?? ''),
     decidedAt: String(r.decided_at ?? ''),
     note: String(r.note ?? ''),
+    report: String(r.report ?? ''),
   }
+}
+
+/** 更新一条待合并记录的验证结果/状态（重跑验证、旧记录补报告都用它） */
+export function updatePendingMerge(
+  db: MergeDb,
+  id: string,
+  patch: { status?: PendingMerge['status']; note?: string; report?: unknown },
+): boolean {
+  if (!id) return false
+  ensureMergeTables(db)
+  const sets: string[] = []
+  const args: unknown[] = []
+  if (patch.status) {
+    sets.push('status = ?')
+    args.push(patch.status)
+  }
+  if (patch.note !== undefined) {
+    sets.push('note = ?')
+    args.push(String(patch.note).slice(0, 1000))
+  }
+  if (patch.report !== undefined) {
+    const reportJson =
+      patch.report === null || patch.report === ''
+        ? ''
+        : typeof patch.report === 'string'
+          ? patch.report
+          : JSON.stringify(patch.report)
+    sets.push('report = ?')
+    args.push(String(reportJson).slice(0, 200_000))
+  }
+  if (!sets.length) return false
+  args.push(id)
+  const r = db.prepare(`UPDATE pending_merges SET ${sets.join(', ')} WHERE id = ?`).run(...args)
+  return Number(r.changes ?? 0) > 0
 }
 
 /** 最近一条"待确认"的合并（一个会话同时只该有一条） */
