@@ -535,7 +535,16 @@ function stepText(st) {
 function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows, pair, onPair, ledger }) {
   const filter = pair;
   const [openName, setOpenName] = useState("");
-  // 任务结论：工单 id → 账本里的 output（交互流水的"结果"列）
+  // 悬停联动：鼠标停在成员上 → 高亮他的交接；停在交接上 → 点亮两端的人
+  const [hoverName, setHoverName] = useState("");
+  const [hoverFlow, setHoverFlow] = useState(null);
+  const focus = new Set();
+  if (hoverName) focus.add(hoverName);
+  if (hoverFlow) {
+    if (hoverFlow.from) focus.add(hoverFlow.from);
+    if (hoverFlow.to) focus.add(hoverFlow.to);
+  }
+  const hasFocus = focus.size > 0;  // 任务结论：工单 id → 账本里的 output（交互流水的"结果"列）
   const outOf = useMemo(() => {
     const m = new Map();
     for (const t of ledger?.tasks || []) if (t.ticketId) m.set(t.ticketId, String(t.output || ""));
@@ -549,6 +558,7 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
     }
     return m;
   }, [steps]);
+  const runningCount = lanes.filter((n) => liveOf.get(n)).length;
 
   // 交互流水：谁把哪张工单交给了谁（created_by → assignee），按时间倒序
   const list = useMemo(() => {
@@ -596,7 +606,14 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
       <div className="mb-split">
         {/* 左：成员一行一个 —— 谁在干什么、手上几张活 */}
         <div className="mb-members">
-          {lanes.map((name) => {
+          <div className="mb-mhead">
+            <span className="mb-mhead-title">成员 <b>{lanes.length}</b></span>
+            <span className={"mb-mhead-state" + (runningCount ? " live" : "")}>
+              <i aria-hidden="true" />
+              {runningCount ? `${runningCount} 人在执行` : "全部待命"}
+            </span>
+          </div>
+          {lanes.map((name, mi) => {
             const info = (members || []).find((m) => m.name === name) || {};
             const cards = cardsByName.get(name) || [];
             const st = boardStat(cards);
@@ -617,10 +634,18 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
             const recentTxt = recent ? stepText(recent) : null;
             return (
               <div
-                className={"mb-mrow" + (cards.length ? "" : " idle") + (openName === name ? " open" : "")}
+                className={
+                  "mb-mrow" +
+                  (cards.length ? "" : " idle") +
+                  (openName === name ? " open" : "") +
+                  (hasFocus ? (focus.has(name) ? " lit" : " dim") : "")
+                }
                 key={name}
                 role="button"
                 tabIndex={0}
+                style={{ animationDelay: `${Math.min(mi, 5) * 45}ms` }}
+                onMouseEnter={() => setHoverName(name)}
+                onMouseLeave={() => setHoverName("")}
                 onClick={() => setOpenName(openName === name ? "" : name)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") setOpenName(openName === name ? "" : name);
@@ -637,6 +662,11 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
                       {cards.length}<span className="mb-munit">件</span>
                       {rounds > cards.length ? <i className="mb-mround">×{rounds}</i> : null}
                     </em>
+                    <span className={"mb-mchev" + (openName === name ? " open" : "")} aria-hidden="true">
+                      <svg viewBox="0 0 10 10" width="10" height="10">
+                        <path d="M3 1.5 6.5 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </span>
                   </div>
                   {showBar ? (
                     <div className="mb-mbar" aria-hidden="true">
@@ -700,6 +730,7 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
               </div>
             );
           })}
+          <div className="mb-mhint">悬停成员可聚焦他的交接 · 点击展开任务与最近动作</div>
         </div>
 
         {/* 右：交互流水 —— 谁把什么交给了谁，什么时候，现在什么状态 */}
@@ -714,7 +745,7 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
           </div>
           <div className="mb-flows-list">
             {list.length ? (
-              list.map((f) => {
+              list.map((f, fi) => {
                 // 结果里常带 ✅/⛔ 前缀：图标已经由状态点表达，正文只留文字
                 const raw = String(outOf.get(f.rep?.id || "") || "")
                   .replace(/\s+/g, " ")
@@ -724,8 +755,21 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
                 // 结果经常只是把标题复述一遍（成员回复"已完成：<任务名>"），
                 // 开头十几个字一样就不占一列了，右侧留给真正的新信息。
                 const redundant = Boolean(raw) && raw.slice(0, 12) === title.slice(0, 12);
+                const rel = hoverName
+                  ? f.from === hoverName || f.to === hoverName
+                  : hoverFlow
+                    ? hoverFlow.key === f.key
+                    : false;
                 return (
-                  <button className="mb-flow" key={f.key} onClick={() => f.rep && onOpen(f.rep)} title={f.title}>
+                  <button
+                    className={"mb-flow" + (hasFocus ? (rel ? " rel" : " dim") : "")}
+                    key={f.key}
+                    style={{ animationDelay: `${Math.min(fi, 8) * 32}ms` }}
+                    onMouseEnter={() => setHoverFlow(f)}
+                    onMouseLeave={() => setHoverFlow(null)}
+                    onClick={() => f.rep && onOpen(f.rep)}
+                    title={f.title}
+                  >
                     <span className="mb-flow-top">
                       <span className="mb-flow-time">{f.time || "--:--"}</span>
                       <span className="mb-flow-hop">
@@ -752,7 +796,13 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
               })
             ) : (
               <div className="mb-flows-empty">
-                还没有交接记录。负责人派活之后，每一条"谁交给谁、做的什么、什么状态"都会出现在这里。
+                <div className="mb-empty-anim" aria-hidden="true">
+                  <span className="mb-node a" />
+                  <span className="mb-beam"><i /></span>
+                  <span className="mb-node b" />
+                </div>
+                <b>还没有交接记录</b>
+                <span>负责人派活之后，这里会一条条长出“谁交给谁、做了什么、什么状态”。</span>
               </div>
             )}
           </div>
@@ -1287,6 +1337,18 @@ function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRef
     { k: "dag", label: "任务图", n: folded.groups.length },
   ];
 
+  // 页签滑块：按真实宽度量，不强行三等分（"看板/动态/任务图"宽度本来就不一样）
+  const tabRefs = useRef({});
+  const [tabInk, setTabInk] = useState(null);
+  useLayoutEffect(() => {
+    const el = tabRefs.current[tab];
+    if (!el) return;
+    const measure = () => setTabInk({ left: el.offsetLeft, width: el.offsetWidth });
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [tab, stat.total, handoffs.length, toolSteps.length, folded.groups.length]);
+
   return (
     <div className="flow-full">
       <header className="fb-head">
@@ -1353,9 +1415,19 @@ function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRef
       </header>
 
       <nav className="fb-tabs" role="tablist" aria-label="工作流程视图">
+        {tabInk ? (
+          <span
+            className="fb-tab-ink"
+            aria-hidden="true"
+            style={{ left: tabInk.left, width: tabInk.width }}
+          />
+        ) : null}
         {TABS.map((t) => (
           <button
             key={t.k}
+            ref={(el) => {
+              tabRefs.current[t.k] = el;
+            }}
             role="tab"
             aria-selected={tab === t.k}
             className={"fb-tab" + (tab === t.k ? " on" : "")}

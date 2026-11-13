@@ -19502,3 +19502,286 @@ body[data-ds-dark-theme] .pick-tag-input {
   border-color: rgba(255, 255, 255, .12);
   color: #e6eaf2;
 }
+/* ============================================================================
+   BOARD-MOTION-V3 (2026-11-14 用户要求「要有交互动画」)
+   看板的三层动效：
+     1) 页签：白色滑块跟着当前页签走（不是每帧硬切背景）
+     2) 成员卡：入场错峰；悬停浮起；悬停谁，右侧只亮他的交接
+     3) 交互流水：逐条滑入；悬停一条，左侧点亮两端的人；空态有呼吸的交接动画
+   ========================================================================== */
+.pane-board .fb-tabs {
+  position: relative;
+  display: inline-flex !important;
+  align-self: flex-start !important;
+  width: auto !important;
+}
+.pane-board .fb-tab-ink {
+  position: absolute;
+  z-index: 0;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .08), 0 0 0 1px rgba(15, 23, 42, .04);
+  transition: left 280ms cubic-bezier(.22, 1, .36, 1), width 280ms cubic-bezier(.22, 1, .36, 1);
+  pointer-events: none;
+}
+.pane-board .fb-tab {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  background: transparent !important;
+  box-shadow: none !important;
+  transition: color 180ms ease;
+}
+.pane-board .fb-tab.on {
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #0f172a !important;
+}
+.pane-board .fb-tab i {
+  transition: transform 220ms cubic-bezier(.22, 1, .36, 1), background 180ms ease, color 180ms ease;
+}
+.pane-board .fb-tab.on i { transform: scale(1.04); }
+
+/* 页签内容切换：轻轻上浮 */
+.pane-board .fb-body > * { animation: fbPaneIn 220ms cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes fbPaneIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 成员卡入场 + 悬停 */
+.pane-board .mb-mrow {
+  animation: mbCardIn 380ms cubic-bezier(.22, 1, .36, 1) backwards;
+  transition: border-color 180ms ease, box-shadow 180ms ease, opacity 180ms ease,
+              transform 220ms cubic-bezier(.22, 1, .36, 1), background 180ms ease !important;
+  will-change: transform;
+}
+@keyframes mbCardIn {
+  from { opacity: 0; transform: translateY(9px) scale(.99); }
+}
+.pane-board .mb-mrow:hover {
+  transform: translateY(-2px) !important;
+}
+.pane-board .mb-mrow.lit {
+  border-color: rgba(47, 107, 255, .30) !important;
+  background: linear-gradient(180deg, #fbfdff, #f6f9ff) !important;
+  box-shadow: 0 10px 24px -20px rgba(47, 107, 255, .55), 0 0 0 3px rgba(47, 107, 255, .05) !important;
+}
+.pane-board .mb-mrow.dim { opacity: .42; }
+.pane-board .mb-mrow.idle.dim { opacity: .30; }
+.pane-board .mb-mrow .avatar {
+  transition: transform 220ms cubic-bezier(.22, 1, .36, 1), box-shadow 220ms ease;
+}
+.pane-board .mb-mrow:hover .avatar,
+.pane-board .mb-mrow.lit .avatar {
+  transform: scale(1.05);
+  box-shadow: 0 0 0 3px rgba(47, 107, 255, .10);
+}
+.pane-board .mb-mchev {
+  flex: none;
+  display: inline-flex;
+  color: #b6c2d4;
+  margin-left: 2px;
+  opacity: 0;
+  transition: transform 220ms ease, opacity 160ms ease, color 160ms ease;
+}
+.pane-board .mb-mrow:hover .mb-mchev,
+.pane-board .mb-mrow.open .mb-mchev { opacity: 1; }
+.pane-board .mb-mchev.open { transform: rotate(90deg); color: #2f6bff; }
+.pane-board .mb-mexp { animation: mbExp 220ms ease both; }
+@keyframes mbExp {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+
+/* 运行中的状态点：呼吸光环 */
+.pane-board .mb-mlive.s-run::before,
+.pane-board .mb-mlive.on::before {
+  animation: mbDotPulse 1.8s ease-out infinite;
+}
+@keyframes mbDotPulse {
+  0% { box-shadow: 0 0 0 0 rgba(47, 107, 255, .32); }
+  70% { box-shadow: 0 0 0 5px rgba(47, 107, 255, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(47, 107, 255, 0); }
+}
+
+/* 交互流水：逐条滑入 + 悬停联动 */
+.pane-board .mb-flow {
+  position: relative;
+  animation: mbFlowIn 300ms cubic-bezier(.22, 1, .36, 1) backwards;
+  transition: background 160ms ease, opacity 180ms ease, transform 180ms ease !important;
+}
+@keyframes mbFlowIn {
+  from { opacity: 0; transform: translateX(-7px); }
+}
+.pane-board .mb-flow:hover { transform: translateX(2px) !important; }
+.pane-board .mb-flow.rel {
+  background: #f3f7ff !important;
+}
+.pane-board .mb-flow.rel::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: #2f6bff;
+  animation: mbRail 240ms ease both;
+}
+@keyframes mbRail {
+  from { transform: scaleY(.3); opacity: 0; }
+}
+.pane-board .mb-flow.dim { opacity: .34; }
+
+/* 空态：一条"交接光"在两个人之间来回走 */
+.pane-board .mb-flows-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 260px;
+  padding: 34px 24px;
+  text-align: center;
+}
+.pane-board .mb-flows-empty b {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+}
+.pane-board .mb-flows-empty > span {
+  max-width: 300px;
+  font-size: 10.5px;
+  line-height: 1.8;
+  color: #9aa6b8;
+}
+.pane-board .mb-empty-anim {
+  position: relative;
+  width: 138px;
+  height: 34px;
+  margin-bottom: 4px;
+}
+.pane-board .mb-node {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1.5px solid #cbd5e1;
+  transform: translateY(-50%);
+}
+.pane-board .mb-node.a { left: 0; }
+.pane-board .mb-node.b { right: 0; border-color: rgba(47, 107, 255, .55); }
+.pane-board .mb-node.a::after,
+.pane-board .mb-node.b::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 1px solid rgba(47, 107, 255, .18);
+  animation: mbNodeRing 2.4s ease-out infinite;
+}
+.pane-board .mb-node.b::after { animation-delay: 1.2s; }
+@keyframes mbNodeRing {
+  0% { transform: scale(.6); opacity: .7; }
+  80%, 100% { transform: scale(1.35); opacity: 0; }
+}
+.pane-board .mb-beam {
+  position: absolute;
+  left: 17px;
+  right: 17px;
+  top: 50%;
+  height: 1px;
+  overflow: hidden;
+  background: #e6ecf5;
+  transform: translateY(-50%);
+}
+.pane-board .mb-beam i {
+  position: absolute;
+  top: -1px;
+  left: -42%;
+  width: 42%;
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, transparent, rgba(47, 107, 255, .85), transparent);
+  animation: mbBeam 2.2s cubic-bezier(.45, 0, .55, 1) infinite;
+}
+@keyframes mbBeam {
+  0% { left: -42%; }
+  60%, 100% { left: 108%; }
+}
+
+/* 深色 */
+body[data-ds-dark-theme] .pane-board .fb-tabs::before {
+  background: #2a3140;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 0 0 1px rgba(255, 255, 255, .06);
+}
+body[data-ds-dark-theme] .pane-board .mb-mrow.lit {
+  background: linear-gradient(180deg, #242a38, #202634) !important;
+  border-color: rgba(96, 140, 255, .4) !important;
+}
+body[data-ds-dark-theme] .pane-board .mb-flow.rel { background: rgba(47, 107, 255, .10) !important; }
+body[data-ds-dark-theme] .pane-board .mb-node { background: #1e222a; border-color: rgba(255, 255, 255, .18); }
+body[data-ds-dark-theme] .pane-board .mb-flows-empty b { color: #b6c2d4; }
+/* 成员列头 + 更紧凑的成员卡（把纵向空白收掉） */
+.pane-board .mb-members { gap: 8px !important; }
+.pane-board .mb-mhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 3px;
+}
+.pane-board .mb-mhead-title {
+  font-size: 9.5px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: #a3aebf;
+}
+.pane-board .mb-mhead-title b {
+  margin-left: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748b;
+}
+.pane-board .mb-mhead-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: #94a3b8;
+}
+.pane-board .mb-mhead-state i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #cbd5e1;
+}
+.pane-board .mb-mhead-state.live { color: #1d4ed8; }
+.pane-board .mb-mhead-state.live i {
+  background: #2f6bff;
+  animation: mbDotPulse 1.8s ease-out infinite;
+}
+.pane-board .mb-mrow {
+  padding: 9px 12px !important;
+  gap: 9px !important;
+  border-radius: 13px !important;
+}
+.pane-board .mb-mrow .avatar {
+  width: 30px !important;
+  height: 30px !important;
+  border-radius: 9px !important;
+  font-size: 12px !important;
+}
+.pane-board .mb-mtop b { font-size: 12.5px !important; }
+/* 空闲成员别整张卡淡成"禁用态"；只弱化状态点就够了 */
+.pane-board .mb-mrow.idle { opacity: .9 !important; }
+.pane-board .mb-mrow.idle.dim { opacity: .34 !important; }
+.pane-board .mb-mhint {
+  margin: 7px 4px 0;
+  font-size: 10px;
+  line-height: 1.65;
+  color: #a3aebf;
+}
