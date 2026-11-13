@@ -8299,6 +8299,7 @@ const handlers: Record<string, Handler> = {
       .prepare(
         `SELECT g.id AS id, COALESCE(g.name,'') AS name, COALESCE(g.kind,'group') AS kind,
                 COALESCE(g.workspace_path,'') AS ws,
+                COALESCE(NULLIF((SELECT MAX(updated_at) FROM work_runs WHERE gid = g.id), ''), g.created_at) AS last_at,
                 (SELECT COUNT(*) FROM group_agents ga WHERE ga.group_id = g.id) AS members,
                 COALESCE(g.mode,'Parallel') AS mode, COALESCE(g.avatar,'') AS avatar,
                 (SELECT COUNT(*) FROM group_agents ga2 WHERE ga2.group_id=g.id AND COALESCE(ga2.role,'')<>'') AS identity_count,
@@ -8344,6 +8345,7 @@ const handlers: Record<string, Handler> = {
         kind: isWork ? 'work' : kind,
         members: Number(r.members ?? 0),
         ws,
+        lastAt: String(r.last_at ?? ''),
         mode: r.mode ?? 'Parallel',
         avatar: r.avatar ?? '',
         hasIdentity: identityCount > 0,

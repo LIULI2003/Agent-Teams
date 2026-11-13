@@ -7562,6 +7562,7 @@ function App() {
   });
   const wsSeq = useRef(1);
   const [openWs, setOpenWs] = useState(null); // 当前展开的工作区卡片 id
+  const [wsShowAll, setWsShowAll] = useState(() => new Set()); // 这些工作区展开"其余会话"
   const [newTeamFor, setNewTeamFor] = useState(null);   // 正在为哪个工作区新建团队
   useEffect(() => {
     localStorage.setItem("at.wsExtra", JSON.stringify(wsExtra));
@@ -8587,30 +8588,98 @@ function App() {
                 const teams = workChats.filter((g) => g.kind === "work" && wsIdOf(g) === w.id);
                 const open = openWs === w.id;
                 const on = curWs?.id === w.id;
+                const showAll = wsShowAll.has(w.id);
+                const shown = showAll ? teams : teams.slice(0, 5);
+                const rest = teams.length - shown.length;
                 return (
                   <div key={w.id} className={"ws-card" + (open ? " open" : "") + (on ? " on" : "")}>
-                    <button
+                    <div
                       className="ws-card-head"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => setOpenWs(open ? null : w.id)}
-                      title={w.path || w.name}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setOpenWs(open ? null : w.id);
+                        }
+                      }}
                       aria-expanded={open}
+                      title={w.path || w.name}
                     >
-                      <svg className={"ws-caret" + (open ? " open" : "")} width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+                      <svg className={"ws-caret" + (open ? " open" : "")} width="11" height="11" viewBox="0 0 10 10" aria-hidden="true">
                         <path d="M3 1.5 6.5 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
-                      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+                      <svg className="ws-folder" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
                         <path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.6 3.9a1 1 0 0 0-.8-.4H2.5a1 1 0 0 0-1 1z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
                       </svg>
                       <span className="ws-card-name">{w.name}</span>
-                      <span className="ws-card-count">{teams.length} 项</span>
-                    </button>
+                      <span className="ws-acts">
+                        <button
+                          className="ws-act"
+                          title="添加团队"
+                          aria-label="添加团队"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            pickGroup(w);
+                          }}
+                        >
+                          <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+                            <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.25" />
+                            <path d="M8 5.2v5.6M5.2 8h5.6" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+                          </svg>
+                        </button>
+                        <button
+                          className="ws-act"
+                          title="更多 / 移除工作区"
+                          aria-label="更多"
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            const p = String(w.path || "").toLowerCase();
+                            const bound = workChats.filter(
+                              (g) => (g.members || 0) > 0 && String(g.ws || "").toLowerCase() === p,
+                            );
+                            if (
+                              !(await appConfirm(
+                                `把工作区「${w.name}」从列表里移除？\n\n` +
+                                  `它下面的 ${bound.length} 个团队会保留（只是解绑），之后还能重新加回来；\n` +
+                                  `但团队的聊天记录、工单、看板、运行账本、记忆和项目数据都会被清空。\n` +
+                                  `磁盘上的文件夹不会被删除。`,
+                              ))
+                            )
+                              return;
+                            const r = await ask("deleteWorkspace", { workspacePath: w.path });
+                            if (r?.data?.ok) {
+                              setWsHidden((list) => [...new Set([...list, p])]);
+                              setWsExtra((list) =>
+                                list.filter((x) => String(x.path || "").toLowerCase() !== p),
+                              );
+                              if (openWs === w.id) setOpenWs(null);
+                              const curGid = String(sidebar?.current || listSel || "");
+                              if (bound.some((g) => g.id === curGid)) {
+                                setThread(null);
+                                setListSel(null);
+                                setStagePane(null);
+                                await ask("select", { groupId: "" }).catch(() => {});
+                              }
+                              await pull();
+                            }
+                          }}
+                        >
+                          <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+                            <circle cx="3.5" cy="8" r="1.1" fill="currentColor" />
+                            <circle cx="8" cy="8" r="1.1" fill="currentColor" />
+                            <circle cx="12.5" cy="8" r="1.1" fill="currentColor" />
+                          </svg>
+                        </button>
+                      </span>
+                    </div>
                     <div className="ws-card-kids">
                       <div className="ws-card-clip">
                         <div className="ws-card-inner">
-                          {w.path ? <div className="ws-card-path" title={w.path}>{w.path}</div> : null}
                           {teams.length ? (
                             <div className="ws-card-sessions">
-                              {teams.map((g) => (
+                              {shown.map((g) => (
                                 <button
                                   key={g.id}
                                   className={"ws-side-team" + (sidebar?.current === g.id ? " on" : "")}
@@ -8621,70 +8690,35 @@ function App() {
                                     switchTab("home");
                                   }}
                                 >
-                                  <i className="ws-side-dot" aria-hidden="true" />
+                                  <i
+                                    className={
+                                      "ws-side-dot" +
+                                      (sidebar?.current === g.id && thread?.busy ? " live" : "")
+                                    }
+                                    aria-hidden="true"
+                                  />
                                   <span>{g.name}</span>
-                                  {(g.avatars || []).length ? (
-                                    <span className="ws-team-avas">
-                                      {(g.avatars || []).slice(0, 4).map((m, i) => (
-                                        <span className="ws-team-ava" key={(m.name || "") + i} title={m.name}>
-                                          <Avatar name={m.name} src={m.avatar} />
-                                        </span>
-                                      ))}
-                                    </span>
-                                  ) : null}
+                                  <em>{relTime(g.lastAt)}</em>
                                 </button>
                               ))}
+                              {rest > 0 ? (
+                                <button
+                                  className="ws-more"
+                                  onClick={() => {
+                                    setWsShowAll((prev) => {
+                                      const next = new Set(prev);
+                                      next.add(w.id);
+                                      return next;
+                                    });
+                                  }}
+                                >
+                                  展开其余 {rest} 个团队
+                                </button>
+                              ) : null}
                             </div>
                           ) : (
-                            <div className="ws-empty">
-                              <span>这个工作区还没有团队</span>
-                            </div>
+                            <div className="ws-row-empty">这个工作区还没有团队</div>
                           )}
-                          <div className="ws-card-acts">
-                            <button className="ws-pick sm" onClick={() => pickGroup(w)} title="把已有的团队加入这个工作区">
-                              添加团队
-                            </button>
-                            <button
-                              className="ws-pick sm del"
-                              title="把工作区从列表里移除（团队与磁盘文件都保留）"
-                              onClick={async () => {
-                                const p = String(w.path || "").toLowerCase();
-                                const teams = workChats.filter(
-                                  (g) => (g.members || 0) > 0 && String(g.ws || "").toLowerCase() === p,
-                                );
-                                if (
-                                  !(await appConfirm(
-                                    `把工作区「${w.name}」从列表里移除？\n\n` +
-                                      `它下面的 ${teams.length} 个团队会保留（只是解绑），之后还能重新加回来；\n` +
-                                      `但团队的聊天记录、工单、看板、运行账本、记忆和项目数据都会被清空。\n` +
-                                      `磁盘上的文件夹不会被删除。`,
-                                  ))
-                                )
-                                  return;
-                                const r = await ask("deleteWorkspace", { workspacePath: w.path });
-                                if (r?.data?.ok) {
-                                  setWsHidden((list) => [...new Set([...list, p])]);
-                                  setWsExtra((list) =>
-                                    list.filter((x) => String(x.path || "").toLowerCase() !== p),
-                                  );
-                                  if (openWs === w.id) setOpenWs(null);
-                                  // ★ 删的就是当前面板所在的工作区：把面板一起收掉。
-                                  //   团队只是解绑、数据保留，但"右栏还挂着刚才那个看板"
-                                  //   会让人以为没删干净（2026-11-14 用户反馈）。
-                                  const curGid = String(sidebar?.current || listSel || "");
-                                  if (teams.some((g) => g.id === curGid)) {
-                                    setThread(null);
-                                    setListSel(null);
-                                    setStagePane(null);
-                                    await ask("select", { groupId: "" }).catch(() => {});
-                                  }
-                                  await pull();
-                                }
-                              }}
-                            >
-                              删除
-                            </button>
-                          </div>
                         </div>
                       </div>
                     </div>

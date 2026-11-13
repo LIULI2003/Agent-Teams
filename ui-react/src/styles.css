@@ -19287,3 +19287,161 @@ body[data-ds-dark-theme] .pane-board .mb-mtop em { background: rgba(255, 255, 25
 body[data-ds-dark-theme] .pane-board .mb-flow-title,
 body[data-ds-dark-theme] .pane-board .mb-flow-result { color: #9aa6b8 !important; }
 
+/* ============================================================================
+   WS-LIST-V2 (2026-11-14 用户要求)
+   工作区从"一张张卡片"改成参考图的扁平列表：
+     · 工作区 = 一行（箭头 + 文件夹 + 名字），操作按钮悬停才出现
+     · 展开后是团队/会话行：状态点 + 名字 + 相对时间
+     · 展开的工作区整组浅灰底，当前会话浅灰胶囊
+   ========================================================================== */
+.ws-cards {
+  gap: 0 !important;
+  margin: 0 !important;
+  padding: 0 4px;
+}
+.ws-card {
+  border: 0 !important;
+  border-radius: 10px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: hidden;
+  transition: background 150ms ease;
+}
+.ws-card.open,
+.ws-card.on:not(.open) { background: #f6f8fb !important; }
+.ws-card-head {
+  position: relative;
+  height: 42px !important;
+  padding: 0 8px !important;
+  gap: 8px !important;
+  border-radius: 9px !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  color: #1e293b !important;
+}
+.ws-card-head:hover { background: rgba(15, 23, 42, .045) !important; }
+.ws-caret {
+  width: 11px;
+  height: 11px;
+  color: #94a3b8 !important;
+  transition: transform 220ms ease;
+}
+.ws-caret.open { transform: rotate(90deg); }
+.ws-folder { flex: none; color: #64748b !important; }
+.ws-card-name { flex: 1 1 auto; min-width: 0; }
+.ws-card-count { display: none !important; }
+
+/* 悬停操作：⋯ / ⊕，平时不占名字宽度，悬停时浮在右侧 */
+.ws-acts {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 2px;
+  padding-left: 10px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), #fff 28%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+.ws-card-head:hover .ws-acts,
+.ws-card.open .ws-acts {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.ws-card.open .ws-acts { background: linear-gradient(90deg, rgba(246, 248, 251, 0), #f6f8fb 28%); }
+.ws-card-head:hover .ws-acts { background: linear-gradient(90deg, rgba(244, 246, 250, 0), #f4f6fa 28%); }
+.ws-act {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 0;
+}
+.ws-act:hover { background: rgba(15, 23, 42, .07); color: #0f172a; }
+
+/* 展开区：缩进 + 紧凑行 */
+.ws-card-inner {
+  padding: 0 0 6px 26px !important;
+  gap: 2px !important;
+}
+.ws-card-sessions { gap: 1px !important; }
+.ws-side-team {
+  height: 36px !important;
+  padding: 0 8px !important;
+  gap: 8px !important;
+  border-radius: 8px !important;
+  font-size: 12.5px !important;
+  color: #475569 !important;
+}
+.ws-side-team:hover { background: rgba(15, 23, 42, .045) !important; color: #0f172a !important; }
+.ws-side-team.on {
+  background: #eef2f7 !important;
+  color: #0f172a !important;
+  font-weight: 500 !important;
+}
+.ws-side-team span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-side-team em {
+  flex: none;
+  padding: 0 !important;
+  background: transparent !important;
+  color: #9aa6b8 !important;
+  font-size: 10.5px !important;
+  font-weight: 400 !important;
+  line-height: 1 !important;
+}
+.ws-side-dot {
+  width: 6px !important;
+  height: 6px !important;
+  border-radius: 50% !important;
+  background: #cbd5e1 !important;
+  flex: none;
+}
+.ws-side-dot.live {
+  background: #2f6bff !important;
+  animation: atBoardPulse 1.8s ease-out infinite;
+}
+.ws-more {
+  align-self: flex-start;
+  height: 28px;
+  padding: 0 8px;
+  margin-left: 0;
+  border: 0;
+  background: transparent;
+  color: #9aa6b8;
+  font-size: 11.5px;
+  cursor: pointer;
+  border-radius: 7px;
+}
+.ws-more:hover { color: #2f6bff; background: rgba(47, 107, 255, .06); }
+.ws-row-empty {
+  padding: 6px 8px 8px;
+  font-size: 11.5px;
+  color: #9aa6b8;
+}
+
+/* 深色 */
+body[data-ds-dark-theme] .ws-card.open,
+body[data-ds-dark-theme] .ws-card.on:not(.open) { background: rgba(255, 255, 255, .04) !important; }
+body[data-ds-dark-theme] .ws-card-head { color: #e6eaf2 !important; }
+body[data-ds-dark-theme] .ws-card-head:hover { background: rgba(255, 255, 255, .06) !important; }
+body[data-ds-dark-theme] .ws-acts { background: linear-gradient(90deg, rgba(30, 34, 42, 0), #1e222a 28%); }
+body[data-ds-dark-theme] .ws-card.open .ws-acts { background: linear-gradient(90deg, rgba(38, 42, 50, 0), #262a32 28%); }
+body[data-ds-dark-theme] .ws-card-head:hover .ws-acts { background: linear-gradient(90deg, rgba(44, 48, 56, 0), #2c3038 28%); }
+body[data-ds-dark-theme] .ws-side-team { color: #9aa6b8 !important; }
+body[data-ds-dark-theme] .ws-side-team.on { background: rgba(255, 255, 255, .08) !important; color: #e6eaf2 !important; }
+body[data-ds-dark-theme] .ws-side-dot { background: rgba(255, 255, 255, .25) !important; }
+body[data-ds-dark-theme] .ws-act { color: #8b95a5; }
+body[data-ds-dark-theme] .ws-act:hover { background: rgba(255, 255, 255, .08); color: #e6eaf2; }
+
+
