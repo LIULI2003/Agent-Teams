@@ -7782,6 +7782,43 @@ function App() {
     ask("select", { groupId: last.id }).then(() => pull());
   }, [sidebar, pull]);
 
+  // ★ 关掉原生 title 提示框（2026-11-14 用户要求）
+  //   卡片/按钮上大量 title= 原本是为了说明和无障碍，但桌面端悬停会弹原生小黄框，
+  //   很干扰。这里统一把 title 挪到 data-title：
+  //     · 纯图标按钮补 aria-label，屏幕阅读器仍然知道它是什么；
+  //     · MutationObserver 兜住后续渲染出来的节点（React 重新渲染会再写 title）。
+  useEffect(() => {
+    const absorb = (el) => {
+      if (!el || el.nodeType !== 1) return;
+      const t = el.getAttribute && el.getAttribute("title");
+      if (!t) return;
+      if (!el.getAttribute("aria-label") && !String(el.textContent || "").trim()) {
+        el.setAttribute("aria-label", t);
+      }
+      el.setAttribute("data-title", t);
+      el.removeAttribute("title");
+    };
+    const scan = (root) => {
+      if (!root || (root.nodeType !== 1 && root.nodeType !== 9)) return;
+      if (root.nodeType === 1) absorb(root);
+      root.querySelectorAll?.("[title]").forEach(absorb);
+    };
+    scan(document);
+    const mo = new MutationObserver((muts) => {
+      for (const m of muts) {
+        if (m.type === "attributes" && m.attributeName === "title") absorb(m.target);
+        else if (m.type === "childList") m.addedNodes.forEach((n) => scan(n));
+      }
+    });
+    mo.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["title"],
+    });
+    return () => mo.disconnect();
+  }, []);
+
   // 点 AI 行：打开它已有的单聊，没有就用这个 AI 建一个（成员的 name 匹配）
   const openDirect = useCallback(
     async (agent) => {
