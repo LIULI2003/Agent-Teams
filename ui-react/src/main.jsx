@@ -8347,15 +8347,6 @@ function App() {
           <div className={"fc-row" + (menuOpen ? " open" : "")}>
             <div className="fc-clip">
               <div className="fc-in">
-                <button className="send ghost" onClick={() => setShowGroup(true)}>
-                  {/* 会话设置：三道滑杆 */}
-                  <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="M2.2 4.4h11.6M2.2 8h11.6M2.2 11.6h11.6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                    <circle cx="6.2" cy="4.4" r="1.7" fill="currentColor" />
-                    <circle cx="10.2" cy="8" r="1.7" fill="currentColor" />
-                    <circle cx="5.4" cy="11.6" r="1.7" fill="currentColor" />
-                  </svg>会话设置
-                </button>
                 <button
                   className={"send ghost" + (stagePane === "files" ? " on" : "")}
                   onClick={() => setStagePane(stagePane === "files" ? null : "files")}
