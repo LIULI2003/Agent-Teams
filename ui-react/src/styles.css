@@ -19785,3 +19785,237 @@ body[data-ds-dark-theme] .pane-board .mb-flows-empty b { color: #b6c2d4; }
   line-height: 1.65;
   color: #a3aebf;
 }
+/* ============================================================================
+   WORKFLOW-MERGE-UI (2026-11-14)
+   工作流程里直接处理"待合并"：摘要 + 逐文件 diff + 合并/丢弃。
+   以前只有聊天命令（"合并/丢弃本轮"），面板上看不到这轮改动，容易漏。
+   ========================================================================== */
+.fb-merge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 16px 8px;
+  padding: 7px 9px;
+  border: 1px solid rgba(47, 107, 255, .18);
+  border-radius: 10px;
+  background: linear-gradient(180deg, #f8fbff, #f4f8ff);
+}
+.fb-merge-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.fb-merge-main b { font-size: 11px; font-weight: 600; color: #1d4ed8; }
+.fb-merge-main span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9.5px;
+  color: #7b8798;
+}
+.fb-merge.blocked {
+  border-color: #fed7aa;
+  background: linear-gradient(180deg, #fffaf5, #fff7ed);
+}
+.fb-merge.blocked .fb-merge-main b { color: #9a3412; }
+.fb-merge-auto {
+  flex: none;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, .10);
+  color: #0b8a63;
+  font-size: 9px;
+  line-height: 18px;
+}
+.fb-merge-btn {
+  flex: none;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid #e2e8f2;
+  border-radius: 7px;
+  background: #fff;
+  color: #475569;
+  font-size: 10px;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.fb-merge-btn:hover { border-color: rgba(47, 107, 255, .35); color: #1d4ed8; background: #f6f9ff; }
+.fb-merge-btn.primary { background: #2f6bff; border-color: #2f6bff; color: #fff; }
+.fb-merge-btn.primary:hover { background: #245be0; border-color: #245be0; color: #fff; }
+.fb-merge-btn.danger { color: #b42318; }
+.fb-merge-btn.danger:hover { border-color: rgba(180, 35, 24, .35); color: #b42318; background: #fff7f6; }
+.fb-merge-msg {
+  margin: 0 16px 6px;
+  font-size: 10px;
+  color: #64748b;
+}
+
+/* 改动详情弹层 */
+.mrg-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: rgba(10, 16, 34, .32);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+.mrg-card {
+  width: min(680px, 92vw);
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 30px 80px -28px rgba(16, 24, 40, .55), 0 2px 8px rgba(16, 24, 40, .10);
+  animation: mrgIn 220ms cubic-bezier(.22, 1, .36, 1) both;
+}
+@keyframes mrgIn {
+  from { opacity: 0; transform: translateY(10px) scale(.985); }
+}
+.mrg-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 16px;
+  border-bottom: 1px solid #eef2f7;
+}
+.mrg-head b { flex: none; font-size: 13px; color: #0f172a; }
+.mrg-head span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; color: #8794a7; }
+.mrg-x {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+}
+.mrg-x:hover { background: #f1f5f9; color: #0f172a; }
+.mrg-meta {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 9px 16px;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 10.5px;
+  color: #64748b;
+}
+.mrg-meta .add { color: #0b8a63; }
+.mrg-meta .del { color: #b42318; }
+.mrg-meta .auto { margin-left: auto; color: #0b8a63; }
+.mrg-warn {
+  padding: 9px 16px;
+  border-bottom: 1px solid #fde8d7;
+  background: #fff8f1;
+  color: #9a3412;
+  font-size: 10.5px;
+  line-height: 1.6;
+}
+.mrg-files {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 10px 8px;
+}
+.mrg-file { border-bottom: 1px solid #f4f7fa; }
+.mrg-file:last-child { border-bottom: 0; }
+.mrg-file summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 6px;
+  list-style: none;
+  cursor: pointer;
+}
+.mrg-file summary::-webkit-details-marker { display: none; }
+.mrg-file summary:hover { background: #f8faff; border-radius: 7px; }
+.mrg-file summary b {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #334155;
+}
+.mrg-file summary em { flex: none; font-style: normal; font-size: 9.5px; color: #94a3b8; }
+.mrg-st {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 9px;
+  font-weight: 600;
+}
+.mrg-st.added { background: rgba(16, 185, 129, .10); color: #0b8a63; }
+.mrg-st.modified { background: rgba(47, 107, 255, .09); color: #1d4ed8; }
+.mrg-st.deleted { background: rgba(180, 35, 24, .08); color: #b42318; }
+.mrg-file pre {
+  margin: 2px 6px 10px;
+  padding: 9px 10px;
+  max-height: 180px;
+  overflow: auto;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #d7e1f0;
+  font-size: 9.5px;
+  line-height: 1.6;
+}
+.mrg-bin { margin: 4px 6px 10px; font-size: 10px; color: #94a3b8; }
+.mrg-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  padding: 11px 16px;
+  border-top: 1px solid #eef2f7;
+}
+.mrg-btn {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid #e2e8f2;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.mrg-btn:hover { border-color: rgba(47, 107, 255, .35); color: #1d4ed8; }
+.mrg-btn.primary { background: #2f6bff; border-color: #2f6bff; color: #fff; }
+.mrg-btn.primary:hover { background: #245be0; border-color: #245be0; color: #fff; }
+.mrg-btn.danger { color: #b42318; }
+.mrg-btn.danger:hover { border-color: rgba(180, 35, 24, .35); background: #fff7f6; color: #b42318; }
+
+/* 交互空态里的"去看动态" */
+.mb-empty-more {
+  margin-top: 8px;
+  height: 26px;
+  padding: 0 11px;
+  border: 1px solid rgba(47, 107, 255, .22);
+  border-radius: 8px;
+  background: #fff;
+  color: #2f6bff;
+  font-size: 10px;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+.mb-empty-more:hover { background: #f5f9ff; border-color: rgba(47, 107, 255, .4); }
+
+body[data-ds-dark-theme] .fb-merge {
+  background: linear-gradient(180deg, rgba(47, 107, 255, .10), rgba(47, 107, 255, .06));
+  border-color: rgba(96, 140, 255, .24);
+}
+body[data-ds-dark-theme] .fb-merge-btn { background: #242a38; border-color: rgba(255, 255, 255, .10); color: #c7cfdb; }
+body[data-ds-dark-theme] .mrg-card { background: #1e222a; }
+body[data-ds-dark-theme] .mrg-head { border-color: rgba(255, 255, 255, .08); }
+body[data-ds-dark-theme] .mrg-file summary b { color: #dbe4f0; }
+body[data-ds-dark-theme] .mrg-file { border-color: rgba(255, 255, 255, .06); }

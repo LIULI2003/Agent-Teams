@@ -532,7 +532,7 @@ function stepText(st) {
   return { act, target };
 }
 
-function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows, pair, onPair, ledger }) {
+function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows, pair, onPair, ledger, onTab }) {
   const filter = pair;
   const [openName, setOpenName] = useState("");
   // 悬停联动：鼠标停在成员上 → 高亮他的交接；停在交接上 → 点亮两端的人
@@ -568,6 +568,7 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
     });
     return rows.slice(0, 40);
   }, [flows, filter]);
+  const flowTotal = (flows || []).length;
 
   return (
     <div className="mb-wrap">
@@ -739,7 +740,9 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
             <b>交互</b>
             <span>
               {filter ? `${filter.from} → ${filter.to}` : "全部成员的交接记录"}
-              {` · ${list.length} 条`}
+              {` · ${
+                flowTotal > list.length ? `最近 ${list.length} / ${flowTotal}` : flowTotal
+              } 条`}
             </span>
             {filter ? <button onClick={() => onPair(null)}>清除筛选</button> : null}
           </div>
@@ -803,6 +806,11 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
                 </div>
                 <b>还没有交接记录</b>
                 <span>负责人派活之后，这里会一条条长出“谁交给谁、做了什么、什么状态”。</span>
+                {(steps || []).length ? (
+                  <button className="mb-empty-more" onClick={() => onTab?.("feed")}>
+                    先看动态里的 {(steps || []).length} 条工具 / 代码动作
+                  </button>
+                ) : null}
               </div>
             )}
           </div>
@@ -896,9 +904,14 @@ function FeedTab({ handoffs, toolSteps, codeSteps }) {
   const [kind, setKind] = useState("all");
   const items = useMemo(() => {
     const rows = [];
+    const codeSet = new Set(codeSteps || []);
     handoffs.forEach((x) => rows.push({ k: "handoff", t: x.time || "", ...x }));
-    toolSteps.forEach((x) => rows.push({ k: "tool", t: String(x.ts || ""), ...x }));
-    codeSteps.forEach((x) => rows.push({ k: "code", t: String(x.ts || ""), ...x }));
+    // codeSteps 是 toolSteps 的子集：先排除掉，否则同一笔写文件会同时以
+    // 「工具」和「代码」出现两次，列表比页签计数多出一倍。
+    (toolSteps || []).filter((x) => !codeSet.has(x)).forEach((x) =>
+      rows.push({ k: "tool", t: String(x.ts || ""), ...x }),
+    );
+    (codeSteps || []).forEach((x) => rows.push({ k: "code", t: String(x.ts || ""), ...x }));
     rows.sort((a, b) => String(b.t).localeCompare(String(a.t)));
     return rows;
   }, [handoffs, toolSteps, codeSteps]);
@@ -1125,7 +1138,7 @@ function TaskGraph({ groups: allGroups, onOpen, pair }) {
     </div>
   );
 }
-function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRefresh, onClose, auto, onOpenAuto, ledger }) {
+function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, onRefresh, onClose, auto, onOpenAuto, ledger }) {
   // 协作链筛选（成员看板 + 任务图共用）
   const [pair, setPair] = useState(null);
   const list = members || [];
@@ -1191,8 +1204,35 @@ function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRef
         rep: null,
       });
     }
+    // 消息里的 @队友 也算一次交接（否则看板"交互"比"动态"少一截）
+    const names = (members || []).map((m) => m.name).filter(Boolean).sort((a, b) => b.length - a.length);
+    let mseq = 0;
+    for (const msg of msgs || []) {
+      const from = String(msg.author || "");
+      const text = String(msg.text || "");
+      for (let i = 0; i < text.length; i++) {
+        if (text[i] !== "@" && text[i] !== "＠") continue;
+        const rest = text.slice(i + 1, i + 25).replace(/^\s+/, "");
+        const hit = names.find((n) => rest.startsWith(n));
+        if (!hit || hit === from) continue;
+        const raw = String(msg.time || "");
+        const tm = /(\d{2}):(\d{2})/.exec(raw);
+        rows.push({
+          key: "m" + mseq++,
+          no: 1e9 - mseq,
+          from,
+          to: hit,
+          title: text.slice(0, 120),
+          cls: "run",
+          text: "提及",
+          time: tm ? tm[1] + ":" + tm[2] : "",
+          rep: null,
+        });
+        i += hit.length;
+      }
+    }
     return rows.sort((a, b) => b.no - a.no);
-  }, [tickets, steps]);
+  }, [tickets, steps, members, msgs]);
 
   const bugs = useMemo(
     () => (tickets || []).filter((t) => String(t.kind) === "bug" && !["closed", "rejected"].includes(String(t.status))),
@@ -1330,6 +1370,59 @@ function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRef
 
   const [tab, setTab] = useState("board");
   const [openT, setOpenT] = useState(null);
+  const [mergeInfo, setMergeInfo] = useState(null);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [mergeMsg, setMergeMsg] = useState("");
+
+  const loadMerge = useCallback(async () => {
+    if (!gid) return;
+    try {
+      const r = await ask("mergeList", { groupId: gid });
+      if (r?.data) setMergeInfo(r.data);
+    } catch {
+      /* 没有待合并 / 不是工作团队：不打扰 */
+    }
+  }, [gid]);
+  useEffect(() => {
+    loadMerge();
+  }, [loadMerge, busy, (tickets || []).length]);
+  useEffect(() => {
+    if (!mergeMsg) return;
+    const t = setTimeout(() => setMergeMsg(""), 4200);
+    return () => clearTimeout(t);
+  }, [mergeMsg]);
+
+  const pendingMerge = mergeInfo?.pending || null;
+  const mergeBlocked = pendingMerge?.status === "blocked";
+  const mergeDiff = useMemo(() => {
+    if (!pendingMerge?.diff) return null;
+    try {
+      return JSON.parse(pendingMerge.diff);
+    } catch {
+      return null;
+    }
+  }, [pendingMerge]);
+  const applyMerge = async () => {
+    if (!pendingMerge) return;
+    if (!(await appConfirm(`把这轮改动合并回主目录？\n\n${pendingMerge.summary || ""}`))) return;
+    const r = await ask("mergeApply", { groupId: gid, mergeId: pendingMerge.id });
+    if (r?.data?.ok) {
+      setMergeOpen(false);
+      setMergeMsg(r.data.summary ? `已合并：${r.data.summary}` : "已合并");
+      await loadMerge();
+      onRefresh?.();
+    } else {
+      setMergeMsg(r?.error || r?.data?.error || "合并失败");
+    }
+  };
+  const discardMerge = async () => {
+    if (!pendingMerge) return;
+    if (!(await appConfirm("丢弃这一轮的改动？暂存区会一起删掉，无法恢复。"))) return;
+    const r = await ask("mergeDiscard", { groupId: gid, mergeId: pendingMerge.id });
+    setMergeOpen(false);
+    setMergeMsg(r?.data?.ok ? "已丢弃这一轮改动" : r?.error || "丢弃失败");
+    await loadMerge();
+  };
 
   const TABS = [
     { k: "board", label: "看板", n: stat.total },
@@ -1414,6 +1507,22 @@ function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRef
         ) : null}
       </header>
 
+      {pendingMerge ? (
+        <div className={"fb-merge" + (mergeBlocked ? " blocked" : "")}>
+          <div className="fb-merge-main">
+            <b>{mergeBlocked ? "验证未通过 · 改动未合并" : "本轮改动待合并"}</b>
+            <span>{pendingMerge.note || pendingMerge.summary || `${mergeDiff?.files?.length ?? 0} 个文件`}</span>
+          </div>
+          {mergeInfo?.auto ? <span className="fb-merge-auto">自动合并已开</span> : null}
+          <button className="fb-merge-btn" onClick={() => setMergeOpen(true)}>查看改动</button>
+          <button className="fb-merge-btn primary" onClick={applyMerge}>
+            {mergeBlocked ? "强制合并" : "合并"}
+          </button>
+          <button className="fb-merge-btn danger" onClick={discardMerge}>丢弃</button>
+        </div>
+      ) : null}
+      {mergeMsg ? <div className="fb-merge-msg">{mergeMsg}</div> : null}
+
       <nav className="fb-tabs" role="tablist" aria-label="工作流程视图">
         {tabInk ? (
           <span
@@ -1452,6 +1561,7 @@ function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRef
             onPair={setPair}
             ledger={ledger}
             onOpen={(t) => setOpenT(t)}
+            onTab={setTab}
           />
         ) : null}
         {tab === "feed" ? (
@@ -1461,6 +1571,55 @@ function FlowBoard({ members, messages, steps, tickets, busy, onTicketAct, onRef
           <TaskGraph groups={folded.groups} onOpen={(t) => setOpenT(t)} pair={pair} />
         ) : null}
       </div>
+
+      {mergeOpen && pendingMerge ? (
+        <div className="mrg-mask" onClick={() => setMergeOpen(false)} role="presentation">
+          <div className="mrg-card" role="dialog" aria-modal="true" aria-label="本轮改动" onClick={(e) => e.stopPropagation()}>
+            <header className="mrg-head">
+              <b>本轮改动</b>
+              <span>{pendingMerge.summary || ""}</span>
+              <button className="mrg-x" onClick={() => setMergeOpen(false)} aria-label="关闭">✕</button>
+            </header>
+            <div className="mrg-meta">
+              <span>文件 {mergeDiff?.files?.length ?? 0}</span>
+              <span className="add">+{mergeDiff?.totalAdd ?? 0}</span>
+              <span className="del">−{mergeDiff?.totalDel ?? 0}</span>
+              {mergeInfo?.auto ? <span className="auto">自动合并已开</span> : null}
+            </div>
+            {mergeDiff?.conflicts?.length ? (
+              <div className="mrg-warn">
+                主目录这些文件在本轮期间也被改过，直接合并会冲突：{mergeDiff.conflicts.join("、")}
+              </div>
+            ) : null}
+            {mergeBlocked ? (
+              <div className="mrg-warn">
+                验证未通过：{pendingMerge.note || "构建 / 测试未过"}。确认是环境问题（比如本机缺依赖）再强制合并。
+              </div>
+            ) : null}
+            <div className="mrg-files">
+              {mergeDiff?.files?.length ? mergeDiff.files.map((f) => (
+                <details className="mrg-file" key={f.path}>
+                  <summary>
+                    <span className={"mrg-st " + f.status}>
+                      {f.status === "added" ? "新增" : f.status === "deleted" ? "删除" : "修改"}
+                    </span>
+                    <b>{f.path}</b>
+                    <em>+{f.add} −{f.del}</em>
+                  </summary>
+                  {f.preview ? <pre>{f.preview}</pre> : <p className="mrg-bin">二进制或文件太大，没有文本预览</p>}
+                </details>
+              )) : <p className="mrg-bin">这一轮没有产生文件改动</p>}
+            </div>
+            <footer className="mrg-foot">
+              <button className="mrg-btn" onClick={() => setMergeOpen(false)}>继续看看</button>
+              <button className="mrg-btn danger" onClick={discardMerge}>丢弃本轮</button>
+              <button className="mrg-btn primary" onClick={applyMerge}>
+                {mergeBlocked ? "强制合并" : "确认合并"}
+              </button>
+            </footer>
+          </div>
+        </div>
+      ) : null}
 
       {openT ? (
         <TicketDialog
@@ -9609,8 +9768,10 @@ function App() {
                   //   和代码区共用同一个位置，不再单独开一个浮层。
                   <div className="pane-board">
                     <FlowBoard
+                      gid={thread?.gid}
                       auto={auto}
                       ledger={thread?.ledger}
+                      onRefresh={pull}
                       onOpenAuto={(pos) => {
                         if (pos) setAutoPos(pos);
                         setAutoPop((v) => !v);
