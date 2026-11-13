@@ -19317,7 +19317,7 @@ body[data-ds-dark-theme] .pane-board .mb-flow-result { color: #9aa6b8 !important
 }
 .ws-card {
   border: 0 !important;
-  border-radius: 10px !important;
+  border-radius: 8px !important;
   background: transparent !important;
   box-shadow: none !important;
   overflow: hidden;
@@ -19327,11 +19327,11 @@ body[data-ds-dark-theme] .pane-board .mb-flow-result { color: #9aa6b8 !important
 .ws-card.on:not(.open) { background: #f6f8fb !important; }
 .ws-card-head {
   position: relative;
-  height: 34px !important;
-  padding: 0 6px !important;
+  height: 30px !important;
+  padding: 0 5px !important;
   gap: 6px !important;
-  border-radius: 8px !important;
-  font-size: 13px !important;
+  border-radius: 7px !important;
+  font-size: 12.5px !important;
   font-weight: 600 !important;
   color: #1e293b !important;
 }
@@ -19343,12 +19343,12 @@ body[data-ds-dark-theme] .pane-board .mb-flow-result { color: #9aa6b8 !important
   transition: transform 220ms ease;
 }
 .ws-caret.open { transform: rotate(90deg); }.ws-caret-spacer { width: 10px; flex: none; }
-.ws-folder { flex: none; color: #64748b !important; }
+.ws-folder { flex: none; width: 15px; height: 15px; color: #64748b !important; }
 .ws-card-name { flex: 1 1 auto; min-width: 0; }
 .ws-row-time {
   flex: none;
   margin-left: auto;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 400;
   font-style: normal;
   color: #9aa6b8;
@@ -19358,7 +19358,7 @@ body[data-ds-dark-theme] .pane-board .mb-flow-result { color: #9aa6b8 !important
 /* 悬停操作：⋯ / ⊕，平时不占名字宽度，悬停时浮在右侧 */
 .ws-acts {
   flex: none;
-  width: 44px;
+  width: 40px;
   display: inline-flex;
   flex-direction: row-reverse;
   align-items: center;
@@ -19376,8 +19376,8 @@ body[data-ds-dark-theme] .pane-board .mb-flow-result { color: #9aa6b8 !important
   pointer-events: auto;
 }
 .ws-acts .ws-act {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   display: grid;
   place-items: center;
   border: 0;
@@ -19391,12 +19391,12 @@ body[data-ds-dark-theme] .pane-board .mb-flow-result { color: #9aa6b8 !important
 
 /* 展开区：缩进 + 紧凑行 */
 .ws-card-inner {
-  padding: 0 0 4px 22px !important;
+  padding: 0 0 4px 24px !important;
   gap: 1px !important;
 }
 .ws-card-sessions { gap: 1px !important; }
 .ws-side-team {
-  height: 30px !important;
+  height: 28px !important;
   padding: 0 6px !important;
   gap: 7px !important;
   border-radius: 7px !important;
