@@ -8624,34 +8624,54 @@ function App() {
             <div className="ws-cards">
               {workspaces.map((w) => {
                 const teams = workChats.filter((g) => g.kind === "work" && wsIdOf(g) === w.id);
-                const open = openWs === w.id;
-                const on = curWs?.id === w.id;
+                // 工作区名和唯一团队名一样时（常见：绑定时团队直接用了目录名），
+                // 不再在下面重复一行同名团队 —— 直接把这一行当成团队入口。
+                const soloTeam =
+                  teams.length === 1 && String(teams[0].name || "").trim() === String(w.name || "").trim()
+                    ? teams[0]
+                    : null;
+                const open = !soloTeam && openWs === w.id;
+                const on = soloTeam ? sidebar?.current === soloTeam.id : curWs?.id === w.id;
                 const showAll = wsShowAll.has(w.id);
                 const shown = showAll ? teams : teams.slice(0, 5);
                 const rest = teams.length - shown.length;
+                const activate = async () => {
+                  if (soloTeam) {
+                    setListSel(soloTeam.id);
+                    await selectGroup(soloTeam.id);
+                    switchTab("home");
+                  } else {
+                    setOpenWs(open ? null : w.id);
+                  }
+                };
                 return (
                   <div key={w.id} className={"ws-card" + (open ? " open" : "") + (on ? " on" : "")}>
                     <div
                       className="ws-card-head"
                       role="button"
                       tabIndex={0}
-                      onClick={() => setOpenWs(open ? null : w.id)}
+                      onClick={activate}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
-                          setOpenWs(open ? null : w.id);
+                          void activate();
                         }
                       }}
-                      aria-expanded={open}
+                      aria-expanded={soloTeam ? undefined : open}
                       title={w.path || w.name}
                     >
-                      <svg className={"ws-caret" + (open ? " open" : "")} width="11" height="11" viewBox="0 0 10 10" aria-hidden="true">
-                        <path d="M3 1.5 6.5 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
+                      {soloTeam ? (
+                        <span className="ws-caret-spacer" aria-hidden="true" />
+                      ) : (
+                        <svg className={"ws-caret" + (open ? " open" : "")} width="11" height="11" viewBox="0 0 10 10" aria-hidden="true">
+                          <path d="M3 1.5 6.5 5 3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      )}
                       <svg className="ws-folder" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
                         <path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.6 3.9a1 1 0 0 0-.8-.4H2.5a1 1 0 0 0-1 1z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
                       </svg>
                       <span className="ws-card-name">{w.name}</span>
+                      {soloTeam ? <em className="ws-row-time">{relTime(soloTeam.lastAt)}</em> : null}
                       <span className="ws-acts">
                         <button
                           className="ws-act"
@@ -8712,6 +8732,7 @@ function App() {
                         </button>
                       </span>
                     </div>
+                    {!soloTeam ? (
                     <div className="ws-card-kids">
                       <div className="ws-card-clip">
                         <div className="ws-card-inner">
@@ -8760,6 +8781,7 @@ function App() {
                         </div>
                       </div>
                     </div>
+                    ) : null}
                   </div>
                 );
               })}
