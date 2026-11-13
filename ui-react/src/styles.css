@@ -19375,7 +19375,7 @@ body[data-ds-dark-theme] .pane-board .mb-flow-result { color: #9aa6b8 !important
   visibility: visible;
   pointer-events: auto;
 }
-.ws-act {
+.ws-acts .ws-act {
   width: 20px;
   height: 20px;
   display: grid;
@@ -19387,7 +19387,7 @@ body[data-ds-dark-theme] .pane-board .mb-flow-result { color: #9aa6b8 !important
   cursor: pointer;
   padding: 0;
 }
-.ws-act:hover { background: rgba(15, 23, 42, .07); color: #0f172a; }
+.ws-acts .ws-act:hover { background: rgba(15, 23, 42, .07); color: #0f172a; }
 
 /* 展开区：缩进 + 紧凑行 */
 .ws-card-inner {
@@ -19460,8 +19460,8 @@ body[data-ds-dark-theme] .ws-card-head:hover .ws-acts { background: linear-gradi
 body[data-ds-dark-theme] .ws-side-team { color: #9aa6b8 !important; }
 body[data-ds-dark-theme] .ws-side-team.on { background: rgba(255, 255, 255, .08) !important; color: #e6eaf2 !important; }
 body[data-ds-dark-theme] .ws-side-dot { background: rgba(255, 255, 255, .25) !important; }
-body[data-ds-dark-theme] .ws-act { color: #8b95a5; }
-body[data-ds-dark-theme] .ws-act:hover { background: rgba(255, 255, 255, .08); color: #e6eaf2; }
+body[data-ds-dark-theme] .ws-acts .ws-act { color: #8b95a5; }
+body[data-ds-dark-theme] .ws-acts .ws-act:hover { background: rgba(255, 255, 255, .08); color: #e6eaf2; }
 
 
 
