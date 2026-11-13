@@ -868,7 +868,7 @@ function FeedTab({ handoffs, toolSteps, codeSteps }) {
           </button>
         ))}
       </div>
-      <div className="fd-list">
+      <div className={"fd-list" + (shown.length ? "" : " empty")}>
         {shown.length ? shown.slice(0, 200).map((x, i) => (
           <div className={"fd-row k-" + x.k} key={i}>
             <span className="fd-time">{hhmm(x.t)}</span>

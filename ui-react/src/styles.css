@@ -19273,6 +19273,22 @@ body:not([data-ds-dark-theme]) .pane-board .tg-scroll {
 .pane-board .tg-node-title { font-size: 12px !important; line-height: 1.4 !important; }
 .pane-board .tg-node-foot { font-size: 9.5px !important; }
 
+/* 空列表不画时间轴：没有事件时，那条竖线会像一条莫名其妙的边框 */
+.pane-board .fd-list.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px !important;
+}
+.pane-board .fd-list.empty::before { display: none !important; }
+.pane-board .fd-list.empty .fd-empty {
+  padding: 0;
+  max-width: 320px;
+  text-align: center;
+  line-height: 1.8;
+  color: #94a3b8;
+}
+
 /* ── 深色主题 ─────────────────────────────────────────────── */
 body[data-ds-dark-theme] .pane-board .mb-mrow,
 body[data-ds-dark-theme] .pane-board .mb-flows,
