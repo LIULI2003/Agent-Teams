@@ -7762,23 +7762,17 @@ function App() {
     if (autoPickedRef.current) return;
     // current 指向一个已经不存在的会话（比如刚把当前团队删了）也算"没选中"
     if (!items.length) return;
-    // ★ 不自动接"已解绑工作区"的团队（2026-11-14）：
-    //   工作区删掉后团队只是解绑，但它的看板/工单还在库里。
-    //   自动接上去 = 又把那个空的/旧的看板翻开，看起来像"删了还在"。
-    const selectable = items.filter((g) => g.kind !== "work" || String(g.ws || "").trim());
+    // ★ 只自动接"绑定了工作区的团队"（2026-11-14）：
+    //   解绑/删工作区后，自动接单聊或空团队会把界面跳到一段旧对话，
+    //   用户看到的是"明明删了还停在 kimi 聊天"。
+    //   没有可接的团队就停在空状态，让工作区自己显示"还没有团队"。
+    const selectable = items.filter((g) => g.kind === "work" && String(g.ws || "").trim());
     if (!selectable.length) return;
     autoPickedRef.current = true;
-    // 优先接"有人"的会话（空团队/空群聊接上去也是个空屏），没有再退回最后一个
+    // 优先接"有人"的团队；空团队接上去也是空屏
     const pool = selectable.filter((g) => (g.members || 0) > 0);
     const last = (pool.length ? pool : selectable)[(pool.length ? pool : selectable).length - 1];
-    // ★ 页签也要跟着切：thread-body 的 chat-mode、头部按钮都看 sidePage，
-    //   不切的话会出现"群聊用的是工作区那套排版"（没有气泡）
-    if (last.kind === "work") setSidePage("home");
-    else if (last.kind === "direct") setSidePage("ai");
-    else {
-      setSidePage("chat");
-      setChatSel(true);
-    }
+    setSidePage("home");
     ask("select", { groupId: last.id }).then(() => pull());
   }, [sidebar, pull]);
 
@@ -8127,14 +8121,18 @@ function App() {
   // 兜底：聊天区里的会话必须和当前页签匹配（工作区只显示已绑定的团队）。
   // 否则解绑团队后，聊天区还会挂着上一次的会话 —— 看起来像"删了还在"。
   useEffect(() => {
-    if (!thread || !thread.gid) return;
-    const kind =
-      selKind ||
-      (sidebar?.items || []).find((x) => x.id === (thread.gid || listSel))?.kind ||
-      null;
-    if (!kind) return;
+    // 名单还没加载完时别做判断：否则会把"暂时查不到"当成"已删除"，误清会话
+    if (!sidebar || !(sidebar.items || []).length) return;
+    const activeGid = thread?.gid || sidebar?.current || listSel;
+    if (!activeGid) return;
+    const item = (sidebar?.items || []).find((x) => x.id === activeGid);
     const want = sidePage === "home" ? "work" : sidePage === "ai" ? "direct" : "group";
-    if (kind !== want) {
+    // 工作区页只认"已绑定工作区"的团队；解绑团队（ws 为空）也在这里被踢回空状态
+    const mismatch =
+      !item ||
+      item.kind !== want ||
+      (want === "work" && !String(item.ws || "").trim());
+    if (mismatch) {
       setThread(null);
       setListSel(null);
       ask("select", { groupId: "" }).catch(() => {});
@@ -8744,14 +8742,18 @@ function App() {
                 <div className="empty" style={{ padding: 40, textAlign: "center" }}>
                   <p style={{ fontSize: 15, marginBottom: 8 }}>
                     {sidePage === "home"
-                      ? "点左侧任意会话，或从右上角 ＋ 新建"
+                      ? curWs
+                        ? `工作区「${curWs.name}」还没有绑定团队`
+                        : "点左侧任意会话，或从右上角 ＋ 新建"
                       : sidePage === "ai"
                         ? "点左侧任意 AI 开始对话"
                         : "点左侧任意群聊，或从右上角 ＋ 新建群聊"}
                   </p>
                   <p className="hint">
                     {sidePage === "home"
-                      ? "工作区与团队在输入框上方的工作区标签里管理"
+                      ? curWs
+                        ? "在左侧工作区卡片里点「添加团队」，把已有团队绑到这个工作区"
+                        : "工作区与团队在输入框上方的工作区标签里管理"
                       : sidePage === "ai"
                         ? "左侧点任意 AI 即可开始"
                         : "右上角「＋ → 新建群聊」，把多个 AI 拉进来"}

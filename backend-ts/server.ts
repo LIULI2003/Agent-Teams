@@ -7261,6 +7261,7 @@ const handlers: Record<string, Handler> = {
     const r = rt(gid)
     const perms = resolvedPerm(gid)
     return {
+      gid,
       group: group?.name ?? '',
       // 解绑后不再指向一个"看起来像工作区"的沙盒目录
       workDir: workspace,
