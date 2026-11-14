@@ -8310,7 +8310,11 @@ function App() {
       autoPickedRef.current = false;
       return;
     }
-    if (autoPickedRef.current) return;
+    if (autoPickedRef.current) {
+      // 上次自动接的会话没有真正变成 current（比如 select 没落库）：
+      // 不能永久锁死在这里，下一次 sidebar 更新时重新接一次。
+      autoPickedRef.current = false;
+    }
     // current 指向一个已经不存在的会话（比如刚把当前团队删了）也算"没选中"
     if (!items.length) return;
     // ★ 只自动接"绑定了工作区的团队"（2026-11-14）：
@@ -8320,12 +8324,22 @@ function App() {
     const selectable = items.filter((g) => g.kind === "work" && String(g.ws || "").trim());
     if (!selectable.length) return;
     autoPickedRef.current = true;
-    // 优先接"有人"的团队；空团队接上去也是空屏
+    // 优先接当前工作区里"有人"的团队；没有再退回任意有人的团队。
     const pool = selectable.filter((g) => (g.members || 0) > 0);
-    const last = (pool.length ? pool : selectable)[(pool.length ? pool : selectable).length - 1];
+    const inCurWs = (g) =>
+      curWs && String(g.ws || "").toLowerCase() === String(curWs.path || "").toLowerCase();
+    const target = pool.find(inCurWs) || pool[0] || selectable.find(inCurWs) || selectable[0];
     setSidePage("home");
-    ask("select", { groupId: last.id }).then(() => pull());
-  }, [sidebar, pull]);
+    ask("select", { groupId: target.id })
+      .then((r) => {
+        // 没真正落库就放开锁，避免永远停在"没选中"
+        if (r?.data?.current) pull();
+        else autoPickedRef.current = false;
+      })
+      .catch(() => {
+        autoPickedRef.current = false;
+      });
+  }, [sidebar, pull, curWs]);
 
   // ★ 关掉原生 title 提示框（2026-11-14 用户要求）
   //   卡片/按钮上大量 title= 原本是为了说明和无障碍，但桌面端悬停会弹原生小黄框，
