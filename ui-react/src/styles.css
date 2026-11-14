@@ -20283,3 +20283,18 @@ body[data-ds-dark-theme] .tg-empty b { color: #b6c2d4; }
     grid-template-columns: 196px minmax(0, 1fr) !important;
   }
 }
+/* 工作区空态：明显有团队时给一个直接进入的按钮，避免停在空屏 */
+.empty-cta {
+  margin-top: 14px;
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid rgba(47, 107, 255, .25);
+  border-radius: 9px;
+  background: #fff;
+  color: #2f6bff;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+.empty-cta:hover { background: #f5f9ff; border-color: rgba(47, 107, 255, .45); }
+body[data-ds-dark-theme] .empty-cta { background: #242a38; border-color: rgba(96, 140, 255, .28); color: #9dbbff; }

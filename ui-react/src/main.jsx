@@ -9373,7 +9373,9 @@ function App() {
                   <p style={{ fontSize: 15, marginBottom: 8 }}>
                     {sidePage === "home"
                       ? curWs
-                        ? `工作区「${curWs.name}」还没有绑定团队`
+                        ? wsLiveTeams.length
+                          ? `工作区「${curWs.name}」还没有选中团队`
+                          : `工作区「${curWs.name}」还没有绑定团队`
                         : "点左侧任意会话，或从右上角 ＋ 新建"
                       : sidePage === "ai"
                         ? "点左侧任意 AI 开始对话"
@@ -9382,12 +9384,27 @@ function App() {
                   <p className="hint">
                     {sidePage === "home"
                       ? curWs
-                        ? "在左侧工作区卡片里点「添加团队」，把已有团队绑到这个工作区"
+                        ? wsLiveTeams.length
+                          ? "点左侧的团队进入；也可以从工作区卡片上的「添加团队」把其他团队加进来"
+                          : "在左侧工作区卡片里点「添加团队」，把已有团队绑到这个工作区"
                         : "工作区与团队在输入框上方的工作区标签里管理"
                       : sidePage === "ai"
                         ? "左侧点任意 AI 即可开始"
                         : "右上角「＋ → 新建群聊」，把多个 AI 拉进来"}
                   </p>
+                  {sidePage === "home" && curWs && wsLiveTeams.length ? (
+                    <button
+                      className="empty-cta"
+                      onClick={async () => {
+                        const t = wsLiveTeams[0];
+                        setListSel(t.id);
+                        await selectGroup(t.id);
+                        switchTab("home");
+                      }}
+                    >
+                      进入团队「{wsLiveTeams[0].name}」
+                    </button>
+                  ) : null}
                 </div>
               )}
               {stageMode === "list" && hasSession ? (
