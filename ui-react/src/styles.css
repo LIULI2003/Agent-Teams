@@ -20378,8 +20378,8 @@ body[data-ds-dark-theme] .ws-menu button.danger { color: #f87171; }
 .ws-card:not(.open):not(.on):hover { background: #f4f6fa !important; }
 .ws-card.on:not(.open),
 .ws-card.open { background: #f4f6fa !important; }
-/* 初始/折叠态的工作区行与侧栏同色；只有展开后的整组才铺浅灰底 */
-.ws-card.on:not(.open) { background: transparent !important; }
+/* 只保留外层一层的选中底；head 不再叠任何底色/光晕 */
+.ws-card.on:not(.open) { background: #f4f6fa !important; }
 /* head 也是 role=button，会吃到全局的 ::after 霓虹光晕，
    叠在卡片内部就变成第二层。只保留外层 .ws-card 的光晕。 */
 .ws-card-head::after,
@@ -20388,4 +20388,9 @@ body[data-ds-dark-theme] .ws-menu button.danger { color: #f87171; }
   animation: none !important;
   box-shadow: none !important;
   opacity: 0 !important;
+}
+/* 侧栏旧样式给 .side .ws-card 加了 8px 上下内边距，导致 36px 行变成 46px，
+   并在 head 外面多出一圈卡片底 —— 这就是两层。工作区行不需要这层 padding。 */
+.side .ws-card {
+  padding: 0 !important;
 }
