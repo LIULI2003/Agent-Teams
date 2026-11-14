@@ -20342,3 +20342,55 @@ body[data-ds-dark-theme] .tg-empty b { color: #b6c2d4; }
 body[data-ds-dark-theme] .side-block-ws { border-top-color: rgba(255, 255, 255, .08); }
 body[data-ds-dark-theme] .side-block-head { color: #8b95a5; }
 body[data-ds-dark-theme] .side-block-head i { background: rgba(255, 255, 255, .07); }
+/* ============================================================================
+   SIDEBAR-TWO-COL (2026-11-14 用户要求「还是改为两列」)
+   会话和工作区不再上下堆叠，改成侧栏内左右两列：
+     · 会话列窄一点（约 42%），头像+名字够用
+     · 工作区列宽一点（约 58%），完整显示 Agent Project + 团队
+   两列各自滚动。侧栏因此要回到 340–400px；窄窗口回退成上下两半。
+   ========================================================================== */
+.layout:not(.side-collapsed) {
+  grid-template-columns: clamp(380px, 32vw, 440px) minmax(0, 1fr) !important;
+}
+.side-split {
+  flex-direction: row;
+  gap: 8px;
+}
+.side-block {
+  min-width: 0;
+}
+.side-block-talk {
+  flex: 0 0 40%;
+  min-height: 0;
+}
+.side-block-ws {
+  flex: 1 1 60%;
+  min-height: 0;
+  padding: 0 0 0 8px;
+  border-top: 0;
+  border-left: 1px solid #edf1f7;
+}
+.side-block-ws .side-block-head {
+  padding-left: 2px;
+}
+@media (max-width: 900px) {
+  .layout:not(.side-collapsed) {
+    grid-template-columns: 200px minmax(0, 1fr) !important;
+  }
+  .side-split {
+    flex-direction: column;
+    gap: 9px;
+  }
+  .side-block-talk,
+  .side-block-ws {
+    flex: 1 1 50%;
+  }
+  .side-block-ws {
+    padding: 7px 0 0;
+    border-top: 1px solid #edf1f7;
+    border-left: 0;
+  }
+}
+body[data-ds-dark-theme] .side-block-ws {
+  border-left-color: rgba(255, 255, 255, .08);
+}
