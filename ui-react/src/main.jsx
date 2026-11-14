@@ -9184,18 +9184,8 @@ function App() {
                     if (!soloTeam) setOpenWs(open ? null : w.id);
                     return;
                   }
-                  // 没有同名主团队：点工作区直接进第一个有人的团队，避免停在空屏
-                  const first = liveTeams[0] || null;
-                  if (first) {
-                    const already = open && sidebar?.current === first.id;
-                    if (!already) {
-                      setListSel(first.id);
-                      await selectGroup(first.id);
-                      switchTab("home");
-                    }
-                    setOpenWs(already ? null : w.id);
-                    return;
-                  }
+                  // 没有同名主团队：工作区行只负责展开/收起，不切换当前会话。
+                  // 否则点一下展开就会异步 select 团队、刷新 thread，主区闪一下空页。
                   setOpenWs(open ? null : w.id);
                 };
                 return (
