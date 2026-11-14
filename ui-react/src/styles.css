@@ -20360,3 +20360,15 @@ body[data-ds-dark-theme] .ws-menu button.danger { color: #f87171; }
   outline: none;
 }
 .dlg-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+/* 工作区行再压一档：30 → 26px，去掉上下多余的松宽 */
+.ws-card-head {
+  height: 26px !important;
+  padding: 0 4px !important;
+  gap: 5px !important;
+  border-radius: 6px !important;
+  font-size: 12px !important;
+}
+.ws-folder { width: 14px !important; height: 14px !important; }
+.ws-acts { width: 36px !important; }
+.ws-acts .ws-act { width: 17px !important; height: 17px !important; }
+.ws-cards { padding: 0 2px !important; }
