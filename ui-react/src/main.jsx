@@ -115,6 +115,55 @@ function ConfirmHost() {
   );
 }
 
+/** 主题化输入弹窗：替代原生 prompt()（Electron 里 prompt 不可靠） */
+let promptListener = null;
+const appPrompt = (title, value = "") =>
+  new Promise((resolve) => {
+    if (promptListener) promptListener({ title, value, resolve });
+    else resolve(window.prompt(title, value));
+  });
+
+function PromptHost() {
+  const [box, setBox] = useState(null);
+  const [value, setValue] = useState("");
+  const inputRef = useRef(null);
+  useEffect(() => {
+    promptListener = ({ title, value: initial, resolve }) => {
+      setBox({ title, resolve });
+      setValue(String(initial || ""));
+    };
+    return () => { promptListener = null; };
+  }, []);
+  useEffect(() => {
+    if (box) inputRef.current?.focus();
+  }, [box]);
+  const answer = (ok) => {
+    if (box) box.resolve(ok ? value : null);
+    setBox(null);
+  };
+  return (
+    <div className={"dlg-mask" + (box ? " on" : "")} onClick={() => answer(false)}>
+      <div className="dlg" role="dialog" onClick={(e) => e.stopPropagation()}>
+        <div className="dlg-msg">{box?.title}</div>
+        <input
+          ref={inputRef}
+          className="dlg-input"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") answer(true);
+            if (e.key === "Escape") answer(false);
+          }}
+        />
+        <div className="dlg-btns">
+          <button className="dlg-btn" onClick={() => answer(false)}>取消</button>
+          <button className="dlg-btn" onClick={() => answer(true)}>确定</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function Card({ card, onOpen, hidden }) {
   return (
     <button
@@ -8113,6 +8162,14 @@ function App() {
       return Array.isArray(s) ? s : [];
     } catch { return []; }
   });
+  // 工作区显示名（路径 → 自定义名字）：只改显示，不动物理文件夹和绑定
+  const [wsNames, setWsNames] = useState(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem("at.wsNames") || "{}");
+      return s && typeof s === "object" && !Array.isArray(s) ? s : {};
+    } catch { return {}; }
+  });
+  const [wsMenu, setWsMenu] = useState(null); // 当前打开「⋯」菜单的工作区 id
   const wsSeq = useRef(1);
   const [openWs, setOpenWs] = useState(null); // 当前展开的工作区卡片 id
   const [wsShowAll, setWsShowAll] = useState(() => new Set()); // 这些工作区展开"其余会话"
@@ -8123,6 +8180,17 @@ function App() {
   useEffect(() => {
     localStorage.setItem("at.wsHidden", JSON.stringify(wsHidden));
   }, [wsHidden]);
+  useEffect(() => {
+    localStorage.setItem("at.wsNames", JSON.stringify(wsNames));
+  }, [wsNames]);
+  useEffect(() => {
+    if (!wsMenu) return;
+    const onDown = (e) => {
+      if (!e.target.closest?.(".ws-menu, .ws-act-more")) setWsMenu(null);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [wsMenu]);
   const addWorkspace = async () => {
     // 新建工作区 = 让用户选一个真实文件夹（AI 之后就在这个文件夹里干活）
     let picked = null;
@@ -8746,17 +8814,17 @@ function App() {
       if (!path) continue;
       const key = path.toLowerCase();
       if (hidden.has(key) || byPath.has(key)) continue;
-      byPath.set(key, { id: "ws:" + key, path, name: lastSeg(path) });
+      byPath.set(key, { id: "ws:" + key, path, name: wsNames[key] || lastSeg(path) });
     }
     for (const w of wsExtra || []) {
       const path = String(w.path || "").trim();
       if (!path) continue;
       const key = path.toLowerCase();
       if (hidden.has(key) || byPath.has(key)) continue;
-      byPath.set(key, { id: "ws:" + key, path, name: w.name || lastSeg(path) });
+      byPath.set(key, { id: "ws:" + key, path, name: wsNames[key] || w.name || lastSeg(path) });
     }
     return [...byPath.values()];
-  }, [workChats, wsExtra, wsHidden]);
+  }, [workChats, wsExtra, wsHidden, wsNames]);
 
   // 文件面板的根目录（2026-11-11）：
   //   工作区会话 = 自己的工作目录；
@@ -8950,6 +9018,7 @@ function App() {
         <div className="cyber-scan" />
       </div>
       <ConfirmHost />
+      <PromptHost />
       {/* 悬浮控制簇：功能行（向左生长）+ 箭头 + 窗口控制（无边框壳的标题栏职责），卡片区域直通到顶 */}
       <div className="float-ctrl">
         <div className="bar-menu" ref={menuRef}>
@@ -9233,40 +9302,12 @@ function App() {
                           </svg>
                         </button>
                         <button
-                          className="ws-act"
-                          title="更多 / 移除工作区"
+                          className="ws-act ws-act-more"
+                          title="更多"
                           aria-label="更多"
-                          onClick={async (e) => {
+                          onClick={(e) => {
                             e.stopPropagation();
-                            const p = String(w.path || "").toLowerCase();
-                            const bound = workChats.filter(
-                              (g) => (g.members || 0) > 0 && String(g.ws || "").toLowerCase() === p,
-                            );
-                            if (
-                              !(await appConfirm(
-                                `把工作区「${w.name}」从列表里移除？\n\n` +
-                                  `它下面的 ${bound.length} 个团队会保留（只是解绑），之后还能重新加回来；\n` +
-                                  `但团队的聊天记录、工单、看板、运行账本、记忆和项目数据都会被清空。\n` +
-                                  `磁盘上的文件夹不会被删除。`,
-                              ))
-                            )
-                              return;
-                            const r = await ask("deleteWorkspace", { workspacePath: w.path });
-                            if (r?.data?.ok) {
-                              setWsHidden((list) => [...new Set([...list, p])]);
-                              setWsExtra((list) =>
-                                list.filter((x) => String(x.path || "").toLowerCase() !== p),
-                              );
-                              if (openWs === w.id) setOpenWs(null);
-                              const curGid = String(sidebar?.current || listSel || "");
-                              if (bound.some((g) => g.id === curGid)) {
-                                setThread(null);
-                                setListSel(null);
-                                setStagePane(null);
-                                await ask("select", { groupId: "" }).catch(() => {});
-                              }
-                              await pull();
-                            }
+                            setWsMenu(wsMenu === w.id ? null : w.id);
                           }}
                         >
                           <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
@@ -9276,6 +9317,76 @@ function App() {
                           </svg>
                         </button>
                       </span>
+                      {wsMenu === w.id ? (
+                        <div className="ws-menu" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              const next = await appPrompt(
+                                "重命名工作区（只改显示名，不重命名文件夹）",
+                                w.name,
+                              );
+                              if (next === null) return;
+                              const name = String(next).trim();
+                              if (!name) return;
+                              const key = String(w.path || "").toLowerCase();
+                              setWsNames((prev) => ({ ...prev, [key]: name }));
+                              setWsMenu(null);
+                            }}
+                          >
+                            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                              <path d="M3 11.8V13h1.2l6.9-6.9-1.2-1.2L3 11.8zM12.7 4.1l-.8-.8a.9.9 0 0 0-1.2 0l-.8.8 2 2 .8-.8a.9.9 0 0 0 0-1.2z" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
+                            </svg>
+                            重命名
+                          </button>
+                          <button
+                            className="danger"
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              setWsMenu(null);
+                              const p = String(w.path || "").toLowerCase();
+                              const bound = workChats.filter(
+                                (g) => (g.members || 0) > 0 && String(g.ws || "").toLowerCase() === p,
+                              );
+                              if (
+                                !(await appConfirm(
+                                  `把工作区「${w.name}」从列表里移除？\n\n` +
+                                    `它下面的 ${bound.length} 个团队会保留（只是解绑），之后还能重新加回来；\n` +
+                                    `但团队的聊天记录、工单、看板、运行账本、记忆和项目数据都会被清空。\n` +
+                                    `磁盘上的文件夹不会被删除。`,
+                                ))
+                              )
+                                return;
+                              const r = await ask("deleteWorkspace", { workspacePath: w.path });
+                              if (r?.data?.ok) {
+                                setWsHidden((list) => [...new Set([...list, p])]);
+                                setWsExtra((list) =>
+                                  list.filter((x) => String(x.path || "").toLowerCase() !== p),
+                                );
+                                setWsNames((prev) => {
+                                  const next = { ...prev };
+                                  delete next[p];
+                                  return next;
+                                });
+                                if (openWs === w.id) setOpenWs(null);
+                                const curGid = String(sidebar?.current || listSel || "");
+                                if (bound.some((g) => g.id === curGid)) {
+                                  setThread(null);
+                                  setListSel(null);
+                                  setStagePane(null);
+                                  await ask("select", { groupId: "" }).catch(() => {});
+                                }
+                                await pull();
+                              }
+                            }}
+                          >
+                            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                              <path d="M3.2 5h9.6M6.2 5V3.6h3.6V5M4.4 5l.6 8.1h6l.6-8.1M6.8 7.2v3.9M9.2 7.2v3.9" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                            删除工作区
+                          </button>
+                        </div>
+                      ) : null}
                     </div>
                     {!soloTeam ? (
                     <div className="ws-card-kids">
