@@ -8324,11 +8324,9 @@ function App() {
     const selectable = items.filter((g) => g.kind === "work" && String(g.ws || "").trim());
     if (!selectable.length) return;
     autoPickedRef.current = true;
-    // 优先接当前工作区里"有人"的团队；没有再退回任意有人的团队。
+    // 优先接"有人"的团队；空团队接上去也是空屏
     const pool = selectable.filter((g) => (g.members || 0) > 0);
-    const inCurWs = (g) =>
-      curWs && String(g.ws || "").toLowerCase() === String(curWs.path || "").toLowerCase();
-    const target = pool.find(inCurWs) || pool[0] || selectable.find(inCurWs) || selectable[0];
+    const target = pool[0] || selectable[0];
     setSidePage("home");
     ask("select", { groupId: target.id })
       .then((r) => {
@@ -8339,7 +8337,7 @@ function App() {
       .catch(() => {
         autoPickedRef.current = false;
       });
-  }, [sidebar, pull, curWs]);
+  }, [sidebar, pull]);
 
   // ★ 关掉原生 title 提示框（2026-11-14 用户要求）
   //   卡片/按钮上大量 title= 原本是为了说明和无障碍，但桌面端悬停会弹原生小黄框，
