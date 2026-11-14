@@ -9783,7 +9783,13 @@ function App() {
                               ? all                                   // 群聊/团队：全流水
                               : all.filter((m) => m.role === "user" || m.author === listSel);
                             if (!msgs.length) {
-                              return <p className="hint">这个 AI 还没有消息，在下面输入框里说点什么</p>;
+                              return (
+                                <p className="hint">
+                                  {isMulti
+                                    ? "这个团队还没有消息，在下面输入框里说点什么"
+                                    : "这个 AI 还没有消息，在下面输入框里说点什么"}
+                                </p>
+                              );
                             }
                             return msgs.map((m) => (
                               <div key={m.id} className={"bubble " + (m.role === "user" ? "me" : "ai")}>
