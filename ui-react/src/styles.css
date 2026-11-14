@@ -20269,3 +20269,17 @@ body[data-ds-dark-theme] .tg-chip { background: rgba(255, 255, 255, .06); color:
 body[data-ds-dark-theme] .tg-chip.on { background: #2a3140; color: #dbe4f0; box-shadow: none; }
 body[data-ds-dark-theme] .tg-zbtn, body[data-ds-dark-theme] .tg-zval { background: #242a38; border-color: rgba(255, 255, 255, .1); color: #b6c2d4; }
 body[data-ds-dark-theme] .tg-empty b { color: #b6c2d4; }
+/* ============================================================================
+   SIDEBAR-WIDER (2026-11-14 用户要求「加宽工作区」)
+   上一版最后把侧栏收到 180px，Agent Project / Agent Teams 这类名字被截成
+   "Agent Pro..."。这里按窗口宽度自适应加宽：窄窗口至少 232px，宽窗口最多
+   280px，中间随 18vw 过渡。聊天区仍是 minmax(0,1fr)，不会被撑破。
+   ========================================================================== */
+.layout:not(.side-collapsed) {
+  grid-template-columns: clamp(232px, 18vw, 280px) minmax(0, 1fr) !important;
+}
+@media (max-width: 760px) {
+  .layout:not(.side-collapsed) {
+    grid-template-columns: 200px minmax(0, 1fr) !important;
+  }
+}
