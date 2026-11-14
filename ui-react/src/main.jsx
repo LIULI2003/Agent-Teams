@@ -7844,7 +7844,7 @@ function App() {
   // 侧边栏收起 / 展开（左上角那枚按钮，替代原来的「看板」入口）
   const [sideOpen, setSideOpen] = useState(true);
   // 侧边栏两页：工作区（工作区 + 团队）/ 会话（单聊 + 群聊）
-
+  const [sideView, setSideView] = useState("ws");
   // 输入框下面那行：工作空间 / 权限（点开向上弹出）
   const [wsPop, setWsPop] = useState(false);
   const [wsClosing, setWsClosing] = useState(false);
@@ -9014,7 +9014,7 @@ function App() {
                   <polyline points="16 9.5 13 12 16 14.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>
-              <span className="side-title">工作台</span>
+              <span className="side-title">{sideView === "ws" ? "工作区" : "会话"}</span>
             </div>
             <div className="head-add">
               <button
@@ -9076,14 +9076,28 @@ function App() {
             </div>
           </div>
 
-          {/* 会话在上、工作区在下：不再用页签二选一 */}
-          <div className="side-split">
-            <section className="side-block side-block-talk">
-              <div className="side-block-head">
-                <span>会话</span>
-                <i>{agentList.length + groupChats.length}</i>
-              </div>
-              <div className="side-block-body">          
+          {/* 两页切换：工作区 / 会话（2026-11-11 恢复） */}
+          <div className="side-tabs" role="tablist">
+            <button
+              className={"side-tab" + (sideView === "ws" ? " on" : "")}
+              role="tab"
+              aria-selected={sideView === "ws"}
+              onClick={() => setSideView("ws")}
+            >
+              工作区
+            </button>
+            <button
+              className={"side-tab" + (sideView === "talk" ? " on" : "")}
+              role="tab"
+              aria-selected={sideView === "talk"}
+              onClick={() => setSideView("talk")}
+            >
+              会话
+            </button>
+          </div>
+
+          {sideView === "talk" ? (
+          <>
               {/* 会话列表（2026-11-11）：只留头像 + 名字；群聊用深一点的底色区分。
                   行上不挂任何按钮 —— 编辑 AI / 群设置都在「＋」和设置里。 */}
               {agentList.map((a) => (
@@ -9117,16 +9131,10 @@ function App() {
               {!agentList.length && !groupChats.length && (
                 <div className="empty" style={{ padding: "10px 0" }}>还没有会话，点右上角 ＋ 新建</div>
               )}
-              </div>
-            </section>
-
-            <section className="side-block side-block-ws">
-              <div className="side-block-head">
-                <span>工作区</span>
-                <i>{workspaces.length}</i>
-              </div>
-              <div className="side-block-body">
-              <div className="ws-cards">              {workspaces.map((w) => {
+            </>
+          ) : (
+            <div className="ws-cards">
+              {workspaces.map((w) => {
                 const teams = workChats.filter((g) => g.kind === "work" && wsIdOf(g) === w.id);
                 // 只有"有成员的团队"才能代表工作区。绑定工作区时常会留下一个
                 // 同名 0 人空壳（Agent Project），把它当成主团队会让用户点工作区
@@ -9316,10 +9324,8 @@ function App() {
               {!workspaces.length ? (
                 <div className="empty" style={{ padding: "10px 0" }}>还没有工作区，点右上角 ＋ 新建</div>
               ) : null}
-              </div>
-              </div>
-            </section>
-          </div>
+            </div>
+          )}
 
           {/* 侧边栏底部角落：概览入口 + 设置入口（概览按钮旁边） */}
           <div className="side-foot">
