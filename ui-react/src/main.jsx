@@ -9307,7 +9307,17 @@ function App() {
                           aria-label="更多"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setWsMenu(wsMenu === w.id ? null : w.id);
+                            if (wsMenu?.id === w.id) {
+                              setWsMenu(null);
+                              return;
+                            }
+                            const r = e.currentTarget.getBoundingClientRect();
+                            const left = Math.max(8, Math.min(r.left - 4, window.innerWidth - 184));
+                            const top =
+                              r.bottom + 6 + 112 > window.innerHeight
+                                ? Math.max(8, r.top - 112)
+                                : r.bottom + 6;
+                            setWsMenu({ id: w.id, left, top });
                           }}
                         >
                           <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
@@ -9317,8 +9327,13 @@ function App() {
                           </svg>
                         </button>
                       </span>
-                      {wsMenu === w.id ? (
-                        <div className="ws-menu" onClick={(e) => e.stopPropagation()}>
+                      {wsMenu?.id === w.id
+                        ? createPortal(
+                            <div
+                              className="ws-menu"
+                              style={{ left: wsMenu.left, top: wsMenu.top }}
+                              onClick={(e) => e.stopPropagation()}
+                            >
                           <button
                             onClick={async (e) => {
                               e.stopPropagation();
@@ -9385,8 +9400,10 @@ function App() {
                             </svg>
                             删除工作区
                           </button>
-                        </div>
-                      ) : null}
+                            </div>,
+                            document.body,
+                          )
+                        : null}
                     </div>
                     {!soloTeam ? (
                     <div className="ws-card-kids">
