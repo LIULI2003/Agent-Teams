@@ -8678,11 +8678,6 @@ function App() {
       // 后端也要把"当前会话"清掉，否则下一次轮询又把旧会话读回来（这就是"解绑后聊天区还有记录"）
       ask("select", { groupId: "" }).catch(() => {});
     }
-    if (selKind && selKind !== "work") {
-      setThread(null);
-      setListSel(null);
-      ask("select", { groupId: "" }).catch(() => {});
-    }
   };
   // 兜底：聊天区里的会话必须和当前页签匹配（工作区只显示已绑定的团队）。
   // 否则解绑团队后，聊天区还会挂着上一次的会话 —— 看起来像"删了还在"。
@@ -8710,6 +8705,19 @@ function App() {
   useEffect(() => {
     if (thread?.unbound) setStagePane(null);
   }, [thread?.unbound]);
+
+  const enterTeam = useCallback(
+    async (gid) => {
+      // 不要在这里用 switchTab("home")：它闭包里的 sidebar/listSel 是点击前的旧值，
+      // await 之后会把刚选中的团队又当成"非绑定会话"清掉，主区就会闪一下空页。
+      await selectGroup(gid);
+      setListSel(gid);
+      setSelKind("work");
+      setSidePage("home");
+      setChatSel(false);
+    },
+    [selectGroup]
+  );
 
   // 主动选会话时，把它记到对应页签
   const openChat = useCallback(
@@ -9181,9 +9189,7 @@ function App() {
                 const activate = async () => {
                   if (sameName) {
                     // 工作区行就是同名团队的入口：点它先进入团队，再展开其余团队
-                    await selectGroup(sameName.id);
-                    setListSel(sameName.id);
-                    switchTab("home");
+                    await enterTeam(sameName.id);
                     if (!soloTeam) setOpenWs(open ? null : w.id);
                     return;
                   }
@@ -9283,12 +9289,9 @@ function App() {
                                   className={"ws-side-team" + (sidebar?.current === g.id ? " on" : "")}
                                   title={g.name}
                                   onClick={async () => {
-                                    // 先等 thread 真正切过去，再改 listSel / 页签：
-                                    // 反过来的话中间会先渲染一次"新选中 + 旧 thread"，
-                                    // 空会话团队就会闪一下空页。
-                                    await selectGroup(g.id);
-                                    setListSel(g.id);
-                                    switchTab("home");
+                                    // 等 thread 真正切过去，再更新选中/页签；
+                                    // 不能调 switchTab（闭包里的 sidebar 还是旧值）
+                                    await enterTeam(g.id);
                                   }}
                                 >
                                   <i
@@ -9405,9 +9408,7 @@ function App() {
                       className="empty-cta"
                       onClick={async () => {
                         const t = wsLiveTeams[0];
-                        await selectGroup(t.id);
-                        setListSel(t.id);
-                        switchTab("home");
+                        await enterTeam(t.id);
                       }}
                     >
                       进入团队「{wsLiveTeams[0].name}」
@@ -10014,11 +10015,7 @@ function App() {
                             // 连团队记录都没有：直接开「新建团队」（比弹"选团队"更顺），
                             // 想复用已有团队时面板里还有「＋ 加入团队」
                             if (!t) { setSidePage("home"); setNewTeamFor(w); return; }
-                            // 先选中再切页签：反过来的话 switchTab 里"清理非绑定会话"的逻辑
-                            // 会拿旧会话判断、把刚设的 listSel 又清掉（表现就是只剩空提示）
-                            setListSel(t.id);
-                            await selectGroup(t.id);
-                            switchTab("home");
+                            await enterTeam(t.id);
                           }}
                         >
                           <span className="ws-row-mark" aria-hidden="true" />
@@ -10050,7 +10047,7 @@ function App() {
                         <div className="ws-pop-team" key={g.id}>
                           <button
                             className="ws-pop-team-main"
-                            onClick={async () => { closeWs(); setListSel(g.id); await selectGroup(g.id); switchTab("home"); }}
+                            onClick={async () => { closeWs(); await enterTeam(g.id); }}
                             title={"打开团队：" + g.name}
                           >
                             <span className="ws-pop-team-dot" aria-hidden="true" />
