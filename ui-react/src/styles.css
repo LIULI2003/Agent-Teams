@@ -20372,3 +20372,9 @@ body[data-ds-dark-theme] .ws-menu button.danger { color: #f87171; }
 .ws-acts { width: 34px !important; }
 .ws-acts .ws-act { width: 17px !important; height: 17px !important; }
 .ws-cards { padding: 0 2px !important; }
+/* 工作区行只有一层底：高亮放在 .ws-card 上，head 不再自己叠一层 hover 底 */
+.ws-card { border-radius: 10px !important; }
+.ws-card-head:hover { background: transparent !important; }
+.ws-card:not(.open):not(.on):hover { background: #f4f6fa !important; }
+.ws-card.on:not(.open),
+.ws-card.open { background: #f4f6fa !important; }
