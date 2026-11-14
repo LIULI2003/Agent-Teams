@@ -20283,3 +20283,63 @@ body[data-ds-dark-theme] .tg-empty b { color: #b6c2d4; }
     grid-template-columns: 196px minmax(0, 1fr) !important;
   }
 }
+/* ============================================================================
+   SIDEBAR-SPLIT (2026-11-14 用户要求「拆开，上面是会话，下面是工作区」)
+   不再用「工作区 / 会话」页签二选一：上半屏固定是会话，下半屏是工作区，
+   两个区域各自滚动；工作区只占内容高度，最多 45%，不会因为只有一个工作区
+   而留一大片空白。
+   ========================================================================== */
+.side-split {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  overflow: hidden;
+}
+.side-block {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.side-block-talk {
+  flex: 1 1 auto;
+  min-height: 100px;
+}
+.side-block-ws {
+  flex: 0 1 auto;
+  max-height: 45%;
+  min-height: 88px;
+  padding-top: 7px;
+  border-top: 1px solid #edf1f7;
+}
+.side-block-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 4px 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  color: #94a3b8;
+}
+.side-block-head i {
+  font-style: normal;
+  font-size: 9px;
+  line-height: 15px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #94a3b8;
+}
+.side-block-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 1px;
+}
+.side-block-body .ws-cards { padding: 0 2px; }
+body[data-ds-dark-theme] .side-block-ws { border-top-color: rgba(255, 255, 255, .08); }
+body[data-ds-dark-theme] .side-block-head { color: #8b95a5; }
+body[data-ds-dark-theme] .side-block-head i { background: rgba(255, 255, 255, .07); }
