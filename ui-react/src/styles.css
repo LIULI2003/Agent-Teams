@@ -20303,13 +20303,12 @@ body[data-ds-dark-theme] .tg-empty b { color: #b6c2d4; }
   min-height: 0;
 }
 .side-block-talk {
-  flex: 1 1 auto;
-  min-height: 100px;
+  flex: 1 1 50%;
+  min-height: 0;
 }
 .side-block-ws {
-  flex: 0 1 auto;
-  max-height: 45%;
-  min-height: 88px;
+  flex: 1 1 50%;
+  min-height: 0;
   padding-top: 7px;
   border-top: 1px solid #edf1f7;
 }
