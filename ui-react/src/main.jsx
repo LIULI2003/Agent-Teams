@@ -7944,6 +7944,9 @@ function App() {
   const curKind = (sidebar?.items || []).find((g) => g.id === sidebar?.current)?.kind;
   // 是否真的选中了一条存在的会话（current 可能指向已删除的组）
   const hasSession = !!(sidebar?.current && (sidebar?.items || []).some((g) => g.id === sidebar.current));
+  // 选中项已经变了、thread 还是上一个团队的：不要先渲染"没有消息"的空页
+  const threadLoading = !!sidebar?.current
+    && (!thread || (!!thread.gid && thread.gid !== sidebar.current));
   // 群聊与工作区团队都是"多成员会话"：头部显示团队名 + 成员 + 工作模式
   const isMulti = curKind === "group" || curKind === "work";
   const curMode = (sidebar?.items || []).find((g) => g.id === sidebar?.current)?.mode || "Parallel";
@@ -9178,8 +9181,8 @@ function App() {
                 const activate = async () => {
                   if (sameName) {
                     // 工作区行就是同名团队的入口：点它先进入团队，再展开其余团队
-                    setListSel(sameName.id);
                     await selectGroup(sameName.id);
+                    setListSel(sameName.id);
                     switchTab("home");
                     if (!soloTeam) setOpenWs(open ? null : w.id);
                     return;
@@ -9280,8 +9283,11 @@ function App() {
                                   className={"ws-side-team" + (sidebar?.current === g.id ? " on" : "")}
                                   title={g.name}
                                   onClick={async () => {
-                                    setListSel(g.id);
+                                    // 先等 thread 真正切过去，再改 listSel / 页签：
+                                    // 反过来的话中间会先渲染一次"新选中 + 旧 thread"，
+                                    // 空会话团队就会闪一下空页。
                                     await selectGroup(g.id);
+                                    setListSel(g.id);
                                     switchTab("home");
                                   }}
                                 >
@@ -9399,8 +9405,8 @@ function App() {
                       className="empty-cta"
                       onClick={async () => {
                         const t = wsLiveTeams[0];
-                        setListSel(t.id);
                         await selectGroup(t.id);
+                        setListSel(t.id);
                         switchTab("home");
                       }}
                     >
@@ -9772,6 +9778,9 @@ function App() {
                             const msgs = isMulti
                               ? all                                   // 群聊/团队：全流水
                               : all.filter((m) => m.role === "user" || m.author === listSel);
+                            if (threadLoading) {
+                              return <p className="hint">正在打开团队…</p>;
+                            }
                             if (!msgs.length) {
                               return (
                                 <p className="hint">
