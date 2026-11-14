@@ -9136,11 +9136,28 @@ function App() {
             <div className="ws-cards">
               {workspaces.map((w) => {
                 const teams = workChats.filter((g) => g.kind === "work" && wsIdOf(g) === w.id);
-                // 绑定工作区时团队常常直接用了目录名：工作区行已经代表这个团队，
-                // 不再在展开区重复同名的一行；其余团队照常列出。
-                const sameName = teams.find((g) => String(g.name || "").trim() === String(w.name || "").trim()) || null;
-                const soloTeam = teams.length === 1 ? sameName : null;
-                const childTeams = sameName ? teams.filter((g) => g.id !== sameName.id) : teams;
+                // 只有"有成员的团队"才能代表工作区。绑定工作区时常会留下一个
+                // 同名 0 人空壳（Agent Project），把它当成主团队会让用户点工作区
+                // 后看到"还没有团队"—— 但旁边明明就有 us（4 人）。
+                const liveTeams = teams.filter((g) => (g.members || 0) > 0);
+                const sameName =
+                  teams.find(
+                    (g) =>
+                      (g.members || 0) > 0 &&
+                      String(g.name || "").trim() === String(w.name || "").trim(),
+                  ) || null;
+                const shellSameName =
+                  !sameName
+                    ? teams.find(
+                        (g) =>
+                          (g.members || 0) === 0 &&
+                          String(g.name || "").trim() === String(w.name || "").trim(),
+                      ) || null
+                    : null;
+                const soloTeam = liveTeams.length === 1 && sameName ? sameName : null;
+                const childTeams = teams.filter(
+                  (g) => g.id !== sameName?.id && g.id !== shellSameName?.id,
+                );
                 const open = !soloTeam && openWs === w.id;
                 const on = sameName ? sidebar?.current === sameName.id : curWs?.id === w.id;
                 const showAll = wsShowAll.has(w.id);
@@ -9153,9 +9170,21 @@ function App() {
                     await selectGroup(sameName.id);
                     switchTab("home");
                     if (!soloTeam) setOpenWs(open ? null : w.id);
-                  } else {
-                    setOpenWs(open ? null : w.id);
+                    return;
                   }
+                  // 没有同名主团队：点工作区直接进第一个有人的团队，避免停在空屏
+                  const first = liveTeams[0] || null;
+                  if (first) {
+                    const already = open && sidebar?.current === first.id;
+                    if (!already) {
+                      setListSel(first.id);
+                      await selectGroup(first.id);
+                      switchTab("home");
+                    }
+                    setOpenWs(already ? null : w.id);
+                    return;
+                  }
+                  setOpenWs(open ? null : w.id);
                 };
                 return (
                   <div key={w.id} className={"ws-card" + (open ? " open" : "") + (on ? " on" : "")}>
@@ -9814,7 +9843,7 @@ function App() {
                 </div>
               ) : hasSession && sidePage === "home" && !(thread?.members || []).length ? (
                 <p className="hint" style={{ padding: 20 }}>
-                  这个工作区里还没有团队 —— 点输入框上方的工作区标签，再「＋ 加入」
+                  这个团队里还没有成员 —— 在左侧选一个有成员的团队，或点输入框上方的工作区标签「＋ 加入」
                 </p>
               ) : (
                 cards.map((c) => (
