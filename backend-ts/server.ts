@@ -8399,7 +8399,9 @@ const handlers: Record<string, Handler> = {
     }
   },
 
-  mergeApply: (body) => {
+  mergeApply: async (body) => {
+    const delay = Number(process.env.AT_MERGE_DELAY_MS ?? 0)
+    if (delay > 0) await new Promise((r) => setTimeout(r, Math.min(delay, 30000)))
     if (!db) throw new Error('数据库不可用')
     const gid = currentGroupId(body)
     ensureMergeTables(db as never)
