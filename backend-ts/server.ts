@@ -8540,7 +8540,23 @@ const handlers: Record<string, Handler> = {
     }
     lines.push('', '## 事件', '')
     for (const e of events) lines.push(`- ${e.createdAt} ${e.type} ${e.taskId} ${e.payload}`.slice(0, 400))
-    return { gid, runId, markdown: lines.join('\n').slice(0, 120000) }
+    const markdown = lines.join('\n').slice(0, 120000)
+    let saved = ''
+    try {
+      const groupWs = db
+        .prepare('SELECT workspace_path AS ws FROM groups WHERE id=?1')
+        .get(gid) as { ws?: string } | undefined
+      const workspace = workspaceFor(gid, String(body.workspacePath || groupWs?.ws || ''))
+      const safe = runId.replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 64)
+      const dir = join(workspace, '.agentteams', safe)
+      mkdirSync(dir, { recursive: true })
+      const p = join(dir, 'REPORT.md')
+      writeFileSync(p, `${markdown}\n`, 'utf8')
+      saved = p
+    } catch {
+      /* 报告写盘失败不影响接口返回 */
+    }
+    return { gid, runId, markdown, saved }
   },
 
   /** 项目阶段产物：读取 .agentteams/<runId> 下的 PRD/ARCH/API/TASKS/PROGRESS */
