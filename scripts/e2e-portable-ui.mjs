@@ -120,6 +120,19 @@ if (teamSelected) {
         if (replayClicked) {
           const paused = await click('暂停回放')
           if (!paused) failures.push('找不到「暂停回放」按钮')
+          const rangeMoved = await evalJs(`(() => {
+            const r = document.querySelector('.run-replay-range');
+            if (!r) return false;
+            const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+            set.call(r, '0');
+            r.dispatchEvent(new Event('input', { bubbles: true }));
+            return true;
+          })()`)
+          if (rangeMoved) {
+            await sleep(300)
+            const rangeOn = await evalJs(`document.querySelectorAll('.run-event.on').length === 1`)
+            if (!rangeOn) failures.push('拖动回放进度条后没有高亮单个事件')
+          }
           const resumed = await click('继续回放')
           if (!resumed) failures.push('找不到「继续回放」按钮')
         }
