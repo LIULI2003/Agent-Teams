@@ -3781,7 +3781,12 @@ async function runMode(params: {
     (mergeState === 'applied' || mergeState === 'none')
   if (db) {
     try {
-      closeRun(db as never, runId, roundComplete ? 'done' : 'interrupted')
+      if (pendingMerge) {
+        // 还有待合并/阻塞的改动：保留 merge 阶段，closeRun 会把它覆盖成 interrupted
+        setRunPhase(db as never, runId, 'merge')
+      } else {
+        closeRun(db as never, runId, roundComplete ? 'done' : 'interrupted')
+      }
     } catch {
       /* ignore */
     }
