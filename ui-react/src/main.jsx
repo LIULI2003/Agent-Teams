@@ -164,6 +164,57 @@ function PromptHost() {
   );
 }
 
+function PlanEditDialog({ plan, onClose, onSaved }) {
+  const [goal, setGoal] = useState(plan?.goal || "");
+  const [scope, setScope] = useState(plan?.scope || "");
+  const [assumptions, setAssumptions] = useState((plan?.assumptions || []).join("\n"));
+  const [acceptance, setAcceptance] = useState((plan?.acceptance || []).join("\n"));
+  const [saving, setSaving] = useState(false);
+  const split = (s) => String(s || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+  return (
+    <div className="dlg-mask on" onClick={onClose}>
+      <div className="dlg plan-edit" role="dialog" aria-label="修改计划" onClick={(e) => e.stopPropagation()}>
+        <div className="plan-edit-head">
+          <b>修改计划</b>
+          <span>只改计划，不重新规划；任务图保持不变。</span>
+        </div>
+        <label>目标</label>
+        <input value={goal} onChange={(e) => setGoal(e.target.value)} />
+        <label>范围</label>
+        <textarea rows={2} value={scope} onChange={(e) => setScope(e.target.value)} />
+        <label>假设（一行一条）</label>
+        <textarea rows={3} value={assumptions} onChange={(e) => setAssumptions(e.target.value)} />
+        <label>验收标准（一行一条）</label>
+        <textarea rows={3} value={acceptance} onChange={(e) => setAcceptance(e.target.value)} />
+        <div className="plan-edit-foot">
+          <button onClick={onClose}>取消</button>
+          <button
+            className="plan-edit-save"
+            disabled={saving}
+            onClick={async () => {
+              setSaving(true);
+              try {
+                await ask("planRevise", {
+                  goal,
+                  scope,
+                  assumptions: split(assumptions),
+                  acceptance: split(acceptance),
+                });
+                await onSaved?.();
+                onClose();
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            {saving ? "保存中…" : "保存修改"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ApprovalInbox({ items, history, onClose, onViewPlan, onViewMerge, onContinue, onDecide }) {
   const label = { plan: "计划", merge: "合并", blocked: "阻塞", destructive: "高危操作" };
   const statusLabel = { approved: "已批准", rejected: "已拒绝", expired: "已过期", pending: "待确认" };
@@ -8321,6 +8372,7 @@ function App() {
   const [wsMenu, setWsMenu] = useState(null); // 当前打开「⋯」菜单的工作区 id
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [approvalHistory, setApprovalHistory] = useState([]);
+  const [planEditOpen, setPlanEditOpen] = useState(false);
   const wsSeq = useRef(1);
   const [openWs, setOpenWs] = useState(null); // 当前展开的工作区卡片 id
   const [wsShowAll, setWsShowAll] = useState(() => new Set()); // 这些工作区展开"其余会话"
@@ -9190,6 +9242,9 @@ function App() {
             await pull();
           }}
         />
+      ) : null}
+      {planEditOpen && thread?.pendingPlan ? (
+        <PlanEditDialog plan={thread.pendingPlan} onClose={() => setPlanEditOpen(false)} onSaved={pull} />
       ) : null}
       {/* 悬浮控制簇：功能行（向左生长）+ 箭头 + 窗口控制（无边框壳的标题栏职责），卡片区域直通到顶 */}
       <div className="float-ctrl">
@@ -10168,6 +10223,9 @@ function App() {
                                   }
                                 >
                                   批准并开始
+                                </button>
+                                <button className="plan-edit-btn" onClick={() => setPlanEditOpen(true)}>
+                                  修改计划
                                 </button>
                                 <span>要改计划，直接在下面说哪里要改；发送后会重新规划。</span>
                               </div>

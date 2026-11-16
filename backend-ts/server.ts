@@ -119,6 +119,7 @@ import {
   savePendingPlan,
   getPendingPlan,
   clearPendingPlan,
+  revisePendingPlan,
   isPlanApprovalText,
   formatPlanSummary,
 } from './planapproval.ts'
@@ -8316,6 +8317,20 @@ const handlers: Record<string, Handler> = {
       throw new Error(`未知审批类型：${kind}`)
     }
     return decideApproval(db as never, gid, refId, kind, decision, 'user')
+  },
+
+  /** 只改计划的某一项，不重新规划；planId/审批关系保持不变 */
+  planRevise: (body) => {
+    const gid = currentGroupId(body)
+    const plan = revisePendingPlan(db as never, gid, {
+      goal: body.goal === undefined ? undefined : String(body.goal ?? ''),
+      scope: body.scope === undefined ? undefined : String(body.scope ?? ''),
+      assumptions: Array.isArray(body.assumptions) ? body.assumptions.map(String) : undefined,
+      acceptance: Array.isArray(body.acceptance) ? body.acceptance.map(String) : undefined,
+      contract: body.contract === undefined ? undefined : String(body.contract ?? ''),
+      tasks: Array.isArray(body.tasks) ? (body.tasks as Array<Record<string, unknown>>) : undefined,
+    })
+    return plan ? { ok: true, plan } : { ok: false, error: '没有待修改的计划' }
   },
 
   // ── 自动模式 / 目标 / 触发器（2026-11-11） ──

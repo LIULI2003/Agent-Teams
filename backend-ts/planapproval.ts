@@ -185,6 +185,61 @@ export function clearPendingPlan(db: PlanDb | null, gid: string): void {
   }
 }
 
+/**
+ * 细粒度修改待批准计划：只改传入字段，保留原 planId（审批也仍指向它）。
+ * tasks 若传入则整体替换；这是“只改计划某一项”的后端入口。
+ */
+export function revisePendingPlan(
+  db: PlanDb | null,
+  gid: string,
+  patch: {
+    goal?: string
+    scope?: string
+    assumptions?: string[]
+    acceptance?: string[]
+    contract?: string
+    tasks?: Array<Record<string, unknown>>
+  },
+): PendingPlan | null {
+  if (!db || !gid) return null
+  const cur = getPendingPlan(db, gid)
+  if (!cur) return null
+  let raw: Record<string, unknown> = {}
+  try {
+    raw = JSON.parse(cur.planJson) as Record<string, unknown>
+  } catch {
+    raw = {}
+  }
+  if (patch.goal !== undefined) raw.goal = patch.goal
+  if (patch.scope !== undefined) raw.scope = patch.scope
+  if (patch.assumptions !== undefined) raw.assumptions = patch.assumptions
+  if (patch.acceptance !== undefined) raw.acceptance = patch.acceptance
+  if (patch.contract !== undefined) raw.contract = patch.contract
+  if (patch.tasks !== undefined) raw.tasks = patch.tasks
+  const now = new Date().toISOString()
+  const tasks = Array.isArray(raw.tasks) ? (raw.tasks as Array<Record<string, unknown>>) : []
+  const goal = str(raw.goal) || cur.goal
+  try {
+    db.prepare(
+      `UPDATE pending_plans SET goal=?1, scope=?2, assumptions=?3, acceptance=?4,
+       contract=?5, tasks=?6, plan_json=?7, created_at=?8 WHERE gid=?9`,
+    ).run(
+      goal,
+      str(raw.scope),
+      JSON.stringify(arr(raw.assumptions)),
+      JSON.stringify(arr(raw.acceptance)),
+      str(raw.contract),
+      JSON.stringify(tasks),
+      JSON.stringify(raw),
+      now,
+      gid,
+    )
+  } catch {
+    return null
+  }
+  return getPendingPlan(db, gid)
+}
+
 /** 用户批准计划的短指令；不带这句就走新需求。 */
 export function isPlanApprovalText(text: string): boolean {
   return /^(开始|开工|批准|同意|执行计划|按计划执行|开始执行|批准并开始|confirm|approve|start)\s*[。.!！]?$/i.test(
