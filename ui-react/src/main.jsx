@@ -1423,6 +1423,7 @@ function TaskGraph({ gid, runId, groups: allGroups, onOpen, pair, focusName, onC
   const [connectMode, setConnectMode] = useState(false);
   const [connectFrom, setConnectFrom] = useState("");
   const [extraEdges, setExtraEdges] = useState([]);
+  const [depMsg, setDepMsg] = useState("");
   const dragRef = useRef(null);
   const draggedRef = useRef(false);
   const posKey = gid ? `at.tg.pos.${gid}` : "";
@@ -1676,6 +1677,8 @@ function TaskGraph({ gid, runId, groups: allGroups, onOpen, pair, focusName, onC
       await ask("taskSetDeps", { runId, taskKey, deps: [...deps] });
     }
     setExtraEdges([]);
+    setDepMsg("已写入依赖");
+    setTimeout(() => setDepMsg(""), 3000);
     await onDepsChanged?.();
   };
   const counts = groups.reduce(
@@ -1695,6 +1698,7 @@ function TaskGraph({ gid, runId, groups: allGroups, onOpen, pair, focusName, onC
         {pair ? <span className="tg-filter">{pair.from} → {pair.to}</span> : null}
         {focusName ? <span className="tg-filter">只看 {focusName}</span> : null}
         {connectFrom ? <span className="tg-filter">已选起点，再点一个节点连线</span> : null}
+        {depMsg ? <span className="tg-filter">{depMsg}</span> : null}
         <span className="tg-legend">
           <i className="tg-lg run" />进行中 {counts.run || 0}
           <i className="tg-lg done" />待验收 {counts.done || 0}
