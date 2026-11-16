@@ -15,10 +15,13 @@
  *
  * ★ 这里的模型
  *
- *   任务板（board_tasks）：所有成员**都能看见**的一张表。
+ *   任务板（tickets）：所有成员**都能看见**的一张表。
  *     · 状态：open（待领）→ claimed（已领）→ done / blocked
  *     · 认领是**原子**的：两个人同时领同一个任务，只有一个能领到
  *       （靠 UPDATE ... WHERE status='open' 的 changes 判定，不靠先查后写）
+ *     · 每次变更都带 revision：基于旧 revision 的更新会被拒绝（CAS）
+ *     · 依赖没完成的卡不能 claim
+ *     · 两个在做的任务碰同一批文件会提前警告（只警告，不阻止）
  *   信箱（board_msgs）：成员之间**直接**发消息。
  *     · 每条消息有明确的收件人（recipient）；recipient='*' 是广播
  *     · **已读游标**：每个人一个游标，只注入新消息（跟记忆池一个思路，
@@ -30,7 +33,14 @@
  * 如果消息到达时硬插进正在跑的会话，会打乱它的推理。
  * 所以：**消息落库，等成员下一次开口时一起给它** —— 它在下一轮开头
  * 就能看到"谁给我留了话"，比推送更稳，也不打断推理。
+ *
+ * ★ board_wait（2026-11-17）
+ *
+ * 任务/消息变化会写 board_events 并唤醒进程内等待者；成员可以
+ * `board_wait(after, timeout)` 等下一次变化，不用自己 sleep 轮询。
  */
+
+import { EventEmitter } from 'node:events'
 
 /** 任务板任务的状态 */
 export type BoardStatus = 'open' | 'claimed' | 'done' | 'blocked'
@@ -48,6 +58,10 @@ export interface BoardTask {
   claimedAt: string
   /** 依赖的任务 id：这些没完成之前不该动 */
   deps: string[]
+  /** 本任务会碰到的文件/目录（用于 in-progress 冲突警告） */
+  touchPaths: string[]
+  /** 乐观锁版本：每次成功变更 +1 */
+  revision: number
   /** 必须产出的文件（相对工作区） */
   deliverable: string[]
   /** 完成时记的结论 */
@@ -73,6 +87,22 @@ export interface BoardMsg {
   readAt: string
 }
 
+/** 两个在做的任务碰了同一批文件：只警告，不阻止。 */
+export interface BoardOverlap {
+  taskId: string
+  title: string
+  paths: string[]
+}
+
+/** claim/update 的结构化结果；error 保留给模型看，不再只有一个 null。 */
+export interface BoardActionResult {
+  ok: boolean
+  task: BoardTask | null
+  error: string
+  code: string
+  warnings: BoardOverlap[]
+}
+
 /** 极简 DB 接口（跟 memoryfeed.ts 一致，便于离线单测） */
 export interface BoardDb {
   exec(sql: string): void
@@ -82,6 +112,11 @@ export interface BoardDb {
     all(...args: unknown[]): unknown[]
   }
 }
+
+/** 进程内唤醒器：board_wait 用事件而不是定时轮询。 */
+const boardBus = new EventEmitter()
+boardBus.setMaxListeners(0)
+const BOARD_WAIT_MAX_MS = 30_000
 
 /** 建表（幂等） */
 export function ensureBoardTables(db: BoardDb | null): void {
@@ -119,7 +154,17 @@ export function ensureBoardTables(db: BoardDb | null): void {
       who TEXT NOT NULL,
       last_rowid INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (gid, who)
-    );`)
+    );
+    CREATE TABLE IF NOT EXISTS board_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      gid TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      task_id TEXT NOT NULL DEFAULT '',
+      actor TEXT NOT NULL DEFAULT '',
+      detail TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_be_gid ON board_events(gid, id);`)
     // ★ 任务已并入 tickets：这里补齐看板要用的列（老库可能缺）
     try {
       const cols = new Set(
@@ -133,6 +178,8 @@ export function ensureBoardTables(db: BoardDb | null): void {
         'task_key TEXT',
         'claimed_at TEXT',
         'blocked_reason TEXT',
+        "revision INTEGER NOT NULL DEFAULT 1",
+        "touch_paths TEXT NOT NULL DEFAULT '[]'",
       ]) {
         const name = ddl.split(' ')[0]
         if (cols.has(name)) continue
@@ -158,6 +205,118 @@ function safeArr(v: unknown): string[] {
   try {
     const a = JSON.parse(String(v ?? '[]'))
     return Array.isArray(a) ? a.map((x) => String(x ?? '')).filter(Boolean) : []
+  } catch {
+    return []
+  }
+}
+
+/** 记一条看板事件，并唤醒 board_wait 的等待者。 */
+function recordBoardEvent(
+  db: BoardDb,
+  gid: string,
+  kind: 'task' | 'mail',
+  taskId = '',
+  actor = '',
+  detail = '',
+): void {
+  try {
+    db.prepare(
+      'INSERT INTO board_events (gid,kind,task_id,actor,detail,created_at) VALUES (?1,?2,?3,?4,?5,?6)',
+    ).run(gid, kind, taskId, actor, detail.slice(0, 300), nowIso())
+  } catch {
+    /* 事件表写不进去不影响主流程；等待者会超时 */
+  }
+  try {
+    boardBus.emit(`board:${gid}`)
+  } catch {
+    /* listener 异常不能反向影响任务板 */
+  }
+}
+
+function lastBoardEventId(db: BoardDb, gid: string): number {
+  try {
+    const row = db
+      .prepare('SELECT COALESCE(MAX(id),0) AS id FROM board_events WHERE gid=?1')
+      .get(gid) as { id?: number } | undefined
+    return Number(row?.id ?? 0) || 0
+  } catch {
+    return 0
+  }
+}
+
+function boardEventsSince(
+  db: BoardDb,
+  gid: string,
+  afterId: number,
+  limit = 20,
+): Array<{ id: number; kind: string; taskId: string; actor: string; detail: string; createdAt: string }> {
+  try {
+    const rows = db
+      .prepare(
+        'SELECT id,kind,task_id,actor,detail,created_at FROM board_events WHERE gid=?1 AND id>?2 ORDER BY id ASC LIMIT ?3',
+      )
+      .all(gid, Math.max(0, afterId), Math.max(1, Math.min(50, limit))) as Array<
+      Record<string, unknown>
+    >
+    return rows.map((r) => ({
+      id: Number(r.id ?? 0) || 0,
+      kind: String(r.kind ?? ''),
+      taskId: String(r.task_id ?? ''),
+      actor: String(r.actor ?? ''),
+      detail: String(r.detail ?? ''),
+      createdAt: String(r.created_at ?? ''),
+    }))
+  } catch {
+    return []
+  }
+}
+
+/** 统一路径写法：相对、小写、正斜杠、去 ./。 */
+function normalizeTouchPath(value: string): string {
+  return String(value ?? '')
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/^\.?\//, '')
+    .replace(/\/+$/, '')
+    .toLowerCase()
+}
+
+function touchPathOverlap(a: string, b: string): boolean {
+  if (!a || !b) return false
+  return a === b || a.startsWith(b + '/') || b.startsWith(a + '/')
+}
+
+/**
+ * 两个仍在进行中的任务碰同一批文件 → 警告。
+ * 只警告，不阻止：文件是否真的冲突由成员自己判断。
+ */
+export function touchConflicts(
+  db: BoardDb | null,
+  gid: string,
+  paths: string[],
+  excludeTaskId = '',
+): BoardOverlap[] {
+  if (!db || !gid || !paths.length) return []
+  ensureBoardTables(db)
+  const wanted = paths.map(normalizeTouchPath).filter(Boolean)
+  if (!wanted.length) return []
+  try {
+    const rows = db
+      .prepare(
+        "SELECT task_key,id,title,touch_paths FROM tickets WHERE gid=?1 AND kind='task' AND status IN ('new','assigned','fixing','reopened')",
+      )
+      .all(gid) as Array<Record<string, unknown>>
+    const out: BoardOverlap[] = []
+    for (const r of rows) {
+      const id = String(r.task_key ?? '').trim() || String(r.id ?? '')
+      if (!id || id === excludeTaskId) continue
+      const mine = wanted
+      const theirs = safeArr(r.touch_paths).map(normalizeTouchPath)
+      const hit = new Set<string>()
+      for (const a of mine) for (const b of theirs) if (touchPathOverlap(a, b)) hit.add(b)
+      if (hit.size) out.push({ taskId: id, title: String(r.title ?? ''), paths: [...hit] })
+    }
+    return out
   } catch {
     return []
   }
@@ -211,6 +370,8 @@ function rowToTask(r: Record<string, unknown>): BoardTask {
     claimedBy: String(r.assignee ?? ''),
     claimedAt: String(r.claimed_at ?? ''),
     deps: safeArr(r.deps),
+    touchPaths: safeArr(r.touch_paths),
+    revision: Math.max(1, Number(r.revision ?? 1) || 1),
     deliverable: safeArr(r.deliverable),
     result: String(r.actual ?? ''),
     createdBy: String(r.created_by ?? ''),
@@ -229,6 +390,7 @@ export function publishTask(
     detail?: string
     deps?: string[]
     deliverable?: string[]
+    touchPaths?: string[]
     createdBy?: string
   },
 ): BoardTask | null {
@@ -243,8 +405,8 @@ export function publishTask(
     db.prepare(
       [
         'INSERT INTO tickets (id,gid,no,title,kind,severity,side,status,repro,expected,actual,evidence,impact,',
-        'created_by,assignee,created_at,updated_at,deps,deliverable,task_key)',
-        "VALUES (?1,?2,?3,?4,'task','','','new',?5,'','','','',?6,'',?7,?7,?8,?9,?10)",
+        'created_by,assignee,created_at,updated_at,deps,deliverable,task_key,revision,touch_paths)',
+        "VALUES (?1,?2,?3,?4,'task','','','new',?5,'','','','',?6,'',?7,?7,?8,?9,?10,1,?11)",
       ].join(' '),
     ).run(
       ticketId,
@@ -257,10 +419,12 @@ export function publishTask(
       JSON.stringify(t.deps ?? []),
       JSON.stringify(t.deliverable ?? []),
       taskKey,
+      JSON.stringify(t.touchPaths ?? []),
     )
   } catch {
     return null
   }
+  recordBoardEvent(db, gid, 'task', taskKey, String(t.createdBy ?? ''), `publish: ${String(t.title).slice(0, 60)}`)
   return getTask(db, gid, taskKey)
 }
 
@@ -278,59 +442,185 @@ export function getTask(db: BoardDb | null, gid: string, id: string): BoardTask 
   }
 }
 
-/** 认领：原子操作（只有还没人领的才能领走） */
-export function claimTask(
+/** 依赖里的任务是否都已完成；返回未完成的 id。 */
+function unmetDeps(db: BoardDb, gid: string, task: BoardTask): string[] {
+  return task.deps.filter((dep) => {
+    const t = getTask(db, gid, dep)
+    return !t || t.status !== 'done'
+  })
+}
+
+/**
+ * 认领：依赖检查 + revision CAS + 原子 UPDATE。
+ *
+ * expectedRevision 不传时用当前 revision（仍然防止两个并发写同时成功；
+ * 传了就能拒绝“我基于旧副本做的决定”）。
+ */
+export function claimTaskResult(
   db: BoardDb | null,
   gid: string,
   id: string,
   who: string,
-): BoardTask | null {
-  if (!db || !gid || !id || !who) return null
+  expectedRevision?: number,
+): BoardActionResult {
+  const fail = (code: string, error: string, task: BoardTask | null = null): BoardActionResult => ({
+    ok: false,
+    task,
+    code,
+    error,
+    warnings: [],
+  })
+  if (!db || !gid || !id || !who) return fail('bad-request', '任务 id / 成员名为空')
   ensureBoardTables(db)
+  const cur = getTask(db, gid, id)
+  if (!cur) return fail('not-found', `找不到任务 ${id}`)
+  if (cur.status === 'claimed' && cur.claimedBy && cur.claimedBy !== who) {
+    return fail('already-claimed', `任务 ${cur.id} 已被 ${cur.claimedBy} 领走`, cur)
+  }
+  if (cur.status !== 'open') {
+    return fail('not-open', `任务 ${cur.id} 当前状态是 ${cur.status}，不能认领`, cur)
+  }
+  const unmet = unmetDeps(db, gid, cur)
+  if (unmet.length) {
+    return fail('deps-unmet', `依赖还没完成：${unmet.join('、')}；等它们 done 再领 ${cur.id}`, cur)
+  }
+  const expected = Number.isFinite(expectedRevision)
+    ? Math.max(1, Number(expectedRevision))
+    : cur.revision
   const now = nowIso()
   try {
     const res = db
       .prepare(
         [
-          'UPDATE tickets SET assignee=?1, status=?2, claimed_at=?3, updated_at=?3',
+          'UPDATE tickets SET assignee=?1, status=?2, claimed_at=?3, updated_at=?3, revision=revision+1',
           'WHERE gid=?4 AND (task_key=?5 OR id=?5)',
-          "AND (assignee IS NULL OR assignee='' OR assignee=?1)",
           "AND status IN ('new','reopened')",
+          "AND (assignee IS NULL OR assignee='' OR assignee=?1)",
+          'AND revision=?6',
         ].join(' '),
       )
-      .run(who, boardToStatus('claimed'), now, gid, id)
-    if (Number(res.changes ?? 0) === 0) return getTask(db, gid, id)
+      .run(who, boardToStatus('claimed'), now, gid, id, expected)
+    if (Number(res.changes ?? 0) === 0) {
+      const latest = getTask(db, gid, id)
+      if (latest && latest.revision !== expected) {
+        return fail(
+          'stale-revision',
+          `任务 ${id} 已被别人改过：你基于 revision ${expected}，当前是 ${latest.revision}；重新 board_list 后再操作`,
+          latest,
+        )
+      }
+      if (latest?.claimedBy && latest.claimedBy !== who) {
+        return fail('already-claimed', `任务 ${id} 已被 ${latest.claimedBy} 领走`, latest)
+      }
+      return fail('not-open', `任务 ${id} 当前状态不能再认领`, latest)
+    }
   } catch {
-    return null
+    return fail('db-error', '认领失败：数据库写入异常')
   }
-  return getTask(db, gid, id)
+  const task = getTask(db, gid, id)
+  if (!task) return fail('db-error', '认领后读回任务失败')
+  recordBoardEvent(db, gid, 'task', task.id, who, `claim: revision=${task.revision}`)
+  return { ok: true, task, code: 'ok', error: '', warnings: touchConflicts(db, gid, task.touchPaths, task.id) }
 }
 
-/** 更新状态与结论 */
+/** 兼容旧调用：只要 task，不要结构化错误。 */
+export function claimTask(
+  db: BoardDb | null,
+  gid: string,
+  id: string,
+  who: string,
+  expectedRevision?: number,
+): BoardTask | null {
+  return claimTaskResult(db, gid, id, who, expectedRevision).task
+}
+
+/**
+ * 更新状态/结论：owner 检查 + revision CAS。
+ * 只允许 done / blocked；需要重新打开用 reopen 语义（board_publish 新卡或 force）。
+ */
+export function updateTaskResult(
+  db: BoardDb | null,
+  gid: string,
+  id: string,
+  patch: {
+    status?: BoardStatus
+    result?: string
+    expectedRevision?: number
+    who?: string
+    force?: boolean
+  },
+): BoardActionResult {
+  const fail = (code: string, error: string, task: BoardTask | null = null): BoardActionResult => ({
+    ok: false,
+    task,
+    code,
+    error,
+    warnings: [],
+  })
+  if (!db || !gid || !id) return fail('bad-request', '任务 id 为空')
+  ensureBoardTables(db)
+  const cur = getTask(db, gid, id)
+  if (!cur) return fail('not-found', `找不到任务 ${id}`)
+  const status = patch.status ? String(patch.status) : ''
+  if (status && status !== 'done' && status !== 'blocked') {
+    return fail('bad-status', `只能更新为 done 或 blocked，收到 ${status}`, cur)
+  }
+  const who = String(patch.who ?? '')
+  if (who && cur.claimedBy && cur.claimedBy !== who && !patch.force) {
+    return fail('not-owner', `任务 ${cur.id} 是 ${cur.claimedBy} 的，${who} 不能改`, cur)
+  }
+  const expected = Number.isFinite(patch.expectedRevision)
+    ? Math.max(1, Number(patch.expectedRevision))
+    : cur.revision
+  const sets: string[] = ['updated_at=?1', 'revision=revision+1']
+  const args: unknown[] = [nowIso()]
+  if (status) {
+    sets.push(`status=?${args.length + 1}`)
+    args.push(boardToStatus(status as BoardStatus))
+  }
+  if (patch.result !== undefined) {
+    sets.push(`actual=?${args.length + 1}`)
+    args.push(String(patch.result).slice(0, 4000))
+  }
+  // 固定参数顺序：updated_at 在 args[0]，其余依次；WHERE 用最后三个。
+  const gidIdx = args.length + 1
+  const idIdx = args.length + 2
+  const revIdx = args.length + 3
+  args.push(gid, id, expected)
+  try {
+    const res = db
+      .prepare(
+        `UPDATE tickets SET ${sets.join(', ')} WHERE gid=?${gidIdx} AND (task_key=?${idIdx} OR id=?${idIdx}) AND revision=?${revIdx}`,
+      )
+      .run(...args)
+    if (Number(res.changes ?? 0) === 0) {
+      const latest = getTask(db, gid, id)
+      if (latest && latest.revision !== expected) {
+        return fail(
+          'stale-revision',
+          `任务 ${id} 已被别人改过：你基于 revision ${expected}，当前是 ${latest.revision}；重新 board_list 后再操作`,
+          latest,
+        )
+      }
+      return fail('db-error', `更新任务 ${id} 失败`, latest)
+    }
+  } catch {
+    return fail('db-error', '更新失败：数据库写入异常')
+  }
+  const task = getTask(db, gid, id)
+  if (!task) return fail('db-error', '更新后读回任务失败')
+  recordBoardEvent(db, gid, 'task', task.id, who, `update: ${status || 'note'} revision=${task.revision}`)
+  return { ok: true, task, code: 'ok', error: '', warnings: [] }
+}
+
+/** 兼容旧调用：只要 task。 */
 export function updateTask(
   db: BoardDb | null,
   gid: string,
   id: string,
-  patch: { status?: BoardStatus; result?: string },
+  patch: { status?: BoardStatus; result?: string; expectedRevision?: number; who?: string; force?: boolean },
 ): BoardTask | null {
-  if (!db || !gid || !id) return null
-  ensureBoardTables(db)
-  const now = nowIso()
-  try {
-    if (patch.status) {
-      db.prepare(
-        'UPDATE tickets SET status=?1, updated_at=?2 WHERE gid=?3 AND (task_key=?4 OR id=?4)',
-      ).run(boardToStatus(patch.status), now, gid, id)
-    }
-    if (patch.result !== undefined) {
-      db.prepare(
-        'UPDATE tickets SET actual=?1, updated_at=?2 WHERE gid=?3 AND (task_key=?4 OR id=?4)',
-      ).run(String(patch.result).slice(0, 4000), now, gid, id)
-    }
-  } catch {
-    return null
-  }
-  return getTask(db, gid, id)
+  return updateTaskResult(db, gid, id, patch).task
 }
 
 /** 一块板子：所有任务（按编号倒序） */
@@ -382,6 +672,7 @@ export function postMsg(
   } catch {
     return null
   }
+  recordBoardEvent(db, gid, 'mail', '', String(m.from ?? ''), `mail -> ${to}`)
   return { id, gid, from: m.from, to, subject: m.subject ?? '', body: m.body, createdAt: now, readAt: '' }
 }
 
@@ -450,6 +741,74 @@ export function newMsgs(
   return out
 }
 
+/** 任务从非 board 入口变更（例如自动派单）时，也要唤醒 board_wait。 */
+export function notifyBoardChange(
+  db: BoardDb | null,
+  gid: string,
+  kind: 'task' | 'mail' = 'task',
+  taskId = '',
+  actor = '',
+  detail = '',
+): void {
+  if (!db || !gid) return
+  try {
+    ensureBoardTables(db)
+    recordBoardEvent(db, gid, kind, taskId, actor, detail)
+  } catch {
+    /* ignore */
+  }
+}
+
+/** board_wait 的返回：没有变化时 changed=false，不是错误。 */
+export interface BoardWaitResult {
+  changed: boolean
+  lastEventId: number
+  events: Array<{ id: number; kind: string; taskId: string; actor: string; detail: string; createdAt: string }>
+}
+
+/**
+ * 等下一次任务/消息变化，不轮询。
+ *
+ * afterId 传上次拿到的 lastEventId；事件表跨进程保留，内存唤醒只负责
+ * 低延迟。超时返回 changed=false，调用方可以重新 board_list。
+ */
+export function waitBoardChange(
+  db: BoardDb | null,
+  gid: string,
+  afterId = 0,
+  timeoutMs = 20_000,
+): Promise<BoardWaitResult> {  const empty = (changed: boolean, id: number): BoardWaitResult => ({
+    changed,
+    lastEventId: id,
+    events: changed ? boardEventsSince(db as BoardDb, gid, afterId) : [],
+  })
+  if (!db || !gid) return Promise.resolve(empty(false, 0))
+  ensureBoardTables(db)
+  const after = Math.max(0, Number(afterId) || 0)
+  const waitMs = Math.max(1_000, Math.min(BOARD_WAIT_MAX_MS, Number(timeoutMs) || 20_000))
+  const current = lastBoardEventId(db, gid)
+  if (current > after) return Promise.resolve(empty(true, current))
+
+  return new Promise((resolve) => {
+    let done = false
+    const channel = `board:${gid}`
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const finish = (changed: boolean) => {
+      if (done) return
+      done = true
+      if (timer) clearTimeout(timer)
+      boardBus.off(channel, onEvent)
+      resolve(empty(changed, lastBoardEventId(db, gid)))
+    }
+    const onEvent = () => finish(true)
+    boardBus.once(channel, onEvent)
+    timer = setTimeout(() => finish(false), waitMs)
+    if (timer.unref) timer.unref()
+    // 检查/挂监听之间如果刚好有事件，这里补一次，避免丢唤醒。
+    if (lastBoardEventId(db, gid) > after) finish(true)
+  })
+}
+
 /**
  * ★ 提示词片段：看板 + 信箱
  *
@@ -473,7 +832,10 @@ export function boardHint(db: BoardDb | null, gid: string, who: string): string 
       `【看板·你领的活 ${mine.length} 个】\n` +
         mine
           .slice(0, 5)
-          .map((t) => `· ${t.id} ${t.title}${t.deliverable.length ? `（要产出：${t.deliverable.join('、')}）` : ''}`)
+          .map(
+            (t) =>
+              `· ${t.id} ${t.title}（revision ${t.revision}${t.deliverable.length ? `，要产出：${t.deliverable.join('、')}` : ''}${t.touchPaths.length ? `，会改：${t.touchPaths.join('、')}` : ''}）`,
+          )
           .join('\n'),
     )
   }
@@ -485,11 +847,39 @@ export function boardHint(db: BoardDb | null, gid: string, who: string): string 
   if (open.length) {
     parts.push(
       `【看板·待领 ${open.length} 个（可领的先做）】\n` +
-        open.map((t) => `· ${t.id} ${t.title}${t.deps.length ? `（依赖：${t.deps.join('、')}）` : ''}`).join('\n'),
+        open
+          .map(
+            (t) =>
+              `· ${t.id} ${t.title}（revision ${t.revision}${t.deps.length ? `，依赖：${t.deps.join('、')}` : ''}${t.touchPaths.length ? `，会改：${t.touchPaths.join('、')}` : ''}）`,
+          )
+          .join('\n'),
     )
   }
 
-  // ③ 新消息（增量）
+  // ③ 文件冲突提醒（只提醒，不阻止）
+  try {
+    const overlaps = new Map<string, BoardOverlap>()
+    for (const t of [...mine, ...open]) {
+      for (const w of touchConflicts(db, gid, t.touchPaths, t.id)) {
+        const key = `${w.taskId}|${w.paths.join(',')}`
+        if (!overlaps.has(key)) overlaps.set(key, w)
+      }
+    }
+    if (overlaps.size) {
+      parts.push(
+        `【看板·文件冲突提醒】\n` +
+          [...overlaps.values()]
+            .slice(0, 5)
+            .map((w) => `· ${w.taskId}「${w.title}」也在改：${w.paths.join('、')}`)
+            .join('\n') +
+          '\n（先和对方对一下，别直接覆盖）',
+      )
+    }
+  } catch {
+    /* 冲突检查失败不影响看板提示 */
+  }
+
+  // ④ 新消息（增量）
   const msgs = newMsgs(db, gid, who, 5)
   if (msgs.length) {
     parts.push(
@@ -503,14 +893,15 @@ export function boardHint(db: BoardDb | null, gid: string, who: string): string 
     )
   }
 
-  // ④ 告诉他们"有事可以给人发信"（2026-11-07）
+  // ⑤ 告诉他们"有事可以给人发信"（2026-11-07）
   //
   // 实测：board_msgs 里总共只有 1 封（GLM 给 Qwen 的 Blocker 通知）。
   // 不是没这个能力（mail_send / mail_read 对所有开发、测试角色都开着），
   // 而是**没人告诉他们可以这么干** —— 信箱只在有信时才被提起。
   if (parts.length) {
     parts.push(
-      '（要问别的成员/交接信息，用 `mail_send`；别人给你留的话会出现在上面）',
+      '（要问别的成员/交接信息，用 `mail_send`；别人给你留的话会出现在上面；' +
+        '等新任务/新消息用 `board_wait(after, timeout_ms)`，不要 sleep 轮询）',
     )
   }
 

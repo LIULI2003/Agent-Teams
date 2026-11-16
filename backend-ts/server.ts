@@ -63,7 +63,12 @@ import {
   publishTask,
   listBoard,
   claimTask,
+  claimTaskResult,
   updateTask,
+  updateTaskResult,
+  touchConflicts,
+  waitBoardChange,
+  notifyBoardChange,
   tasksOf,
   postMsg,
   newMsgs,
@@ -5026,6 +5031,8 @@ function ensureTicketGraphColumns(): void {
     add('deps', 'deps TEXT')
     add('deliverable', 'deliverable TEXT')
     add('task_key', 'task_key TEXT')
+    add('revision', 'revision INTEGER NOT NULL DEFAULT 1')
+    add('touch_paths', "touch_paths TEXT NOT NULL DEFAULT '[]'")
   } catch {
     /* PRAGMA 不可用就算了，主流程不依赖这三列 */
   }
@@ -5053,10 +5060,11 @@ function createDispatchTicket(
   ).run(id, gid, no, title, hostName, memberName, now)
   try {
     ensureTicketGraphColumns()
-    db.prepare('UPDATE tickets SET deps=?1, deliverable=?2, task_key=?3 WHERE id=?4').run(
+    db.prepare('UPDATE tickets SET deps=?1, deliverable=?2, task_key=?3, touch_paths=?4 WHERE id=?5').run(
       JSON.stringify(meta?.deps ?? []),
       JSON.stringify(meta?.deliverable ?? []),
       String(meta?.taskKey ?? ''),
+      JSON.stringify(meta?.deliverable ?? []),
       id,
     )
   } catch {
@@ -5065,6 +5073,13 @@ function createDispatchTicket(
   db.prepare(
     'INSERT INTO ticket_events (ticket_id,from_status,to_status,by_who,ts) VALUES (?1,?2,?3,?4,?5)',
   ).run(id, 'new', 'assigned', memberName, now)
+  // 给 board_wait 一个唤醒信号：成员等“下一张活”时不用 sleep 轮询
+  try {
+    ensureBoardTables(db as never)
+    notifyBoardChange(db as never, gid, 'task', String(meta?.taskKey ?? id), memberName, `assign: ${title}`)
+  } catch {
+    /* 事件失败不影响派单 */
+  }
   // 指派成立的这一刻就是一次 AI→AI 交接：立刻记一条，别等任务跑完
   if (steps) pushAssignStep(steps, hostName, memberName, title, id, no)
   return id
@@ -8006,9 +8021,14 @@ const handlers: Record<string, Handler> = {
       detail: String(body.detail ?? ''),
       deliverable: Array.isArray(body.deliverable) ? body.deliverable.map(String) : [],
       deps: Array.isArray(body.deps) ? body.deps.map(String) : [],
+      touchPaths: Array.isArray(body.touchPaths) ? body.touchPaths.map(String) : [],
       createdBy: String(body.createdBy ?? ''),
     })
-    return { ok: true, task: t }
+    return {
+      ok: Boolean(t),
+      task: t,
+      warnings: t ? touchConflicts(db as never, gid, t.touchPaths, t.id) : [],
+    }
   },
 
   boardList: (body) => {
@@ -8028,19 +8048,41 @@ const handlers: Record<string, Handler> = {
     if (!db) throw new Error('数据库不可用')
     const gid = currentGroupId(body)
     if (!gid) throw new Error('还没有选中会话')
-    const t = claimTask(db as never, gid, String(body.taskId ?? ''), String(body.who ?? ''))
-    return { ok: Boolean(t), task: t }
+    const expected = body.expectedRevision !== undefined ? Number(body.expectedRevision) : undefined
+    return claimTaskResult(
+      db as never,
+      gid,
+      String(body.taskId ?? ''),
+      String(body.who ?? ''),
+      Number.isFinite(expected as number) ? (expected as number) : undefined,
+    )
   },
 
   boardUpdate: (body) => {
     if (!db) throw new Error('数据库不可用')
     const gid = currentGroupId(body)
     if (!gid) throw new Error('还没有选中会话')
-    const t = updateTask(db as never, gid, String(body.taskId ?? ''), {
+    return updateTaskResult(db as never, gid, String(body.taskId ?? ''), {
       status: String(body.status ?? '') as never,
-      result: String(body.result ?? ''),
+      result: body.result !== undefined ? String(body.result) : undefined,
+      expectedRevision:
+        body.expectedRevision !== undefined && Number.isFinite(Number(body.expectedRevision))
+          ? Number(body.expectedRevision)
+          : undefined,
+      who: String(body.who ?? ''),
     })
-    return { ok: Boolean(t), task: t }
+  },
+
+  boardWait: async (body) => {
+    if (!db) throw new Error('数据库不可用')
+    const gid = currentGroupId(body)
+    if (!gid) throw new Error('还没有选中会话')
+    return waitBoardChange(
+      db as never,
+      gid,
+      Number(body.after ?? 0),
+      Number(body.timeoutMs ?? 20000),
+    )
   },
 
   /**

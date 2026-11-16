@@ -121,6 +121,11 @@ const TOOLS = [
           items: { type: 'string' },
           description: '可选：依赖的任务卡 id',
         },
+        touch_paths: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '可选：这张卡会改哪些文件/目录（相对工作区）。两个在做的卡碰同一批文件会提醒',
+        },
       },
       required: ['title'],
     },
@@ -147,7 +152,13 @@ const TOOLS = [
       '确认自己做得了再领 —— 领了就得做。',
     inputSchema: {
       type: 'object',
-      properties: { task_id: { type: 'string', description: '要领的任务卡 id' } },
+      properties: {
+        task_id: { type: 'string', description: '要领的任务卡 id' },
+        expected_revision: {
+          type: 'number',
+          description: '可选：你从 board_list 看到的 revision。不传则用当前 revision（仍防并发）',
+        },
+      },
       required: ['task_id'],
     },
   },
@@ -162,8 +173,31 @@ const TOOLS = [
         task_id: { type: 'string', description: '任务卡 id' },
         status: { type: 'string', enum: ['done', 'blocked'] },
         result: { type: 'string', description: '结论：改了什么、产出在哪儿' },
+        expected_revision: {
+          type: 'number',
+          description: '可选：你从 board_list 看到的 revision；别人先改过就会拒绝',
+        },
       },
       required: ['task_id', 'status'],
+    },
+  },
+  {
+    name: 'board_wait',
+    description:
+      '等任务板或信箱的下一批变化。不要用 sleep 轮询：传上次返回的 after，' +
+      '最多等 timeout_ms（最高 30 秒）。超时会返回 changed=false，你可以继续干别的或再看 board_list。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        after: {
+          type: 'number',
+          description: '可选：上次返回的 lastEventId；第一次传 0',
+        },
+        timeout_ms: {
+          type: 'number',
+          description: '可选：最长等待毫秒数，默认 20000，最高 30000',
+        },
+      },
     },
   },
 
@@ -223,6 +257,7 @@ const TOOLS_BY_ROLE = {
   测试: [
     'board_list',
     'board_update',
+    'board_wait',
     'mail_send',
     'mail_read',
     'task_progress',
@@ -232,6 +267,7 @@ const TOOLS_BY_ROLE = {
     'board_list',
     'board_claim',
     'board_update',
+    'board_wait',
     'mail_send',
     'mail_read',
     'task_progress',
@@ -313,6 +349,7 @@ async function callTool(name, args) {
         detail: String(args.detail || ''),
         deliverable: Array.isArray(args.deliverable) ? args.deliverable.map(String) : [],
         deps: Array.isArray(args.deps) ? args.deps.map(String) : [],
+        touchPaths: Array.isArray(args.touch_paths) ? args.touch_paths.map(String) : [],
         createdBy: ME,
       })
       return textResult(JSON.stringify(d))
@@ -328,6 +365,8 @@ async function callTool(name, args) {
       const d = await backend('boardClaim', {
         taskId: String(args.task_id || ''),
         who: ME,
+        expectedRevision:
+          typeof args.expected_revision === 'number' ? args.expected_revision : undefined,
       })
       return textResult(JSON.stringify(d))
     }
@@ -337,6 +376,15 @@ async function callTool(name, args) {
         status: String(args.status || ''),
         result: String(args.result || ''),
         who: ME,
+        expectedRevision:
+          typeof args.expected_revision === 'number' ? args.expected_revision : undefined,
+      })
+      return textResult(JSON.stringify(d))
+    }
+    case 'board_wait': {
+      const d = await backend('boardWait', {
+        after: typeof args.after === 'number' ? args.after : 0,
+        timeoutMs: typeof args.timeout_ms === 'number' ? args.timeout_ms : 20000,
       })
       return textResult(JSON.stringify(d))
     }
