@@ -45,6 +45,8 @@ export interface TurnRequest {
   timeoutMs?: number
   /** 使用 DSH 原生 plan mode 跑这一轮（规划/评审用） */
   planMode?: boolean
+  /** 只读轮：工具层强制拒绝写入/命令类工具 */
+  readOnly?: boolean
   /**
    * 团队组 id —— 传给 MCP，让它知道"这是哪个组的事"。
    *
@@ -89,6 +91,27 @@ export interface TurnResult {
   error: string | null
   firstDeltaMs: number | null
   elapsedMs: number
+}
+
+const readOnlySessions = new Set<string>()
+
+function installReadOnlyGuard(ctx: any): void {
+  try {
+    const tools = ctx.get('tools')
+    if (!tools?.guard) return
+    tools.guard((exec: { name?: string; agent?: { session?: { id?: string } } }) => {
+      const sid = String(exec?.agent?.session?.id ?? '')
+      if (!sid || !readOnlySessions.has(sid)) return undefined
+      const name = String(exec?.name ?? '')
+      if (/write|edit|patch|shell|bash|pwsh|powershell|exec|run|delete|remove|move|create/i.test(name)) {
+        return 'AgentTeams read-only: 只读轮不允许写入或执行命令'
+      }
+      return undefined
+    })
+    console.log('[inproc] read-only tool guard enabled')
+  } catch (e) {
+    console.warn(`[inproc] read-only guard 安装失败：${String((e as Error)?.message ?? e).slice(0, 160)}`)
+  }
 }
 
 function installRiskyToolGuard(ctx: any): void {
@@ -747,6 +770,7 @@ export async function ensureBooted(configs: AgentConfig[], maxTokens = 16384, wo
     const providerOf = new Map(configs.map((c) => [c.agentId, { provider: `p_${c.agentId}`, model: c.model }]))
     console.log(`[inproc] engine ready in ${Date.now() - started}ms (${configs.length} providers)`)
     installRiskyToolGuard(ctx)
+    installReadOnlyGuard(ctx)
     return {
       signature: sig,
       ctx,
@@ -1373,6 +1397,7 @@ export async function inprocTurn(req: TurnRequest): Promise<TurnResult> {
   // ★ 计入活跃轮次：引擎要重启时（签名变化）会先等这些轮次跑完，
   //   免得正在跑的会话踩在已释放的 native 资源上把进程搞崩。
   activeTurns++
+  if (req.readOnly) readOnlySessions.add(req.sessionId)
   streamHandlers.set(req.sessionId, (delta) => {
     if (firstDeltaMs === null) firstDeltaMs = Date.now() - started
     text += delta
@@ -1543,6 +1568,7 @@ export async function inprocTurn(req: TurnRequest): Promise<TurnResult> {
     }
   } finally {
     activeTurns--
+    readOnlySessions.delete(req.sessionId)
     usageHandlers.delete(req.sessionId)
     compactHandlers.delete(req.sessionId)
     streamHandlers.delete(req.sessionId)

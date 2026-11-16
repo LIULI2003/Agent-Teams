@@ -7030,6 +7030,7 @@ async function callMember(
         cwd: workspace,
         maxTokens,
         planMode: opts?.planMode === true,
+        readOnly: permission === 'read-only',
         // 干活组要跑工具，给足时间；聊天组 3 分钟够了
         timeoutMs: channel === 'headless' ? 900000 : 180000,
         onUsage: (u) => {
