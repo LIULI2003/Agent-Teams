@@ -8962,7 +8962,7 @@ const handlers: Record<string, Handler> = {
       false,
       true,
       false,
-      { maxSteps: 8, planMode: true, sessionTag: `plan-probe-${Date.now()}` },
+      { maxSteps: 8, planMode: body.planMode !== false, sessionTag: `plan-probe-${Date.now()}` },
     )
     return { ok: res.ok, text: res.text, error: res.error }
   },
