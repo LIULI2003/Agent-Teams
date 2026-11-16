@@ -61,6 +61,18 @@ export interface LedgerDb {
   exec(sql: string): void
 }
 
+export interface RunCheckpoint {
+  runId: string
+  phase: 'plan' | 'execute' | 'verify' | 'merge' | 'done'
+  taskId?: string
+  attempt?: number
+  status: string
+  workspaceHash?: string
+  verifyReport?: string
+  output?: string
+  updatedAt?: string
+}
+
 const TABLE_SQL = `
 CREATE TABLE IF NOT EXISTS work_runs (
   id TEXT PRIMARY KEY,
@@ -85,6 +97,18 @@ CREATE TABLE IF NOT EXISTS work_run_items (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (run_id, task_id)
 );
+CREATE TABLE IF NOT EXISTS run_checkpoints (
+  run_id TEXT NOT NULL,
+  phase TEXT NOT NULL,
+  task_id TEXT NOT NULL DEFAULT '',
+  attempt INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL,
+  workspace_hash TEXT NOT NULL DEFAULT '',
+  verify_report TEXT NOT NULL DEFAULT '',
+  output TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (run_id, phase, task_id, attempt)
+);
 `
 
 function nowIso(): string {
@@ -97,6 +121,66 @@ export function ensureLedgerTables(db: LedgerDb): void {
     db.exec(TABLE_SQL)
   } catch (e) {
     console.warn('[ledger] 建表失败：', String(e))
+  }
+}
+
+/**
+ * 写一个检查点。相同 (run, phase, task, attempt) 覆盖为最新状态。
+ * 这不是完整的 Temporal 状态机，只是让恢复时知道"这个任务上次做到哪、验收到没有"。
+ */
+export function saveCheckpoint(db: LedgerDb, c: RunCheckpoint): void {
+  if (!db || !c.runId) return
+  try {
+    ensureLedgerTables(db)
+    db.prepare(
+      `INSERT INTO run_checkpoints
+       (run_id,phase,task_id,attempt,status,workspace_hash,verify_report,output,updated_at)
+       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
+       ON CONFLICT(run_id,phase,task_id,attempt) DO UPDATE SET
+         status=excluded.status,
+         workspace_hash=excluded.workspace_hash,
+         verify_report=excluded.verify_report,
+         output=excluded.output,
+         updated_at=excluded.updated_at`,
+    ).run(
+      c.runId,
+      c.phase,
+      String(c.taskId ?? ''),
+      Math.max(0, Math.round(Number(c.attempt) || 0)),
+      String(c.status ?? ''),
+      String(c.workspaceHash ?? '').slice(0, 200),
+      String(c.verifyReport ?? '').slice(0, 8000),
+      String(c.output ?? '').slice(0, 4000),
+      c.updatedAt ?? nowIso(),
+    )
+  } catch (e) {
+    console.warn('[ledger] 写检查点失败：', String(e))
+  }
+}
+
+/** 读一轮的所有检查点（按时间正序），给恢复/证据面板用。 */
+export function listCheckpoints(db: LedgerDb, runId: string): RunCheckpoint[] {
+  if (!db || !runId) return []
+  try {
+    ensureLedgerTables(db)
+    const rows = db
+      .prepare(
+        'SELECT run_id,phase,task_id,attempt,status,workspace_hash,verify_report,output,updated_at FROM run_checkpoints WHERE run_id=?1 ORDER BY updated_at ASC',
+      )
+      .all(runId) as Array<Record<string, unknown>>
+    return rows.map((r) => ({
+      runId: String(r.run_id ?? ''),
+      phase: String(r.phase ?? 'execute') as RunCheckpoint['phase'],
+      taskId: String(r.task_id ?? ''),
+      attempt: Number(r.attempt ?? 0) || 0,
+      status: String(r.status ?? ''),
+      workspaceHash: String(r.workspace_hash ?? ''),
+      verifyReport: String(r.verify_report ?? ''),
+      output: String(r.output ?? ''),
+      updatedAt: String(r.updated_at ?? ''),
+    }))
+  } catch {
+    return []
   }
 }
 

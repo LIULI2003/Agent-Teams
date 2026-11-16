@@ -83,6 +83,8 @@ import {
   loadRun,
   markTask,
   openRun,
+  saveCheckpoint,
+  listCheckpoints,
   type LedgerTask,
 } from './runledger.ts'
 import {
@@ -92,6 +94,7 @@ import {
   listTriggers,
   markRunAuto,
   markRunStop,
+  nextBlockedRounds,
   parseAuto,
   parseGoal,
   removeTrigger,
@@ -295,6 +298,11 @@ function goalSet(gid: string, patch: Partial<GoalState>): GoalState {
   next.objective = String(next.objective ?? '').slice(0, 4000)
   next.acceptance = String(next.acceptance ?? '').slice(0, 4000)
   next.note = String(next.note ?? '').slice(0, 1000)
+  next.maxRounds = Math.max(0, Math.min(50, Math.round(Number(next.maxRounds) || 0)))
+  next.blockedAfterRounds = Math.max(1, Math.min(20, Math.round(Number(next.blockedAfterRounds) || 3)))
+  next.blockedRounds = Math.max(0, Math.round(Number(next.blockedRounds) || 0))
+  next.blockedKey = String(next.blockedKey ?? '').slice(0, 500)
+  if (!['open', 'done', 'stopped', 'blocked'].includes(String(next.status))) next.status = 'open'
   setSetting(`goal.${gid}`, JSON.stringify(next))
   return next
 }
@@ -2608,6 +2616,19 @@ async function runMode(params: {
       console.warn('[work-mode] 账本建立失败（不影响本轮执行）：', String(e))
     }
   }
+  // 计划已定稿、账本已建立：记一个 execute 起点，崩溃恢复时知道这一轮从哪开始
+  try {
+    if (db) {
+      saveCheckpoint(db as never, {
+        runId,
+        phase: 'execute',
+        status: 'running',
+        output: `tasks=${ledgerTasks.length}${resumeState ? ` resume=${resumeState.runId}` : ''}`,
+      })
+    }
+  } catch {
+    /* 检查点失败不影响主流程 */
+  }
 
   const ticketOf = new Map<string, string>()
   for (const t of graphTasks) {
@@ -2878,6 +2899,20 @@ async function runMode(params: {
       }
     },
     onTaskStart: (t) => {
+      try {
+        if (db) {
+          saveCheckpoint(db as never, {
+            runId,
+            phase: 'execute',
+            taskId: t.id,
+            attempt: 1,
+            status: 'running',
+            output: `owner=${t.owner}`,
+          })
+        }
+      } catch {
+        /* ignore */
+      }
       const tk = ticketOf.get(t.id)
       if (tk) {
         try {
@@ -3083,6 +3118,22 @@ async function runMode(params: {
       }
     },
     onTaskEnd: (o) => {
+      try {
+        if (db) {
+          saveCheckpoint(db as never, {
+            runId,
+            phase: 'execute',
+            taskId: o.id,
+            attempt: o.attempt,
+            status: o.ok ? 'done' : o.blocked ? 'blocked' : 'failed',
+            workspaceHash: '',
+            verifyReport: [o.verifyCmd, o.verifyOutput].filter(Boolean).join('\n').slice(-4000),
+            output: `owner=${o.owner} files=${o.files.join('、')}\n${o.harvestSummary || ''}\n${o.text.slice(-1200)}`,
+          })
+        }
+      } catch {
+        /* ignore */
+      }
       const tk = ticketOf.get(o.id)
       // gated = true 表示这张工单的状态已经被测试关卡接管（testing/verify/fixing），
       // 这里就不能再按"成功→verify、失败→assigned"覆盖回去。
@@ -3347,6 +3398,16 @@ async function runMode(params: {
     })
     gateOk = gate.ok
     gateNote = formatVerifyReport(gate)
+    try {
+      saveCheckpoint(db as never, {
+        runId,
+        phase: 'verify',
+        status: gate.skipped ? 'skipped' : gate.ok ? 'passed' : 'failed',
+        verifyReport: gateNote.slice(-4000),
+      })
+    } catch {
+      /* ignore */
+    }
     runTrace(
       `round-gate ${gid} ${gate.ok ? 'ok' : gate.skipped ? 'skip' : 'fail'} ` +
         gate.commands.map((c) => `${c.cmd}:${c.code}`).join(', '),
@@ -3470,6 +3531,16 @@ async function runMode(params: {
     }
   }
 
+  try {
+    saveCheckpoint(db as never, {
+      runId,
+      phase: 'merge',
+      status: mergeState,
+      output: mergeState === 'applied' ? 'merged' : mergeState === 'pending' ? 'awaiting_merge' : mergeState,
+    })
+  } catch {
+    /* ignore */
+  }
   // 账本收尾：只有"任务全交付 + 验证通过 + 已合并"才算 done，
   // 其余一律 interrupted —— 这样"继续"和自动模式都不会把半成品当完成。
   const roundComplete =
@@ -7580,6 +7651,14 @@ const handlers: Record<string, Handler> = {
       .get(gid) as { id: string; workspace_path?: string; kind?: string; mode?: string } | undefined
     if (!group) throw new Error('找不到这个会话')
 
+    // 用户明确说「继续」时，blocked/stopped 的 goal 重新授权；否则 supervisor 会一直停着。
+    if (group.kind === 'work' && isResumeIntent(text)) {
+      const g0 = goalOf(gid)
+      if (g0.status === 'blocked' || g0.status === 'stopped') {
+        goalSet(gid, { status: 'open', blockedRounds: 0, blockedKey: '', note: '' })
+      }
+    }
+
     // ── 合并确认 / 待合并拦截（P0，2026-11-13）──────────────────────
     //
     // ① 「合并 / 丢弃 / 查看改动 / 重跑验证 / 自动合并开关」是本地指令，不走模型；
@@ -8017,6 +8096,13 @@ const handlers: Record<string, Handler> = {
 
   tickets: (body) => ({ gid: currentGroupId(body), items: listTickets(currentGroupId(body)) }),
 
+  /** 一轮运行的所有检查点：恢复/证据面板用 */
+  runCheckpoints: (body) => {
+    const gid = currentGroupId(body)
+    const runId = String(body.runId ?? findLatestRun(db as never, gid)?.runId ?? '')
+    return { gid, runId, items: runId ? listCheckpoints(db as never, runId) : [] }
+  },
+
   // ── 自动模式 / 目标 / 触发器（2026-11-11） ──
   autoGet: (body) => {
     const gid = currentGroupId(body)
@@ -8038,6 +8124,11 @@ const handlers: Record<string, Handler> = {
     const next = goalSet(gid, {
       objective: body.objective === undefined ? undefined : String(body.objective ?? ''),
       acceptance: body.acceptance === undefined ? undefined : String(body.acceptance ?? ''),
+      maxRounds: body.maxRounds === undefined ? undefined : Number(body.maxRounds),
+      blockedAfterRounds:
+        body.blockedAfterRounds === undefined ? undefined : Number(body.blockedAfterRounds),
+      blockedRounds: body.blockedRounds === undefined ? undefined : Number(body.blockedRounds),
+      blockedKey: body.blockedKey === undefined ? undefined : String(body.blockedKey ?? ''),
       status: body.status === undefined ? undefined : (String(body.status) as GoalState['status']),
       note: body.note === undefined ? undefined : String(body.note ?? ''),
     } as Partial<GoalState>)
@@ -11754,7 +11845,6 @@ async function supervise(gid: string): Promise<void> {
   AUTO_STOP.delete(gid)
   let spent = 0
   let round = 0
-  let noProgress = 0
   const hostName = hostNameOf(gid)
   try {
     for (;;) {
@@ -11780,6 +11870,10 @@ async function supervise(gid: string): Promise<void> {
         break
       }
       const pending = findUnfinishedRun(db as never, gid)
+      if (goalOf(gid).status === 'blocked') {
+        autoSay(gid, '目标已被标记为 blocked，自动模式先停。说「继续」可以重新授权。', hostName)
+        break
+      }
       if (!pending) {
         // 账本里没有未完成任务：看目标是否达标
         const goal = goalOf(gid)
@@ -11801,9 +11895,10 @@ async function supervise(gid: string): Promise<void> {
         }
         break
       }
-      if (round >= cfg.maxRounds) {
-        autoSay(gid, `自动模式到达轮数上限（${cfg.maxRounds} 轮），先停。说「继续」可以再跑。`, hostName)
-        markRunStop(db as never, pending.runId, `到达轮数上限 ${cfg.maxRounds}`)
+      if (round >= (goalOf(gid).maxRounds || cfg.maxRounds)) {
+        const cap = goalOf(gid).maxRounds || cfg.maxRounds
+        autoSay(gid, `自动模式到达轮数上限（${cap} 轮），先停。说「继续」可以再跑。`, hostName)
+        markRunStop(db as never, pending.runId, `到达轮数上限 ${cap}`)
         break
       }
       if (spent >= cfg.budgetTokens) {
@@ -11822,12 +11917,46 @@ async function supervise(gid: string): Promise<void> {
       spent += RUN_SPEND.get(gid) ?? 0
       const after = findUnfinishedRun(db as never, gid) ?? loadRun(db as never, pending.runId)
       const afterDone = after ? after.tasks.filter((t) => t.done).length : beforeDone
-      if (afterDone <= beforeDone) noProgress++
-      else noProgress = 0
-      if (noProgress >= 2) {
-        autoSay(gid, '连续两轮没有新进展，自动模式先停（可能需要人看一下卡在哪）。', hostName)
-        markRunStop(db as never, pending.runId, '连续两轮无进展')
-        break
+      const progressed = afterDone > beforeDone
+      const goalBefore = goalOf(gid)
+      const nowPending = (after ?? pending).tasks.filter((t) => !t.done)
+      const blockKey = `${pending.runId}|${nowPending
+        .map((t) => `${t.id}:${t.who}`)
+        .sort()
+        .join(',')}`
+      const decision = nextBlockedRounds(
+        { key: goalBefore.blockedKey, rounds: goalBefore.blockedRounds },
+        blockKey,
+        progressed,
+        goalBefore.blockedAfterRounds,
+      )
+      if (progressed) {
+        goalSet(gid, { blockedRounds: 0, blockedKey: '', note: '' })
+      } else {
+        goalSet(gid, { blockedRounds: decision.rounds, blockedKey: decision.key })
+        if (decision.blocked) {
+          goalSet(gid, {
+            status: 'blocked',
+            note: `同一阻塞条件连续 ${decision.rounds} 轮：${nowPending
+              .map((t) => `${t.id} ${t.task}`)
+              .join('；')
+              .slice(0, 600)}`,
+          })
+          autoSay(
+            gid,
+            `同一阻塞条件连续 ${decision.rounds} 轮（阈值 ${goalBefore.blockedAfterRounds}），标记 blocked 并停下。\n` +
+              `卡住的任务：${nowPending.map((t) => `${t.id}（${t.who}）`).join('、')}\n` +
+              `处理完说「继续」重新授权。`,
+            hostName,
+          )
+          markRunStop(db as never, pending.runId, `同一阻塞连续 ${decision.rounds} 轮`)
+          break
+        }
+        autoSay(
+          gid,
+          `连续 ${decision.rounds}/${goalBefore.blockedAfterRounds} 轮同一阻塞，继续尝试（未到 blocked 阈值）。`,
+          hostName,
+        )
       }
     }
   } catch (e) {

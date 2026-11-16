@@ -33,8 +33,16 @@ export interface GoalState {
   objective: string
   /** 验收标准（达标条件），自动模式用它判断"还要不要继续" */
   acceptance: string
-  /** open = 还在做；done = 已达标；stopped = 停了（原因在 note） */
-  status: 'open' | 'done' | 'stopped'
+  /** 这个目标自己的轮数上限；0 = 沿用 AutoConfig.maxRounds */
+  maxRounds: number
+  /** 同一阻塞条件连续出现多少轮才标记 blocked（默认 3） */
+  blockedAfterRounds: number
+  /** 当前已经连续多少轮是同一个阻塞条件 */
+  blockedRounds: number
+  /** 当前阻塞条件签名（未完成任务 id + owner；变了就重新计数） */
+  blockedKey: string
+  /** open / done / stopped / blocked */
+  status: 'open' | 'done' | 'stopped' | 'blocked'
   note: string
   updatedAt: string
 }
@@ -42,9 +50,29 @@ export interface GoalState {
 export const EMPTY_GOAL: GoalState = {
   objective: '',
   acceptance: '',
+  maxRounds: 0,
+  blockedAfterRounds: 3,
+  blockedRounds: 0,
+  blockedKey: '',
   status: 'open',
   note: '',
   updatedAt: '',
+}
+
+/**
+ * 计算下一轮"同一阻塞条件"的连续计数。
+ * 条件签名变化或本轮有进展 → 从 1 重新开始。
+ */
+export function nextBlockedRounds(
+  previous: { key: string; rounds: number },
+  currentKey: string,
+  progressed: boolean,
+  threshold: number,
+): { key: string; rounds: number; blocked: boolean } {
+  if (progressed) return { key: '', rounds: 0, blocked: false }
+  const same = Boolean(previous.key) && previous.key === currentKey
+  const rounds = same ? Math.max(0, previous.rounds) + 1 : 1
+  return { key: currentKey, rounds, blocked: rounds >= Math.max(1, threshold) }
 }
 
 export interface TriggerRow {
@@ -124,10 +152,16 @@ export function parseAuto(raw: unknown): AutoConfig {
 export function parseGoal(raw: unknown): GoalState {
   try {
     const o = JSON.parse(String(raw ?? '{}')) as Partial<GoalState>
+    const status =
+      o.status === 'done' || o.status === 'stopped' || o.status === 'blocked' ? o.status : 'open'
     return {
       objective: String(o.objective ?? ''),
       acceptance: String(o.acceptance ?? ''),
-      status: o.status === 'done' || o.status === 'stopped' ? o.status : 'open',
+      maxRounds: Math.max(0, Math.min(50, Math.round(Number(o.maxRounds) || 0))),
+      blockedAfterRounds: Math.max(1, Math.min(20, Math.round(Number(o.blockedAfterRounds) || 3))),
+      blockedRounds: Math.max(0, Math.round(Number(o.blockedRounds) || 0)),
+      blockedKey: String(o.blockedKey ?? ''),
+      status,
       note: String(o.note ?? ''),
       updatedAt: String(o.updatedAt ?? ''),
     }
