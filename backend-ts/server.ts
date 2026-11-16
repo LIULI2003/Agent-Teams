@@ -8335,7 +8335,7 @@ const handlers: Record<string, Handler> = {
     if (!runId || !taskId) throw new Error('缺少 runId/taskId')
     const st = loadRun(db as never, runId)
     if (!st || st.gid !== gid) throw new Error('找不到这一轮')
-    if (st.status === 'running') throw new Error('这一轮还在跑，先停止再重试')
+    if (st.status === 'running' && r.gid === gid && r.busy) throw new Error('这一轮还在跑，先停止再重试')
     const row = st.tasks.find((t) => t.id === taskId)
     if (!row) throw new Error('找不到这个任务')
     db.prepare("UPDATE work_run_items SET done=0, output='' WHERE run_id=?1 AND task_id=?2").run(runId, taskId)
