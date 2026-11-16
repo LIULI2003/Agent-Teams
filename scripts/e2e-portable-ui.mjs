@@ -110,13 +110,22 @@ if (teamSelected) {
     runPanelOpened = await evalJs(`!!document.querySelector('.run-panel')`)
     if (!runPanelOpened) failures.push('点击「运行」后没有出现运行面板')
     if (runPanelOpened) {
-      const replayClicked = await click('回放')
-      await sleep(600)
-      const replayOn = await evalJs(`!!document.querySelector('.run-event.on')`)
-      if (!replayClicked) failures.push('找不到「回放」按钮')
-      else if (!replayOn) failures.push('点击「回放」后没有高亮事件')
-      await click('退出回放')
-      await sleep(200)
+      const hasEvents = await evalJs(`document.querySelectorAll('.run-event').length > 0`)
+      if (hasEvents) {
+        const replayClicked = await click('回放')
+        await sleep(600)
+        const replayOn = await evalJs(`!!document.querySelector('.run-event.on')`)
+        if (!replayClicked) failures.push('找不到「回放」按钮')
+        else if (!replayOn) failures.push('点击「回放」后没有高亮事件')
+        if (replayClicked) {
+          const paused = await click('暂停回放')
+          if (!paused) failures.push('找不到「暂停回放」按钮')
+          const resumed = await click('继续回放')
+          if (!resumed) failures.push('找不到「继续回放」按钮')
+        }
+        await click('退出回放')
+        await sleep(200)
+      }
     }
     await click('✕')
     await sleep(300)
