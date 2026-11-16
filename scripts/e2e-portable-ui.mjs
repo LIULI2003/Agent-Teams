@@ -239,6 +239,11 @@ if (dragInfo) {
     return !!n && n.style.left !== ${JSON.stringify(dragInfo.left)};
   })()`)
   if (!dragMoved) failures.push('拖动任务图节点后位置没有变化')
+  const layoutSaved = await evalJs(`(() => {
+    const k = Object.keys(localStorage).find((x) => x.startsWith('at.tg.pos.'));
+    return !!k && String(localStorage.getItem(k) || '').length > 2;
+  })()`)
+  if (!layoutSaved) failures.push('拖动后布局没有写入 localStorage')
   const undoClicked = await click('撤销')
   if (!undoClicked) failures.push('拖动后找不到「撤销」')
   else {
