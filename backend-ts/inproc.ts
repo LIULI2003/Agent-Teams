@@ -47,6 +47,8 @@ export interface TurnRequest {
   planMode?: boolean
   /** 只读轮：工具层强制拒绝写入/命令类工具 */
   readOnly?: boolean
+  /** 工具调用步数上限；超过后取消本轮，避免 plan/review 无限循环 */
+  maxSteps?: number
   /**
    * 团队组 id —— 传给 MCP，让它知道"这是哪个组的事"。
    *
@@ -1405,7 +1407,24 @@ export async function inprocTurn(req: TurnRequest): Promise<TurnResult> {
   })
   if (req.onUsage) usageHandlers.set(req.sessionId, req.onUsage)
   if (req.onCompact) compactHandlers.set(req.sessionId, req.onCompact)
-  if (req.onTool) toolHandlers.set(req.sessionId, req.onTool)
+  const agentRef: { current: any } = { current: null }
+  if (req.onTool) {
+    let steps = 0
+    toolHandlers.set(req.sessionId, (ev) => {
+      if (ev.phase === 'call') {
+        steps += 1
+        if (req.maxSteps && steps > req.maxSteps) {
+          try {
+            agentRef.current?.cancel?.({ kind: 'user' })
+          } catch {
+            /* ignore */
+          }
+          return
+        }
+      }
+      req.onTool?.(ev)
+    })
+  }
   if (req.onReasoning) reasoningHandlers.set(req.sessionId, req.onReasoning)
   if (req.onLiveWrite) {
     liveWriteHandlers.set(req.sessionId, (ev) => {
@@ -1528,6 +1547,7 @@ export async function inprocTurn(req: TurnRequest): Promise<TurnResult> {
       await agent.whenIdle()
     }
 
+    agentRef.current = agent
     if (req.planMode) {
       try {
         const pm = booted.ctx.get('planMode')

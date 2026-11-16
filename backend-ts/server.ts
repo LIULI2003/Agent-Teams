@@ -7031,6 +7031,7 @@ async function callMember(
         maxTokens,
         planMode: opts?.planMode === true,
         readOnly: permission === 'read-only',
+        maxSteps: opts?.maxSteps,
         // 干活组要跑工具，给足时间；聊天组 3 分钟够了
         timeoutMs: channel === 'headless' ? 900000 : 180000,
         onUsage: (u) => {
