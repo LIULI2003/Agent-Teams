@@ -1416,6 +1416,7 @@ const TG_TOP = 34;
 function TaskGraph({ gid, runId, groups: allGroups, onOpen, pair, focusName, onClearFilters, onDepsChanged }) {
   const [scope, setScope] = useState("all");
   const [foldMembers, setFoldMembers] = useState(false);
+  const [foldPhase, setFoldPhase] = useState(false);
   const [zoom, setZoom] = useState(1);
   // 节点拖动：只改本地坐标，不写回任务图；重置按钮恢复自动布局
   const [moved, setMoved] = useState({});
@@ -1492,6 +1493,30 @@ function TaskGraph({ gid, runId, groups: allGroups, onOpen, pair, focusName, onC
   }, [scopedBase, scope]);
   // 按成员折叠：每个成员收成一张汇总卡，点开恢复大图
   const viewGroups = useMemo(() => {
+    if (foldPhase) {
+      const buckets = new Map([
+        ["dev", { label: "开发", list: [] }],
+        ["test", { label: "测试", list: [] }],
+      ]);
+      for (const g of groups) buckets.get(g.isTest ? "test" : "dev").list.push(g);
+      return [...buckets.entries()]
+        .filter(([, b]) => b.list.length)
+        .map(([key, b]) => {
+          const counts = { run: 0, wait: 0, done: 0, bad: 0 };
+          for (const g of b.list) {
+            const cls = ticketState(g.rep).cls;
+            counts[cls] = (counts[cls] || 0) + 1;
+          }
+          return {
+            key: `foldphase:${key}`,
+            owner: b.label,
+            title: `${b.list.length} 个${b.label}任务`,
+            rep: { no: 0, status: "open", deliverable: [] },
+            upstreams: [],
+            fold: { total: b.list.length, ...counts },
+          };
+        });
+    }
     if (!foldMembers) return groups;
     const byOwner = new Map();
     for (const g of groups) {
@@ -1514,7 +1539,7 @@ function TaskGraph({ gid, runId, groups: allGroups, onOpen, pair, focusName, onC
         fold: { total: list.length, ...counts },
       };
     });
-  }, [groups, foldMembers]);
+  }, [groups, foldMembers, foldPhase]);
   const hiddenByScope = scopedBase.length - groups.length;
   const countOf = (k) =>
     k === "all"
@@ -1725,10 +1750,23 @@ function TaskGraph({ gid, runId, groups: allGroups, onOpen, pair, focusName, onC
           </div>
           <button
             className={"tg-chip tg-fold" + (foldMembers ? " on" : "")}
-            onClick={() => setFoldMembers((v) => !v)}
+            onClick={() => {
+              setFoldPhase(false);
+              setFoldMembers((v) => !v);
+            }}
             title="把同一成员的任务收成一张卡；点汇总卡展开"
           >
             {foldMembers ? "展开大图" : "按成员折叠"}
+          </button>
+          <button
+            className={"tg-chip tg-fold" + (foldPhase ? " on" : "")}
+            onClick={() => {
+              setFoldMembers(false);
+              setFoldPhase((v) => !v);
+            }}
+            title="按开发/测试阶段折叠任务"
+          >
+            {foldPhase ? "展开大图" : "按阶段折叠"}
           </button>
           <button
             className={"tg-chip" + (connectMode ? " on" : "")}
@@ -1863,7 +1901,7 @@ function TaskGraph({ gid, runId, groups: allGroups, onOpen, pair, focusName, onC
                     className="tg-node fold"
                     key={g.key}
                     style={{ left: p.x, top: p.y, width: TG_COL_W, height: TG_CARD_H }}
-                    onClick={() => setFoldMembers(false)}
+                    onClick={() => { setFoldMembers(false); setFoldPhase(false); }}
                     title={`${g.owner} 的任务已折叠，点击展开`}
                   >
                     <span className="tg-node-top">
