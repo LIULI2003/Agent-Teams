@@ -109,6 +109,15 @@ if (teamSelected) {
     await sleep(500)
     runPanelOpened = await evalJs(`!!document.querySelector('.run-panel')`)
     if (!runPanelOpened) failures.push('点击「运行」后没有出现运行面板')
+    if (runPanelOpened) {
+      const replayClicked = await click('回放')
+      await sleep(600)
+      const replayOn = await evalJs(`!!document.querySelector('.run-event.on')`)
+      if (!replayClicked) failures.push('找不到「回放」按钮')
+      else if (!replayOn) failures.push('点击「回放」后没有高亮事件')
+      await click('退出回放')
+      await sleep(200)
+    }
     await click('✕')
     await sleep(300)
   }
