@@ -164,7 +164,7 @@ function PromptHost() {
   );
 }
 
-function RunPanel({ thread, busy, onClose, onStop, onPause, onRetry, onVerify }) {
+function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onRetry, onVerify }) {
   const [events, setEvents] = useState(null);
   const [artifacts, setArtifacts] = useState(null);
   const [q, setQ] = useState("");
@@ -204,6 +204,9 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onRetry, onVerify })
           ) : null}
           {busy ? <button className="run-pause" onClick={onPause}>暂停</button> : null}
           {busy ? <button className="run-stop" onClick={onStop}>停止全部</button> : null}
+          {!busy && phase === "paused" ? (
+            <button className="run-continue" onClick={onContinue}>继续</button>
+          ) : null}
           {!busy && tasks.length && tasks.every((t) => t.done) && !thread?.pendingMerge && phase !== "done" ? (
             <button className="run-verify" onClick={onVerify}>重跑验证</button>
           ) : null}
@@ -9761,6 +9764,10 @@ function App() {
             await pull();
             setRunPanelOpen(false);
           }}
+          onContinue={() => {
+            setRunPanelOpen(false);
+            send("继续");
+          }}
           onRetry={async (taskId) => {
             await ask("runRetry", { runId: thread?.ledger?.runId, taskId });
             await pull();
@@ -10594,13 +10601,15 @@ function App() {
                                       <div className="auto-run">
                                         <span className={"auto-dot" + (auto?.running ? " live" : "")} />
                                         <span>
-                                          {auto?.running
-                                            ? "自动进行中"
-                                            : auto?.busy
-                                              ? "这一轮在跑"
-                                              : auto?.auto?.enabled
-                                                ? "待命"
-                                                : "已关闭"}
+                                          {thread?.ledger?.phase === "paused"
+                                            ? "已暂停 · 回复「继续」"
+                                            : auto?.running
+                                              ? "自动进行中"
+                                              : auto?.busy
+                                                ? "这一轮在跑"
+                                                : auto?.auto?.enabled
+                                                  ? "待命"
+                                                  : "已关闭"}
                                         </span>
                                         <em>
                                           {auto?.done ?? 0}/{auto?.total ?? 0} 任务
