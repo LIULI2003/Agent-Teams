@@ -9910,7 +9910,12 @@ const handlers: Record<string, Handler> = {
   delegateComplete: (body) => {
     const id = String(body.taskId ?? '').trim()
     const verdict = String(body.verdict ?? 'success').trim()
-    const summary = String(body.summary ?? '').trim()
+    let summary = String(body.summary ?? '').trim()
+    const declared = Array.isArray(body.deliverable) ? body.deliverable.map(String).filter(Boolean) : []
+    const evidence = String(body.evidence ?? '').trim()
+    if (declared.length) summary += `\n\n交付物声明：\n${declared.map((f) => `- ${f}`).join('\n')}`
+    if (evidence) summary += `\n\n验证证据：\n${evidence}`
+    summary = summary.slice(0, 12000)
     if (!id) return { ok: false, reason: '缺少 task_id' }
     const status = verdict === 'blocked' ? 'failed' : 'completed'
     delegationSet(id, { status, result: summary })

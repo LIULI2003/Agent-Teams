@@ -84,6 +84,15 @@ const TOOLS = [
         task_id: { type: 'string', description: '任务 id（可省略）' },
         verdict: { type: 'string', enum: ['success', 'needs_review', 'blocked'] },
         summary: { type: 'string', description: '简短结论：改了什么、哪里需要复核' },
+        deliverable: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '可选：显式交付物（相对路径），让验收知道该看哪些文件',
+        },
+        evidence: {
+          type: 'string',
+          description: '可选：验证证据（命令、测试结果、截图路径）',
+        },
       },
       required: ['verdict', 'summary'],
     },
@@ -333,6 +342,8 @@ async function callTool(name, args) {
         taskId: args.task_id ? String(args.task_id) : '',
         verdict: String(args.verdict || 'success'),
         summary: String(args.summary || ''),
+        deliverable: Array.isArray(args.deliverable) ? args.deliverable.map(String) : [],
+        evidence: args.evidence ? String(args.evidence) : '',
       })
       return textResult(JSON.stringify(d))
     }
