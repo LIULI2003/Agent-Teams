@@ -9911,11 +9911,26 @@ function App() {
           history={approvalHistory}
           onClose={() => setApprovalOpen(false)}
           onViewPlan={() => setApprovalOpen(false)}
-          onApprovePlan={() => {
+          onApprovePlan={async () => {
             const p = thread?.pendingPlan;
             if (!p) return;
+            let acceptRisk = false;
+            const ap = (thread?.approvals || []).find((a) => a.kind === "plan" && a.refId === p.planId);
+            try {
+              const rv = ap?.review ? JSON.parse(ap.review) : null;
+              if (rv?.safe === false) {
+                const risks = Array.isArray(rv.risks) ? rv.risks.slice(0, 5).join("\n") : "";
+                if (!(await appConfirm(`计划风险检查未通过：\n${risks || "（未列出原因）"}\n\n仍要批准？`))) return;
+                acceptRisk = true;
+              }
+            } catch {
+              /* 旧审批没有 review */
+            }
             setApprovalOpen(false);
-            send(p.request, null, { __approvePlan: p.planId });
+            send(p.request, null, {
+              __approvePlan: p.planId,
+              __acceptRisk: acceptRisk || undefined,
+            });
           }}
           onApproveMerge={async (mergeId) => {
             setApprovalOpen(false);
