@@ -286,7 +286,7 @@ function PlanEditDialog({ plan, onClose, onSaved }) {
   );
 }
 
-function ApprovalInbox({ items, history, onClose, onViewPlan, onApprovePlan, onViewMerge, onContinue, onDecide }) {
+function ApprovalInbox({ items, history, onClose, onViewPlan, onApprovePlan, onApproveMerge, onViewMerge, onContinue, onDecide }) {
   const label = { plan: "计划", merge: "合并", blocked: "阻塞", destructive: "高危操作" };
   const statusLabel = { approved: "已批准", rejected: "已拒绝", expired: "已过期", pending: "待确认" };
   return (
@@ -314,7 +314,10 @@ function ApprovalInbox({ items, history, onClose, onViewPlan, onApprovePlan, onV
                       <button onClick={onViewPlan}>查看计划</button>
                     </>
                   ) : a.kind === "merge" ? (
-                    <button onClick={() => onViewMerge(a.refId)}>去合并</button>
+                    <>
+                      <button className="ok" onClick={() => onApproveMerge(a.refId)}>合并</button>
+                      <button onClick={() => onViewMerge(a.refId)}>查看</button>
+                    </>
                   ) : a.kind === "blocked" ? (
                     <button onClick={onContinue}>继续</button>
                   ) : (
@@ -9445,6 +9448,11 @@ function App() {
             if (!p) return;
             setApprovalOpen(false);
             send(p.request, null, { __approvePlan: p.planId });
+          }}
+          onApproveMerge={async (mergeId) => {
+            setApprovalOpen(false);
+            await ask("mergeApply", { mergeId });
+            await pull();
           }}
           onViewMerge={() => {
             setApprovalOpen(false);
