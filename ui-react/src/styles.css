@@ -20604,4 +20604,4 @@ body[data-ds-dark-theme] .fp-isolated { background: #1d2638; border-color: #2d3b
 .run-search-row > span { flex: none; padding: 0 4px; border-radius: 3px; background: var(--inner); color: var(--subtle); font-size: 9px; }
 .run-search-row b { flex: none; color: var(--text); }
 .run-search-row em { margin-left: auto; font-style: normal; color: var(--subtle); font-size: 9px; }
-.run-search-row p { flex: 1 0 100%; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--subtle); }
+.run-search-row p { flex: 1 0 100%; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--subtle); }.run-pause { height: 24px; padding: 0 9px; border: 1px solid rgba(154,91,0,.25); border-radius: 6px; background: #fff8ec; color: #9a5b00; font: inherit; font-size: 10px; cursor: pointer; }

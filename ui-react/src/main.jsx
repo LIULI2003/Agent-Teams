@@ -164,7 +164,7 @@ function PromptHost() {
   );
 }
 
-function RunPanel({ thread, busy, onClose, onStop, onRetry, onVerify }) {
+function RunPanel({ thread, busy, onClose, onStop, onPause, onRetry, onVerify }) {
   const [events, setEvents] = useState(null);
   const [artifacts, setArtifacts] = useState(null);
   const [q, setQ] = useState("");
@@ -202,6 +202,7 @@ function RunPanel({ thread, busy, onClose, onStop, onRetry, onVerify }) {
           {thread?.ralph ? (
             <em className="run-ralph">Ralph {thread.ralph.status} · {thread.ralph.rounds}/{thread.ralph.maxRounds}</em>
           ) : null}
+          {busy ? <button className="run-pause" onClick={onPause}>暂停</button> : null}
           {busy ? <button className="run-stop" onClick={onStop}>停止全部</button> : null}
           {!busy && tasks.length && tasks.every((t) => t.done) && !thread?.pendingMerge && phase !== "done" ? (
             <button className="run-verify" onClick={onVerify}>重跑验证</button>
@@ -9754,6 +9755,11 @@ function App() {
           onStop={async () => {
             await stopAll();
             await pull();
+          }}
+          onPause={async () => {
+            await ask("runPause", { runId: thread?.ledger?.runId });
+            await pull();
+            setRunPanelOpen(false);
           }}
           onRetry={async (taskId) => {
             await ask("runRetry", { runId: thread?.ledger?.runId, taskId });

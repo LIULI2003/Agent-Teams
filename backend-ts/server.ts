@@ -3317,6 +3317,28 @@ async function runMode(params: {
     }
   }
 
+  // 用户点了「暂停」：不再启动新任务；当前已启动的任务会跑完，然后停在 paused，等「继续」。
+  if (RUN_PAUSE.delete(gid)) {
+    try {
+      closeRun(db as never, runId, 'interrupted')
+      setRunPhase(db as never, runId, 'paused')
+      appendRunEvent(db as never, runId, gid, 'run_paused', '', 'user pause')
+      insertMessage(
+        gid,
+        2,
+        host.id,
+        host.name,
+        `已暂停：不再启动新任务，已完成的部分保留。回复「继续」从断点接着干，不会重做已完成的任务。`,
+      )
+    } catch {
+      /* ignore */
+    }
+    return {
+      replies: [{ agent: host.name, text: '已暂停，回复「继续」可接着干。', ok: true, channel: 'system', elapsedMs: 0 }],
+      mode,
+    }
+  }
+
   // ★ 用户中途点了终止 → 不再跑自动启动、不再调收口模型（2026-11-09）
   //   以前 stop 之后任务图照样往下走，最后还会自动起服务 + 花一次收口调用，
   //   用户看到的就是"点了终止，后台还在动"。
@@ -3994,7 +4016,7 @@ async function runProjectAsync(gid: string, pid: string): Promise<void> {
       handoffOf: () => '',
       addHandoff: () => {},
       log: (m) => console.log(m),
-      isCancelled: () => stopRequestedSince(gid, startedAt),
+      isCancelled: () => stopRequestedSince(gid, startedAt) || RUN_PAUSE.has(gid),
     })
 
     const left = projectTasks(pid).filter((t) => String(t.status) !== 'done')
@@ -8454,6 +8476,21 @@ const handlers: Record<string, Handler> = {
     insertMessage(gid, 2, null, '系统', `重跑验证通过，改动已挂起等待合并：\n${diff.summary}`)
     return { ok: true, gate, pendingMerge: pending }
   },
+  /** 暂停：不再启动新任务，当前任务跑完后停在 paused；回复「继续」恢复。 */
+  runPause: (body) => {
+    const gid = currentGroupId(body)
+    RUN_PAUSE.add(gid)
+    appendRunEvent(
+      db as never,
+      String(body.runId ?? findLatestRun(db as never, gid)?.runId ?? ''),
+      gid,
+      'run_pause_requested',
+      '',
+      'user',
+    )
+    return { ok: true, gid }
+  },
+
   runRetry: (body) => {
     const gid = currentGroupId(body)
     if (!db) throw new Error('数据库不可用')
@@ -12276,6 +12313,7 @@ async function judgeGoal(gid: string, goal: GoalState): Promise<{ done: boolean;
 }
 
 const RALPH_STOP = new Set<string>()
+const RUN_PAUSE = new Set<string>()
 
 /**
  * Ralph 式循环：每轮一个全新模型会话，只带不可变 objective + 上一轮报告。
