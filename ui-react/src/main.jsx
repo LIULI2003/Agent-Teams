@@ -10038,7 +10038,7 @@ function App() {
       {runPanelOpen ? (
         <RunPanel
           thread={thread}
-          busy={busy}
+          busy={!!thread?.busy}
           onClose={() => setRunPanelOpen(false)}
           onStop={async () => {
             await stopAll();
@@ -10643,6 +10643,13 @@ function App() {
                               </span>
                             ) : null}
                             <ModelCheck />
+                            <button
+                              className="thread-clear"
+                              title="查看本轮运行账本、时间线、暂停/重试/合并"
+                              onClick={() => setRunPanelOpen(true)}
+                            >
+                              运行
+                            </button>
                             <ModePicker
                               groupId={sidebar?.current}
                               mode={curMode}

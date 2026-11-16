@@ -91,9 +91,30 @@ await sleep(500)
 const teamOpen = await evalJs(`document.body.innerText.includes('任务') || document.body.innerText.includes('团队')`)
 if (!teamOpen) failures.push('点击「团队」后看板没有出现')
 
+let runPanelOpened = false
+// 选一个有账本的工作团队，再点显式的「运行」按钮
+await evalJs(`document.querySelectorAll('.dlg-mask').forEach((x) => x.remove())`)
+const teamSelected = await evalJs(`(() => {
+  const b = [...document.querySelectorAll('button')].find((x) => x.innerText.trim().startsWith('us'));
+  if (!b) return false;
+  b.click();
+  return true;
+})()`)
+await sleep(700)
+if (teamSelected) {
+  await evalJs(`document.querySelectorAll('.dlg-mask').forEach((x) => x.remove())`)
+  const runClicked = await click('运行')
+  if (runClicked) {
+    await sleep(500)
+    runPanelOpened = await evalJs(`!!document.querySelector('.run-panel')`)
+    if (!runPanelOpened) failures.push('点击「运行」后没有出现运行面板')
+    await click('✕')
+    await sleep(300)
+  }
+}
+
 const autoClicked = await click('自动')
 await sleep(500)
-let runPanelOpened = false
 if (autoClicked) {
   const runClicked = await click('运行面板')
   await sleep(500)
