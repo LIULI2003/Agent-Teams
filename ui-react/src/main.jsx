@@ -9738,6 +9738,41 @@ function App() {
                                           await pull();
                                         }}
                                       />
+                                      <div className="auto-sec">目标轮数 / 同一阻塞阈值</div>
+                                      <div className="auto-two">
+                                        <label>
+                                          <span>轮数（0=跟随自动模式）</span>
+                                          <input
+                                            className="auto-input auto-num"
+                                            type="number"
+                                            min={0}
+                                            max={50}
+                                            defaultValue={auto?.goal?.maxRounds || 0}
+                                            onBlur={async (e) => {
+                                              const v = Math.max(0, Math.min(50, Number(e.target.value) || 0));
+                                              if (v === (auto?.goal?.maxRounds || 0)) return;
+                                              await ask("goalSet", { maxRounds: v });
+                                              await pull();
+                                            }}
+                                          />
+                                        </label>
+                                        <label>
+                                          <span>同一阻塞几轮 blocked</span>
+                                          <input
+                                            className="auto-input auto-num"
+                                            type="number"
+                                            min={1}
+                                            max={20}
+                                            defaultValue={auto?.goal?.blockedAfterRounds || 3}
+                                            onBlur={async (e) => {
+                                              const v = Math.max(1, Math.min(20, Number(e.target.value) || 3));
+                                              if (v === (auto?.goal?.blockedAfterRounds || 3)) return;
+                                              await ask("goalSet", { blockedAfterRounds: v });
+                                              await pull();
+                                            }}
+                                          />
+                                        </label>
+                                      </div>
 
                                       <div className="auto-run">
                                         <span className={"auto-dot" + (auto?.running ? " live" : "")} />
@@ -9754,6 +9789,11 @@ function App() {
                                           {auto?.done ?? 0}/{auto?.total ?? 0} 任务
                                           {auto?.stopReason ? ` · ${auto.stopReason}` : ""}
                                         </em>
+                                        {auto?.goal?.status === "blocked" ? (
+                                          <em className="auto-blocked" title={auto.goal.note || ""}>
+                                            · blocked
+                                          </em>
+                                        ) : null}
                                         {auto?.running ? (
                                           <button
                                             className="auto-stop"

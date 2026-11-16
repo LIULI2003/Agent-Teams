@@ -20442,3 +20442,8 @@ body[data-ds-dark-theme] .plan-card-line, body[data-ds-dark-theme] .plan-card-ta
 body[data-ds-dark-theme] .plan-card-chip { background: #242e40; border-color: #344256; color: #b7c3d6; }
 body[data-ds-dark-theme] .plan-card-chip.ok { background: #1f3329; border-color: #2e4d3b; color: #8fd1a8; }
 body[data-ds-dark-theme] .plan-card-foot { border-top-color: #2d3b55; }
+/* Goal 自己的轮数 / 连续阻塞阈值 */
+.auto-two { display: flex; gap: 8px; }
+.auto-two label { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.auto-two label > span { font-size: 9.5px; color: var(--subtle); line-height: 1.35; }
+.auto-two .auto-num { height: 28px; padding: 0 7px; }.auto-blocked { color: #b42318 !important; }

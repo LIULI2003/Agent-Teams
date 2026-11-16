@@ -8099,6 +8099,7 @@ const handlers: Record<string, Handler> = {
   /** 一轮运行的所有检查点：恢复/证据面板用 */
   runCheckpoints: (body) => {
     const gid = currentGroupId(body)
+    if (!db) return { gid, runId: '', items: [] }
     const runId = String(body.runId ?? findLatestRun(db as never, gid)?.runId ?? '')
     return { gid, runId, items: runId ? listCheckpoints(db as never, runId) : [] }
   },
