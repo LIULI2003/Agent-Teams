@@ -949,7 +949,7 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
     </div>
   );
 }
-function EvidenceDialog({ ticket, items, onClose }) {
+function EvidenceDialog({ ticket, items, events, onClose }) {
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
@@ -1000,6 +1000,19 @@ function EvidenceDialog({ ticket, items, onClose }) {
             ))
           )}
         </div>
+        {events?.length ? (
+          <div className="evidence-events">
+            <div className="evidence-events-head">运行时间线</div>
+            {events.slice(-120).map((e) => (
+              <div key={e.id} className="evidence-event">
+                <span className="ev-time">{String(e.createdAt || "").slice(11, 19)}</span>
+                <span className={"ev-type t-" + e.type}>{e.type}</span>
+                {e.taskId ? <code>{e.taskId}</code> : null}
+                <span className="ev-payload">{e.payload}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -2050,17 +2063,20 @@ function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, 
           onEvidence={async () => {
             const runId = String(ledger?.runId || "");
             if (!runId) return;
-            const r = await ask("runCheckpoints", { groupId: gid, runId });
+            const [r, ev] = await Promise.all([
+              ask("runCheckpoints", { groupId: gid, runId }),
+              ask("runEvents", { groupId: gid, runId, limit: 300 }),
+            ]);
             const key = String(openT.taskKey || "");
             const items = (r?.data?.items || []).filter(
               (c) => String(c.taskId) === key || String(c.taskId) === String(openT.id),
             );
-            setEvidence({ ticket: openT, items });
+            setEvidence({ ticket: openT, items, events: ev?.data?.items || [] });
           }}
         />
       ) : null}
       {evidence ? (
-        <EvidenceDialog ticket={evidence.ticket} items={evidence.items} onClose={() => setEvidence(null)} />
+        <EvidenceDialog ticket={evidence.ticket} items={evidence.items} events={evidence.events} onClose={() => setEvidence(null)} />
       ) : null}
     </div>
   );
@@ -9925,6 +9941,7 @@ function App() {
                                         </span>
                                         <em>
                                           {auto?.done ?? 0}/{auto?.total ?? 0} 任务
+                                          {thread?.ledger?.phase ? ` · ${thread.ledger.phase}` : ""}
                                           {auto?.stopReason ? ` · ${auto.stopReason}` : ""}
                                         </em>
                                         {auto?.goal?.status === "blocked" ? (

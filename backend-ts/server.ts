@@ -85,6 +85,9 @@ import {
   openRun,
   saveCheckpoint,
   listCheckpoints,
+  setRunPhase,
+  appendRunEvent,
+  listRunEvents,
   getIdempotent,
   putIdempotent,
   runIdempotencyKey,
@@ -2676,6 +2679,8 @@ async function runMode(params: {
         status: 'running',
         output: `tasks=${ledgerTasks.length}${resumeState ? ` resume=${resumeState.runId}` : ''}`,
       })
+      setRunPhase(db as never, runId, 'execute')
+      appendRunEvent(db as never, runId, gid, 'execute_start', '', `tasks=${ledgerTasks.length}`)
     }
   } catch {
     /* 检查点失败不影响主流程 */
@@ -2961,6 +2966,7 @@ async function runMode(params: {
             status: 'running',
             output: `owner=${t.owner}`,
           })
+          appendRunEvent(db as never, runId, gid, 'task_start', t.id, `owner=${t.owner}`)
         }
       } catch {
         /* ignore */
@@ -3185,6 +3191,14 @@ async function runMode(params: {
             output: `owner=${o.owner} files=${o.files.join('、')}\n${o.harvestSummary || ''}\n${o.text.slice(-1200)}`,
             changes: o.changes || [],
           })
+          appendRunEvent(
+            db as never,
+            runId,
+            gid,
+            'task_end',
+            o.id,
+            `${o.ok ? 'done' : o.blocked ? 'blocked' : 'failed'} ${o.files.join(',')}`,
+          )
         }
       } catch {
         /* ignore */
@@ -3447,6 +3461,8 @@ async function runMode(params: {
   let pendingMerge: PendingMerge | null = null
   let roundDiff: RoundDiff | null = null
   try {
+    setRunPhase(db as never, runId, 'verify')
+    appendRunEvent(db as never, runId, gid, 'verify_start', '', 'round-gate')
     const gate = await verifyWorkspace(execWs, {
       explicit: verifyCmdOf(gid),
       timeoutMs: Number(process.env.AT_ROUND_VERIFY_TIMEOUT_MS ?? 15 * 60 * 1000),
@@ -3596,6 +3612,8 @@ async function runMode(params: {
       status: mergeState,
       output: mergeState === 'applied' ? 'merged' : mergeState === 'pending' ? 'awaiting_merge' : mergeState,
     })
+    setRunPhase(db as never, runId, 'merge')
+    appendRunEvent(db as never, runId, gid, 'merge_state', '', mergeState)
   } catch {
     /* ignore */
   }
@@ -8194,6 +8212,7 @@ const handlers: Record<string, Handler> = {
     }
     const r = applyPendingMerge(db as never, rec)
     decideApproval(db as never, gid, rec.id, 'merge', r.ok ? 'approved' : 'rejected', 'user')
+    appendRunEvent(db as never, rec.runId, gid, 'merge_applied', '', r.ok ? 'ok' : 'failed')
     if (r.ok && rec.runId) {
       try {
         closeRun(db as never, rec.runId, 'done')
@@ -8249,6 +8268,18 @@ const handlers: Record<string, Handler> = {
     if (!db) return { gid, runId: '', items: [] }
     const runId = String(body.runId ?? findLatestRun(db as never, gid)?.runId ?? '')
     return { gid, runId, items: runId ? listCheckpoints(db as never, runId) : [] }
+  },
+
+  /** 追加式运行事件流：回放/时间线用 */
+  runEvents: (body) => {
+    const gid = currentGroupId(body)
+    if (!db) return { gid, runId: '', items: [] }
+    const runId = String(body.runId ?? findLatestRun(db as never, gid)?.runId ?? '')
+    return {
+      gid,
+      runId,
+      items: runId ? listRunEvents(db as never, runId, Number(body.limit ?? 500)) : [],
+    }
   },
 
   /** 统一人工确认：计划 / 合并 / blocked / 高危操作 */

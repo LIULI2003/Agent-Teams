@@ -20496,3 +20496,13 @@ body[data-ds-dark-theme] .plan-card-foot { border-top-color: #2d3b55; }
 .ev-file.removed { background: #fff0ef; color: #b42318; }
 .ev-file.conflict { background: #fff6e5; color: #9a5b00; }
 .evidence-output { max-height: 120px; overflow: auto; }
+/* 运行时间线（run_events） */
+.evidence-events { flex: none; max-height: 150px; overflow: auto; border-top: 1px solid var(--line); margin-top: 8px; padding-top: 7px; }
+.evidence-events-head { font-size: 10px; font-weight: 700; color: var(--subtle); margin-bottom: 4px; }
+.evidence-event { display: flex; align-items: center; gap: 7px; min-height: 19px; font-size: 10px; color: var(--subtle); }
+.ev-time { flex: none; width: 52px; color: #94a3b8; }
+.ev-type { flex: none; padding: 0 5px; border-radius: 3px; background: var(--inner); color: var(--text); font-size: 9px; }
+.ev-type.t-task_end, .ev-type.t-merge_applied { color: #347a53; }
+.ev-type.t-task_start { color: #2f6bff; }
+.evidence-event code { flex: none; color: var(--text); }
+.ev-payload { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

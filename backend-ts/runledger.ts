@@ -49,6 +49,8 @@ export interface LedgerState {
   /** 用户的原始诉求（续跑时要重新告诉负责人） */
   request: string
   status: 'running' | 'done' | 'interrupted'
+  /** 确定性阶段：plan / execute / verify / merge / done */
+  phase: string
   tasks: Array<LedgerTask & { done: boolean; output: string; ticketId: string }>
 }
 
@@ -80,6 +82,7 @@ CREATE TABLE IF NOT EXISTS work_runs (
   gid TEXT NOT NULL,
   request TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'running',
+  phase TEXT NOT NULL DEFAULT 'execute',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -116,6 +119,16 @@ CREATE TABLE IF NOT EXISTS run_idempotency (
   value TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS run_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id TEXT NOT NULL,
+  gid TEXT NOT NULL DEFAULT '',
+  type TEXT NOT NULL,
+  task_id TEXT NOT NULL DEFAULT '',
+  payload TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_re_run ON run_events(run_id, id);
 `
 
 function nowIso(): string {
@@ -133,6 +146,12 @@ export function ensureLedgerTables(db: LedgerDb): void {
         ),
       )
       if (!cols.has('changes')) db.exec("ALTER TABLE run_checkpoints ADD COLUMN changes TEXT NOT NULL DEFAULT '[]'")
+      const runCols = new Set(
+        (db.prepare('PRAGMA table_info(work_runs)').all() as Array<{ name?: string }>).map((r) =>
+          String(r.name ?? ''),
+        ),
+      )
+      if (!runCols.has('phase')) db.exec("ALTER TABLE work_runs ADD COLUMN phase TEXT NOT NULL DEFAULT 'execute'")
     } catch {
       /* 老库/表被锁：读的时候按空处理 */
     }
@@ -258,7 +277,7 @@ export function openRun(
     ensureLedgerTables(db)
     const now = nowIso()
     db.prepare(
-      'INSERT OR REPLACE INTO work_runs (id,gid,request,status,created_at,updated_at) VALUES (?1,?2,?3,\'running\',?4,?4)',
+      "INSERT OR REPLACE INTO work_runs (id,gid,request,status,phase,created_at,updated_at) VALUES (?1,?2,?3,'running','execute',?4,?4)",
     ).run(runId, gid, String(request ?? '').slice(0, 4000), now)
     for (const t of tasks) {
       // ★ 续跑时不能用 REPLACE 把已完成的任务重置成未完成。
@@ -352,9 +371,87 @@ export function markTask(
 export function closeRun(db: LedgerDb, runId: string, status: 'done' | 'interrupted'): void {
   if (!db) return
   try {
-    db.prepare('UPDATE work_runs SET status=?1, updated_at=?2 WHERE id=?3').run(status, nowIso(), runId)
+    db.prepare('UPDATE work_runs SET status=?1, phase=?2, updated_at=?3 WHERE id=?4').run(
+      status,
+      status === 'done' ? 'done' : 'interrupted',
+      nowIso(),
+      runId,
+    )
   } catch (e) {
     console.warn('[ledger] 结束轮次失败：', String(e))
+  }
+}
+
+/** 设置 Flow 阶段（plan / execute / verify / merge / done）。 */
+export function setRunPhase(db: LedgerDb, runId: string, phase: string): void {
+  if (!db || !runId) return
+  try {
+    db.prepare('UPDATE work_runs SET phase=?1, updated_at=?2 WHERE id=?3').run(
+      String(phase ?? 'execute'),
+      nowIso(),
+      runId,
+    )
+  } catch (e) {
+    console.warn('[ledger] 设置阶段失败：', String(e))
+  }
+}
+
+/** 追加一条运行事件（replay 用）；不影响主流程。 */
+export function appendRunEvent(
+  db: LedgerDb,
+  runId: string,
+  gid: string,
+  type: string,
+  taskId = '',
+  payload: unknown = '',
+): void {
+  if (!db || !runId) return
+  try {
+    ensureLedgerTables(db)
+    db.prepare(
+      'INSERT INTO run_events (run_id,gid,type,task_id,payload,created_at) VALUES (?1,?2,?3,?4,?5,?6)',
+    ).run(
+      runId,
+      gid,
+      String(type ?? ''),
+      String(taskId ?? ''),
+      typeof payload === 'string' ? payload.slice(0, 4000) : JSON.stringify(payload ?? '').slice(0, 4000),
+      nowIso(),
+    )
+  } catch {
+    /* ignore */
+  }
+}
+
+export interface RunEvent {
+  id: number
+  runId: string
+  gid: string
+  type: string
+  taskId: string
+  payload: string
+  createdAt: string
+}
+
+/** 读一轮事件流。 */
+export function listRunEvents(db: LedgerDb, runId: string, limit = 500): RunEvent[] {
+  if (!db || !runId) return []
+  try {
+    ensureLedgerTables(db)
+    const rows = db
+      .prepare('SELECT id,run_id,gid,type,task_id,payload,created_at FROM run_events WHERE run_id=?1 ORDER BY id ASC LIMIT ?2')
+      .all(runId, Math.max(1, Math.min(2000, limit))) as Array<Record<string, unknown>>
+    return rows.map((r) => ({
+      id: Number(r.id ?? 0) || 0,
+      runId: String(r.run_id ?? ''),
+      gid: String(r.gid ?? ''),
+      type: String(r.type ?? ''),
+      taskId: String(r.task_id ?? ''),
+      payload: String(r.payload ?? ''),
+      createdAt: String(r.created_at ?? ''),
+    }))
+  } catch {
+    return []
   }
 }
 
@@ -362,8 +459,8 @@ export function closeRun(db: LedgerDb, runId: string, status: 'done' | 'interrup
 export function loadRun(db: LedgerDb, runId: string): LedgerState | null {
   if (!db) return null
   try {
-    const head = db.prepare('SELECT id,gid,request,status FROM work_runs WHERE id=?1').get(runId) as
-      | { id?: string; gid?: string; request?: string; status?: string }
+    const head = db.prepare('SELECT id,gid,request,status,phase FROM work_runs WHERE id=?1').get(runId) as
+      | { id?: string; gid?: string; request?: string; status?: string; phase?: string }
       | undefined
     if (!head?.id) return null
     const rows = db
@@ -374,6 +471,7 @@ export function loadRun(db: LedgerDb, runId: string): LedgerState | null {
       gid: String(head.gid ?? ''),
       request: String(head.request ?? ''),
       status: (head.status as LedgerState['status']) ?? 'running',
+      phase: String(head.phase ?? 'execute'),
       tasks: rows.map((r) => ({
         id: String(r.task_id ?? ''),
         who: String(r.who ?? ''),
