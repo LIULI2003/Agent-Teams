@@ -243,6 +243,8 @@ function PlanEditDialog({ plan, onClose, onSaved }) {
   const [scope, setScope] = useState(plan?.scope || "");
   const [assumptions, setAssumptions] = useState((plan?.assumptions || []).join("\n"));
   const [acceptance, setAcceptance] = useState((plan?.acceptance || []).join("\n"));
+  const [tasksJson, setTasksJson] = useState(JSON.stringify(plan?.tasks || [], null, 2));
+  const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
   const split = (s) => String(s || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
   return (
@@ -250,7 +252,7 @@ function PlanEditDialog({ plan, onClose, onSaved }) {
       <div className="dlg plan-edit" role="dialog" aria-label="修改计划" onClick={(e) => e.stopPropagation()}>
         <div className="plan-edit-head">
           <b>修改计划</b>
-          <span>只改计划，不重新规划；任务图保持不变。</span>
+          <span>只改计划，不重新规划；任务图 JSON 可直接改。</span>
         </div>
         <label>目标</label>
         <input value={goal} onChange={(e) => setGoal(e.target.value)} />
@@ -260,12 +262,29 @@ function PlanEditDialog({ plan, onClose, onSaved }) {
         <textarea rows={3} value={assumptions} onChange={(e) => setAssumptions(e.target.value)} />
         <label>验收标准（一行一条）</label>
         <textarea rows={3} value={acceptance} onChange={(e) => setAcceptance(e.target.value)} />
+        <label>任务图 JSON</label>
+        <textarea
+          rows={7}
+          className="plan-edit-tasks"
+          value={tasksJson}
+          onChange={(e) => { setTasksJson(e.target.value); setErr(""); }}
+          spellCheck={false}
+        />
+        {err ? <div className="plan-edit-err">{err}</div> : null}
         <div className="plan-edit-foot">
           <button onClick={onClose}>取消</button>
           <button
             className="plan-edit-save"
             disabled={saving}
             onClick={async () => {
+              let tasks;
+              try {
+                tasks = JSON.parse(tasksJson);
+                if (!Array.isArray(tasks)) throw new Error("任务图必须是数组");
+              } catch (e) {
+                setErr(`任务 JSON 不合法：${String(e?.message || e)}`);
+                return;
+              }
               setSaving(true);
               try {
                 await ask("planRevise", {
@@ -273,6 +292,7 @@ function PlanEditDialog({ plan, onClose, onSaved }) {
                   scope,
                   assumptions: split(assumptions),
                   acceptance: split(acceptance),
+                  tasks,
                 });
                 await onSaved?.();
                 onClose();
