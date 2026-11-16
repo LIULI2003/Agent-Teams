@@ -1363,7 +1363,7 @@ const TG_CARD_H = 100;
 const TG_GAP_Y = 12;
 const TG_TOP = 34;
 
-function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters }) {
+function TaskGraph({ gid, groups: allGroups, onOpen, pair, focusName, onClearFilters }) {
   const [scope, setScope] = useState("all");
   const [foldMembers, setFoldMembers] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -1372,6 +1372,25 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
   const [moveHistory, setMoveHistory] = useState([]);
   const dragRef = useRef(null);
   const draggedRef = useRef(false);
+  const posKey = gid ? `at.tg.pos.${gid}` : "";
+  useEffect(() => {
+    if (!posKey) return;
+    try {
+      const raw = localStorage.getItem(posKey);
+      setMoved(raw ? JSON.parse(raw) : {});
+    } catch {
+      setMoved({});
+    }
+    setMoveHistory([]);
+  }, [posKey]);
+  useEffect(() => {
+    if (!posKey) return;
+    try {
+      localStorage.setItem(posKey, JSON.stringify(moved));
+    } catch {
+      /* localStorage 满了也不影响运行 */
+    }
+  }, [posKey, moved]);
   const scrollRef = useRef(null);
   // 协作链 + 固定成员筛选（两者已在 FlowBoard 互斥）
   const scopedBase = useMemo(() => {
@@ -2287,6 +2306,7 @@ function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, 
         ) : null}
         {tab === "dag" ? (
           <TaskGraph
+            gid={gid}
             groups={folded.groups}
             onOpen={(t) => setOpenT(t)}
             pair={pair}
