@@ -239,6 +239,16 @@ if (dragInfo) {
     return !!n && n.style.left !== ${JSON.stringify(dragInfo.left)};
   })()`)
   if (!dragMoved) failures.push('拖动任务图节点后位置没有变化')
+  const undoClicked = await click('撤销')
+  if (!undoClicked) failures.push('拖动后找不到「撤销」')
+  else {
+    await sleep(400)
+    const undone = await evalJs(`(() => {
+      const n = document.querySelector('.tg-node');
+      return !!n && n.style.left === ${JSON.stringify(dragInfo.left)};
+    })()`)
+    if (!undone) failures.push('撤销后节点位置没有恢复')
+  }
 }
 
 ws.close()
