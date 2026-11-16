@@ -74,5 +74,6 @@ node scripts/check-backend-imports.mjs
 
 - DSH `/plan` + `exit_plan_mode` 尚未接入，当前是自有计划审批。
 - 工具级是规则拦截，还不是工具级模型审查。
-- merge 执行中 kill 未单独注入验证。
-- 运行面板未纳入 CDP 冒烟。
+- merge 执行中 kill 已有 `AT_MERGE_DELAY_MS` 注入验证。
+- 运行面板未覆盖真实 busy 的暂停/停止点击。
+- 任务图布局刷新恢复未单独断言。
