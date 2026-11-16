@@ -12195,7 +12195,8 @@ async function runRalph(gid: string, runId: string): Promise<void> {
     model: host.model,
     baseUrl: host.baseUrl,
     apiKey: keys.get(host.id) ?? host.apiKey,
-    thinking: host.thinking,
+    // Ralph 的每轮输出必须收口成 JSON；思考档位默认关掉，避免整轮只有 reasoning 没有正文
+    thinking: String(process.env.AT_RALPH_THINKING ?? 'off'),
     contextWindow: Number(host.contextWindow) || 131072,
   }
   const group = db.prepare('SELECT workspace_path AS ws,kind FROM groups WHERE id=?1').get(gid) as
