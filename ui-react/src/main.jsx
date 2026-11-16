@@ -164,7 +164,7 @@ function PromptHost() {
   );
 }
 
-function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onRetry, onVerify }) {
+function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onRetry, onVerify, onMerge }) {
   const [events, setEvents] = useState(null);
   const [artifacts, setArtifacts] = useState(null);
   const [q, setQ] = useState("");
@@ -206,6 +206,11 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onRetry,
           {busy ? <button className="run-stop" onClick={onStop}>停止全部</button> : null}
           {!busy && phase === "paused" ? (
             <button className="run-continue" onClick={onContinue}>继续</button>
+          ) : null}
+          {!busy && thread?.pendingMerge ? (
+            <button className="run-merge" onClick={onMerge}>
+              {thread.pendingMerge.status === "blocked" ? "强制合并" : "合并本轮"}
+            </button>
           ) : null}
           {!busy && tasks.length && tasks.every((t) => t.done) && !thread?.pendingMerge && phase !== "done" ? (
             <button className="run-verify" onClick={onVerify}>重跑验证</button>
@@ -9888,6 +9893,11 @@ function App() {
           onContinue={() => {
             setRunPanelOpen(false);
             send("继续");
+          }}
+          onMerge={async () => {
+            await ask("mergeApply", { mergeId: thread?.pendingMerge?.id });
+            await pull();
+            setRunPanelOpen(false);
           }}
           onRetry={async (taskId) => {
             await ask("runRetry", { runId: thread?.ledger?.runId, taskId });
