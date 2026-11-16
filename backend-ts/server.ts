@@ -8327,6 +8327,58 @@ const handlers: Record<string, Handler> = {
     }
   },
 
+  /** 轻量会话检索：消息 + 运行事件；给"找不到就重读"一个直接入口。 */
+  search: (body) => {
+    const gid = currentGroupId(body)
+    const q = String(body.q ?? '').trim()
+    if (!q || !db) return { gid, q, items: [] }
+    const limit = Math.max(1, Math.min(50, Number(body.limit ?? 20)))
+    const like = `%${q.replace(/[%_]/g, '')}%`
+    const items: Array<Record<string, unknown>> = []
+    try {
+      const conn = convDb(gid) ?? db
+      const rows = conn
+        .prepare(
+          `SELECT id,agent_name,role,content,created_at FROM messages
+           WHERE group_id=?1 AND content LIKE ?2
+           ORDER BY created_at DESC LIMIT ?3`,
+        )
+        .all(gid, like, limit) as Array<Record<string, unknown>>
+      for (const r of rows) {
+        items.push({
+          kind: 'message',
+          id: String(r.id ?? ''),
+          who: String(r.agent_name ?? ''),
+          text: String(r.content ?? '').slice(0, 2000),
+          at: String(r.created_at ?? ''),
+        })
+      }
+    } catch {
+      /* ignore */
+    }
+    try {
+      const rows = db
+        .prepare(
+          'SELECT id,type,task_id,payload,created_at FROM run_events WHERE gid=?1 AND (payload LIKE ?2 OR type LIKE ?2) ORDER BY id DESC LIMIT ?3',
+        )
+        .all(gid, like, limit) as Array<Record<string, unknown>>
+      for (const r of rows) {
+        items.push({
+          kind: 'event',
+          id: String(r.id ?? ''),
+          who: String(r.type ?? ''),
+          text: String(r.payload ?? '').slice(0, 1000),
+          at: String(r.created_at ?? ''),
+          taskId: String(r.task_id ?? ''),
+        })
+      }
+    } catch {
+      /* ignore */
+    }
+    items.sort((a, b) => String(b.at).localeCompare(String(a.at)))
+    return { gid, q, items: items.slice(0, limit) }
+  },
+
   /** 项目阶段产物：读取 .agentteams/<runId> 下的 PRD/ARCH/API/TASKS/PROGRESS */
   artifacts: (body) => {
     const gid = currentGroupId(body)

@@ -167,6 +167,8 @@ function PromptHost() {
 function RunPanel({ thread, busy, onClose, onStop, onRetry, onVerify }) {
   const [events, setEvents] = useState(null);
   const [artifacts, setArtifacts] = useState(null);
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState(null);
   const runId = String(thread?.ledger?.runId || "");
   useEffect(() => {
     let alive = true;
@@ -205,6 +207,33 @@ function RunPanel({ thread, busy, onClose, onStop, onRetry, onVerify }) {
             <button className="run-verify" onClick={onVerify}>重跑验证</button>
           ) : null}
         </div>
+        <div className="run-search">
+          <input
+            value={q}
+            placeholder="检索本会话消息 / 运行事件（回车）"
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={async (e) => {
+              if (e.key !== "Enter") return;
+              const query = q.trim();
+              if (!query) return;
+              const r = await ask("search", { q: query, limit: 30 });
+              setResults(r?.data?.items || []);
+            }}
+          />
+          {results ? <button onClick={() => { setResults(null); setQ(""); }}>清除</button> : null}
+        </div>
+        {results ? (
+          <div className="run-search-results">
+            {!results.length ? <p className="tk-miss">没有匹配结果。</p> : results.map((r) => (
+              <div className="run-search-row" key={r.kind + r.id}>
+                <span>{r.kind === "event" ? "事件" : "消息"}</span>
+                <b>{r.who || "—"}</b>
+                <em>{String(r.at || "").slice(0, 16).replace("T", " ")}</em>
+                <p>{r.text}</p>
+              </div>
+            ))}
+          </div>
+        ) : null}
         <div className="run-body">
           <div className="run-sec">任务</div>
           {!tasks.length ? <p className="tk-miss">还没有任务。</p> : (
