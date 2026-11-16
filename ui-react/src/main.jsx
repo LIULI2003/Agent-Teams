@@ -362,6 +362,20 @@ function PlanEditDialog({ plan, onClose, onSaved }) {
 function ApprovalInbox({ items, history, onClose, onViewPlan, onApprovePlan, onApproveMerge, onViewMerge, onContinue, onDecide }) {
   const label = { plan: "计划", merge: "合并", blocked: "阻塞", destructive: "高危操作" };
   const statusLabel = { approved: "已批准", rejected: "已拒绝", expired: "已过期", pending: "待确认" };
+  const planHistory = (history || []).filter((a) => a.kind === "plan");
+  const planText = (raw) => {
+    try {
+      const p = JSON.parse(String(raw || "{}"));
+      return [
+        `目标：${p.goal || ""}`,
+        `范围：${p.scope || ""}`,
+        `验收：${(Array.isArray(p.acceptance) ? p.acceptance : []).join("；")}`,
+        `任务：${(Array.isArray(p.tasks) ? p.tasks : []).map((t) => `${t.id}→${t.to}`).join("、")}`,
+      ].join("\n");
+    } catch {
+      return String(raw || "").slice(0, 800);
+    }
+  };
   return (
     <div className="dlg-mask on approval-mask" onClick={onClose}>
       <div className="dlg approval-dlg" role="dialog" aria-label="待确认" onClick={(e) => e.stopPropagation()}>
@@ -415,6 +429,23 @@ function ApprovalInbox({ items, history, onClose, onViewPlan, onApprovePlan, onA
                   <span className={"approval-h-status s-" + a.status}>{statusLabel[a.status] || a.status}</span>
                   <span className="approval-h-time">{String(a.decidedAt || a.createdAt || "").slice(0, 16).replace("T", " ")}</span>
                 </div>
+              ))}
+            </div>
+          </details>
+        ) : null}
+        {planHistory.length ? (
+          <details className="approval-history plan-history">
+            <summary>计划版本（{planHistory.length}）</summary>
+            <div className="approval-history-list">
+              {planHistory.slice(0, 20).map((a) => (
+                <details key={a.id} className="plan-version">
+                  <summary>
+                    <span className="approval-title">{a.title}</span>
+                    <span className={"approval-h-status s-" + a.status}>{statusLabel[a.status] || a.status}</span>
+                    <span className="approval-h-time">{String(a.decidedAt || a.createdAt || "").slice(0, 16).replace("T", " ")}</span>
+                  </summary>
+                  <pre>{planText(a.payload)}</pre>
+                </details>
               ))}
             </div>
           </details>
