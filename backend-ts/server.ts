@@ -3319,24 +3319,30 @@ async function runMode(params: {
 
   // 用户点了「暂停」：不再启动新任务；当前已启动的任务会跑完，然后停在 paused，等「继续」。
   if (RUN_PAUSE.delete(gid)) {
-    try {
-      closeRun(db as never, runId, 'interrupted')
-      setRunPhase(db as never, runId, 'paused')
-      appendRunEvent(db as never, runId, gid, 'run_paused', '', 'user pause')
-      insertMessage(
-        gid,
-        2,
-        host.id,
-        host.name,
-        `已暂停：不再启动新任务，已完成的部分保留。回复「继续」从断点接着干，不会重做已完成的任务。`,
-      )
-    } catch {
-      /* ignore */
+    const pausedRun = loadRun(db as never, runId)
+    const allDone = !!pausedRun?.tasks.length && pausedRun.tasks.every((t) => t.done)
+    if (!allDone) {
+      try {
+        closeRun(db as never, runId, 'interrupted')
+        setRunPhase(db as never, runId, 'paused')
+        appendRunEvent(db as never, runId, gid, 'run_paused', '', 'user pause')
+        insertMessage(
+          gid,
+          2,
+          host.id,
+          host.name,
+          `已暂停：不再启动新任务，已完成的部分保留。回复「继续」从断点接着干，不会重做已完成的任务。`,
+        )
+      } catch {
+        /* ignore */
+      }
+      return {
+        replies: [{ agent: host.name, text: '已暂停，回复「继续」可接着干。', ok: true, channel: 'system', elapsedMs: 0 }],
+        mode,
+      }
     }
-    return {
-      replies: [{ agent: host.name, text: '已暂停，回复「继续」可接着干。', ok: true, channel: 'system', elapsedMs: 0 }],
-      mode,
-    }
+    // 所有任务刚好在暂停请求前跑完：不再造一个“全完成但 paused”的僵局，直接进验证/合并门
+    appendRunEvent(db as never, runId, gid, 'run_pause_noop', '', 'all tasks done')
   }
 
   // ★ 用户中途点了终止 → 不再跑自动启动、不再调收口模型（2026-11-09）
