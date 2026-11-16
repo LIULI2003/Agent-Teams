@@ -8547,6 +8547,8 @@ const handlers: Record<string, Handler> = {
       return false
     }
     if (visit(taskKey)) throw new Error('依赖会形成环')
+    const row = st.tasks.find((t) => t.id === taskKey)
+    const before = Array.isArray(row?.deps) ? [...row.deps] : []
     db.prepare('UPDATE work_run_items SET deps=?1 WHERE run_id=?2 AND task_id=?3').run(
       JSON.stringify(deps),
       runId,
@@ -8562,8 +8564,53 @@ const handlers: Record<string, Handler> = {
     } catch {
       /* 老库没有 deps 列也不影响当前账本 */
     }
-    appendRunEvent(db as never, runId, gid, 'task_deps', taskKey, JSON.stringify(deps))
+    appendRunEvent(db as never, runId, gid, 'task_deps', taskKey, JSON.stringify({ taskKey, from: before, to: deps }))
     return { ok: true, runId, taskKey, deps }
+  },
+
+  /** 撤销最近一次依赖修改（从 task_deps 事件恢复 from）。 */
+  taskDepsUndo: (body) => {
+    const gid = currentGroupId(body)
+    if (!db) throw new Error('数据库不可用')
+    const runId = String(body.runId ?? findLatestRun(db as never, gid)?.runId ?? '')
+    const taskKey = String(body.taskKey ?? '')
+    if (!runId) throw new Error('缺少 runId')
+    const rows = db
+      .prepare(
+        "SELECT id,task_id,payload FROM run_events WHERE run_id=?1 AND gid=?2 AND type='task_deps' ORDER BY id DESC LIMIT 20",
+      )
+      .all(runId, gid) as Array<{ id?: number; task_id?: string; payload?: string }>
+    let picked: { taskId: string; from: string[] } | null = null
+    for (const r of rows) {
+      if (taskKey && String(r.task_id ?? '') !== taskKey) continue
+      try {
+        const p = JSON.parse(String(r.payload ?? '')) as Record<string, unknown>
+        if (Array.isArray(p.from)) {
+          picked = { taskId: String(r.task_id ?? p.taskKey ?? ''), from: p.from.map(String) }
+          break
+        }
+      } catch {
+        /* 旧格式事件没有 from，跳过 */
+      }
+    }
+    if (!picked) throw new Error('没有可撤销的依赖修改')
+    db.prepare('UPDATE work_run_items SET deps=?1 WHERE run_id=?2 AND task_id=?3').run(
+      JSON.stringify(picked.from),
+      runId,
+      picked.taskId,
+    )
+    try {
+      ensureTicketGraphColumns()
+      db.prepare('UPDATE tickets SET deps=?1 WHERE gid=?2 AND task_key=?3').run(
+        JSON.stringify(picked.from),
+        gid,
+        picked.taskId,
+      )
+    } catch {
+      /* ignore */
+    }
+    appendRunEvent(db as never, runId, gid, 'task_deps_undo', picked.taskId, JSON.stringify(picked.from))
+    return { ok: true, runId, taskKey: picked.taskId, deps: picked.from }
   },
 
   /** 把账本里的某个任务重新标成待执行；下一次「继续」会重新派发。 */

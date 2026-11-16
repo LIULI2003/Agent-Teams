@@ -1783,6 +1783,24 @@ function TaskGraph({ gid, runId, groups: allGroups, onOpen, pair, focusName, onC
               应用为依赖
             </button>
           ) : null}
+          {runId ? (
+            <button
+              className="tg-chip"
+              onClick={async () => {
+                try {
+                  await ask("taskDepsUndo", { runId });
+                  setDepMsg("已撤销上次依赖");
+                  setTimeout(() => setDepMsg(""), 3000);
+                  await onDepsChanged?.();
+                } catch (e) {
+                  setDepMsg(`撤销失败：${String(e?.message || e)}`);
+                }
+              }}
+              title="恢复最近一次 taskSetDeps 之前的依赖"
+            >
+              撤销依赖
+            </button>
+          ) : null}
           {moveHistory.length ? (
             <button
               className="tg-chip"
