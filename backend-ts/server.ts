@@ -12230,7 +12230,7 @@ async function runRalph(gid: string, runId: string): Promise<void> {
           'headless',
           false,
           true,
-          true,
+          false,
           { maxSteps: Number(process.env.AT_RALPH_STEPS ?? 24), sessionTag: `ralph-${runId}-${round}` },
         )
         text = String(res.text ?? '')
