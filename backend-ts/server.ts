@@ -8393,6 +8393,11 @@ const handlers: Record<string, Handler> = {
       } catch {
         /* ignore */
       }
+      try {
+        handlers.runReport({ groupId: gid, runId: rec.runId })
+      } catch {
+        /* 报告落盘失败不影响合并 */
+      }
     }
     runTrace(`merge apply ${gid} ${rec.id} ${r.ok ? 'ok' : 'fail'}`)
     return { ok: r.ok, summary: r.summary, conflicts: r.conflicts, warnings: r.warnings }
