@@ -3329,6 +3329,15 @@ async function runMode(params: {
           closeRun(db as never, runId, 'interrupted')
           setRunPhase(db as never, runId, 'paused')
           appendRunEvent(db as never, runId, gid, 'task_review_blocked', t.id, risks)
+          createApproval(db as never, {
+            gid,
+            kind: 'destructive',
+            refId: `task-review:${runId}`,
+            title: `高危任务 ${t.id} 审查未通过`.slice(0, 160),
+            payload: JSON.stringify({ taskId: t.id, risks, runId }).slice(0, 12000),
+            requestedBy: host.name,
+            ttlMs: 0,
+          })
           insertMessage(
             gid,
             2,

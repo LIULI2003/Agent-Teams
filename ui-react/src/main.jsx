@@ -9970,6 +9970,9 @@ function App() {
           onDecide={async (a, decision) => {
             await ask("approvalDecide", { kind: a.kind, refId: a.refId, decision });
             setApprovalOpen(false);
+            if (decision === "approved" && String(a.refId || "").startsWith("task-review:")) {
+              send("继续", null, { __acceptRisk: true });
+            }
             await pull();
           }}
         />
