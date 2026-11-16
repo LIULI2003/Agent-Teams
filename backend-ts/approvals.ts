@@ -29,6 +29,8 @@ export interface Approval {
   refId: string
   title: string
   payload: string
+  /** 风险审查结果（JSON）；没有审查为空 */
+  review: string
   status: ApprovalStatus
   requestedBy: string
   decidedBy: string
@@ -49,6 +51,7 @@ export function ensureApprovalTable(db: ApprovalDb | null): void {
       ref_id TEXT NOT NULL DEFAULT '',
       title TEXT NOT NULL DEFAULT '',
       payload TEXT NOT NULL DEFAULT '',
+      review TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'pending',
       requested_by TEXT NOT NULL DEFAULT '',
       decided_by TEXT NOT NULL DEFAULT '',
@@ -57,6 +60,14 @@ export function ensureApprovalTable(db: ApprovalDb | null): void {
       expires_at TEXT NOT NULL DEFAULT ''
     );
     CREATE INDEX IF NOT EXISTS idx_ap_gid ON approvals(gid, status, created_at);`)
+    try {
+      const cols = new Set(
+        (db.prepare('PRAGMA table_info(approvals)').all() as Array<{ name?: string }>).map((r) => String(r.name ?? '')),
+      )
+      if (!cols.has('review')) db.exec("ALTER TABLE approvals ADD COLUMN review TEXT NOT NULL DEFAULT ''")
+    } catch {
+      /* ignore */
+    }
   } catch {
     /* ignore */
   }
@@ -74,6 +85,7 @@ function rowToApproval(r: Record<string, unknown>): Approval {
     refId: String(r.ref_id ?? ''),
     title: String(r.title ?? ''),
     payload: String(r.payload ?? ''),
+    review: String(r.review ?? ''),
     status: String(r.status ?? 'pending') as ApprovalStatus,
     requestedBy: String(r.requested_by ?? ''),
     decidedBy: String(r.decided_by ?? ''),
@@ -191,6 +203,28 @@ export function updateApproval(
         "UPDATE approvals SET payload=?1, title=COALESCE(?2,title) WHERE gid=?3 AND kind=?4 AND ref_id=?5 AND status='pending'",
       )
       .run(String(payload ?? '').slice(0, 20000), title ? String(title).slice(0, 300) : null, gid, kind, refId)
+    return Number(res.changes ?? 0) > 0
+  } catch {
+    return false
+  }
+}
+
+/** 记录计划风险审查结果；只影响 pending 审批的展示。 */
+export function updateApprovalReview(
+  db: ApprovalDb | null,
+  gid: string,
+  refId: string,
+  review: string,
+  kind: ApprovalKind = 'plan',
+): boolean {
+  if (!db || !gid || !refId) return false
+  ensureApprovalTable(db)
+  try {
+    const res = db
+      .prepare(
+        "UPDATE approvals SET review=?1 WHERE gid=?2 AND kind=?3 AND ref_id=?4 AND status='pending'",
+      )
+      .run(String(review ?? '').slice(0, 12000), gid, kind, refId)
     return Number(res.changes ?? 0) > 0
   } catch {
     return false

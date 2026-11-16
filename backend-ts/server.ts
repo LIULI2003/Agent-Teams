@@ -133,6 +133,7 @@ import {
   getApproval,
   decideApproval,
   updateApproval,
+  updateApprovalReview,
   expireApprovals,
   type ApprovalKind,
 } from './approvals.ts'
@@ -8710,6 +8711,9 @@ const handlers: Record<string, Handler> = {
       { maxSteps: 6, sessionTag: `plan-review-${plan.planId}` },
     )
     const parsed = extractJson(String(res.text ?? '')) as Record<string, unknown> | null
+    if (parsed) {
+      updateApprovalReview(db as never, gid, plan.planId, JSON.stringify(parsed).slice(0, 12000))
+    }
     return {
       ok: !!res.ok,
       raw: String(res.text ?? '').slice(0, 4000),

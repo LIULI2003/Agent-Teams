@@ -20618,4 +20618,6 @@ body[data-ds-dark-theme] .fp-isolated { background: #1d2638; border-color: #2d3b
 body[data-ds-dark-theme] .run-event.on { background: #2a2417; }.run-replay-range { flex: 1; min-width: 80px; accent-color: #2f6bff; }.plan-review { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--inner); display: flex; flex-direction: column; gap: 3px; font-size: 10px; color: var(--subtle); }
 .plan-review b.safe { color: #347a53; }
 .plan-review b.unsafe { color: #b42318; }
-.plan-review span { line-height: 1.5; }
+.plan-review span { line-height: 1.5; }.approval-h-risk { flex: none; padding: 1px 4px; border-radius: 3px; background: var(--inner); font-size: 9px; }
+.approval-h-risk.safe { color: #347a53; }
+.approval-h-risk.bad { color: #b42318; }

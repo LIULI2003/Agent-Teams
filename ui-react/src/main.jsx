@@ -418,6 +418,14 @@ function ApprovalInbox({ items, history, onClose, onViewPlan, onApprovePlan, onA
   const label = { plan: "计划", merge: "合并", blocked: "阻塞", destructive: "高危操作" };
   const statusLabel = { approved: "已批准", rejected: "已拒绝", expired: "已过期", pending: "待确认" };
   const planHistory = (history || []).filter((a) => a.kind === "plan");
+  const riskOf = (raw) => {
+    try {
+      const v = JSON.parse(String(raw || ""));
+      return typeof v?.safe === "boolean" ? v.safe : null;
+    } catch {
+      return null;
+    }
+  };
   const planText = (raw) => {
     try {
       const p = JSON.parse(String(raw || "{}"));
@@ -481,6 +489,11 @@ function ApprovalInbox({ items, history, onClose, onViewPlan, onApprovePlan, onA
                 <div key={a.id} className="approval-history-row">
                   <span className="approval-kind">{label[a.kind] || a.kind}</span>
                   <span className="approval-title">{a.title}</span>
+                  {riskOf(a.review) !== null ? (
+                    <span className={"approval-h-risk " + (riskOf(a.review) ? "safe" : "bad")}>
+                      {riskOf(a.review) ? "风险通过" : "有风险"}
+                    </span>
+                  ) : null}
                   <span className={"approval-h-status s-" + a.status}>{statusLabel[a.status] || a.status}</span>
                   <span className="approval-h-time">{String(a.decidedAt || a.createdAt || "").slice(0, 16).replace("T", " ")}</span>
                 </div>
