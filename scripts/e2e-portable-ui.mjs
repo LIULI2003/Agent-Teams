@@ -1,0 +1,81 @@
+#!/usr/bin/env node
+/**
+ * 便携 Electron UI 冒烟：通过 CDP 连接真实窗口，点击「会话 / 工作区」页签并断言切换。
+ *
+ * 前置：
+ *   start.cmd 启动应用，并额外传 --remote-debugging-port=9222
+ * 用法：
+ *   node scripts/e2e-portable-ui.mjs --cdp=9222
+ *
+ * 这不是 Playwright：直接走 Chrome DevTools Protocol，验证的是实际 Electron 页面。
+ */
+const args = process.argv.slice(2)
+const cdp = Number(args.find((a) => a.startsWith('--cdp='))?.slice(6) || 9222)
+const expectedTitle = 'Agent Teams'
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const targets = await fetch(`http://127.0.0.1:${cdp}/json/list`).then((r) => r.json())
+const page = targets.find((t) => t.type === 'page' && String(t.title || '').includes(expectedTitle))
+if (!page) {
+  console.error('找不到 Agent Teams 页面；请确认已用 --remote-debugging-port 启动')
+  process.exit(1)
+}
+
+const ws = new WebSocket(page.webSocketDebuggerUrl)
+await new Promise((resolve, reject) => {
+  ws.addEventListener('open', resolve, { once: true })
+  ws.addEventListener('error', reject, { once: true })
+})
+let seq = 0
+const pending = new Map()
+ws.addEventListener('message', (ev) => {
+  const msg = JSON.parse(String(ev.data))
+  if (msg.id && pending.has(msg.id)) {
+    pending.get(msg.id)(msg)
+    pending.delete(msg.id)
+  }
+})
+const call = (method, params = {}) =>
+  new Promise((resolve) => {
+    const id = ++seq
+    pending.set(id, resolve)
+    ws.send(JSON.stringify({ id, method, params }))
+  })
+const evalJs = async (expression) => {
+  const r = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+  if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails))
+  return r.result?.result?.value
+}
+
+await call('Runtime.enable')
+const title = await evalJs('document.title')
+if (!String(title).includes(expectedTitle)) {
+  console.error('页面标题不对：', title)
+  process.exit(1)
+}
+
+const click = async (text) =>
+  evalJs(`(() => {
+    const b = [...document.querySelectorAll('button')].find((x) => x.innerText.trim() === ${JSON.stringify(text)});
+    if (!b) return false;
+    b.click();
+    return true;
+  })()`)
+
+const failures = []
+if (!(await click('会话'))) failures.push('找不到「会话」按钮')
+await sleep(400)
+const chatActive = await evalJs(`!!document.querySelector('button.on') && document.body.innerText.includes('会话')`)
+if (!chatActive) failures.push('点击「会话」后没有切换')
+if (!(await click('工作区'))) failures.push('找不到「工作区」按钮')
+await sleep(400)
+const wsActive = await evalJs(`document.body.innerText.includes('工作区')`)
+if (!wsActive) failures.push('点击「工作区」后没有切换')
+
+ws.close()
+if (failures.length) {
+  console.error('便携 UI 冒烟失败：')
+  for (const f of failures) console.error(' -', f)
+  process.exit(1)
+}
+console.log('便携 Electron UI 冒烟通过：会话 ↔ 工作区 切换正常')
