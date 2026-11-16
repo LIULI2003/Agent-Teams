@@ -949,7 +949,63 @@ function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps, flows,
     </div>
   );
 }
-function TicketDialog({ t, members, onClose, onAct }) {
+function EvidenceDialog({ ticket, items, onClose }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="tk-mask" onClick={onClose} role="presentation">
+      <div className="tk-card evidence-card" role="dialog" aria-modal="true" aria-label="运行证据" onClick={(e) => e.stopPropagation()}>
+        <header className="tk-head">
+          <span className="tk-kind task">证据</span>
+          <span className="tk-no">#{ticket.no}</span>
+          <span className="tk-title">{ticket.title || "任务证据"}</span>
+          <button className="tk-x" onClick={onClose} aria-label="关闭">✕</button>
+        </header>
+        <div className="evidence-list">
+          {!items.length ? (
+            <p className="tk-miss">还没有这轮任务的检查点。任务跑完后会有产物/验收/改动证据。</p>
+          ) : (
+            items.map((c) => (
+              <div key={`${c.phase}-${c.taskId}-${c.attempt}`} className="evidence-block">
+                <div className="evidence-head">
+                  <b>{c.phase}</b>
+                  <span className={"evidence-status " + (c.status || "")}>{c.status || "—"}</span>
+                  <span>{String(c.updatedAt || "").slice(0, 19).replace("T", " ")}</span>
+                </div>
+                {c.verifyReport ? (
+                  <details>
+                    <summary>验收输出</summary>
+                    <pre className="tk-pre">{c.verifyReport}</pre>
+                  </details>
+                ) : null}
+                {Array.isArray(c.changes) && c.changes.length ? (
+                  <div className="evidence-changes">
+                    {c.changes.map((ch) => (
+                      <details key={ch.file}>
+                        <summary>
+                          <span className={"ev-file " + ch.status}>{ch.status}</span>
+                          <code>{ch.file}</code>
+                          <em>+{ch.added} −{ch.removed}</em>
+                        </summary>
+                        <pre className="tk-pre">{ch.diff || "（无 diff）"}</pre>
+                      </details>
+                    ))}
+                  </div>
+                ) : null}
+                {c.output ? <pre className="tk-pre evidence-output">{c.output}</pre> : null}
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TicketDialog({ t, members, onClose, onAct, onEvidence }) {
   const isTask = (t.kind || "bug") === "task" || (!t.repro && !t.expected && !t.actual);
   const state = ticketState(t);
   useEffect(() => {
@@ -1018,6 +1074,9 @@ function TicketDialog({ t, members, onClose, onAct }) {
         </div>
 
         <footer className="tk-acts">
+          {onEvidence ? (
+            <button className="tk-btn tk-evidence-btn" onClick={onEvidence}>运行证据</button>
+          ) : null}
           {(ticketActions(t) || []).map(([to, label]) => (
             <button key={to} className="tk-btn" onClick={() => act("status", { status: to })}>{label}</button>
           ))}
@@ -1663,6 +1722,7 @@ function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, 
 
   const [tab, setTab] = useState("board");
   const [openT, setOpenT] = useState(null);
+  const [evidence, setEvidence] = useState(null);
   const [mergeInfo, setMergeInfo] = useState(null);
   const [mergeOpen, setMergeOpen] = useState(false);
   const [mergeMsg, setMergeMsg] = useState("");
@@ -1987,7 +2047,20 @@ function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, 
           members={list}
           onClose={() => setOpenT(null)}
           onAct={onTicketAct}
+          onEvidence={async () => {
+            const runId = String(ledger?.runId || "");
+            if (!runId) return;
+            const r = await ask("runCheckpoints", { groupId: gid, runId });
+            const key = String(openT.taskKey || "");
+            const items = (r?.data?.items || []).filter(
+              (c) => String(c.taskId) === key || String(c.taskId) === String(openT.id),
+            );
+            setEvidence({ ticket: openT, items });
+          }}
         />
+      ) : null}
+      {evidence ? (
+        <EvidenceDialog ticket={evidence.ticket} items={evidence.items} onClose={() => setEvidence(null)} />
       ) : null}
     </div>
   );
