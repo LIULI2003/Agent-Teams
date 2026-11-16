@@ -11000,11 +11000,16 @@ function App() {
                               <div className="plan-card-foot">
                                 <button
                                   className="plan-approve"
-                                  onClick={() =>
+                                  onClick={async () => {
+                                    const review = planReview?.review;
+                                    if (review && review.safe === false) {
+                                      const risks = (review.risks || []).slice(0, 5).join("\n");
+                                      if (!(await appConfirm(`计划风险检查未通过：\n${risks || "（未列出原因）"}\n\n仍要批准并开始？`))) return;
+                                    }
                                     send(thread.pendingPlan.request, null, {
                                       __approvePlan: thread.pendingPlan.planId,
-                                    })
-                                  }
+                                    });
+                                  }}
                                 >
                                   批准并开始
                                 </button>
