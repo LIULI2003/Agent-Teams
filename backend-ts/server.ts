@@ -2184,8 +2184,8 @@ async function runMode(params: {
           'work',
           false,
           false,
-          { maxSteps: Number(process.env.AT_DIAG_STEPS ?? 8) },
           true,
+          { maxSteps: Number(process.env.AT_DIAG_STEPS ?? 8) },
         )
         diagBrief = String(d?.text ?? '').trim().slice(0, 1500)
         runTrace(`diag-bug ${diagBrief.length}字`)
@@ -2695,8 +2695,8 @@ async function runMode(params: {
           persist,
           false,
           // 团队任务才设步数上限（无人值守，防工具循环烧钱）
-          { maxSteps: Number(process.env.AT_MAX_STEPS ?? 18) },
           true,
+          { maxSteps: Number(process.env.AT_MAX_STEPS ?? 18) },
         )
         // ★ 代码必须写进工作区（2026-11-07 重建）
         //   ① 回复里出现代码块 → 判没交付（门槛式会留余地，实测一次能贴 800 行）
@@ -6478,6 +6478,11 @@ async function callMember(
   silent = false,
   /** 这一轮是不是"团队任务"：true 才注入身份卡/技能/快照/记忆（2026-11-07） */
   team = false,
+  /**
+   * 本轮调用预算。maxSteps 计的是工具调用次数（一次 tool-call 算一步），
+   * 只给无人值守的团队任务传；直聊/规划不设上限，保持 DSH 原生行为。
+   */
+  opts?: { maxSteps?: number },
 ): Promise<{
   agent: string
   agentId: string
@@ -6599,6 +6604,12 @@ async function callMember(
         }
       })
       let acc = ''
+      // 同进程通道也要执行 maxSteps：之前只有 SDK worker 认识它，
+      // 而团队任务默认先走 inproc，等于无人值守任务实际上没有步数上限。
+      const maxSteps = Math.max(0, Number(opts?.maxSteps ?? 0))
+      let stepCount = 0
+      const countedCalls = new Set<string>()
+      let stepExceeded = false
       // 真实 token 用量：上游 assistant/message 事件带 usage。
       // 之前这里没接（onUsage 一次都没传），导致面板上的数字全是
       // 字符估算（ask.length/4、res.text.length/4）——
@@ -6701,6 +6712,21 @@ async function callMember(
             /* 记账失败不影响调用 */
           }
           if (ev.phase === 'call') {
+            const callKey = String(ev.callId || '')
+            // 某些 harness 版本会同时发 tool/call 与 tool/call/start；
+            // 同 callId 只计一次，否则 maxSteps 会被打半折。
+            if (callKey && countedCalls.has(callKey)) return
+            if (callKey) countedCalls.add(callKey)
+            if (maxSteps > 0 && ++stepCount > maxSteps) {
+              stepExceeded = true
+              runTrace(`step-limit ${member.name} ${stepCount}/${maxSteps}`)
+              try {
+                inprocAbort(`ip-${sess.id}`)
+              } catch {
+                /* ignore */
+              }
+              return
+            }
             let turn: number | undefined
             let stepNo: number | undefined
             let friendly = ''
@@ -6745,6 +6771,24 @@ async function callMember(
           }
         },
       })
+      if (stepExceeded) {
+        sess.turns += 1
+        endRun(gid, member.name, false)
+        r.streams.clear()
+        flushPendingSteps(r, member.name, false)
+        return {
+          agent: member.name,
+          agentId: member.id,
+          text: '',
+          ok: false,
+          error: `步数超限：本轮已调用 ${maxSteps} 次工具仍未收尾（已强制中断，避免继续烧 token）`,
+          rawError: 'step-limit',
+          elapsedMs: Date.now() - startedAt,
+          firstTextMs: null,
+          channel: 'inproc',
+          usage: null,
+        }
+      }
       if (!ip.ok) {
         // ★ 用户已经点过终止 → 不要再自动重试（2026-11-09）
         //   实测：kimi 连续空返回，代码每 20~40 秒自动重试一次，
@@ -6852,7 +6896,7 @@ async function callMember(
       await w.initialize(workspace, maxTokens)
 
       beginRun(gid, member.name, 'sdk')
-      let res = await w.turn(sess.id, toSend, 180000)
+      let res = await w.turn(sess.id, toSend, 180000, opts)
       if (res.error === '已停止' && consumeStall(gid, member.name)) {
         markRetry(gid, member.name, '巡检判定卡死，换 worker 重试')
         const w2 = workerFor(
@@ -6867,7 +6911,7 @@ async function callMember(
           Number(member.contextWindow) || 0,
         )
         await w2.initialize(workspace, maxTokens)
-        res = await w2.turn(sess.id, toSend, 180000)
+        res = await w2.turn(sess.id, toSend, 180000, opts)
         if (res.ok) markRecover(gid, member.name)
       }      sess.turns += 1
       if (res.ok) markRecover(gid, member.name)
