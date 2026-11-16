@@ -231,6 +231,14 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onRetry,
           />
           {results ? <button onClick={() => { setResults(null); setQ(""); }}>清除</button> : null}
         </div>
+        {thread?.pendingMerge ? (
+          <div className="run-merge-note">
+            <span className={thread.pendingMerge.status === "blocked" ? "bad" : ""}>
+              {thread.pendingMerge.status === "blocked" ? "验证未过 · 待处理" : "待合并"}
+            </span>
+            <em>{String(thread.pendingMerge.summary || "").split("\n")[0]}</em>
+          </div>
+        ) : null}
         {results ? (
           <div className="run-search-results">
             {!results.length ? <p className="tk-miss">没有匹配结果。</p> : results.map((r) => (
