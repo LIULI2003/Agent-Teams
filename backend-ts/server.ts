@@ -8437,6 +8437,11 @@ const handlers: Record<string, Handler> = {
     if (!rec) throw new Error('没有待丢弃的改动')
     discardPendingMerge(db as never, rec)
     decideApproval(db as never, gid, rec.id, 'merge', 'rejected', 'user')
+    try {
+      handlers.runReport({ groupId: gid, runId: rec.runId })
+    } catch {
+      /* ignore */
+    }
     runTrace(`merge discard ${gid} ${rec.id}`)
     return { ok: true, discarded: rec.id }
   },
