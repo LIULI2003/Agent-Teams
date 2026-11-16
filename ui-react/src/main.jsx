@@ -169,6 +169,15 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onRetry,
   const [artifacts, setArtifacts] = useState(null);
   const [q, setQ] = useState("");
   const [results, setResults] = useState(null);
+  const [replay, setReplay] = useState(null);
+  const replayRef = useRef(null);
+  useEffect(() => {
+    if (replay === null) return undefined;
+    const list = (events || []).slice(-80);
+    if (replay >= list.length - 1) return undefined;
+    replayRef.current = setTimeout(() => setReplay((n) => (n === null ? null : n + 1)), 450);
+    return () => clearTimeout(replayRef.current);
+  }, [replay, events]);
   const runId = String(thread?.ledger?.runId || "");
   useEffect(() => {
     let alive = true;
@@ -283,10 +292,20 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onRetry,
             </div>
           )}
           <div className="run-sec">时间线</div>
+          <div className="run-replay">
+            <button
+              className="run-replay-btn"
+              disabled={!events?.length}
+              onClick={() => setReplay(replay === null ? 0 : null)}
+            >
+              {replay === null ? "回放" : "退出回放"}
+            </button>
+            {replay !== null ? <span>事件 {replay + 1} / {Math.min(80, events?.length || 0)}</span> : null}
+          </div>
           {events === null ? <p className="tk-miss">加载中…</p> : !events.length ? <p className="tk-miss">还没有运行事件。</p> : (
             <div className="run-events">
-              {events.slice(-80).map((e) => (
-                <div className="run-event" key={e.id}>
+              {events.slice(-80).map((e, i) => (
+                <div className={"run-event" + (replay === i ? " on" : "")} key={e.id}>
                   <span>{String(e.createdAt || "").slice(11, 19)}</span>
                   <b>{e.type}</b>
                   {e.taskId ? <code>{e.taskId}</code> : null}
