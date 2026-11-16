@@ -27,7 +27,7 @@ start.cmd
 | `AT_TOOL_GUARD` | 关闭 | DSH tools 执行前高危命令规则拦截；`1` 开启 |
 | `AT_LIVE_WRITE_CHARS` | 1MB | 文件实时预览上限 |
 | `AT_ALLOW_HEADLESS` | 关闭 | 显式允许 headless 降级通道 |
-| `AT_MERGE_DELAY_MS` | - | 调试用合并延迟（如已接入） |
+| `AT_MERGE_DELAY_MS` | 0 | 合并前的调试延迟，用于注入 merge 中断 |
 
 ## 风险与审批
 
