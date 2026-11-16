@@ -7934,6 +7934,13 @@ const handlers: Record<string, Handler> = {
     let approvedPlan: Record<string, unknown> | null = null
     let runText = text
     if (pendingPlan && (body.__approvePlan || isPlanApprovalText(text))) {
+      const planApproval = getApproval(db as never, gid, pendingPlan.planId, 'plan')
+      if (planApproval && (planApproval.status === 'expired' || planApproval.status === 'rejected')) {
+        clearPendingPlan(db as never, gid)
+        insertMessage(gid, 2, null, '系统', '这份计划已经过期或被拒绝，请重新发需求生成新计划。')
+        r.busy = false
+        return { ok: false, error: 'plan-approval-expired' }
+      }
       if (body.__approvePlan && String(body.__approvePlan) !== pendingPlan.planId) {
         insertMessage(gid, 2, null, '系统', '这份计划已经更新过，刷新页面后重新批准。')
         r.busy = false
@@ -8175,6 +8182,10 @@ const handlers: Record<string, Handler> = {
       ? (listMergeHistory(db as never, gid, 50).find((x) => x.id === wantId) ?? null)
       : latestPendingMerge(db as never, gid)
     if (!rec) throw new Error('没有待合并的改动')
+    const mergeApproval = getApproval(db as never, gid, rec.id, 'merge')
+    if (mergeApproval?.status === 'expired' || mergeApproval?.status === 'rejected') {
+      throw new Error('这次合并审批已过期或被拒绝，请重新让团队生成改动')
+    }
     if (!stageAlive(rec)) {
       decideMerge(db as never, rec.id, 'blocked', '暂存区不存在')
       throw new Error(`这轮改动的暂存目录已经不在了：${rec.stageDir}`)

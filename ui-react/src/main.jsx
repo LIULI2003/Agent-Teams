@@ -164,6 +164,49 @@ function PromptHost() {
   );
 }
 
+function ApprovalInbox({ items, onClose, onViewPlan, onViewMerge, onContinue, onDecide }) {
+  const label = { plan: "计划", merge: "合并", blocked: "阻塞", destructive: "高危操作" };
+  return (
+    <div className="dlg-mask on approval-mask" onClick={onClose}>
+      <div className="dlg approval-dlg" role="dialog" aria-label="待确认" onClick={(e) => e.stopPropagation()}>
+        <div className="approval-head">
+          <b>待确认</b>
+          <span>{items.length} 项</span>
+          <button className="approval-x" onClick={onClose} aria-label="关闭">✕</button>
+        </div>
+        {!items.length ? (
+          <p className="approval-empty">没有待确认的事项。</p>
+        ) : (
+          <div className="approval-list">
+            {items.map((a) => (
+              <div key={a.id} className={"approval-row k-" + a.kind}>
+                <div className="approval-row-main">
+                  <span className="approval-kind">{label[a.kind] || a.kind}</span>
+                  <span className="approval-title">{a.title}</span>
+                </div>
+                <div className="approval-row-act">
+                  {a.kind === "plan" ? (
+                    <button onClick={onViewPlan}>查看计划</button>
+                  ) : a.kind === "merge" ? (
+                    <button onClick={() => onViewMerge(a.refId)}>去合并</button>
+                  ) : a.kind === "blocked" ? (
+                    <button onClick={onContinue}>继续</button>
+                  ) : (
+                    <>
+                      <button className="ok" onClick={() => onDecide(a, "approved")}>批准</button>
+                      <button className="danger" onClick={() => onDecide(a, "rejected")}>拒绝</button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Card({ card, onOpen, hidden }) {
   return (
     <button
@@ -2469,7 +2512,7 @@ function StepTimeline({ steps, busy }) {
 }
 
 /** 输入坞：固定在 AI 卡片区底部，输入直接与当前群聊的 AI 模型对话 */
-function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandbox, wsTab, permBtn, mergeBtn }) {
+function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandbox, wsTab, permBtn, mergeBtn, approvalBtn }) {
   const taRef = useRef(null);
   const [text, setText] = useState("");
   const [models, setModels] = useState(null);
@@ -2602,6 +2645,7 @@ function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandb
         </button>
         {permBtn || null}
         {mergeBtn || null}
+        {approvalBtn || null}
         {slashResult ? (
           <div className="slash-result">
             <div className="slash-result-text">{slashResult}</div>
@@ -8170,6 +8214,7 @@ function App() {
     } catch { return {}; }
   });
   const [wsMenu, setWsMenu] = useState(null); // 当前打开「⋯」菜单的工作区 id
+  const [approvalOpen, setApprovalOpen] = useState(false);
   const wsSeq = useRef(1);
   const [openWs, setOpenWs] = useState(null); // 当前展开的工作区卡片 id
   const [wsShowAll, setWsShowAll] = useState(() => new Set()); // 这些工作区展开"其余会话"
@@ -9019,6 +9064,26 @@ function App() {
       </div>
       <ConfirmHost />
       <PromptHost />
+      {approvalOpen ? (
+        <ApprovalInbox
+          items={thread?.approvals || []}
+          onClose={() => setApprovalOpen(false)}
+          onViewPlan={() => setApprovalOpen(false)}
+          onViewMerge={() => {
+            setApprovalOpen(false);
+            setStagePane("board");
+          }}
+          onContinue={() => {
+            setApprovalOpen(false);
+            send("继续");
+          }}
+          onDecide={async (a, decision) => {
+            await ask("approvalDecide", { kind: a.kind, refId: a.refId, decision });
+            setApprovalOpen(false);
+            await pull();
+          }}
+        />
+      ) : null}
       {/* 悬浮控制簇：功能行（向左生长）+ 箭头 + 窗口控制（无边框壳的标题栏职责），卡片区域直通到顶 */}
       <div className="float-ctrl">
         <div className="bar-menu" ref={menuRef}>
@@ -10183,6 +10248,13 @@ function App() {
                     >
                       <i aria-hidden="true" />
                       {thread.pendingMerge.status === "blocked" ? "验证未过 · 待处理" : "待合并"}
+                    </button>
+                  ) : null
+                }
+                approvalBtn={
+                  thread?.approvals?.length ? (
+                    <button className="approval-chip" onClick={() => setApprovalOpen(true)}>
+                      待确认 {thread.approvals.length}
                     </button>
                   ) : null
                 }
