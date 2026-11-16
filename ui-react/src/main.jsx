@@ -11015,12 +11015,15 @@ function App() {
                                   className="plan-approve"
                                   onClick={async () => {
                                     const review = planReview?.review;
+                                    let acceptRisk = false;
                                     if (review && review.safe === false) {
                                       const risks = (review.risks || []).slice(0, 5).join("\n");
                                       if (!(await appConfirm(`计划风险检查未通过：\n${risks || "（未列出原因）"}\n\n仍要批准并开始？`))) return;
+                                      acceptRisk = true;
                                     }
                                     send(thread.pendingPlan.request, null, {
                                       __approvePlan: thread.pendingPlan.planId,
+                                      __acceptRisk: acceptRisk || undefined,
                                     });
                                   }}
                                 >

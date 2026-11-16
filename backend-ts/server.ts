@@ -8063,6 +8063,23 @@ const handlers: Record<string, Handler> = {
         r.busy = false
         return { ok: false, error: 'stale-plan' }
       }
+      let riskReview: Record<string, unknown> | null = null
+      try {
+        riskReview = planApproval?.review ? (JSON.parse(planApproval.review) as Record<string, unknown>) : null
+      } catch {
+        riskReview = null
+      }
+      if (riskReview?.safe === false && body.__acceptRisk !== true) {
+        insertMessage(
+          gid,
+          2,
+          null,
+          '系统',
+          `风险检查未通过，已阻止执行。风险：${(Array.isArray(riskReview.risks) ? riskReview.risks.join('；') : '').slice(0, 800)}\n确认要继续时请在批准请求里带 __acceptRisk=true。`,
+        )
+        r.busy = false
+        return { ok: false, error: 'plan-risk' }
+      }
       try {
         approvedPlan = JSON.parse(pendingPlan.planJson) as Record<string, unknown>
         runText = pendingPlan.request || text
