@@ -7179,6 +7179,9 @@ async function callMember(
   })
   beginRun(gid, member.name, 'headless')
   let unregisterHeadless: (() => void) | null = null
+  const headlessMaxSteps = Math.max(0, Number(opts?.maxSteps ?? 0))
+  let headlessSteps = 0
+  let headlessStepExceeded = false
   const result = await runEngine({
     prompt: ctx.text,
     model: member.model,
@@ -7205,6 +7208,16 @@ async function callMember(
     },
     onToolCall: (c) => {
       markProgress(gid, member.name, 'tooling')
+      if (headlessMaxSteps > 0 && ++headlessSteps > headlessMaxSteps) {
+        headlessStepExceeded = true
+        runTrace(`step-limit headless ${member.name} ${headlessSteps}/${headlessMaxSteps}`)
+        try {
+          unregisterHeadless?.()
+        } catch {
+          /* ignore */
+        }
+        return
+      }
       r.steps.push({
         agent: member.name,
         name: c.tool,
@@ -7241,6 +7254,20 @@ async function callMember(
   unregisterHeadless?.()
   endRun(gid, member.name, result.ok)
   flushPendingSteps(r, member.name, result.ok)
+  if (headlessStepExceeded) {
+    r.streams.clear()
+    return {
+      agent: member.name,
+      agentId: member.id,
+      text: '',
+      ok: false,
+      error: `步数超限：本轮已调用 ${headlessMaxSteps} 次工具仍未收尾（已强制中断，避免继续烧 token）`,
+      rawError: 'step-limit',
+      elapsedMs: Date.now() - startedAt,
+      firstTextMs: null,
+      channel: 'headless',
+    }
+  }
   if (silent) r.thinking.delete(tag)
   let finalResult = result
   const stalledLocally = consumeStall(gid, member.name)
@@ -7258,7 +7285,7 @@ async function callMember(
       // 卡死后重跑也要给足预算（跟上面第一次一致）
       timeoutSecs: channel === 'headless' ? 900 : 300,
       onSpawn: (kill) => {
-        registerRun(gid, kill)
+        unregisterHeadless = registerRun(gid, kill)
       },
       onText: (chunk) => {
         if (silent) {
@@ -7271,6 +7298,15 @@ async function callMember(
       },
       onToolCall: (c) => {
         markProgress(gid, member.name, 'tooling')
+        if (headlessMaxSteps > 0 && ++headlessSteps > headlessMaxSteps) {
+          headlessStepExceeded = true
+          try {
+            unregisterHeadless?.()
+          } catch {
+            /* ignore */
+          }
+          return
+        }
         r.steps.push({
           agent: member.name,
           name: c.tool,
@@ -7284,6 +7320,20 @@ async function callMember(
       },
     })
     endRun(gid, member.name, finalResult.ok)
+    if (headlessStepExceeded) {
+      r.streams.clear()
+      return {
+        agent: member.name,
+        agentId: member.id,
+        text: '',
+        ok: false,
+        error: `步数超限：本轮已调用 ${headlessMaxSteps} 次工具仍未收尾（已强制中断，避免继续烧 token）`,
+        rawError: 'step-limit',
+        elapsedMs: Date.now() - startedAt,
+        firstTextMs: null,
+        channel: 'headless',
+      }
+    }
   }
   if (ctx.spilled > 0) {
     markRetry(gid, member.name, `上下文转存 ${ctx.spilled} 条 → ${ctx.spillPath}`)
