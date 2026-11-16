@@ -164,6 +164,72 @@ function PromptHost() {
   );
 }
 
+function RunPanel({ thread, busy, onClose, onStop }) {
+  const [events, setEvents] = useState(null);
+  const runId = String(thread?.ledger?.runId || "");
+  useEffect(() => {
+    let alive = true;
+    if (!runId) return undefined;
+    (async () => {
+      const r = await ask("runEvents", { runId, limit: 200 });
+      if (alive) setEvents(r?.data?.items || []);
+    })();
+    return () => { alive = false; };
+  }, [runId]);
+  const tasks = thread?.ledger?.tasks || [];
+  const phase = thread?.ledger?.phase || "—";
+  return (
+    <div className="tk-mask" onClick={onClose} role="presentation">
+      <div className="tk-card run-panel" role="dialog" aria-modal="true" aria-label="运行面板" onClick={(e) => e.stopPropagation()}>
+        <header className="tk-head">
+          <span className="tk-kind task">运行</span>
+          <span className="tk-title">Agent 运行面板</span>
+          <button className="tk-x" onClick={onClose} aria-label="关闭">✕</button>
+        </header>
+        <div className="run-summary">
+          <span className={"run-dot" + (busy ? " live" : "")} />
+          <b>{busy ? "运行中" : "空闲"}</b>
+          <em>阶段 {phase}</em>
+          <em>{tasks.filter((t) => t.done).length}/{tasks.length} 任务</em>
+          {thread?.ralph ? (
+            <em className="run-ralph">Ralph {thread.ralph.status} · {thread.ralph.rounds}/{thread.ralph.maxRounds}</em>
+          ) : null}
+          {busy ? <button className="run-stop" onClick={onStop}>停止全部</button> : null}
+        </div>
+        <div className="run-body">
+          <div className="run-sec">任务</div>
+          {!tasks.length ? <p className="tk-miss">还没有任务。</p> : (
+            <div className="run-tasks">
+              {tasks.map((t) => (
+                <div className="run-task" key={t.id}>
+                  <span className={"run-task-dot" + (t.done ? " done" : "")} />
+                  <code>{t.id}</code>
+                  <b>{t.who}</b>
+                  <span className="run-task-title">{t.task}</span>
+                  <em>{t.done ? "完成" : "待执行"}</em>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="run-sec">时间线</div>
+          {events === null ? <p className="tk-miss">加载中…</p> : !events.length ? <p className="tk-miss">还没有运行事件。</p> : (
+            <div className="run-events">
+              {events.slice(-80).map((e) => (
+                <div className="run-event" key={e.id}>
+                  <span>{String(e.createdAt || "").slice(11, 19)}</span>
+                  <b>{e.type}</b>
+                  {e.taskId ? <code>{e.taskId}</code> : null}
+                  <em>{e.payload}</em>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function PlanEditDialog({ plan, onClose, onSaved }) {
   const [goal, setGoal] = useState(plan?.goal || "");
   const [scope, setScope] = useState(plan?.scope || "");
@@ -8508,6 +8574,7 @@ function App() {
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [approvalHistory, setApprovalHistory] = useState([]);
   const [planEditOpen, setPlanEditOpen] = useState(false);
+  const [runPanelOpen, setRunPanelOpen] = useState(false);
   const [ralphObjective, setRalphObjective] = useState("");
   const [ralphRounds, setRalphRounds] = useState(8);
   const wsSeq = useRef(1);
@@ -9391,6 +9458,17 @@ function App() {
       {planEditOpen && thread?.pendingPlan ? (
         <PlanEditDialog plan={thread.pendingPlan} onClose={() => setPlanEditOpen(false)} onSaved={pull} />
       ) : null}
+      {runPanelOpen ? (
+        <RunPanel
+          thread={thread}
+          busy={busy}
+          onClose={() => setRunPanelOpen(false)}
+          onStop={async () => {
+            await stopAll();
+            await pull();
+          }}
+        />
+      ) : null}
       {/* 悬浮控制簇：功能行（向左生长）+ 箭头 + 窗口控制（无边框壳的标题栏职责），卡片区域直通到顶 */}
       <div className="float-ctrl">
         <div className="bar-menu" ref={menuRef}>
@@ -10234,6 +10312,9 @@ function App() {
                                             停止
                                           </button>
                                         ) : null}
+                                        <button className="auto-panel-btn" onClick={() => setRunPanelOpen(true)}>
+                                          运行面板
+                                        </button>
                                       </div>
 
                                       <div className="auto-sec">定时触发</div>

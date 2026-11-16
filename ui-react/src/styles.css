@@ -20561,3 +20561,30 @@ body[data-ds-dark-theme] .fp-isolated { background: #1d2638; border-color: #2d3b
 .tg-node.fold { border-style: dashed; background: var(--card); cursor: pointer; }
 .tg-node.fold .tg-node-title { color: var(--subtle); }
 .tg-node.fold:hover { border-color: rgba(47, 107, 255, .45); }
+/* Agent 运行面板 */
+.auto-panel-btn { height: 24px; margin-left: auto; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; font-size: 10px; cursor: pointer; }
+.auto-panel-btn:hover { border-color: rgba(47,107,255,.35); color: #2f6bff; }
+.run-panel { width: min(720px, 92vw) !important; max-height: min(82vh, 720px) !important; display: flex; flex-direction: column; }
+.run-summary { display: flex; align-items: center; gap: 7px; padding: 9px 2px; border-bottom: 1px solid var(--line); font-size: 10.5px; color: var(--subtle); }
+.run-summary b { color: var(--text); font-size: 12px; }
+.run-summary em { font-style: normal; }
+.run-dot { width: 7px; height: 7px; border-radius: 50%; background: #cbd5e1; }
+.run-dot.live { background: #2f6bff; box-shadow: 0 0 0 3px rgba(47,107,255,.12); }
+.run-ralph { color: #347a53; }
+.run-stop { margin-left: auto; height: 24px; padding: 0 9px; border: 1px solid rgba(180,35,24,.25); border-radius: 6px; background: #fff6f4; color: #b42318; font: inherit; font-size: 10px; cursor: pointer; }
+.run-body { overflow: auto; padding: 6px 0; }
+.run-sec { margin: 8px 2px 5px; font-size: 9.5px; font-weight: 700; color: var(--subtle); letter-spacing: .04em; }
+.run-tasks { display: flex; flex-direction: column; gap: 3px; }
+.run-task { display: flex; align-items: center; gap: 6px; padding: 4px 7px; border-radius: 6px; background: var(--inner); font-size: 10.5px; color: var(--text); }
+.run-task-dot { width: 5px; height: 5px; border-radius: 50%; background: #cbd5e1; }
+.run-task-dot.done { background: #347a53; }
+.run-task code { flex: none; color: var(--subtle); font-size: 9.5px; }
+.run-task b { flex: none; }
+.run-task-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--subtle); }
+.run-task em { margin-left: auto; flex: none; font-style: normal; font-size: 9.5px; color: var(--subtle); }
+.run-events { display: flex; flex-direction: column; gap: 2px; }
+.run-event { display: flex; align-items: center; gap: 6px; min-height: 18px; font-size: 9.5px; color: var(--subtle); }
+.run-event > span { flex: none; width: 52px; color: #94a3b8; }
+.run-event b { flex: none; color: var(--text); font-weight: 600; }
+.run-event code { flex: none; color: #2f6bff; }
+.run-event em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; }
