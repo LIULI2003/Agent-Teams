@@ -10821,6 +10821,10 @@ function App() {
                                           />
                                         </label>
                                       </div>
+                                      <div className={"goal-block-state" + (auto?.goal?.status === "blocked" ? " bad" : "")}>
+                                        同一阻塞条件连续 {auto?.goal?.blockedRounds || 0} / {auto?.goal?.blockedAfterRounds || 3} 轮
+                                        {auto?.goal?.status === "blocked" ? " · 已 blocked" : ""}
+                                      </div>
 
                                       <div className="auto-sec">Ralph（单目标，每轮全新上下文）</div>
                                       <textarea
