@@ -188,6 +188,15 @@ if (foldClicked) {
   if (!expanded) failures.push('折叠后找不到「展开大图」')
 }
 
+const phaseFoldClicked = await click('按阶段折叠')
+if (phaseFoldClicked) {
+  await sleep(400)
+  const folded = await evalJs(`document.body.innerText.includes('展开大图')`)
+  if (!folded) failures.push('点击「按阶段折叠」后没有汇总卡')
+  const expanded = await click('展开大图')
+  if (!expanded) failures.push('阶段折叠后找不到「展开大图」')
+}
+
 ws.close()
 if (failures.length) {
   console.error('便携 UI 冒烟失败：')
