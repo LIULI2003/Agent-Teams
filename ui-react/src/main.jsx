@@ -1413,7 +1413,7 @@ const TG_CARD_H = 100;
 const TG_GAP_Y = 12;
 const TG_TOP = 34;
 
-function TaskGraph({ gid, groups: allGroups, onOpen, pair, focusName, onClearFilters }) {
+function TaskGraph({ gid, runId, groups: allGroups, onOpen, pair, focusName, onClearFilters, onDepsChanged }) {
   const [scope, setScope] = useState("all");
   const [foldMembers, setFoldMembers] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -1659,6 +1659,25 @@ function TaskGraph({ gid, groups: allGroups, onOpen, pair, focusName, onClearFil
   }, [layout.w, groups.length, fit]);
 
   const depCount = groups.reduce((n, g) => n + ((g.upstreams || []).length), 0);
+  const applyExtraEdges = async () => {
+    if (!runId || !extraEdges.length) return;
+    const byKey = new Map(viewGroups.map((g) => [g.key, g]));
+    const wanted = new Map();
+    for (const e of extraEdges) {
+      const from = byKey.get(e.from);
+      const to = byKey.get(e.to);
+      const fromKey = String(from?.rep?.taskKey || "");
+      const toKey = String(to?.rep?.taskKey || "");
+      if (!fromKey || !toKey || fromKey === toKey) continue;
+      if (!wanted.has(toKey)) wanted.set(toKey, new Set(Array.isArray(to.rep.deps) ? to.rep.deps : []));
+      wanted.get(toKey).add(fromKey);
+    }
+    for (const [taskKey, deps] of wanted) {
+      await ask("taskSetDeps", { runId, taskKey, deps: [...deps] });
+    }
+    setExtraEdges([]);
+    await onDepsChanged?.();
+  };
   const counts = groups.reduce(
     (acc, g) => {
       const c = ticketState(g.rep).cls;
@@ -1713,6 +1732,11 @@ function TaskGraph({ gid, groups: allGroups, onOpen, pair, focusName, onClearFil
           >
             {connectMode ? "结束连线" : "布局连线"}
           </button>
+          {extraEdges.length ? (
+            <button className="tg-chip tg-apply-deps" onClick={applyExtraEdges} disabled={!runId} title="把虚线写入账本依赖">
+              应用为依赖
+            </button>
+          ) : null}
           {moveHistory.length ? (
             <button
               className="tg-chip"
@@ -2441,6 +2465,8 @@ function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, 
         {tab === "dag" ? (
           <TaskGraph
             gid={gid}
+            runId={ledger?.runId}
+            onDepsChanged={onRefresh}
             groups={folded.groups}
             onOpen={(t) => setOpenT(t)}
             pair={pair}

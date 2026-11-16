@@ -8519,6 +8519,54 @@ const handlers: Record<string, Handler> = {
     return { ok: true, gid }
   },
 
+  /** 修改当前轮某个任务的依赖（只影响未执行的后续恢复；会做环检测）。 */
+  taskSetDeps: (body) => {
+    const gid = currentGroupId(body)
+    if (!db) throw new Error('数据库不可用')
+    const runId = String(body.runId ?? findLatestRun(db as never, gid)?.runId ?? '')
+    const taskKey = String(body.taskKey ?? body.taskId ?? '')
+    const deps = Array.isArray(body.deps) ? body.deps.map(String).filter(Boolean) : []
+    if (!runId || !taskKey) throw new Error('缺少 runId/taskKey')
+    const st = loadRun(db as never, runId)
+    if (!st || st.gid !== gid) throw new Error('找不到这一轮')
+    const ids = new Set(st.tasks.map((t) => t.id))
+    if (!ids.has(taskKey)) throw new Error(`任务 ${taskKey} 不在这一轮`)
+    for (const d of deps) {
+      if (d === taskKey) throw new Error('任务不能依赖自己')
+      if (!ids.has(d)) throw new Error(`依赖任务 ${d} 不在这一轮`)
+    }
+    // 环检测：从 taskKey 出发沿拟议依赖 DFS，看是否回到自己
+    const graph = new Map(st.tasks.map((t) => [t.id, [...t.deps]]))
+    graph.set(taskKey, deps)
+    const seen = new Set()
+    const visit = (id: string): boolean => {
+      if (id === taskKey && seen.size > 0) return true
+      if (seen.has(id)) return false
+      seen.add(id)
+      for (const d of graph.get(id) ?? []) if (visit(d)) return true
+      return false
+    }
+    if (visit(taskKey)) throw new Error('依赖会形成环')
+    db.prepare('UPDATE work_run_items SET deps=?1 WHERE run_id=?2 AND task_id=?3').run(
+      JSON.stringify(deps),
+      runId,
+      taskKey,
+    )
+    try {
+      ensureTicketGraphColumns()
+      db.prepare('UPDATE tickets SET deps=?1 WHERE gid=?2 AND task_key=?3').run(
+        JSON.stringify(deps),
+        gid,
+        taskKey,
+      )
+    } catch {
+      /* 老库没有 deps 列也不影响当前账本 */
+    }
+    appendRunEvent(db as never, runId, gid, 'task_deps', taskKey, JSON.stringify(deps))
+    return { ok: true, runId, taskKey, deps }
+  },
+
+  /** 把账本里的某个任务重新标成待执行；下一次「继续」会重新派发。 */
   runRetry: (body) => {
     const gid = currentGroupId(body)
     if (!db) throw new Error('数据库不可用')
