@@ -8328,16 +8328,19 @@ const handlers: Record<string, Handler> = {
   },
 
   /** 崩溃发生在 verify/merge 阶段：任务都已完成但暂存区还在，直接重跑验证，不重新规划。 */
-  resumeVerify: (body) => {
+  resumeVerify: async (body) => {
     const gid = currentGroupId(body)
     if (!db) throw new Error('数据库不可用')
     const st = findLatestRun(db as never, gid)
     if (!st || !st.tasks.length) throw new Error('没有可恢复的轮次')
     if (!st.tasks.every((t) => t.done)) throw new Error('还有任务没完成，请点「继续」而不是重跑验证')
-    const workspace = workspaceFor(gid, String(body.workspacePath ?? ''))
+    const groupWs = db
+      .prepare('SELECT workspace_path AS ws FROM groups WHERE id=?1')
+      .get(gid) as { ws?: string } | undefined
+    const workspace = workspaceFor(gid, String(body.workspacePath || groupWs?.ws || ''))
     const safe = String(st.runId).replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 48)
     const stageDir = join(stageRootFor(workspace), `round-${safe}`)
-    if (!existsSync(stageDir)) throw new Error('暂存区已经不在了，无法只重跑验证')
+    if (!existsSync(stageDir)) throw new Error(`暂存区已经不在了，无法只重跑验证：${stageDir}`)
     const stage = prepareRoundStage(workspace, st.runId, { reuse: true })
     const gate = await verifyWorkspace(stage.dir, {
       explicit: verifyCmdOf(gid),
