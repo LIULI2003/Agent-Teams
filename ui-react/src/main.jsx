@@ -1673,13 +1673,17 @@ function TaskGraph({ gid, runId, groups: allGroups, onOpen, pair, focusName, onC
       if (!wanted.has(toKey)) wanted.set(toKey, new Set(Array.isArray(to.rep.deps) ? to.rep.deps : []));
       wanted.get(toKey).add(fromKey);
     }
-    for (const [taskKey, deps] of wanted) {
-      await ask("taskSetDeps", { runId, taskKey, deps: [...deps] });
+    try {
+      for (const [taskKey, deps] of wanted) {
+        await ask("taskSetDeps", { runId, taskKey, deps: [...deps] });
+      }
+      setExtraEdges([]);
+      setDepMsg("已写入依赖");
+      setTimeout(() => setDepMsg(""), 3000);
+      await onDepsChanged?.();
+    } catch (e) {
+      setDepMsg(`写入失败：${String(e?.message || e)}`);
     }
-    setExtraEdges([]);
-    setDepMsg("已写入依赖");
-    setTimeout(() => setDepMsg(""), 3000);
-    await onDepsChanged?.();
   };
   const counts = groups.reduce(
     (acc, g) => {
