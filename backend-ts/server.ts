@@ -8326,6 +8326,23 @@ const handlers: Record<string, Handler> = {
     }
   },
 
+  /** 把账本里的某个任务重新标成待执行；下一次「继续」会重新派发。 */
+  runRetry: (body) => {
+    const gid = currentGroupId(body)
+    if (!db) throw new Error('数据库不可用')
+    const runId = String(body.runId ?? findLatestRun(db as never, gid)?.runId ?? '')
+    const taskId = String(body.taskId ?? '')
+    if (!runId || !taskId) throw new Error('缺少 runId/taskId')
+    const st = loadRun(db as never, runId)
+    if (!st || st.gid !== gid) throw new Error('找不到这一轮')
+    if (st.status === 'running') throw new Error('这一轮还在跑，先停止再重试')
+    const row = st.tasks.find((t) => t.id === taskId)
+    if (!row) throw new Error('找不到这个任务')
+    db.prepare("UPDATE work_run_items SET done=0, output='' WHERE run_id=?1 AND task_id=?2").run(runId, taskId)
+    appendRunEvent(db as never, runId, gid, 'run_retry', taskId, 'manual retry from run panel')
+    return { ok: true, runId, taskId }
+  },
+
   /** 统一人工确认：计划 / 合并 / blocked / 高危操作 */
   approvals: (body) => {
     const gid = currentGroupId(body)

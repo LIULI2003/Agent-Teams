@@ -164,7 +164,7 @@ function PromptHost() {
   );
 }
 
-function RunPanel({ thread, busy, onClose, onStop }) {
+function RunPanel({ thread, busy, onClose, onStop, onRetry }) {
   const [events, setEvents] = useState(null);
   const runId = String(thread?.ledger?.runId || "");
   useEffect(() => {
@@ -207,6 +207,11 @@ function RunPanel({ thread, busy, onClose, onStop }) {
                   <b>{t.who}</b>
                   <span className="run-task-title">{t.task}</span>
                   <em>{t.done ? "完成" : "待执行"}</em>
+                  {!busy ? (
+                    <button className="run-retry" onClick={() => onRetry?.(t.id)} title="把任务重新标成待执行">
+                      重试
+                    </button>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -9465,6 +9470,10 @@ function App() {
           onClose={() => setRunPanelOpen(false)}
           onStop={async () => {
             await stopAll();
+            await pull();
+          }}
+          onRetry={async (taskId) => {
+            await ask("runRetry", { runId: thread?.ledger?.runId, taskId });
             await pull();
           }}
         />
