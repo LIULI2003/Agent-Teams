@@ -164,7 +164,7 @@ function PromptHost() {
   );
 }
 
-function RunPanel({ thread, busy, onClose, onStop, onRetry }) {
+function RunPanel({ thread, busy, onClose, onStop, onRetry, onVerify }) {
   const [events, setEvents] = useState(null);
   const runId = String(thread?.ledger?.runId || "");
   useEffect(() => {
@@ -195,6 +195,9 @@ function RunPanel({ thread, busy, onClose, onStop, onRetry }) {
             <em className="run-ralph">Ralph {thread.ralph.status} · {thread.ralph.rounds}/{thread.ralph.maxRounds}</em>
           ) : null}
           {busy ? <button className="run-stop" onClick={onStop}>停止全部</button> : null}
+          {!busy && tasks.length && tasks.every((t) => t.done) && !thread?.pendingMerge && phase !== "done" ? (
+            <button className="run-verify" onClick={onVerify}>重跑验证</button>
+          ) : null}
         </div>
         <div className="run-body">
           <div className="run-sec">任务</div>
@@ -9584,6 +9587,10 @@ function App() {
           }}
           onRetry={async (taskId) => {
             await ask("runRetry", { runId: thread?.ledger?.runId, taskId });
+            await pull();
+          }}
+          onVerify={async () => {
+            await ask("resumeVerify", { runId: thread?.ledger?.runId });
             await pull();
           }}
         />

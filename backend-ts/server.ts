@@ -50,6 +50,7 @@ import {
   latestPendingMerge,
   listMergeHistory,
   prepareRoundStage,
+  stageRootFor,
   removeStageDir,
   savePendingMerge,
   stageAlive,
@@ -8326,7 +8327,49 @@ const handlers: Record<string, Handler> = {
     }
   },
 
-  /** 把账本里的某个任务重新标成待执行；下一次「继续」会重新派发。 */
+  /** 崩溃发生在 verify/merge 阶段：任务都已完成但暂存区还在，直接重跑验证，不重新规划。 */
+  resumeVerify: (body) => {
+    const gid = currentGroupId(body)
+    if (!db) throw new Error('数据库不可用')
+    const st = findLatestRun(db as never, gid)
+    if (!st || !st.tasks.length) throw new Error('没有可恢复的轮次')
+    if (!st.tasks.every((t) => t.done)) throw new Error('还有任务没完成，请点「继续」而不是重跑验证')
+    const workspace = workspaceFor(gid, String(body.workspacePath ?? ''))
+    const safe = String(st.runId).replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 48)
+    const stageDir = join(stageRootFor(workspace), `round-${safe}`)
+    if (!existsSync(stageDir)) throw new Error('暂存区已经不在了，无法只重跑验证')
+    const stage = prepareRoundStage(workspace, st.runId, { reuse: true })
+    const gate = await verifyWorkspace(stage.dir, {
+      explicit: verifyCmdOf(gid),
+      timeoutMs: Number(process.env.AT_ROUND_VERIFY_TIMEOUT_MS ?? 15 * 60 * 1000),
+    })
+    const note = formatVerifyReport(gate)
+    saveCheckpoint(db as never, {
+      runId: st.runId,
+      phase: 'verify',
+      status: gate.skipped ? 'skipped' : gate.ok ? 'passed' : 'failed',
+      verifyReport: note.slice(-4000),
+    })
+    setRunPhase(db as never, st.runId, 'merge')
+    appendRunEvent(db as never, st.runId, gid, 'verify_resume', '', gate.ok ? 'passed' : 'failed')
+    if (!gate.ok) {
+      throw new Error(`验证仍未通过：${gate.reason}`)
+    }
+    const diff = diffRound(stage)
+    const pending = savePendingMerge(db as never, {
+      gid,
+      runId: st.runId,
+      summary: diff.summary,
+      diff,
+      baseline: stage.baseline,
+      stageDir: stage.dir,
+      workspace,
+      report: gate,
+    })
+    registerMergeApproval(gid, pending)
+    insertMessage(gid, 2, null, '系统', `重跑验证通过，改动已挂起等待合并：\n${diff.summary}`)
+    return { ok: true, gate, pendingMerge: pending }
+  },
   runRetry: (body) => {
     const gid = currentGroupId(body)
     if (!db) throw new Error('数据库不可用')
