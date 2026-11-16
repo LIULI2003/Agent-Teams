@@ -104,6 +104,14 @@ import { TICKET_STATES, ticketStatusOk } from './ticketflow.ts'
 import { applyMilestoneGates, normalizeDeps, planTasks, serializeSameOwner } from './taskplan.ts'
 import { buildReplanPrompt, parseReplanTasks } from './replan.ts'
 import {
+  ensurePendingPlanTable,
+  savePendingPlan,
+  getPendingPlan,
+  clearPendingPlan,
+  isPlanApprovalText,
+  formatPlanSummary,
+} from './planapproval.ts'
+import {
   classifyFault,
   describeFault,
   isFailoverWorthwhile,
@@ -182,6 +190,14 @@ const DB_PATH = process.env.AT_DB
 
 const db = existsSync(DB_PATH) ? new DatabaseSync(DB_PATH) : null
 if (!db) console.warn(`[ts-backend] 数据库不存在：${DB_PATH}`)
+try {
+  if (db) {
+    ensurePendingPlanTable(db as never)
+    ensureBoardTables(db as never)
+  }
+} catch {
+  /* 老库/表被锁：按需建表即可 */
+}
 
 /**
  * 给主库加 busy_timeout。
@@ -1675,6 +1691,10 @@ async function runMode(params: {
   text: string
   maxTokens: number
   channel: 'sdk' | 'headless'
+  /** 用户已经批准的计划：跳过规划轮，直接按这份 JSON 执行 */
+  approvedPlan?: Record<string, unknown> | null
+  /** 自动续跑/定时触发不弹计划审批 */
+  auto?: boolean
 }): Promise<{ replies: Array<Record<string, unknown>>; mode: string; dispatched?: Array<Record<string, unknown>> }> {
   const { gid, members, workspace, permission, text, maxTokens, channel } = params
   const mode = normalizeMode(params.mode)
@@ -2114,8 +2134,14 @@ async function runMode(params: {
     `    ③ 这些功能怎么分给谁（谁做什么，一句话一条）。\n` +
     `    除这三件之外**一律不要想**：不要推演目录结构、不要写代码、不要设计接口字段、` +
     `不要评估工作量、不要纠结规则冲突、不要复述用户原话。想完直接输出 JSON。\n` +
+    `14) **先给可批准的计划，不要直接开跑**：goal / scope / assumptions / acceptance 必须写清楚；` +
+    `用户批准前系统不会派任务。assumptions 和 acceptance 各写 3~5 条，短句即可。\n` +
     `只输出一个 JSON，不要别的内容：\n` +
     `{"reply":"（能直接回答才写）",` +
+    `"goal":"一句话目标（可验收，不要复述原话）",` +
+    `"scope":"本次做什么、不做什么",` +
+    `"assumptions":["关键假设，最多 5 条"],` +
+    `"acceptance":["验收标准，必须能验证，最多 6 条"],` +
     `"tasks":[{"id":"t1","to":"成员名","ask":"任务描述","deliverable":["src/server.js"],` +
     `"deps":[],"verify":"必填：一条能跑的命令（编译/测试/语法检查）","milestone":"M1","phase":"dev 或 test"}],` +
     `"contract":"统一响应体/业务码/接口路径/关键字段/命名约定"}\n` +
@@ -2148,7 +2174,7 @@ async function runMode(params: {
   // ★ 续跑时**跳过规划轮**：任务清单已经在账本里了，
   // 再调一次负责人只会重新拆一遍（多花钱），而且拆出来的 id 跟上次对不上。
   let planTurn: { text?: string; ok?: boolean; agent?: string; agentId?: string; elapsedMs?: number; channel?: string }
-  if (resumeState) {
+  if (resumeState || params.approvedPlan) {
     planTurn = { text: '', ok: true, agent: host.name, agentId: host.id, elapsedMs: 0, channel: 'work' }
   } else {
     // ★ 规划轮也要能故障转移。
@@ -2219,12 +2245,12 @@ async function runMode(params: {
   // 续跑时 planTurn.text 是空的（我们没调规划轮），
   // 如果让它走下面的解析流程，会因为"输出为空"直接落回"负责人直接作答"，
   // 续跑的任务就一个都跑不了。
-  let plan: Record<string, unknown> | null = null
+  let plan: Record<string, unknown> | null = params.approvedPlan ?? null
   // ★ 是否是被截断后抢救出来的 —— 用来告诉用户"还有任务没规划出来"
   let salvagedFromTruncation = false
   if (resumeState) {
     plan = { reply: '', tasks: [] }
-  } else {
+  } else if (!plan) {
     // ★ 调用本身就失败（网关挂了 / 被中断）→ 不要再花一次调用去追格式。
     //   那一次调用不是"格式不对"，是"根本没连上"，重试只会再烧一次钱。
     //   （callWithFailover 内部已经记下了谁因为什么不行，这里只做短路。）
@@ -2304,6 +2330,38 @@ async function runMode(params: {
     }
     return { replies: [direct], mode }
   }
+  // ── 计划审批门（2026-11-17）────────────────────────────────────
+  // 新项目先落一份计划，等用户批准才建账本/派任务/烧执行 token。
+  // 续跑、自动轮次、已批准的计划直接跳过。
+  if (
+    !resumeState &&
+    !params.approvedPlan &&
+    !params.auto &&
+    process.env.AT_PLAN_APPROVE !== '0' &&
+    Array.isArray(plan.tasks) &&
+    plan.tasks.length > 0
+  ) {
+    const pending = savePendingPlan(db as never, gid, text, plan)
+    if (pending) {
+      const summary = formatPlanSummary(pending)
+      insertMessage(gid, 2, host.id, host.name, summary)
+      runTrace(`plan-pending ${gid} ${pending.planId} tasks=${pending.tasks.length}`)
+      return {
+        replies: [
+          {
+            agent: host.name,
+            agentId: host.id,
+            text: summary,
+            ok: true,
+            channel: 'router',
+            elapsedMs: 0,
+          },
+        ],
+        mode,
+      }
+    }
+  }
+
   const tasksRaw = Array.isArray(plan.tasks) ? (plan.tasks as Array<Record<string, unknown>>) : []
   // 负责人自己也能领活（文档、总体设计常常就是它自己的模块）
   //
@@ -7461,6 +7519,31 @@ const handlers: Record<string, Handler> = {
           return null
         }
       })(),
+      // 待批准的计划：UI 显示“目标/范围/假设/验收/任务图”，批准后才开始
+      pendingPlan: (() => {
+        if (unboundWork) return null
+        try {
+          const p = getPendingPlan(db as never, gid)
+          if (!p) return null
+          return {
+            planId: p.planId,
+            request: p.request,
+            goal: p.goal,
+            scope: p.scope,
+            assumptions: p.assumptions,
+            acceptance: p.acceptance,
+            tasks: p.tasks.slice(0, 12).map((t) => ({
+              id: String(t.id ?? ''),
+              to: String(t.to ?? t.owner ?? ''),
+              ask: String(t.ask ?? t.title ?? '').slice(0, 120),
+              deps: Array.isArray(t.deps) ? t.deps.map(String) : [],
+            })),
+            createdAt: p.createdAt,
+          }
+        } catch {
+          return null
+        }
+      })(),
       // 当前会话的项目（与 Rust thread 一致：取最新一个，没有就 null）
       project: (() => {
         // 工作区解绑后，旧项目不该继续挂在面板上
@@ -7627,12 +7710,36 @@ const handlers: Record<string, Handler> = {
     r.streams.clear()
 
     // 自动续跑 / 定时触发的轮次：以负责人身份说明来源，不冒充用户发言
+    // ★ 计划审批：用户点“批准并开始”或回复“开始”时，跳过规划轮，带着原始需求执行。
+    const pendingPlan = getPendingPlan(db as never, gid)
+    let approvedPlan: Record<string, unknown> | null = null
+    let runText = text
+    if (pendingPlan && (body.__approvePlan || isPlanApprovalText(text))) {
+      if (body.__approvePlan && String(body.__approvePlan) !== pendingPlan.planId) {
+        insertMessage(gid, 2, null, '系统', '这份计划已经更新过，刷新页面后重新批准。')
+        r.busy = false
+        return { ok: false, error: 'stale-plan' }
+      }
+      try {
+        approvedPlan = JSON.parse(pendingPlan.planJson) as Record<string, unknown>
+        runText = pendingPlan.request || text
+        clearPendingPlan(db as never, gid)
+        insertMessage(gid, 2, null, hostNameOf(gid), '计划已批准，开始执行。')
+      } catch {
+        approvedPlan = null
+        clearPendingPlan(db as never, gid)
+      }
+    } else if (pendingPlan && !body.__auto && !body.__trigger) {
+      // 用户没批准又发了别的话：旧计划作废，按新需求重新规划。
+      clearPendingPlan(db as never, gid)
+    }
+
     if (body.__auto || body.__trigger) {
       const why = body.__trigger
         ? `定时任务到点，我开始这一轮：${text.slice(0, 80)}`
         : `自动继续（第 ${Number(body.__autoRound) || 1} 轮）：接着把没做完的任务做完。`
       insertMessage(gid, 2, null, hostNameOf(gid), why)
-    } else {
+    } else if (!approvedPlan) {
       insertMessage(gid, 1, null, null, text)
     }
 
@@ -7714,13 +7821,16 @@ const handlers: Record<string, Handler> = {
         members: memberObjs,
         workspace,
         permission,
-        text,
+        text: runText,
         maxTokens: outputBudget(group.kind),
         // 干活要工具事件（steps），走 headless；聊天走常驻通道
         channel: group.kind === 'work' ? 'headless' : 'sdk',
+        approvedPlan,
+        auto: Boolean(body.__auto || body.__trigger),
       })
       // 用户手动这一轮跑完了：开着自动模式就把后续轮次接上（不阻塞本次响应）
-      if (group.kind === 'work' && !body.__auto) void supervise(gid)
+      // 计划待批准时不能自动续跑：否则会绕过审批直接开干。
+      if (group.kind === 'work' && !body.__auto && !getPendingPlan(db as never, gid)) void supervise(gid)
       return { ok: true, replies: out.replies, mode: out.mode, dispatched: out.dispatched ?? [] }
     } finally {
       r.busy = false

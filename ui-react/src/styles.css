@@ -20395,3 +20395,50 @@ body[data-ds-dark-theme] .ws-menu button.danger { color: #f87171; }
 .side .ws-card {
   padding: 0 !important;
 }
+/* 一句话项目：计划审批卡（批准前不派任务、不烧执行 token） */
+.plan-card {
+  margin: 4px 0 12px;
+  padding: 12px 14px;
+  border: 1px solid #dbe7ff;
+  border-radius: 12px;
+  background: linear-gradient(165deg, #fbfdff 0%, #f4f8ff 100%);
+  box-shadow: 0 8px 24px -20px rgba(47, 107, 255, .45);
+}
+.plan-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; min-width: 0; }
+.plan-card-head b { font-size: 14px; color: #172033; line-height: 1.4; }
+.plan-card-kicker {
+  flex: none; padding: 2px 7px; border-radius: 999px; background: #e8f0ff; color: #2f6bff;
+  font-size: 10px; font-weight: 700; letter-spacing: .03em;
+}
+.plan-card-line { display: flex; gap: 8px; margin: 5px 0; font-size: 12px; color: #475569; line-height: 1.65; }
+.plan-card-line em { flex: none; width: 30px; color: #94a3b8; font-style: normal; }
+.plan-card-line > span { min-width: 0; }
+.plan-card-chip {
+  display: inline-block; margin: 1px 4px 1px 0; padding: 1px 6px; border-radius: 5px;
+  background: #fff; border: 1px solid #e3eaf5; color: #475569; font-size: 11px;
+}
+.plan-card-chip.ok { border-color: #d6ecdf; background: #f7fdf9; color: #347a53; }
+.plan-card-tasks {
+  margin-top: 8px; border-top: 1px dashed #e2eaf6; padding-top: 7px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.plan-card-task { display: flex; gap: 7px; align-items: baseline; font-size: 11.5px; color: #475569; }
+.plan-card-task b { flex: none; color: #2f6bff; font-weight: 700; }
+.plan-card-task span:nth-child(2) { flex: none; color: #64748b; }
+.plan-card-task span:nth-child(3) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-card-foot {
+  display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 9px;
+  border-top: 1px solid #e8eef8;
+}
+.plan-card-foot > span { color: #94a3b8; font-size: 11px; line-height: 1.5; }
+.plan-approve {
+  flex: none; height: 30px; padding: 0 14px; border: 0; border-radius: 8px;
+  background: #2f6bff; color: #fff; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.plan-approve:hover { background: #245ce6; }
+body[data-ds-dark-theme] .plan-card { background: #1c2433; border-color: #2d3b55; }
+body[data-ds-dark-theme] .plan-card-head b { color: #e6edf9; }
+body[data-ds-dark-theme] .plan-card-line, body[data-ds-dark-theme] .plan-card-task { color: #b7c3d6; }
+body[data-ds-dark-theme] .plan-card-chip { background: #242e40; border-color: #344256; color: #b7c3d6; }
+body[data-ds-dark-theme] .plan-card-chip.ok { background: #1f3329; border-color: #2e4d3b; color: #8fd1a8; }
+body[data-ds-dark-theme] .plan-card-foot { border-top-color: #2d3b55; }

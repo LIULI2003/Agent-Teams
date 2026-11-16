@@ -8646,7 +8646,7 @@ function App() {
     setZoom(card);
   };
 
-  const send = async (text, model) => {
+  const send = async (text, model, opts = {}) => {
     // ★ 工作区还没有团队：先别发，提示去加人（2026-11-11）
     //   以前这种工作区点进去直接弹"选团队"，取消后就是空屏、还没输入框；
     //   现在能进来，但发消息时给一句明确提示。
@@ -8665,7 +8665,7 @@ function App() {
     // 聊天与工作都走 job 化：立刻返回，回复靠 /events 推送（2026-11-11）
     const r = await ask(
       "sendAsync",
-      model ? { text, model, chatOnly } : { text, chatOnly },
+      model ? { text, model, chatOnly, ...opts } : { text, chatOnly, ...opts },
     );
     if (!r?.data?.ok) return;
     // 卡片模式看不到对话气泡 → 发送后自动切到列表模式
@@ -9902,6 +9902,64 @@ function App() {
                           }
                           ref={threadBodyRef}
                         >
+                          {thread?.pendingPlan ? (
+                            <div className="plan-card" role="region" aria-label="待批准的项目计划">
+                              <div className="plan-card-head">
+                                <span className="plan-card-kicker">待批准</span>
+                                <b>{thread.pendingPlan.goal || "项目计划"}</b>
+                              </div>
+                              {thread.pendingPlan.scope ? (
+                                <p className="plan-card-line">
+                                  <em>范围</em>
+                                  {thread.pendingPlan.scope}
+                                </p>
+                              ) : null}
+                              {thread.pendingPlan.assumptions?.length ? (
+                                <div className="plan-card-line">
+                                  <em>假设</em>
+                                  <span>
+                                    {thread.pendingPlan.assumptions.map((x, i) => (
+                                      <span key={i} className="plan-card-chip">{x}</span>
+                                    ))}
+                                  </span>
+                                </div>
+                              ) : null}
+                              {thread.pendingPlan.acceptance?.length ? (
+                                <div className="plan-card-line">
+                                  <em>验收</em>
+                                  <span>
+                                    {thread.pendingPlan.acceptance.map((x, i) => (
+                                      <span key={i} className="plan-card-chip ok">{x}</span>
+                                    ))}
+                                  </span>
+                                </div>
+                              ) : null}
+                              {thread.pendingPlan.tasks?.length ? (
+                                <div className="plan-card-tasks">
+                                  {thread.pendingPlan.tasks.map((t) => (
+                                    <div key={t.id} className="plan-card-task">
+                                      <b>{t.id}</b>
+                                      <span>{t.to}</span>
+                                      <span>{t.ask}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : null}
+                              <div className="plan-card-foot">
+                                <button
+                                  className="plan-approve"
+                                  onClick={() =>
+                                    send(thread.pendingPlan.request, null, {
+                                      __approvePlan: thread.pendingPlan.planId,
+                                    })
+                                  }
+                                >
+                                  批准并开始
+                                </button>
+                                <span>要改计划，直接在下面说哪里要改；发送后会重新规划。</span>
+                              </div>
+                            </div>
+                          ) : null}
                           {(() => {
                             const all = thread?.messages || [];
                             const msgs = isMulti
