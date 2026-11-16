@@ -1,0 +1,76 @@
+# AgentTeams 运行时与可靠性
+
+## 启动
+
+```powershell
+# 后端
+node --expose-internals --experimental-strip-types backend-ts/server.ts
+
+# UI 构建并同步到 Electron
+cd ui-react
+npm run build:electron
+
+# 便携版
+cd dist/AgentTeams-portable
+start.cmd
+```
+
+端口默认 `47991`（便携）或 `AT_TS_PORT`。数据库路径 `AT_DB`，工作区根目录 `AT_ROOT`。
+
+## 可靠性开关
+
+| 环境变量 | 默认 | 作用 |
+|---|---|---|
+| `AT_TASK_CONCURRENCY` | 2 | 任务图并发上限 |
+| `AT_AUTO_REVIEW` | 开启 | 高危任务自动模型审查；`0` 关闭 |
+| `AT_PLAN_AUTO_REVIEW` | 开启 | 计划生成后自动风险审查；`0` 关闭 |
+| `AT_TOOL_GUARD` | 关闭 | DSH tools 执行前高危命令规则拦截；`1` 开启 |
+| `AT_LIVE_WRITE_CHARS` | 1MB | 文件实时预览上限 |
+| `AT_ALLOW_HEADLESS` | 关闭 | 显式允许 headless 降级通道 |
+| `AT_MERGE_DELAY_MS` | - | 调试用合并延迟（如已接入） |
+
+## 风险与审批
+
+- 计划：`reviewPlan` → `approvals.review`；`safe=false` 时批准返回 `plan-risk`，必须 `__acceptRisk=true`。
+- 任务：`reviewTask` → `run_checkpoints phase=review`；高危任务命中则进入 `paused` 并创建 `destructive` approval。
+- 工具：`tools.guard` 在执行前拒绝真实破坏命令；`echo`/`Write-Output`/`printf` 打印敏感文本不拦截。
+- 统一入口：待确认列表、审批历史、计划版本、风险详情、过期拒绝。
+
+## 运行恢复
+
+```text
+execute → verify → merge → done|interrupted|paused
+```
+
+- `run_checkpoints` 记录 execute/verify/merge 级检查点。
+- 崩溃重启后 `reconcileRunCheckpoints` / `recoverRunCheckpoints` / `resumeFromLedger` / `resumeVerify`。
+- pending merge 跨重启保留，`phase=merge`。
+- 合并幂等：重复 `mergeApply` 同一 mergeId 返回 `already=true`。
+- `run_events` 追加式时间线，可在运行面板回放、暂停、拖拽。
+
+## 产物
+
+- `.agentteams/<runId>/PRD.md`、`ARCH.md`、`API.md`、`TASKS.json`、`PROGRESS.md`。
+- `REPORT.md`：任务表（含输出摘要）、检查点、改动、事件、审批。
+- 运行面板「导出报告」可下载同一份 Markdown。
+
+## UI
+
+- TaskGraph：拖动、撤销、布局持久化、连线、应用为依赖、环检测、按成员/阶段折叠。
+- 任务证据：任务图、工单弹窗、运行面板三处可看 checkpoints/diff/verify/时间线。
+- 运行面板：暂停/继续/重试/验证/合并/风险放行/导出报告。
+- 便携 UI 冒烟：`node scripts/e2e-portable-ui.mjs --cdp=9222`。
+
+## 自检
+
+```powershell
+node scripts/check-server-boot.mjs
+node scripts/check-backend-imports.mjs
+```
+
+## 已知缺口
+
+- DSH `/plan` + `exit_plan_mode` 尚未接入，当前是自有计划审批。
+- 工具级是规则拦截，还不是工具级模型审查。
+- merge 执行中 kill 未单独注入验证。
+- 运行面板未纳入 CDP 冒烟。
