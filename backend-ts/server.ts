@@ -8373,6 +8373,9 @@ const handlers: Record<string, Handler> = {
       ? (listMergeHistory(db as never, gid, 50).find((x) => x.id === wantId) ?? null)
       : latestPendingMerge(db as never, gid)
     if (!rec) throw new Error('没有待合并的改动')
+    if (rec.status === 'applied') {
+      return { ok: true, already: true, summary: '这次改动已经合并过了，无需重复合并。', conflicts: [], warnings: [] }
+    }
     const mergeApproval = getApproval(db as never, gid, rec.id, 'merge')
     if (mergeApproval?.status === 'expired' || mergeApproval?.status === 'rejected') {
       throw new Error('这次合并审批已过期或被拒绝，请重新让团队生成改动')
