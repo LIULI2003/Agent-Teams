@@ -166,13 +166,19 @@ function PromptHost() {
 
 function RunPanel({ thread, busy, onClose, onStop, onRetry, onVerify }) {
   const [events, setEvents] = useState(null);
+  const [artifacts, setArtifacts] = useState(null);
   const runId = String(thread?.ledger?.runId || "");
   useEffect(() => {
     let alive = true;
     if (!runId) return undefined;
     (async () => {
-      const r = await ask("runEvents", { runId, limit: 200 });
-      if (alive) setEvents(r?.data?.items || []);
+      const [ev, art] = await Promise.all([
+        ask("runEvents", { runId, limit: 200 }),
+        ask("artifacts", { runId }),
+      ]);
+      if (!alive) return;
+      setEvents(ev?.data?.items || []);
+      setArtifacts(art?.data?.files || []);
     })();
     return () => { alive = false; };
   }, [runId]);
@@ -216,6 +222,17 @@ function RunPanel({ thread, busy, onClose, onStop, onRetry, onVerify }) {
                     </button>
                   ) : null}
                 </div>
+              ))}
+            </div>
+          )}
+          <div className="run-sec">项目产物</div>
+          {artifacts === null ? <p className="tk-miss">加载中…</p> : !artifacts.length ? <p className="tk-miss">还没有 PRD / ARCH / API / PROGRESS 产物。</p> : (
+            <div className="run-artifacts">
+              {artifacts.map((f) => (
+                <details key={f.name} className="run-artifact">
+                  <summary><code>{f.name}</code><em>{f.text.length} 字符</em></summary>
+                  <pre className="tk-pre">{f.text}</pre>
+                </details>
               ))}
             </div>
           )}

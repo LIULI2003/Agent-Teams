@@ -8327,6 +8327,35 @@ const handlers: Record<string, Handler> = {
     }
   },
 
+  /** 项目阶段产物：读取 .agentteams/<runId> 下的 PRD/ARCH/API/TASKS/PROGRESS */
+  artifacts: (body) => {
+    const gid = currentGroupId(body)
+    if (!db) return { gid, runId: '', files: [] }
+    const runId = String(body.runId ?? findLatestRun(db as never, gid)?.runId ?? '')
+    const groupWs = db
+      .prepare('SELECT workspace_path AS ws FROM groups WHERE id=?1')
+      .get(gid) as { ws?: string } | undefined
+    const workspace = workspaceFor(gid, String(body.workspacePath || groupWs?.ws || ''))
+    const safe = runId.replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 64)
+    const dir = join(workspace, '.agentteams', safe)
+    if (!runId || !existsSync(dir)) return { gid, runId, files: [] }
+    const files: Array<{ name: string; text: string }> = []
+    try {
+      for (const name of readdirSync(dir)) {
+        if (!/\.(md|json|txt)$/i.test(name)) continue
+        try {
+          files.push({ name, text: readFileSync(join(dir, name), 'utf8').slice(0, 30000) })
+        } catch {
+          /* ignore */
+        }
+        if (files.length >= 12) break
+      }
+    } catch {
+      /* ignore */
+    }
+    return { gid, runId, files }
+  },
+
   /** 崩溃发生在 verify/merge 阶段：任务都已完成但暂存区还在，直接重跑验证，不重新规划。 */
   resumeVerify: async (body) => {
     const gid = currentGroupId(body)
