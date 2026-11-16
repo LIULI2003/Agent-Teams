@@ -390,7 +390,7 @@ function buildChange(
   return { file: rel, status, added, removed, diff }
 }
 
-function harvestShadow(
+export function harvestShadow(
   workspace: string,
   workdir: string,
   baseline: Baseline,
