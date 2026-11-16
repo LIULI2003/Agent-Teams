@@ -3656,6 +3656,7 @@ async function runMode(params: {
           report: gate,
         })
         runTrace(`merge blocked ${gid} ${pendingMerge.id}`)
+        setRunPhase(db as never, runId, 'merge')
         registerMergeApproval(gid, pendingMerge)
         insertMessage(
           gid,
@@ -3694,6 +3695,7 @@ async function runMode(params: {
           report: gate,
         })
         runTrace(`merge pending ${gid} ${pendingMerge.id} files=${roundDiff.files.length}`)
+        setRunPhase(db as never, runId, 'merge')
         registerMergeApproval(gid, pendingMerge)
         insertMessage(
           gid,
