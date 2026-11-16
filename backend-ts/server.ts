@@ -3328,10 +3328,16 @@ async function runMode(params: {
     const riskyTasks = graphTasks.filter((t) => RISKY.test(String(t.ask ?? '')) || RISKY.test(String(t.verify ?? '')))
     for (const t of riskyTasks) {
       try {
-        const rr = await handlers.reviewTask({ groupId: gid, runId, taskId: t.id })
-        const rv = (rr as { review?: Record<string, unknown> })?.review
-        if (rv?.safe === false) {
-          const risks = Array.isArray(rv.risks) ? rv.risks.join('；') : ''
+        const rr = (await handlers.reviewTask({ groupId: gid, runId, taskId: t.id })) as {
+          ok?: boolean
+          review?: Record<string, unknown>
+        }
+        const rv = rr?.review
+        // 审查模型不可用 / 返回不是合法 JSON 时，对高危任务 fail-closed，不能当作安全放行
+        if (rv?.safe === false || rr?.ok === false || !rv) {
+          const risks =
+            (Array.isArray(rv?.risks) ? rv.risks.join('；') : '') ||
+            (rr?.ok === false ? '风险审查模型调用失败，按不安全处理' : '风险审查未返回有效结论，按不安全处理')
           closeRun(db as never, runId, 'interrupted')
           setRunPhase(db as never, runId, 'paused')
           appendRunEvent(db as never, runId, gid, 'task_review_blocked', t.id, risks)
