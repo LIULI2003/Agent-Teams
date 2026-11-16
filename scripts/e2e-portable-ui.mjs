@@ -75,6 +75,17 @@ if (!(await click('文件'))) failures.push('找不到「文件」按钮')
 await sleep(500)
 const fileOpen = await evalJs(`document.body.innerText.includes('目录') || document.body.innerText.includes('文件')`)
 if (!fileOpen) failures.push('点击「文件」后文件面板没有出现')
+const fileClicked = await evalJs(`(() => {
+  const f = [...document.querySelectorAll('.tree-item')].find((x) => !x.classList.contains('dir'));
+  if (!f) return false;
+  f.click();
+  return true;
+})()`)
+await sleep(700)
+if (fileClicked) {
+  const codeOpen = await evalJs(`!!document.querySelector('.code-tabs, .code-pre, .code-scroll-wrap')`)
+  if (!codeOpen) failures.push('点击文件后代码面板没有出现')
+}
 if (!(await click('团队'))) failures.push('找不到「团队」按钮')
 await sleep(500)
 const teamOpen = await evalJs(`document.body.innerText.includes('任务') || document.body.innerText.includes('团队')`)
