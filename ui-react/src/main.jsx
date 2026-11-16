@@ -170,14 +170,15 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onRetry,
   const [q, setQ] = useState("");
   const [results, setResults] = useState(null);
   const [replay, setReplay] = useState(null);
+  const [replayPaused, setReplayPaused] = useState(false);
   const replayRef = useRef(null);
   useEffect(() => {
-    if (replay === null) return undefined;
+    if (replay === null || replayPaused) return undefined;
     const list = (events || []).slice(-80);
     if (replay >= list.length - 1) return undefined;
     replayRef.current = setTimeout(() => setReplay((n) => (n === null ? null : n + 1)), 450);
     return () => clearTimeout(replayRef.current);
-  }, [replay, events]);
+  }, [replay, replayPaused, events]);
   const runId = String(thread?.ledger?.runId || "");
   useEffect(() => {
     let alive = true;
@@ -296,10 +297,18 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onRetry,
             <button
               className="run-replay-btn"
               disabled={!events?.length}
-              onClick={() => setReplay(replay === null ? 0 : null)}
+              onClick={() => {
+                setReplay(replay === null ? 0 : null);
+                setReplayPaused(false);
+              }}
             >
               {replay === null ? "回放" : "退出回放"}
             </button>
+            {replay !== null ? (
+              <button className="run-replay-btn" onClick={() => setReplayPaused((v) => !v)}>
+                {replayPaused ? "继续回放" : "暂停回放"}
+              </button>
+            ) : null}
             {replay !== null ? <span>事件 {replay + 1} / {Math.min(80, events?.length || 0)}</span> : null}
           </div>
           {events === null ? <p className="tk-miss">加载中…</p> : !events.length ? <p className="tk-miss">还没有运行事件。</p> : (
