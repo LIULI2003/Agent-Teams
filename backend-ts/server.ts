@@ -12185,7 +12185,7 @@ async function runRalph(gid: string, runId: string): Promise<void> {
   }
   let keys = new Map<string, string>()
   try {
-    keys = await agentKeys([host], host.apiKey)
+    keys = await agentKeys([{ id: host.id, api_key: host.apiKey }], host.apiKey)
   } catch {
     /* 解密失败就用原值，让错误更直白 */
   }
@@ -12236,7 +12236,7 @@ async function runRalph(gid: string, runId: string): Promise<void> {
           'headless',
           false,
           true,
-          false,
+          String(process.env.AT_RALPH_TEAM ?? '1') !== '0',
           { maxSteps: Number(process.env.AT_RALPH_STEPS ?? 24), sessionTag: `ralph-${runId}-${round}` },
         )
         text = String(res.text ?? '')
