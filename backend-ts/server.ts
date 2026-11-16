@@ -132,6 +132,7 @@ import {
   listApprovals,
   getApproval,
   decideApproval,
+  updateApproval,
   expireApprovals,
   type ApprovalKind,
 } from './approvals.ts'
@@ -8664,6 +8665,9 @@ const handlers: Record<string, Handler> = {
       contract: body.contract === undefined ? undefined : String(body.contract ?? ''),
       tasks: Array.isArray(body.tasks) ? (body.tasks as Array<Record<string, unknown>>) : undefined,
     })
+    if (plan) {
+      updateApproval(db as never, gid, 'plan', plan.planId, plan.planJson, `计划：${plan.goal}`.slice(0, 160))
+    }
     return plan ? { ok: true, plan } : { ok: false, error: '没有待修改的计划' }
   },
 

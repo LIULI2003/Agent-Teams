@@ -174,6 +174,29 @@ export function getApproval(
   }
 }
 
+/** 计划/合并内容被修改时同步 pending 审批的展示内容。 */
+export function updateApproval(
+  db: ApprovalDb | null,
+  gid: string,
+  kind: ApprovalKind,
+  refId: string,
+  payload: string,
+  title?: string,
+): boolean {
+  if (!db || !gid || !refId) return false
+  ensureApprovalTable(db)
+  try {
+    const res = db
+      .prepare(
+        "UPDATE approvals SET payload=?1, title=COALESCE(?2,title) WHERE gid=?3 AND kind=?4 AND ref_id=?5 AND status='pending'",
+      )
+      .run(String(payload ?? '').slice(0, 20000), title ? String(title).slice(0, 300) : null, gid, kind, refId)
+    return Number(res.changes ?? 0) > 0
+  } catch {
+    return false
+  }
+}
+
 /** 决定一个 pending 审批；只有 pending 能改，过期/已决定会返回错误。 */
 export function decideApproval(
   db: ApprovalDb | null,
