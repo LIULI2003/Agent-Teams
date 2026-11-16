@@ -260,6 +260,28 @@ if (dragInfo) {
     })()`)
     if (!undone) failures.push('撤销后节点位置没有恢复')
   }
+
+  // 刷新后布局恢复：再拖一次，记录位置，reload 后检查
+  await call('Input.dispatchMouseEvent', { type: 'mousePressed', x: dragInfo.x, y: dragInfo.y, button: 'left', clickCount: 1 })
+  await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: dragInfo.x + 80, y: dragInfo.y + 30, button: 'left' })
+  await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: dragInfo.x + 80, y: dragInfo.y + 30, button: 'left' })
+  await sleep(500)
+  const leftAfterDrag = await evalJs(`document.querySelector('.tg-node')?.style.left || ''`)
+  await call('Page.reload')
+  await sleep(3000)
+  await evalJs(`document.querySelectorAll('.dlg-mask').forEach((x) => x.remove())`)
+  await evalJs(`(() => {
+    const b = [...document.querySelectorAll('button')].find((x) => x.innerText.trim().startsWith('us'));
+    if (b) b.click();
+    return true;
+  })()`)
+  await sleep(700)
+  await click('团队')
+  await sleep(700)
+  const layoutRestored = await evalJs(`document.querySelector('.tg-node')?.style.left || ''`)
+  if (leftAfterDrag && layoutRestored !== leftAfterDrag) {
+    failures.push(`刷新后布局没有恢复：${leftAfterDrag} -> ${layoutRestored}`)
+  }
 }
 
 ws.close()
