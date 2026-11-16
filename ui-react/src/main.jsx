@@ -1344,6 +1344,10 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
   const [scope, setScope] = useState("all");
   const [foldMembers, setFoldMembers] = useState(false);
   const [zoom, setZoom] = useState(1);
+  // 节点拖动：只改本地坐标，不写回任务图；重置按钮恢复自动布局
+  const [moved, setMoved] = useState({});
+  const dragRef = useRef(null);
+  const draggedRef = useRef(false);
   const scrollRef = useRef(null);
   // 协作链 + 固定成员筛选（两者已在 FlowBoard 互斥）
   const scopedBase = useMemo(() => {
@@ -1467,6 +1471,41 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
     return { pos, edges, w, h };
   }, [viewGroups, levels]);
 
+  const posOf = useCallback(
+    (g) => {
+      const p = layout.pos.get(g.key);
+      if (!p) return null;
+      const m = moved[g.key];
+      return m ? { ...p, x: p.x + m.x, y: p.y + m.y } : p;
+    },
+    [layout.pos, moved],
+  );
+
+  // 拖动后连线跟着节点走
+  const movedEdges = useMemo(() => {
+    const byKey = new Map(viewGroups.map((g) => [g.key, g]));
+    const out = [];
+    for (const g of viewGroups) {
+      const to = posOf(g);
+      if (!to) continue;
+      for (const u of g.upstreams || []) {
+        const up = byKey.get(u.key);
+        const from = up ? posOf(up) : null;
+        if (!from) continue;
+        const x1 = from.x + TG_COL_W;
+        const y1 = from.y + TG_CARD_H / 2;
+        const x2 = to.x;
+        const y2 = to.y + TG_CARD_H / 2;
+        const dx = Math.max(28, (x2 - x1) / 2);
+        out.push({
+          key: `${u.key}>${g.key}`,
+          d: `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`,
+        });
+      }
+    }
+    return out;
+  }, [viewGroups, posOf]);
+
   const fit = useCallback(() => {
     const el = scrollRef.current;
     if (!el || !layout.w) return;
@@ -1525,6 +1564,11 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
           >
             {foldMembers ? "展开大图" : "按成员折叠"}
           </button>
+          {Object.keys(moved).length ? (
+            <button className="tg-chip" onClick={() => setMoved({})} title="恢复自动布局">
+              重置布局
+            </button>
+          ) : null}
           {hiddenByScope > 0 ? (
             <button className="tg-hidden" onClick={() => setScope("all")}>
               已隐藏 {hiddenByScope} 个已完成 · 显示全部
@@ -1579,7 +1623,7 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
               }}
             >
             <svg className="tg-edges" width={layout.w} height={layout.h} aria-hidden="true">
-              {layout.edges.map((e) => (
+              {movedEdges.map((e) => (
                 <path key={e.key} d={e.d} fill="none" stroke="rgba(47,107,255,.35)" strokeWidth="1.4" strokeLinecap="round" />
               ))}
             </svg>
@@ -1596,7 +1640,7 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
               </div>
             ))}
             {viewGroups.map((g) => {
-              const p = layout.pos.get(g.key);
+              const p = posOf(g);
               if (!p) return null;
               if (g.fold) {
                 return (
@@ -1630,7 +1674,39 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
                   className={"tg-node " + st.cls}
                   key={g.key}
                   style={{ left: p.x, top: p.y, width: TG_COL_W, height: TG_CARD_H }}
-                  onClick={() => onOpen(g.rep)}
+                  onPointerDown={(e) => {
+                    if (e.button !== 0) return;
+                    dragRef.current = {
+                      key: g.key,
+                      x: e.clientX,
+                      y: e.clientY,
+                      ox: moved[g.key]?.x || 0,
+                      oy: moved[g.key]?.y || 0,
+                    };
+                    draggedRef.current = false;
+                    e.currentTarget.setPointerCapture?.(e.pointerId);
+                  }}
+                  onPointerMove={(e) => {
+                    const d = dragRef.current;
+                    if (!d) return;
+                    const dx = e.clientX - d.x;
+                    const dy = e.clientY - d.y;
+                    if (Math.abs(dx) + Math.abs(dy) > 3) draggedRef.current = true;
+                    setMoved((prev) => ({ ...prev, [d.key]: { x: d.ox + dx, y: d.oy + dy } }));
+                  }}
+                  onPointerUp={(e) => {
+                    dragRef.current = null;
+                    e.currentTarget.releasePointerCapture?.(e.pointerId);
+                    setTimeout(() => { draggedRef.current = false; }, 0);
+                  }}
+                  onClick={(e) => {
+                    if (draggedRef.current) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      return;
+                    }
+                    onOpen(g.rep);
+                  }}
                   title={g.title}
                 >
                   <span className="tg-node-top">
