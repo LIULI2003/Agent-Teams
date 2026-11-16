@@ -20360,12 +20360,12 @@ body[data-ds-dark-theme] .ws-menu button.danger { color: #f87171; }
   outline: none;
 }
 .dlg-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-/* 工作区行最终尺寸：和用户确认的参考图一致，36px 高、13px 字 */
+/* 工作区行最终尺寸：32px 高，比 36 再收一点，名字仍完整 */
 .ws-card-head {
-  height: 36px !important;
+  height: 32px !important;
   padding: 0 4px !important;
   gap: 5px !important;
-  border-radius: 10px !important;
+  border-radius: 9px !important;
   font-size: 12.5px !important;
 }
 .ws-folder { width: 15px !important; height: 15px !important; }
