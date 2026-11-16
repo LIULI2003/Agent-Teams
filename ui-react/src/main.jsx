@@ -490,6 +490,15 @@ function ApprovalInbox({ items, history, onClose, onViewPlan, onApprovePlan, onA
       return null;
     }
   };
+  const riskyText = (raw) => {
+    try {
+      const p = JSON.parse(String(raw || "{}"));
+      const risks = Array.isArray(p.risks) ? p.risks.slice(0, 6).join("\n") : "";
+      return [p.taskId ? `任务 ${p.taskId}` : "", risks].filter(Boolean).join("\n");
+    } catch {
+      return String(raw || "").slice(0, 300);
+    }
+  };
   const planText = (raw) => {
     try {
       const p = JSON.parse(String(raw || "{}"));
@@ -520,6 +529,7 @@ function ApprovalInbox({ items, history, onClose, onViewPlan, onApprovePlan, onA
                 <div className="approval-row-main">
                   <span className="approval-kind">{label[a.kind] || a.kind}</span>
                   <span className="approval-title">{a.title}</span>
+                  {a.kind === "destructive" ? <div className="approval-risk-detail">{riskyText(a.payload)}</div> : null}
                 </div>
                 <div className="approval-row-act">
                   {a.kind === "plan" ? (

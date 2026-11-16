@@ -20627,4 +20627,5 @@ body[data-ds-dark-theme] .run-event.on { background: #2a2417; }.run-replay-range
 .run-event.task-link:hover { background: var(--inner); }
 .tg-node.focus { outline: 2px solid rgba(255,159,10,.75); outline-offset: 2px; box-shadow: 0 0 0 4px rgba(255,159,10,.12); }.run-report { margin-left: auto; height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--subtle); font: inherit; font-size: 10px; cursor: pointer; }
 .run-report:hover { color: #2f6bff; border-color: rgba(47,107,255,.35); }.goal-block-state { margin: 4px 0 2px; padding: 4px 7px; border-radius: 5px; background: var(--inner); color: var(--subtle); font-size: 9.5px; }
-.goal-block-state.bad { background: #fff0ef; color: #b42318; }
+.goal-block-state.bad { background: #fff0ef; color: #b42318; }.approval-risk-detail { flex-basis: 100%; margin-top: 3px; padding: 4px 6px; border-radius: 4px; background: #fff6f4; color: #b42318; font-size: 9.5px; line-height: 1.5; white-space: pre-wrap; }
+body[data-ds-dark-theme] .approval-risk-detail { background: #2a1a18; }
