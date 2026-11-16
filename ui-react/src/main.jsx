@@ -8582,6 +8582,7 @@ function App() {
   const [runPanelOpen, setRunPanelOpen] = useState(false);
   const [ralphObjective, setRalphObjective] = useState("");
   const [ralphRounds, setRalphRounds] = useState(8);
+  const [ralphAgent, setRalphAgent] = useState("");
   const wsSeq = useRef(1);
   const [openWs, setOpenWs] = useState(null); // 当前展开的工作区卡片 id
   const [wsShowAll, setWsShowAll] = useState(() => new Set()); // 这些工作区展开"其余会话"
@@ -10242,6 +10243,15 @@ function App() {
                                         onChange={(e) => setRalphObjective(e.target.value)}
                                       />
                                       <div className="ralph-row">
+                                        <label className="ralph-agent">
+                                          <span>Worker</span>
+                                          <select value={ralphAgent} onChange={(e) => setRalphAgent(e.target.value)}>
+                                            <option value="">负责人</option>
+                                            {(members || []).map((m) => (
+                                              <option key={m.id} value={m.id}>{m.name}</option>
+                                            ))}
+                                          </select>
+                                        </label>
                                         <label>
                                           <span>轮数</span>
                                           <input
@@ -10259,7 +10269,7 @@ function App() {
                                           onClick={async () => {
                                             const objective = ralphObjective.trim() || auto?.goal?.objective || "";
                                             if (!objective) return;
-                                            const r = await ask("ralphStart", { objective, maxRounds: ralphRounds });
+                                            const r = await ask("ralphStart", { objective, maxRounds: ralphRounds, agentId: ralphAgent || "" });
                                             if (r?.data?.ok) {
                                               setRalphObjective(objective);
                                               await pull();

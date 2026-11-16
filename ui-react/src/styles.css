@@ -20588,4 +20588,5 @@ body[data-ds-dark-theme] .fp-isolated { background: #1d2638; border-color: #2d3b
 .run-event b { flex: none; color: var(--text); font-weight: 600; }
 .run-event code { flex: none; color: #2f6bff; }
 .run-event em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; }.run-retry { flex: none; height: 20px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--subtle); font: inherit; font-size: 9px; cursor: pointer; }
-.run-retry:hover { border-color: rgba(47,107,255,.35); color: #2f6bff; }
+.run-retry:hover { border-color: rgba(47,107,255,.35); color: #2f6bff; }.ralph-row .ralph-agent { width: 110px; }
+.ralph-row select { height: 28px; border: 1px solid var(--line); border-radius: 7px; background: var(--inner); color: var(--text); font: inherit; font-size: 10.5px; outline: none; }

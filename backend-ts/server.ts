@@ -8391,6 +8391,7 @@ const handlers: Record<string, Handler> = {
       gid,
       objective,
       Number(body.maxRounds ?? process.env.AT_RALPH_MAX_ROUNDS ?? 8),
+      String(body.agentId ?? ''),
     )
     if (!run) throw new Error('创建 Ralph 运行失败')
     void runRalph(gid, run.id)
@@ -12158,11 +12159,15 @@ async function runRalph(gid: string, runId: string): Promise<void> {
   const run0 = getRalph(db as never, runId)
   if (!run0) return
   let run = run0
-  const hostRow = db
-    .prepare('SELECT host_agent_id AS host FROM groups WHERE id=?1')
-    .get(gid) as { host?: string | null } | undefined
-  if (!hostRow?.host) {
-    updateRalph(db as never, runId, { status: 'error', lastReport: '这个团队没有负责人' })
+  let workerId = String(run.agentId ?? '')
+  if (!workerId) {
+    const hostRow = db
+      .prepare('SELECT host_agent_id AS host FROM groups WHERE id=?1')
+      .get(gid) as { host?: string | null } | undefined
+    workerId = String(hostRow?.host ?? '')
+  }
+  if (!workerId) {
+    updateRalph(db as never, runId, { status: 'error', lastReport: '这个团队没有负责人，也没有指定 worker' })
     return
   }
   const host = db
@@ -12171,11 +12176,11 @@ async function runRalph(gid: string, runId: string): Promise<void> {
               COALESCE(thinking,'low') AS thinking, COALESCE(context_window,131072) AS contextWindow
        FROM agents WHERE id=?1`,
     )
-    .get(String(hostRow.host)) as
+    .get(workerId) as
     | { id: string; name: string; model: string; baseUrl: string; apiKey: string; thinking: string; contextWindow: number }
     | undefined
   if (!host) {
-    updateRalph(db as never, runId, { status: 'error', lastReport: '找不到负责人配置' })
+    updateRalph(db as never, runId, { status: 'error', lastReport: '找不到 worker 配置' })
     return
   }
   let keys = new Map<string, string>()

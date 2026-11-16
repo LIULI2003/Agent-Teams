@@ -19,6 +19,8 @@ export interface RalphRun {
   id: string
   gid: string
   objective: string
+  /** 指定 worker；空 = 团队负责人 */
+  agentId: string
   maxRounds: number
   rounds: number
   status: 'running' | 'complete' | 'blocked' | 'stopped' | 'error'
@@ -34,6 +36,7 @@ export function ensureRalphTable(db: RalphDb | null): void {
       id TEXT PRIMARY KEY,
       gid TEXT NOT NULL,
       objective TEXT NOT NULL DEFAULT '',
+      agent_id TEXT NOT NULL DEFAULT '',
       max_rounds INTEGER NOT NULL DEFAULT 8,
       rounds INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'running',
@@ -41,6 +44,16 @@ export function ensureRalphTable(db: RalphDb | null): void {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );`)
+    try {
+      const cols = new Set(
+        (db.prepare('PRAGMA table_info(ralph_runs)').all() as Array<{ name?: string }>).map((r) =>
+          String(r.name ?? ''),
+        ),
+      )
+      if (!cols.has('agent_id')) db.exec("ALTER TABLE ralph_runs ADD COLUMN agent_id TEXT NOT NULL DEFAULT ''")
+    } catch {
+      /* ignore */
+    }
   } catch {
     /* ignore */
   }
@@ -55,6 +68,7 @@ function row(r: Record<string, unknown>): RalphRun {
     id: String(r.id ?? ''),
     gid: String(r.gid ?? ''),
     objective: String(r.objective ?? ''),
+    agentId: String(r.agent_id ?? ''),
     maxRounds: Number(r.max_rounds ?? 8) || 8,
     rounds: Number(r.rounds ?? 0) || 0,
     status: String(r.status ?? 'running') as RalphRun['status'],
@@ -69,6 +83,7 @@ export function createRalph(
   gid: string,
   objective: string,
   maxRounds: number,
+  agentId = '',
 ): RalphRun | null {
   if (!db || !gid || !objective.trim()) return null
   ensureRalphTable(db)
@@ -76,8 +91,15 @@ export function createRalph(
   const now = nowIso()
   try {
     db.prepare(
-      'INSERT INTO ralph_runs (id,gid,objective,max_rounds,rounds,status,last_report,created_at,updated_at) VALUES (?1,?2,?3,?4,0,\'running\',\'\',?5,?5)',
-    ).run(id, gid, objective.slice(0, 6000), Math.max(1, Math.min(50, Math.round(maxRounds) || 8)), now)
+      'INSERT INTO ralph_runs (id,gid,objective,agent_id,max_rounds,rounds,status,last_report,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,0,\'running\',\'\',?6,?6)',
+    ).run(
+      id,
+      gid,
+      objective.slice(0, 6000),
+      String(agentId ?? ''),
+      Math.max(1, Math.min(50, Math.round(maxRounds) || 8)),
+      now,
+    )
     return getRalph(db, id)
   } catch {
     return null
