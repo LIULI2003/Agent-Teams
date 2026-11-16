@@ -20620,4 +20620,7 @@ body[data-ds-dark-theme] .run-event.on { background: #2a2417; }.run-replay-range
 .plan-review b.unsafe { color: #b42318; }
 .plan-review span { line-height: 1.5; }.approval-h-risk { flex: none; padding: 1px 4px; border-radius: 3px; background: var(--inner); font-size: 9px; }
 .approval-h-risk.safe { color: #347a53; }
-.approval-h-risk.bad { color: #b42318; }
+.approval-h-risk.bad { color: #b42318; }.run-task-risk { flex: none; padding: 0 4px; border-radius: 3px; background: var(--inner); font-size: 8.5px; }
+.run-task-risk.safe { color: #347a53; }
+.run-task-risk.bad { color: #b42318; }
+.run-review-task { flex: none; height: 20px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--subtle); font: inherit; font-size: 9px; cursor: pointer; }

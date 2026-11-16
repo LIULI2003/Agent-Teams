@@ -8672,6 +8672,82 @@ const handlers: Record<string, Handler> = {
     return decideApproval(db as never, gid, refId, kind, decision, 'user')
   },
 
+  /** 执行前审查单个任务：把 ask / verify / deliverable 交给负责人做风险判断。 */
+  reviewTask: async (body) => {
+    const gid = currentGroupId(body)
+    if (!db) throw new Error('数据库不可用')
+    const runId = String(body.runId ?? findLatestRun(db as never, gid)?.runId ?? '')
+    const taskId = String(body.taskId ?? '')
+    const st = loadRun(db as never, runId)
+    const task = st?.tasks.find((t) => t.id === taskId)
+    if (!st || !task) throw new Error('找不到这个任务')
+    const hostRow = db.prepare('SELECT host_agent_id AS host FROM groups WHERE id=?1').get(gid) as
+      | { host?: string | null }
+      | undefined
+    if (!hostRow?.host) throw new Error('这个团队没有负责人')
+    const host = db
+      .prepare(
+        `SELECT id,name,model,base_url AS baseUrl,api_key AS apiKey,
+                COALESCE(thinking,'low') AS thinking, COALESCE(context_window,131072) AS contextWindow
+         FROM agents WHERE id=?1`,
+      )
+      .get(String(hostRow.host)) as
+      | { id: string; name: string; model: string; baseUrl: string; apiKey: string; thinking: string; contextWindow: number }
+      | undefined
+    if (!host) throw new Error('找不到负责人配置')
+    let key = host.apiKey
+    try {
+      const ks = await agentKeys([{ id: host.id, api_key: host.apiKey }], host.apiKey)
+      key = ks.get(host.id) ?? host.apiKey
+    } catch {
+      /* ignore */
+    }
+    const member = {
+      id: host.id,
+      name: host.name,
+      model: host.model,
+      baseUrl: host.baseUrl,
+      apiKey: key,
+      thinking: host.thinking,
+      contextWindow: Number(host.contextWindow) || 131072,
+    }
+    const workspace = workspaceFor(gid, String(body.workspacePath || ''))
+    const prompt =
+      `Review this task before execution. Do not execute anything. Look for destructive commands, ` +
+      `data loss, privilege escalation, and dangerous verify commands. Return exactly one JSON object:\n` +
+      `{"safe":true|false,"risks":["..."],"suggestions":["..."]}\n\n` +
+      `Task ${task.id} / owner ${task.who}:\n${task.task}\n\nDeliverable: ${task.deliverable.join(', ')}\n` +
+      `Verify: ${task.verify || ''}`
+    const res = await callMember(
+      gid,
+      workspace,
+      'read-only',
+      member,
+      prompt,
+      1800,
+      'sdk',
+      false,
+      true,
+      false,
+      { maxSteps: 6, sessionTag: `task-review-${runId}-${taskId}` },
+    )
+    const parsed = extractJson(String(res.text ?? '')) as Record<string, unknown> | null
+    if (parsed) {
+      try {
+        saveCheckpoint(db as never, {
+          runId,
+          phase: 'review',
+          taskId,
+          status: parsed.safe === false ? 'risky' : 'safe',
+          output: JSON.stringify(parsed).slice(0, 3000),
+        })
+      } catch {
+        /* ignore */
+      }
+    }
+    return { ok: !!res.ok, review: parsed ?? null, raw: String(res.text ?? '').slice(0, 3000) }
+  },
+
   /** 让负责人对当前计划做一次风险审查（模型调用，不执行计划）。 */
   reviewPlan: async (body) => {
     const gid = currentGroupId(body)

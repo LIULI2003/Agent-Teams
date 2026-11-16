@@ -169,6 +169,7 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onRetry,
   const [artifacts, setArtifacts] = useState(null);
   const [q, setQ] = useState("");
   const [results, setResults] = useState(null);
+  const [taskReviews, setTaskReviews] = useState({});
   const [replay, setReplay] = useState(null);
   const [replayPaused, setReplayPaused] = useState(false);
   const replayRef = useRef(null);
@@ -272,6 +273,23 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onRetry,
                   <b>{t.who}</b>
                   <span className="run-task-title">{t.task}</span>
                   <em>{t.done ? "完成" : "待执行"}</em>
+                  {taskReviews[t.id] ? (
+                    <span className={"run-task-risk " + (taskReviews[t.id].safe === false ? "bad" : "safe")}>
+                      {taskReviews[t.id].safe === false ? "风险" : "安全"}
+                    </span>
+                  ) : null}
+                  {!busy ? (
+                    <button
+                      className="run-review-task"
+                      onClick={async () => {
+                        const r = await ask("reviewTask", { runId: thread?.ledger?.runId, taskId: t.id });
+                        setTaskReviews((m) => ({ ...m, [t.id]: r?.data?.review || { safe: null, raw: r?.data?.raw } }));
+                      }}
+                      title="用负责人模型审查这个任务再执行"
+                    >
+                      审
+                    </button>
+                  ) : null}
                   {!busy ? (
                     <button className="run-retry" onClick={() => onRetry?.(t.id)} title="把任务重新标成待执行">
                       重试
