@@ -168,7 +168,7 @@ const cmd = [
   'set "ELECTRON_RUN_AS_NODE="',
   'set "AGENTTEAMS_RUNTIME_DIR=%CD%\\runtime-data"',
   'if not exist "%AGENTTEAMS_RUNTIME_DIR%" mkdir "%AGENTTEAMS_RUNTIME_DIR%"',
-  'start "" "runtime\\electron.exe" "app\\electron"',
+  'start "" "runtime\\electron.exe" --no-sandbox --disable-gpu --disable-software-rasterizer "app\\electron"',
   '',
 ].join('\r\n')
 writeFileSync(join(out, 'start.cmd'), cmd, 'utf8')

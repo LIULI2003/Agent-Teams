@@ -39,8 +39,10 @@ start.cmd
 `start.cmd` 会：
 
 - 切到自身目录；
+- 清理 `ELECTRON_RUN_AS_NODE`；
 - 设置 `AGENTTEAMS_RUNTIME_DIR=<便携目录>\runtime-data`；
-- 用随包 Electron 启动 `app/electron`。
+- 用随包 Electron 启动 `app/electron`；
+- 带 `--disable-gpu --disable-software-rasterizer`，避免 Electron 44 在部分 Windows 显卡驱动上启动即 `0xc0000005` 崩溃。
 
 ## 验证输入
 
