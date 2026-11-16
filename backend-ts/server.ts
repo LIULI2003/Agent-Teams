@@ -8543,6 +8543,11 @@ const handlers: Record<string, Handler> = {
     }
     lines.push('', '## 事件', '')
     for (const e of events) lines.push(`- ${e.createdAt} ${e.type} ${e.taskId} ${e.payload}`.slice(0, 400))
+    lines.push('', '## 审批', '')
+    for (const a of listApprovals(db as never, gid, undefined, 50)) {
+      if (!String(a.refId).includes(runId) && !String(a.payload).includes(runId)) continue
+      lines.push(`- ${a.kind} / ${a.status} / ${a.title} / ${a.decidedAt || a.createdAt}`)
+    }
     const markdown = lines.join('\n').slice(0, 120000)
     let saved = ''
     try {
