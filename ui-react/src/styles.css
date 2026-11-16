@@ -20615,4 +20615,4 @@ body[data-ds-dark-theme] .fp-isolated { background: #1d2638; border-color: #2d3b
 .run-replay-btn { height: 20px; padding: 0 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--subtle); font: inherit; font-size: 9px; cursor: pointer; }
 .run-replay-btn:disabled { opacity: .45; cursor: default; }
 .run-event.on { background: #fff8ec; border-radius: 4px; }
-body[data-ds-dark-theme] .run-event.on { background: #2a2417; }
+body[data-ds-dark-theme] .run-event.on { background: #2a2417; }.run-replay-range { flex: 1; min-width: 80px; accent-color: #2f6bff; }

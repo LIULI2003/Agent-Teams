@@ -305,9 +305,23 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onRetry,
               {replay === null ? "回放" : "退出回放"}
             </button>
             {replay !== null ? (
-              <button className="run-replay-btn" onClick={() => setReplayPaused((v) => !v)}>
-                {replayPaused ? "继续回放" : "暂停回放"}
-              </button>
+              <>
+                <button className="run-replay-btn" onClick={() => setReplayPaused((v) => !v)}>
+                  {replayPaused ? "继续回放" : "暂停回放"}
+                </button>
+                <input
+                  className="run-replay-range"
+                  type="range"
+                  min={0}
+                  max={Math.max(0, Math.min(80, events?.length || 1) - 1)}
+                  value={replay}
+                  onChange={(e) => {
+                    setReplayPaused(true);
+                    setReplay(Number(e.target.value));
+                  }}
+                  aria-label="回放进度"
+                />
+              </>
             ) : null}
             {replay !== null ? <span>事件 {replay + 1} / {Math.min(80, events?.length || 0)}</span> : null}
           </div>
