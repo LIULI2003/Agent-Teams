@@ -174,16 +174,21 @@ export function takeBaseline(workspace: string): Baseline {
 
 /** 工作区是不是 git 仓库 */
 export function isGitRepo(workspace: string): boolean {
+  return !!gitTopLevel(workspace)
+}
+
+/** git 仓库根；不在仓库里返回空。用于区分“工作区就是仓库根”和“工作区是仓库子目录”。 */
+export function gitTopLevel(workspace: string): string {
   try {
-    const out = execFileSync('git', ['rev-parse', '--is-inside-work-tree'], {
+    const out = execFileSync('git', ['rev-parse', '--show-toplevel'], {
       cwd: workspace,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 8000,
     })
-    return String(out ?? '').trim() === 'true'
+    return String(out ?? '').trim()
   } catch {
-    return false
+    return ''
   }
 }
 
@@ -217,7 +222,10 @@ export function prepareIsolated(
   const ws = resolve(workspace)
   const baseline = takeBaseline(ws)
   const safeId = String(taskId ?? 'task').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 40)
-  const git = isGitRepo(ws)
+  // ★ 工作区可能是某个 git 仓库的子目录。此时 git worktree 拿到的是仓库根，
+  //   任务会写进根目录而不是用户选的工作区；这种情况退回影子模式。
+  const gitTop = gitTopLevel(ws)
+  const git = !!gitTop && resolve(gitTop).toLowerCase() === ws.toLowerCase()
 
   if (git) {
     // ── git 模式：真 worktree ──
