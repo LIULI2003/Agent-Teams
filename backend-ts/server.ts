@@ -13240,5 +13240,5 @@ server.listen(PORT, '127.0.0.1', () => {
     },
   })
   // 后台预热，不阻塞 HTTP 服务
-  void prewarmWorkers()
+  if (process.env.AT_BOOT_CHECK !== '1') void prewarmWorkers()
 })
