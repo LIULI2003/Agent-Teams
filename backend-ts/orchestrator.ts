@@ -145,6 +145,7 @@ export interface OrchestratorDeps {
     persist: boolean,
     busy?: string[],
     cwd?: string,
+    taskId?: string,
   ) => Promise<{
     text: string
     ok: boolean
@@ -545,7 +546,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
           // ★ 把"当前正忙的成员"传给服务端：网关故障要换人顶上时，
           //   替补不能挑到正在跑别的任务的成员
           //   （同一个成员并发调会把 inproc 引擎踢掉重启，这一轮直接白跑）。
-          const res = await deps.call(t.owner, narrow, false, [...runningOwners], workDir)
+          const res = await deps.call(t.owner, narrow, false, [...runningOwners], workDir, t.id)
           text = String(res.text ?? '')
           if (res.actualOwner && res.actualOwner !== t.owner) {
             actualOwner = res.actualOwner

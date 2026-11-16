@@ -2706,7 +2706,7 @@ async function runMode(params: {
     // 工作模式是串行的（规划 → 任务 → 收口），任务内部再被并发压着，
     // 整个等待时间就被乘上去了。4 个成员的组正好能一次跑完。
     concurrency: Number(process.env.AT_TASK_CONCURRENCY ?? 4),
-    call: (owner, ask, persist, busy, cwd) => {
+    call: (owner, ask, persist, busy, cwd, taskId) => {
       // 隔离模式下 cwd 是任务的 worktree；没给就用本轮工作区（暂存区）
       const workDir = String(cwd || '').trim() || execWs
       // ★ 每派一个任务前先看"用户是不是已经按了终止"（2026-11-09）
@@ -2759,7 +2759,11 @@ async function runMode(params: {
           false,
           // 团队任务才设步数上限（无人值守，防工具循环烧钱）
           true,
-          { maxSteps: Number(process.env.AT_MAX_STEPS ?? 18) },
+          {
+            maxSteps: Number(process.env.AT_MAX_STEPS ?? 18),
+            // 每个工单独立会话：不背上一单的几十轮历史，只带本轮契约/交接
+            sessionTag: taskId ? `task-${taskId}` : undefined,
+          },
         )
         // ★ 代码必须写进工作区（2026-11-07 重建）
         //   ① 回复里出现代码块 → 判没交付（门槛式会留余地，实测一次能贴 800 行）
@@ -3112,7 +3116,11 @@ async function runMode(params: {
             runId,
             o.id,
             o.ok,
-            `${o.ok ? '✅' : '⛔'} ${o.title}｜产物 ${o.files.length} 个\n${o.text.slice(-1500)}`,
+            `${o.ok ? '✅' : '⛔'} ${o.title}｜产物 ${o.files.length} 个` +
+              `${o.files.length ? `：${o.files.join('、')}` : ''}` +
+              `${o.harvestSummary ? `\n改动：${o.harvestSummary}` : ''}` +
+              `${o.harvestConflicts?.length ? `\n冲突：${o.harvestConflicts.join('、')}` : ''}` +
+              `\n${o.text.slice(-1500)}`,
             tk ?? '',
           )
         } catch (e) {
@@ -4475,7 +4483,7 @@ function hashOf(input: string): number {
   return Math.abs(h) % 100000
 }
 
-function sessionFor(gid: string, member: string, scope: 'work' | 'chat' = 'work'): SessState {
+function sessionFor(gid: string, member: string, scope: 'work' | 'chat' = 'work', sessionTag = ''): SessState {
   // ★ 群聊与工作区必须用不同会话（2026-11-07）
   // 同一个 session 的话，群聊会继承工作区那一整段"派活/看板/产物"的历史，
   // 于是成员在群里也满口"请派活""等任务"。
@@ -4500,11 +4508,12 @@ function sessionFor(gid: string, member: string, scope: 'work' | 'chat' = 'work'
       return 'c0'
     }
   })()
-  const key = `${gid}::${member}::${scope}::${wsTag}::${conv}`
+  const tag = String(sessionTag ?? '').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 48)
+  const key = `${gid}::${member}::${scope}::${wsTag}::${conv}::${tag}`
   let st = SESSIONS.get(key)
   if (!st) {
     const ep = sessionEpoch(gid)
-    const base = `${gid}-${member}-${scope}-${wsTag}-${conv}`
+    const base = `${gid}-${member}-${scope}-${wsTag}-${conv}${tag ? `-${tag}` : ''}`
     st = { id: ep ? `${base}-${ep}` : base, turns: 0 }
     SESSIONS.set(key, st)
   }
@@ -6555,7 +6564,7 @@ async function callMember(
    * 本轮调用预算。maxSteps 计的是工具调用次数（一次 tool-call 算一步），
    * 只给无人值守的团队任务传；直聊/规划不设上限，保持 DSH 原生行为。
    */
-  opts?: { maxSteps?: number },
+  opts?: { maxSteps?: number; sessionTag?: string },
 ): Promise<{
   agent: string
   agentId: string
@@ -6599,7 +6608,7 @@ async function callMember(
   let inprocRawError = ''
 
   // 会话状态 + 轮换（同进程与回退通道共用同一份会话 id）
-  const sess = sessionFor(gid, member.name, team ? 'work' : 'chat')
+  const sess = sessionFor(gid, member.name, team ? 'work' : 'chat', opts?.sessionTag)
   // 身份卡：会话首轮给全文，之后每轮只带一行角色提醒
   // 群聊就像微信群：短句、口语、不要团队黑话（2026-11-07）
   const chatStyle = team
@@ -6615,7 +6624,8 @@ async function callMember(
   try {
     const convId = convSessionOf(gid) || 'c0'
     const seenKey = `${gid}|${convId}|${member.name}|${team ? 'w' : 'c'}`
-    if (!ENGINE_SEEN.has(seenKey)) {
+    // 独立工单会话不补灌团队聊天：它只该看到本轮契约/交接，不背几十轮历史。
+    if (!opts?.sessionTag && !ENGINE_SEEN.has(seenKey)) {
       ENGINE_SEEN.add(seenKey)
       const hist = readHistory(gid, 20)
       // 刚发的那条用户消息可能已经落库了：去掉最后一条，别在补灌里重复
