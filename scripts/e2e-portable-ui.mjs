@@ -91,10 +91,27 @@ await sleep(500)
 const teamOpen = await evalJs(`document.body.innerText.includes('任务') || document.body.innerText.includes('团队')`)
 if (!teamOpen) failures.push('点击「团队」后看板没有出现')
 
+const autoClicked = await click('自动')
+await sleep(500)
+let runPanelOpened = false
+if (autoClicked) {
+  const runClicked = await click('运行面板')
+  await sleep(500)
+  if (!runClicked) failures.push('找不到「运行面板」按钮')
+  else {
+    runPanelOpened = await evalJs(`!!document.querySelector('.run-panel')`)
+    if (!runPanelOpened) failures.push('点击「运行面板」后没有出现运行面板')
+    await click('✕')
+    await sleep(300)
+  }
+  await click('自动')
+  await sleep(300)
+}
+
 ws.close()
 if (failures.length) {
   console.error('便携 UI 冒烟失败：')
   for (const f of failures) console.error(' -', f)
   process.exit(1)
 }
-console.log('便携 Electron UI 冒烟通过：会话 ↔ 工作区 切换正常')
+console.log('便携 Electron UI 冒烟通过：会话 ↔ 工作区 切换正常，运行面板=' + (runPanelOpened ? '已打开' : '未触发'))
