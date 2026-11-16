@@ -178,6 +178,16 @@ if (nodeClicked) {
   }
 }
 
+// 任务图折叠 / 展开
+const foldClicked = await click('按成员折叠')
+if (foldClicked) {
+  await sleep(400)
+  const folded = await evalJs(`document.body.innerText.includes('展开大图')`)
+  if (!folded) failures.push('点击「按成员折叠」后没有汇总卡')
+  const expanded = await click('展开大图')
+  if (!expanded) failures.push('折叠后找不到「展开大图」')
+}
+
 ws.close()
 if (failures.length) {
   console.error('便携 UI 冒烟失败：')
