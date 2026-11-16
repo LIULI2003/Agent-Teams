@@ -1346,6 +1346,7 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
   const [zoom, setZoom] = useState(1);
   // 节点拖动：只改本地坐标，不写回任务图；重置按钮恢复自动布局
   const [moved, setMoved] = useState({});
+  const [moveHistory, setMoveHistory] = useState([]);
   const dragRef = useRef(null);
   const draggedRef = useRef(false);
   const scrollRef = useRef(null);
@@ -1564,8 +1565,27 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
           >
             {foldMembers ? "展开大图" : "按成员折叠"}
           </button>
+          {moveHistory.length ? (
+            <button
+              className="tg-chip"
+              onClick={() => {
+                setMoved(moveHistory[moveHistory.length - 1] || {});
+                setMoveHistory((h) => h.slice(0, -1));
+              }}
+              title="撤销上一次节点拖动"
+            >
+              撤销
+            </button>
+          ) : null}
           {Object.keys(moved).length ? (
-            <button className="tg-chip" onClick={() => setMoved({})} title="恢复自动布局">
+            <button
+              className="tg-chip"
+              onClick={() => {
+                setMoved({});
+                setMoveHistory([]);
+              }}
+              title="恢复自动布局"
+            >
               重置布局
             </button>
           ) : null}
@@ -1682,6 +1702,7 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
                       y: e.clientY,
                       ox: moved[g.key]?.x || 0,
                       oy: moved[g.key]?.y || 0,
+                      before: moved,
                     };
                     draggedRef.current = false;
                     e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -1695,6 +1716,10 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
                     setMoved((prev) => ({ ...prev, [d.key]: { x: d.ox + dx, y: d.oy + dy } }));
                   }}
                   onPointerUp={(e) => {
+                    const d = dragRef.current;
+                    if (draggedRef.current && d?.before) {
+                      setMoveHistory((h) => [...h, d.before].slice(-30));
+                    }
                     dragRef.current = null;
                     e.currentTarget.releasePointerCapture?.(e.pointerId);
                     setTimeout(() => { draggedRef.current = false; }, 0);
