@@ -20557,4 +20557,4 @@ body[data-ds-dark-theme] .plan-card-foot { border-top-color: #2d3b55; }
 .fp-isolated b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #2f6bff; font-weight: 700; }
 .fp-isolated em { flex: none; margin-left: auto; font-style: normal; color: #94a3b8; }
 @keyframes fpPulse { 50% { opacity: .35; } }
-body[data-ds-dark-theme] .fp-isolated { background: #1d2638; border-color: #2d3b55; color: #b7c3d6; }.live-truncated { flex: none; padding: 1px 7px; border-radius: 999px; background: #fff6e5; color: #9a5b00; font-size: 9.5px; white-space: nowrap; }
+body[data-ds-dark-theme] .fp-isolated { background: #1d2638; border-color: #2d3b55; color: #b7c3d6; }.live-truncated { flex: none; padding: 1px 7px; border-radius: 999px; background: #fff6e5; color: #9a5b00; font-size: 9.5px; white-space: nowrap; }.tree-pending { flex: none; padding: 0 4px; border-radius: 3px; background: #fff6e5; color: #9a5b00; font-size: 8.5px; }

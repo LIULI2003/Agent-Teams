@@ -4565,7 +4565,7 @@ function TreeRows({ path, depth, tree, open, toggle, onOpenFile, probs }) {
             <button
               className={"tree-item" + (e.dir ? " dir" : "")}
               style={{ paddingLeft: 8 + depth * 14 }}
-              onClick={() => (e.dir ? toggle(e.path) : onOpenFile(e))}
+              onClick={() => (e.dir ? toggle(e.path) : e.pending ? null : onOpenFile(e))}
               title={e.path}
             >
               {e.dir ? (
@@ -4603,7 +4603,7 @@ function TreeRows({ path, depth, tree, open, toggle, onOpenFile, probs }) {
               )}
               {/* 「写入中」角标已移除（2026-11-07 用户要求）：
                   目录/文件只反映磁盘真实状态，不显示推测中的条目 */}
-              {!e.dir && (e.pending ? null : <span className="tree-size">{Math.max(1, Math.round(e.size / 1024))}K</span>)}
+              {!e.dir && (e.pending ? <span className="tree-pending">隔离区</span> : <span className="tree-size">{Math.max(1, Math.round(e.size / 1024))}K</span>)}
             </button>
             {e.dir && isOpen ? (
               <TreeRows
@@ -5040,6 +5040,62 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
   };
 
   const rootPath = Object.keys(tree)[0] || "";
+
+  // 隔离区正在写的文件：按 task worktree → 主工作区相对路径映射成 pending 节点，
+  // 让用户看到“文件正在长出来”，但明确标成隔离区，不是真实落盘。
+  useEffect(() => {
+    const iw = isolatedWrite;
+    if (!iw?.path || !iw.root) return;
+    const base = rootPath || root || workDir;
+    if (!base) return;
+    const norm = (p) => String(p || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+    const rootN = norm(iw.root);
+    const pathN = norm(iw.path);
+    if (pathN !== rootN && !pathN.startsWith(rootN + "/")) return;
+    const rel = String(iw.path).slice(String(iw.root).length).replace(/^[\\/]+/, "");
+    if (!rel) return;
+    const parts = rel.split(/[\\/]+/).filter(Boolean);
+    if (!parts.length) return;
+    const join = (a, b) => a.replace(/[\\/]+$/, "") + "\\" + b;
+    const rootDir = base.replace(/[\\/]+$/, "");
+    setTree((prev) => {
+      const next = { ...prev };
+      if (!next[rootDir]) next[rootDir] = [];
+      let cur = rootDir;
+      for (let i = 0; i < parts.length - 1; i++) {
+        const abs = join(cur, parts[i]);
+        if (!next[cur].some((e) => e.path === abs)) {
+          next[cur] = [...next[cur], { name: parts[i], path: abs, dir: true, size: 0 }];
+        }
+        if (!next[abs]) next[abs] = [];
+        cur = abs;
+      }
+      const fileAbs = join(cur, parts[parts.length - 1]);
+      const existing = next[cur].find((e) => e.path === fileAbs);
+      if (existing) {
+        next[cur] = next[cur].map((e) =>
+          e.path === fileAbs ? { ...e, pending: true, pendingAt: Date.now(), size: iw.chars || 0 } : e,
+        );
+      } else {
+        next[cur] = [
+          ...next[cur],
+          { name: parts[parts.length - 1], path: fileAbs, dir: false, size: iw.chars || 0, pending: true, pendingAt: Date.now() },
+        ];
+      }
+      return next;
+    });
+    // 展开父目录，让 pending 文件可见
+    setOpen((prev) => {
+      const next = { ...prev };
+      let cur = rootDir;
+      for (let i = 0; i < parts.length - 1; i++) {
+        cur = join(cur, parts[i]);
+        next[cur] = true;
+      }
+      return next;
+    });
+  }, [isolatedWrite?.path, isolatedWrite?.root, rootPath, root, workDir]);
+
   const runCmd = async (cmd, label) => {
     setRunning(label);
     const t0 = Date.now();

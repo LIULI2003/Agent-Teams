@@ -6922,6 +6922,8 @@ async function callMember(
           const treePath = absPath.replace(/\//g, '\\')
           r.liveWrite = {
             path: treePath,
+            // task worktree 根：UI 用它把路径映射回主工作区的显示路径
+            root: workspace,
             content,
             chars: ev.content.length,
             truncated: ev.content.length > MAX_LIVE,
@@ -7685,6 +7687,7 @@ const handlers: Record<string, Handler> = {
         }
         return {
           path: p,
+          root: String((r.liveWrite as Record<string, unknown>).root ?? ''),
           chars: Number((r.liveWrite as Record<string, unknown>).chars ?? 0) || 0,
           tool: String((r.liveWrite as Record<string, unknown>).tool ?? ''),
           truncated: Boolean((r.liveWrite as Record<string, unknown>).truncated),
