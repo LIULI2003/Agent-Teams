@@ -103,6 +103,16 @@ export interface HarvestResult {
   warnings: string[]
   /** 给用户看的总结 */
   summary: string
+  /** 每个改动文件的证据：状态、行数、受限 diff */
+  changes: HarvestChange[]
+}
+
+export interface HarvestChange {
+  file: string
+  status: 'added' | 'modified' | 'removed' | 'conflict'
+  added: number
+  removed: number
+  diff: string
 }
 
 /** 主目录文件的基线快照：相对路径 → 内容指纹 */
@@ -335,7 +345,52 @@ export function copyWorkspace(src: string, dst: string): string[] {
  * 冲突判定：主目录在任务期间也变了的文件 —— 保留主目录版本，
  * 影子版本另存为 `.conflict-<成员>`，报告里点名。
  */
-export function harvestShadow(
+export /** 生成一个受限的 per-file diff；二进制/读不了就返回空 diff，不阻塞 harvest。 */
+function buildChange(
+  rel: string,
+  oldAbs: string,
+  newAbs: string,
+  status: HarvestChange['status'],
+): HarvestChange {
+  const CAP = 20 * 1024
+  const read = (p: string): string | null => {
+    try {
+      if (!existsSync(p)) return null
+      const st = statSync(p)
+      if (!st.isFile() || st.size > 2 * 1024 * 1024) return null
+      const s = readFileSync(p, 'utf8')
+      return s.includes('\u0000') ? null : s
+    } catch {
+      return null
+    }
+  }
+  const oldText = read(oldAbs)
+  const newText = read(newAbs)
+  let diff = ''
+  if (status === 'added') {
+    diff = `--- /dev/null\n+++ b/${rel}\n` + (newText ?? '').split('\n').map((l) => `+${l}`).join('\n')
+  } else if (status === 'removed') {
+    diff = `--- a/${rel}\n+++ /dev/null\n` + (oldText ?? '').split('\n').map((l) => `-${l}`).join('\n')
+  } else if (oldText !== null && newText !== null) {
+    try {
+      diff = execFileSync('git', ['diff', '--no-index', '--unified=3', '--', oldAbs, newAbs], {
+        encoding: 'utf8',
+        stdio: 'pipe',
+        timeout: 5000,
+        maxBuffer: 2 * 1024 * 1024,
+      })
+    } catch (e) {
+      const out = (e as { stdout?: string | Buffer }).stdout
+      diff = typeof out === 'string' ? out : out ? out.toString('utf8') : ''
+    }
+  }
+  if (diff.length > CAP) diff = `${diff.slice(0, CAP)}\n…（diff 已截断）\n`
+  const added = diff.split('\n').filter((l) => l.startsWith('+') && !l.startsWith('+++')).length
+  const removed = diff.split('\n').filter((l) => l.startsWith('-') && !l.startsWith('---')).length
+  return { file: rel, status, added, removed, diff }
+}
+
+function harvestShadow(
   workspace: string,
   workdir: string,
   baseline: Baseline,
@@ -349,6 +404,7 @@ export function harvestShadow(
   const added: string[] = []
   const removed: string[] = []
   const conflicts: Array<{ file: string; keptIn: string }> = []
+  const changes: HarvestChange[] = []
 
   // 影子目录现在有什么
   const nowFiles = new Set(listFiles(workdir))
@@ -373,6 +429,7 @@ export function harvestShadow(
       try {
         writeFileSync(alt, readFileSync(srcAbs))
         conflicts.push({ file: rel, keptIn: relative(ws, alt).split(sep).join('/') })
+        changes.push(buildChange(rel, dstAbs, srcAbs, 'conflict'))
       } catch (e) {
         warnings.push(`冲突文件 ${rel} 另存失败：${String((e as Error)?.message ?? e).slice(0, 100)}`)
       }
@@ -380,6 +437,7 @@ export function harvestShadow(
     }
 
     try {
+      changes.push(buildChange(rel, dstAbs, srcAbs, mainMissing ? 'added' : 'modified'))
       mkdirSync(dirname(dstAbs), { recursive: true })
       writeFileSync(dstAbs, readFileSync(srcAbs))
       if (mainMissing) added.push(rel)
@@ -401,6 +459,7 @@ export function harvestShadow(
       continue
     }
     try {
+      changes.push(buildChange(rel, dstAbs, '', 'removed'))
       rmSync(dstAbs, { force: true })
       removed.push(rel)
     } catch (e) {
@@ -417,6 +476,7 @@ export function harvestShadow(
     conflicts,
     warnings,
     summary: buildSummary({ merged, added, removed, conflicts, warnings, mode }),
+    changes,
   }
 }
 

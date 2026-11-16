@@ -2765,6 +2765,7 @@ async function runMode(params: {
                   conflicts: (h.conflicts || []).map((c) => c.file),
                   merged: h.merged || [],
                   added: h.added || [],
+                  changes: h.changes || [],
                 }
               },
               discard: () => safeCleanup(),
@@ -3182,6 +3183,7 @@ async function runMode(params: {
             workspaceHash: '',
             verifyReport: [o.verifyCmd, o.verifyOutput].filter(Boolean).join('\n').slice(-4000),
             output: `owner=${o.owner} files=${o.files.join('、')}\n${o.harvestSummary || ''}\n${o.text.slice(-1200)}`,
+            changes: o.changes || [],
           })
         }
       } catch {

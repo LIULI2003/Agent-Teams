@@ -32,6 +32,14 @@ export interface GraphTask {
   phase?: 'dev' | 'test'
 }
 
+export interface TaskFileChange {
+  file: string
+  status: 'added' | 'modified' | 'removed' | 'conflict'
+  added: number
+  removed: number
+  diff: string
+}
+
 export interface TaskOutcome {
   id: string
   title: string
@@ -91,6 +99,8 @@ export interface TaskOutcome {
   harvestSummary?: string
   /** 收割时发现的冲突文件（主目录版本被保留，影子另存） */
   harvestConflicts?: string[]
+  /** 每个改动文件的状态/行数/受限 diff（任务证据面板用） */
+  changes?: TaskFileChange[]
 }
 
 export interface OrchestratorDeps {
@@ -122,7 +132,13 @@ export interface OrchestratorDeps {
     /** 任务实际干活的目录 */
     dir: string
     /** 收割：产出合回主目录，返回给人看的总结 */
-    harvest: (member: string) => { summary: string; conflicts: string[]; merged: string[]; added: string[] }
+    harvest: (member: string) => {
+      summary: string
+      conflicts: string[]
+      merged: string[]
+      added: string[]
+      changes?: TaskFileChange[]
+    }
     /** 放弃：不收割，直接清理 */
     discard: () => void
   } | undefined
@@ -476,7 +492,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
     let iso: ReturnType<NonNullable<OrchestratorDeps['isolate']>> = undefined
     let isoBroken = false
     // 最近一次收割的结果（进 TaskOutcome，让用户看到"合并了什么"）
-    let lastHarvest: { summary: string; conflicts: string[] } | null = null
+    let lastHarvest: { summary: string; conflicts: string[]; changes?: TaskFileChange[] } | null = null
 
     while (attempt < 2) {
       attempt += 1
@@ -570,7 +586,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       if (iso && needsModelCall) {
         try {
           const h = iso.harvest(t.owner)
-          lastHarvest = { summary: h.summary, conflicts: h.conflicts }
+          lastHarvest = { summary: h.summary, conflicts: h.conflicts, changes: h.changes }
           if (h.conflicts.length) {
             log(`[orchestrator] ${t.id} 收割有冲突（保留主目录版本）：${h.conflicts.join('、')}`)
           }
@@ -678,6 +694,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
         // 收割结果（隔离模式下有值）：让用户看到"合了哪些文件、有没有冲突"
         harvestSummary: lastHarvest?.summary ?? '',
         harvestConflicts: lastHarvest?.conflicts ?? [],
+        changes: lastHarvest?.changes ?? [],
       }
       // ★ 阶段测试任务：读结论标记，判断有没有打回
       if (t.phase === 'test') {

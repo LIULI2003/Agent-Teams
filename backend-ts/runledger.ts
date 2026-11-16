@@ -70,6 +70,7 @@ export interface RunCheckpoint {
   workspaceHash?: string
   verifyReport?: string
   output?: string
+  changes?: unknown
   updatedAt?: string
 }
 
@@ -106,6 +107,7 @@ CREATE TABLE IF NOT EXISTS run_checkpoints (
   workspace_hash TEXT NOT NULL DEFAULT '',
   verify_report TEXT NOT NULL DEFAULT '',
   output TEXT NOT NULL DEFAULT '',
+  changes TEXT NOT NULL DEFAULT '[]',
   updated_at TEXT NOT NULL,
   PRIMARY KEY (run_id, phase, task_id, attempt)
 );
@@ -124,6 +126,16 @@ function nowIso(): string {
 export function ensureLedgerTables(db: LedgerDb): void {
   try {
     db.exec(TABLE_SQL)
+    try {
+      const cols = new Set(
+        (db.prepare('PRAGMA table_info(run_checkpoints)').all() as Array<{ name?: string }>).map(
+          (r) => String(r.name ?? ''),
+        ),
+      )
+      if (!cols.has('changes')) db.exec("ALTER TABLE run_checkpoints ADD COLUMN changes TEXT NOT NULL DEFAULT '[]'")
+    } catch {
+      /* 老库/表被锁：读的时候按空处理 */
+    }
   } catch (e) {
     console.warn('[ledger] 建表失败：', String(e))
   }
@@ -139,13 +151,14 @@ export function saveCheckpoint(db: LedgerDb, c: RunCheckpoint): void {
     ensureLedgerTables(db)
     db.prepare(
       `INSERT INTO run_checkpoints
-       (run_id,phase,task_id,attempt,status,workspace_hash,verify_report,output,updated_at)
-       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
+       (run_id,phase,task_id,attempt,status,workspace_hash,verify_report,output,changes,updated_at)
+       VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
        ON CONFLICT(run_id,phase,task_id,attempt) DO UPDATE SET
          status=excluded.status,
          workspace_hash=excluded.workspace_hash,
          verify_report=excluded.verify_report,
          output=excluded.output,
+         changes=excluded.changes,
          updated_at=excluded.updated_at`,
     ).run(
       c.runId,
@@ -156,6 +169,7 @@ export function saveCheckpoint(db: LedgerDb, c: RunCheckpoint): void {
       String(c.workspaceHash ?? '').slice(0, 200),
       String(c.verifyReport ?? '').slice(0, 8000),
       String(c.output ?? '').slice(0, 4000),
+      JSON.stringify(c.changes ?? []).slice(0, 30000),
       c.updatedAt ?? nowIso(),
     )
   } catch (e) {
@@ -205,7 +219,7 @@ export function listCheckpoints(db: LedgerDb, runId: string): RunCheckpoint[] {
     ensureLedgerTables(db)
     const rows = db
       .prepare(
-        'SELECT run_id,phase,task_id,attempt,status,workspace_hash,verify_report,output,updated_at FROM run_checkpoints WHERE run_id=?1 ORDER BY updated_at ASC',
+        'SELECT run_id,phase,task_id,attempt,status,workspace_hash,verify_report,output,changes,updated_at FROM run_checkpoints WHERE run_id=?1 ORDER BY updated_at ASC',
       )
       .all(runId) as Array<Record<string, unknown>>
     return rows.map((r) => ({
@@ -217,6 +231,13 @@ export function listCheckpoints(db: LedgerDb, runId: string): RunCheckpoint[] {
       workspaceHash: String(r.workspace_hash ?? ''),
       verifyReport: String(r.verify_report ?? ''),
       output: String(r.output ?? ''),
+      changes: (() => {
+        try {
+          return JSON.parse(String(r.changes ?? '[]'))
+        } catch {
+          return []
+        }
+      })(),
       updatedAt: String(r.updated_at ?? ''),
     }))
   } catch {
