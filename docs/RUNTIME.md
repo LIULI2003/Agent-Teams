@@ -59,7 +59,8 @@ execute → verify → merge → done|interrupted|paused
 - TaskGraph：拖动、撤销、布局持久化、连线、应用为依赖、环检测、按成员/阶段折叠。
 - 任务证据：任务图、工单弹窗、运行面板三处可看 checkpoints/diff/verify/时间线。
 - 运行面板：暂停/继续/重试/验证/合并/风险放行/导出报告。
-- 便携 UI 冒烟：`node scripts/e2e-portable-ui.mjs --cdp=9222`。
+- 任务图节点 → 工单证据；连线 → 应用依赖；拖动 → 撤销；按成员/按阶段折叠。
+- 便携 UI 冒烟：`node scripts/e2e-portable-ui.mjs --cdp=9222`（先运行 `node scripts/sync-portable-ui.mjs`）。
 
 ## 自检
 
