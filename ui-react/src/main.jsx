@@ -164,8 +164,9 @@ function PromptHost() {
   );
 }
 
-function ApprovalInbox({ items, onClose, onViewPlan, onViewMerge, onContinue, onDecide }) {
+function ApprovalInbox({ items, history, onClose, onViewPlan, onViewMerge, onContinue, onDecide }) {
   const label = { plan: "计划", merge: "合并", blocked: "阻塞", destructive: "高危操作" };
+  const statusLabel = { approved: "已批准", rejected: "已拒绝", expired: "已过期", pending: "待确认" };
   return (
     <div className="dlg-mask on approval-mask" onClick={onClose}>
       <div className="dlg approval-dlg" role="dialog" aria-label="待确认" onClick={(e) => e.stopPropagation()}>
@@ -202,6 +203,21 @@ function ApprovalInbox({ items, onClose, onViewPlan, onViewMerge, onContinue, on
             ))}
           </div>
         )}
+        {history?.length ? (
+          <details className="approval-history">
+            <summary>审批历史（{history.length}）</summary>
+            <div className="approval-history-list">
+              {history.slice(0, 30).map((a) => (
+                <div key={a.id} className="approval-history-row">
+                  <span className="approval-kind">{label[a.kind] || a.kind}</span>
+                  <span className="approval-title">{a.title}</span>
+                  <span className={"approval-h-status s-" + a.status}>{statusLabel[a.status] || a.status}</span>
+                  <span className="approval-h-time">{String(a.decidedAt || a.createdAt || "").slice(0, 16).replace("T", " ")}</span>
+                </div>
+              ))}
+            </div>
+          </details>
+        ) : null}
       </div>
     </div>
   );
@@ -8304,6 +8320,7 @@ function App() {
   });
   const [wsMenu, setWsMenu] = useState(null); // 当前打开「⋯」菜单的工作区 id
   const [approvalOpen, setApprovalOpen] = useState(false);
+  const [approvalHistory, setApprovalHistory] = useState([]);
   const wsSeq = useRef(1);
   const [openWs, setOpenWs] = useState(null); // 当前展开的工作区卡片 id
   const [wsShowAll, setWsShowAll] = useState(() => new Set()); // 这些工作区展开"其余会话"
@@ -9156,6 +9173,7 @@ function App() {
       {approvalOpen ? (
         <ApprovalInbox
           items={thread?.approvals || []}
+          history={approvalHistory}
           onClose={() => setApprovalOpen(false)}
           onViewPlan={() => setApprovalOpen(false)}
           onViewMerge={() => {
@@ -10343,7 +10361,14 @@ function App() {
                 }
                 approvalBtn={
                   thread?.approvals?.length ? (
-                    <button className="approval-chip" onClick={() => setApprovalOpen(true)}>
+                    <button
+                      className="approval-chip"
+                      onClick={async () => {
+                        setApprovalOpen(true);
+                        const r = await ask("approvals");
+                        setApprovalHistory(r?.data?.history || []);
+                      }}
+                    >
                       待确认 {thread.approvals.length}
                     </button>
                   ) : null
