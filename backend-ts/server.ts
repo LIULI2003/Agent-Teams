@@ -2417,6 +2417,12 @@ async function runMode(params: {
         payload: pending.planJson,
         requestedBy: host.name,
       })
+      // 计划生成后自动做一次风险审查；可用 AT_PLAN_AUTO_REVIEW=0 关闭
+      if (process.env.AT_PLAN_AUTO_REVIEW !== '0') {
+        void Promise.resolve()
+          .then(() => handlers.reviewPlan({ groupId: gid }))
+          .catch((e) => runTrace(`plan-auto-review fail ${String((e as Error)?.message ?? e).slice(0, 120)}`))
+      }
       const summary = formatPlanSummary(pending)
       insertMessage(gid, 2, host.id, host.name, summary)
       runTrace(`plan-pending ${gid} ${pending.planId} tasks=${pending.tasks.length}`)
