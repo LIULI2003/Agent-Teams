@@ -89,6 +89,33 @@ export interface TurnResult {
   elapsedMs: number
 }
 
+function installRiskyToolGuard(ctx: any): void {
+  if (process.env.AT_TOOL_GUARD !== '1') return
+  try {
+    const tools = ctx.get('tools')
+    if (!tools?.guard) return
+    const RISKY =
+      /(rm\s+-rf|Remove-Item[^\n]*-Recurse|git\s+reset\s+--hard|Format-Volume|DROP\s+TABLE|shutdown|Stop-Computer|del\s+\/f)/i
+    tools.guard((exec: { name?: string; arguments?: unknown }) => {
+      const name = String(exec?.name ?? '')
+      if (!/bash|shell|pwsh|powershell|run|exec/i.test(name)) return undefined
+      let raw = ''
+      try {
+        raw = JSON.stringify(exec?.arguments ?? {})
+      } catch {
+        raw = String(exec?.arguments ?? '')
+      }
+      if (RISKY.test(raw)) {
+        return 'AgentTeams tool guard: 高危命令已在工具执行前拦截（AT_TOOL_GUARD=1）'
+      }
+      return undefined
+    })
+    console.log('[inproc] risky tool guard enabled')
+  } catch (e) {
+    console.warn(`[inproc] tool guard 安装失败：${String((e as Error)?.message ?? e).slice(0, 160)}`)
+  }
+}
+
 interface Booted {
   signature: string
   ctx: any
@@ -706,6 +733,7 @@ export async function ensureBooted(configs: AgentConfig[], maxTokens = 16384, wo
     })
     const providerOf = new Map(configs.map((c) => [c.agentId, { provider: `p_${c.agentId}`, model: c.model }]))
     console.log(`[inproc] engine ready in ${Date.now() - started}ms (${configs.length} providers)`)
+    installRiskyToolGuard(ctx)
     return {
       signature: sig,
       ctx,
