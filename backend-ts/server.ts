@@ -7021,7 +7021,7 @@ async function callMember(
           // 存进 runtime.liveWrite，前端代码区会实时刷新（不用等文件落盘）
           // 上限保护：正文每次快照都要全量序列化，太大的文件只推前面一段，
           // 避免 90ms 一次的推送把 IPC 打爆。
-          const MAX_LIVE = Math.max(64 * 1024, Number(process.env.AT_LIVE_WRITE_CHARS ?? 400 * 1024) || 400 * 1024)
+          const MAX_LIVE = Math.max(64 * 1024, Number(process.env.AT_LIVE_WRITE_CHARS ?? 1024 * 1024) || 1024 * 1024)
           const content = ev.content.length > MAX_LIVE ? ev.content.slice(0, MAX_LIVE) : ev.content
           // 模型给的常是相对路径：统一成绝对路径，
           // 前端树节点的 path 也是绝对路径，两边才对得上
