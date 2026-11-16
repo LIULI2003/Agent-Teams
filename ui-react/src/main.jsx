@@ -1268,6 +1268,7 @@ const TG_TOP = 34;
 
 function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters }) {
   const [scope, setScope] = useState("all");
+  const [foldMembers, setFoldMembers] = useState(false);
   const [zoom, setZoom] = useState(1);
   const scrollRef = useRef(null);
   // 协作链 + 固定成员筛选（两者已在 FlowBoard 互斥）
@@ -1295,6 +1296,31 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
     }
     return scopedBase;
   }, [scopedBase, scope]);
+  // 按成员折叠：每个成员收成一张汇总卡，点开恢复大图
+  const viewGroups = useMemo(() => {
+    if (!foldMembers) return groups;
+    const byOwner = new Map();
+    for (const g of groups) {
+      const owner = g.owner || "待指派";
+      if (!byOwner.has(owner)) byOwner.set(owner, []);
+      byOwner.get(owner).push(g);
+    }
+    return [...byOwner.entries()].map(([owner, list]) => {
+      const counts = { run: 0, wait: 0, done: 0, bad: 0 };
+      for (const g of list) {
+        const cls = ticketState(g.rep).cls;
+        counts[cls] = (counts[cls] || 0) + 1;
+      }
+      return {
+        key: `fold:${owner}`,
+        owner,
+        title: `${list.length} 个任务`,
+        rep: { no: 0, status: "open", deliverable: [] },
+        upstreams: [],
+        fold: { total: list.length, ...counts },
+      };
+    });
+  }, [groups, foldMembers]);
   const hiddenByScope = scopedBase.length - groups.length;
   const countOf = (k) =>
     k === "all"
@@ -1305,7 +1331,7 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
   const clampZoom = (z) => Math.min(1.4, Math.max(0.55, Math.round(z * 100) / 100));
   // 依赖层级：上游层 + 1（环用 guard 兜底）
   const levels = useMemo(() => {
-    const byKey = new Map(groups.map((g) => [g.key, g]));
+    const byKey = new Map(viewGroups.map((g) => [g.key, g]));
     const depth = new Map();
     const depthOf = (g, guard = 0) => {
       if (depth.has(g.key)) return depth.get(g.key);
@@ -1317,15 +1343,15 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
       depth.set(g.key, d);
       return d;
     };
-    groups.forEach((g) => depthOf(g));
+    viewGroups.forEach((g) => depthOf(g));
     const map = new Map();
-    groups.forEach((g) => {
+    viewGroups.forEach((g) => {
       const d = depth.get(g.key) || 0;
       if (!map.has(d)) map.set(d, []);
       map.get(d).push(g);
     });
     return [...map.keys()].sort((a, b) => a - b).map((d) => ({ depth: d, items: map.get(d) }));
-  }, [groups]);
+  }, [viewGroups]);
 
   // 每个任务的坐标 + 每条依赖的连线（纯几何，量都不量）
   const layout = useMemo(() => {
@@ -1343,7 +1369,7 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
       });
     }
     const edges = [];
-    for (const g of groups) {
+    for (const g of viewGroups) {
       const to = pos.get(g.key);
       if (!to) continue;
       for (const u of g.upstreams || []) {
@@ -1365,7 +1391,7 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
     const w = cols * TG_COL_W + Math.max(0, cols - 1) * TG_GAP_X;
     const h = TG_TOP + rows * TG_CARD_H + Math.max(0, rows - 1) * TG_GAP_Y + 8;
     return { pos, edges, w, h };
-  }, [groups, levels]);
+  }, [viewGroups, levels]);
 
   const fit = useCallback(() => {
     const el = scrollRef.current;
@@ -1418,6 +1444,13 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
               </button>
             ))}
           </div>
+          <button
+            className={"tg-chip tg-fold" + (foldMembers ? " on" : "")}
+            onClick={() => setFoldMembers((v) => !v)}
+            title="把同一成员的任务收成一张卡；点汇总卡展开"
+          >
+            {foldMembers ? "展开大图" : "按成员折叠"}
+          </button>
           {hiddenByScope > 0 ? (
             <button className="tg-hidden" onClick={() => setScope("all")}>
               已隐藏 {hiddenByScope} 个已完成 · 显示全部
@@ -1488,9 +1521,33 @@ function TaskGraph({ groups: allGroups, onOpen, pair, focusName, onClearFilters 
                 {l.depth === 0 ? <span>可并行</span> : null}
               </div>
             ))}
-            {groups.map((g) => {
+            {viewGroups.map((g) => {
               const p = layout.pos.get(g.key);
               if (!p) return null;
+              if (g.fold) {
+                return (
+                  <button
+                    className="tg-node fold"
+                    key={g.key}
+                    style={{ left: p.x, top: p.y, width: TG_COL_W, height: TG_CARD_H }}
+                    onClick={() => setFoldMembers(false)}
+                    title={`${g.owner} 的任务已折叠，点击展开`}
+                  >
+                    <span className="tg-node-top">
+                      <Avatar name={g.owner || "?"} />
+                      <b>{g.owner || "待指派"}</b>
+                      <span className="tg-no">{g.fold.total} 个</span>
+                    </span>
+                    <span className="tg-node-title">{g.title} · 点击展开</span>
+                    <span className="tg-node-foot">
+                      {g.fold.run ? <span>进行中 {g.fold.run}</span> : null}
+                      {g.fold.done ? <span>待验收 {g.fold.done}</span> : null}
+                      {g.fold.wait ? <span>待接取 {g.fold.wait}</span> : null}
+                      {g.fold.bad ? <span>受阻 {g.fold.bad}</span> : null}
+                    </span>
+                  </button>
+                );
+              }
               const st = ticketState(g.rep);
               const ups = g.upstreams || [];
               const files = Array.isArray(g.rep.deliverable) ? g.rep.deliverable.length : 0;
