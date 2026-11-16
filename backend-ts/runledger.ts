@@ -433,6 +433,57 @@ export interface RunEvent {
   createdAt: string
 }
 
+/**
+ * 用 task 检查点校正账本：检查点已 done、但 work_run_items 还是未完成
+ * （典型：任务跑完、markTask 前进程崩了）→ 补成 done，避免重复执行。
+ * @returns 修正的任务数
+ */
+export function reconcileRunCheckpoints(db: LedgerDb, runId: string): number {
+  if (!db || !runId) return 0
+  try {
+    ensureLedgerTables(db)
+    const rows = db
+      .prepare(
+        "SELECT task_id,status,output FROM run_checkpoints WHERE run_id=?1 AND phase='execute' AND task_id<>'' AND status='done'",
+      )
+      .all(runId) as Array<Record<string, unknown>>
+    let fixed = 0
+    for (const r of rows) {
+      const taskId = String(r.task_id ?? '')
+      if (!taskId) continue
+      const res = db
+        .prepare('UPDATE work_run_items SET done=1, output=CASE WHEN output=\'\' THEN ?1 ELSE output END WHERE run_id=?2 AND task_id=?3 AND done=0')
+        .run(`[检查点恢复] ${String(r.output ?? '').slice(0, 1500)}`, runId, taskId)
+      fixed += Number(res.changes ?? 0)
+    }
+    return fixed
+  } catch {
+    return 0
+  }
+}
+
+/** 启动时对所有未完成 run 做一次检查点校正。 */
+export function recoverRunCheckpoints(db: LedgerDb): { runs: number; tasks: number } {
+  if (!db) return { runs: 0, tasks: 0 }
+  let runs = 0
+  let tasks = 0
+  try {
+    ensureLedgerTables(db)
+    const rows = db
+      .prepare("SELECT id FROM work_runs WHERE status IN ('running','interrupted')")
+      .all() as Array<{ id?: string }>
+    for (const r of rows) {
+      const id = String(r.id ?? '')
+      if (!id) continue
+      runs += 1
+      tasks += reconcileRunCheckpoints(db, id)
+    }
+  } catch {
+    /* ignore */
+  }
+  return { runs, tasks }
+}
+
 /** 读一轮事件流。 */
 export function listRunEvents(db: LedgerDb, runId: string, limit = 500): RunEvent[] {
   if (!db || !runId) return []

@@ -88,6 +88,8 @@ import {
   setRunPhase,
   appendRunEvent,
   listRunEvents,
+  reconcileRunCheckpoints,
+  recoverRunCheckpoints,
   getIdempotent,
   putIdempotent,
   runIdempotencyKey,
@@ -214,6 +216,9 @@ try {
     ensurePendingPlanTable(db as never)
     ensureBoardTables(db as never)
     ensureApprovalTable(db as never)
+    ensureLedgerTables(db as never)
+    const rec = recoverRunCheckpoints(db as never)
+    if (rec.tasks) console.log(`[ledger] 检查点恢复：${rec.runs} 轮 / 修正 ${rec.tasks} 个任务`)
   }
 } catch {
   /* 老库/表被锁：按需建表即可 */
@@ -1693,7 +1698,15 @@ function resumeFromLedger(
   request: string
 } | null {
   if (!db) return null
-  const st = findUnfinishedRun(db as never, gid)
+  let st = findUnfinishedRun(db as never, gid)
+  if (st) {
+    // 先让检查点校正账本：任务 checkpoint done 但 markTask 没落库时，不要再跑一遍
+    const fixed = reconcileRunCheckpoints(db as never, st.runId)
+    if (fixed) {
+      runTrace(`checkpoint-reconcile ${st.runId} fixed=${fixed}`)
+      st = findUnfinishedRun(db as never, gid)
+    }
+  }
   if (!st || !st.tasks.length) return null
   const pending = st.tasks.filter((t) => !t.done)
   if (!pending.length) return null
