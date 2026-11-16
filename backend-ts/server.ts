@@ -8568,10 +8568,11 @@ const handlers: Record<string, Handler> = {
     lines.push(`- 会话: ${gid}`)
     lines.push(`- 状态: ${st.status} / ${st.phase}`)
     lines.push(`- 请求: ${st.request}`, '')
-    lines.push('## 任务', '', '| id | 负责人 | 任务 | 状态 | 产物 |', '|---|---|---|---|---|')
+    lines.push('## 任务', '', '| id | 负责人 | 任务 | 状态 | 产物 | 输出 |', '|---|---|---|---|---|---|')
     for (const t of st.tasks) {
+      const out = String((t as { output?: string }).output ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ').slice(0, 120)
       lines.push(
-        `| ${t.id} | ${t.who} | ${String(t.task).replace(/\|/g, '\\|')} | ${t.done ? '完成' : '待执行'} | ${(t.deliverable || []).join('、')} |`,
+        `| ${t.id} | ${t.who} | ${String(t.task).replace(/\|/g, '\\|')} | ${t.done ? '完成' : '待执行'} | ${(t.deliverable || []).join('、')} | ${out} |`,
       )
     }
     lines.push('', '## 检查点', '')
