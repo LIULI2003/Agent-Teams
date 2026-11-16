@@ -99,16 +99,27 @@ function installRiskyToolGuard(ctx: any): void {
     tools.guard((exec: { name?: string; arguments?: unknown }) => {
       const name = String(exec?.name ?? '')
       if (!/bash|shell|pwsh|powershell|run|exec/i.test(name)) return undefined
-      let raw = ''
-      try {
-        raw = JSON.stringify(exec?.arguments ?? {})
-      } catch {
-        raw = String(exec?.arguments ?? '')
+      const strings: string[] = []
+      const collect = (v: unknown, depth = 0): void => {
+        if (depth > 4 || v === null || v === undefined) return
+        if (typeof v === 'string') {
+          strings.push(v)
+          return
+        }
+        if (Array.isArray(v)) {
+          for (const x of v) collect(x, depth + 1)
+          return
+        }
+        if (typeof v === 'object') {
+          for (const x of Object.values(v as Record<string, unknown>)) collect(x, depth + 1)
+        }
       }
-      if (RISKY.test(raw)) {
-        return 'AgentTeams tool guard: 高危命令已在工具执行前拦截（AT_TOOL_GUARD=1）'
-      }
-      return undefined
+      collect(exec?.arguments)
+      const risky = strings.find((s) => RISKY.test(s))
+      if (!risky) return undefined
+      // echo / Write-Output / printf 只是打印敏感文本，不是执行破坏命令
+      if (/^\s*(echo|write-output|printf)\b[^;|&]*$/i.test(risky)) return undefined
+      return 'AgentTeams tool guard: 高危命令已在工具执行前拦截（AT_TOOL_GUARD=1）'
     })
     console.log('[inproc] risky tool guard enabled')
   } catch (e) {
