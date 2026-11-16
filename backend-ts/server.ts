@@ -2421,7 +2421,30 @@ async function runMode(params: {
       if (process.env.AT_PLAN_AUTO_REVIEW !== '0') {
         void Promise.resolve()
           .then(() => handlers.reviewPlan({ groupId: gid }))
-          .catch((e) => runTrace(`plan-auto-review fail ${String((e as Error)?.message ?? e).slice(0, 120)}`))
+          .then((r) => {
+            const rr = r as { ok?: boolean; review?: unknown }
+            if (!rr?.review || rr.ok === false) {
+              updateApprovalReview(
+                db as never,
+                gid,
+                pending.planId,
+                JSON.stringify({ safe: false, risks: ['自动风险审查失败或没有返回有效结论，按不安全处理'] }),
+              )
+            }
+          })
+          .catch((e) => {
+            try {
+              updateApprovalReview(
+                db as never,
+                gid,
+                pending.planId,
+                JSON.stringify({ safe: false, risks: [`自动风险审查失败：${String((e as Error)?.message ?? e).slice(0, 200)}`] }),
+              )
+            } catch {
+              /* ignore */
+            }
+            runTrace(`plan-auto-review fail ${String((e as Error)?.message ?? e).slice(0, 120)}`)
+          })
       }
       const summary = formatPlanSummary(pending)
       insertMessage(gid, 2, host.id, host.name, summary)
