@@ -73,7 +73,7 @@ node scripts/check-backend-imports.mjs
 ## 已知缺口
 
 - DSH plan mode 策略可通过 `planProbe` 启动并产出规划文本；`exit_plan_mode` 仍缺 `userQuestions` 审批通道，未接入正式规划流程。
-- `readOnly` 调用已在 inproc 工具层强制（write/edit/shell/exec 等直接拒绝），但尚未做独立 E2E。
+- `readOnly` 调用已在 inproc 工具层强制（write/edit/shell/exec 等直接拒绝）；E2E：只读轮要求写文件，模型回复“现在这轮是只读模式，写不了文件”，target 不存在。
 - 工具级是规则拦截，还不是工具级模型审查。
 - merge 执行中 kill 已有 `AT_MERGE_DELAY_MS` 注入验证。
 - 运行面板未覆盖真实 busy 的暂停/停止点击。
