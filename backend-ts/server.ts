@@ -117,6 +117,7 @@ import {
   isPlanApprovalText,
   formatPlanSummary,
 } from './planapproval.ts'
+import { writePlanArtifacts } from './artifacts.ts'
 import {
   ensureApprovalTable,
   createApproval,
@@ -2412,6 +2413,15 @@ async function runMode(params: {
   }
 
   const tasksRaw = Array.isArray(plan.tasks) ? (plan.tasks as Array<Record<string, unknown>>) : []
+  // 批准后的计划落成 PRD/ARCH/API/TASKS/PROGRESS，后续 fresh context 有稳定输入
+  if (params.approvedPlan) {
+    try {
+      const a = writePlanArtifacts(workspace, runId, plan as never)
+      runTrace(`artifacts ${a.files.length} files -> ${a.dir}`)
+    } catch (e) {
+      runTrace(`artifacts fail ${String((e as Error)?.message ?? e).slice(0, 120)}`)
+    }
+  }
   // 负责人自己也能领活（文档、总体设计常常就是它自己的模块）
   //
   // ★ `to` 可以是"成员名"，也可以是"角色标签"（后端 / 前端 / 测试…）（2026-11-09）
