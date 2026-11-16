@@ -7734,6 +7734,13 @@ const handlers: Record<string, Handler> = {
         approvedPlan = JSON.parse(pendingPlan.planJson) as Record<string, unknown>
         runText = pendingPlan.request || text
         clearPendingPlan(db as never, gid)
+        // 计划里的目标/验收直接变成团队 goal：自动模式收尾时会拿它判定
+        goalSet(gid, {
+          objective: pendingPlan.goal || runText,
+          acceptance: pendingPlan.acceptance.join('\n'),
+          status: 'open',
+          note: '',
+        })
         insertMessage(gid, 2, null, hostNameOf(gid), '计划已批准，开始执行。')
       } catch {
         approvedPlan = null
