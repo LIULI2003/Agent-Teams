@@ -3,7 +3,8 @@
  * 便携 Electron UI 冒烟：通过 CDP 连接真实窗口，点击「会话 / 工作区」页签并断言切换。
  *
  * 前置：
- *   start.cmd 启动应用，并额外传 --remote-debugging-port=9222
+ *   1. node scripts/sync-portable-ui.mjs   （不要把整个 electron/ui 目录嵌套复制）
+ *   2. start.cmd 启动应用，并额外传 --remote-debugging-port=9222
  * 用法：
  *   node scripts/e2e-portable-ui.mjs --cdp=9222
  *
