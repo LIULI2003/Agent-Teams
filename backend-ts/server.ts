@@ -3289,6 +3289,28 @@ async function runMode(params: {
     },
     log: (m) => console.log(m),
   }
+  // 暂停请求如果已经在执行前到达：一张工单都先不要发，直接停在 paused。
+  if (RUN_PAUSE.delete(gid)) {
+    try {
+      closeRun(db as never, runId, 'interrupted')
+      setRunPhase(db as never, runId, 'paused')
+      appendRunEvent(db as never, runId, gid, 'run_paused_before_start', '', 'user pause')
+      insertMessage(
+        gid,
+        2,
+        host.id,
+        host.name,
+        `已暂停：还没有开始执行任务。回复「继续」从这张任务图开始。`,
+      )
+    } catch {
+      /* ignore */
+    }
+    return {
+      replies: [{ agent: host.name, text: '已暂停，回复「继续」可开始执行。', ok: true, channel: 'system', elapsedMs: 0 }],
+      mode,
+    }
+  }
+
   try {
     outcomes = await runTaskGraph(graphTasks, graphDeps)
   } catch (e) {
