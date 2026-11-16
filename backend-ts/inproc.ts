@@ -43,6 +43,8 @@ export interface TurnRequest {
   cwd: string
   maxTokens?: number
   timeoutMs?: number
+  /** 使用 DSH 原生 plan mode 跑这一轮（规划/评审用） */
+  planMode?: boolean
   /**
    * 团队组 id —— 传给 MCP，让它知道"这是哪个组的事"。
    *
@@ -1501,6 +1503,17 @@ export async function inprocTurn(req: TurnRequest): Promise<TurnResult> {
       await agent.whenIdle()
     }
 
+    if (req.planMode) {
+      try {
+        const pm = booted.ctx.get('planMode')
+        if (pm?.set) {
+          const outcome = pm.set(agent, true)
+          console.log(`[inproc] plan mode for ${req.sessionId}: ${String(outcome)}`)
+        }
+      } catch (e) {
+        console.warn(`[inproc] plan mode 开启失败：${String((e as Error)?.message ?? e).slice(0, 160)}`)
+      }
+    }
     agent.followup(
       createUserMessage({ content: [{ type: 'text', text: req.prompt }], source: { kind: 'user' } }),
     )

@@ -6883,7 +6883,7 @@ async function callMember(
    * 本轮调用预算。maxSteps 计的是工具调用次数（一次 tool-call 算一步），
    * 只给无人值守的团队任务传；直聊/规划不设上限，保持 DSH 原生行为。
    */
-  opts?: { maxSteps?: number; sessionTag?: string },
+  opts?: { maxSteps?: number; sessionTag?: string; planMode?: boolean },
 ): Promise<{
   agent: string
   agentId: string
@@ -7029,6 +7029,7 @@ async function callMember(
         prompt: toSend,
         cwd: workspace,
         maxTokens,
+        planMode: opts?.planMode === true,
         // 干活组要跑工具，给足时间；聊天组 3 分钟够了
         timeoutMs: channel === 'headless' ? 900000 : 180000,
         onUsage: (u) => {
@@ -8913,6 +8914,56 @@ const handlers: Record<string, Handler> = {
       }
     }
     return { ok: !!res.ok, review: parsed ?? null, raw: String(res.text ?? '').slice(0, 3000) }
+  },
+
+  /** 用 DSH 原生 plan mode 跑一轮（只用于手动验证 / 诊断）。 */
+  planProbe: async (body) => {
+    const gid = currentGroupId(body)
+    if (!db) throw new Error('数据库不可用')
+    const hostRow = db.prepare('SELECT host_agent_id AS host FROM groups WHERE id=?1').get(gid) as
+      | { host?: string | null }
+      | undefined
+    if (!hostRow?.host) throw new Error('这个团队没有负责人')
+    const host = db
+      .prepare(
+        `SELECT id,name,model,base_url AS baseUrl,api_key AS apiKey,
+                COALESCE(thinking,'low') AS thinking, COALESCE(context_window,131072) AS contextWindow
+         FROM agents WHERE id=?1`,
+      )
+      .get(String(hostRow.host)) as
+      | { id: string; name: string; model: string; baseUrl: string; apiKey: string; thinking: string; contextWindow: number }
+      | undefined
+    if (!host) throw new Error('找不到负责人配置')
+    let key = host.apiKey
+    try {
+      const ks = await agentKeys([{ id: host.id, api_key: host.apiKey }], host.apiKey)
+      key = ks.get(host.id) ?? host.apiKey
+    } catch {
+      /* ignore */
+    }
+    const member = {
+      id: host.id,
+      name: host.name,
+      model: host.model,
+      baseUrl: host.baseUrl,
+      apiKey: key,
+      thinking: host.thinking,
+      contextWindow: Number(host.contextWindow) || 131072,
+    }
+    const res = await callMember(
+      gid,
+      workspaceFor(gid, String(body.workspacePath || '')),
+      'read-only',
+      member,
+      String(body.text ?? '请先只做规划，不要执行'),
+      4000,
+      'sdk',
+      false,
+      true,
+      false,
+      { maxSteps: 8, planMode: true, sessionTag: `plan-probe-${Date.now()}` },
+    )
+    return { ok: res.ok, text: res.text, error: res.error }
   },
 
   /** 让负责人对当前计划做一次风险审查（模型调用，不执行计划）。 */
