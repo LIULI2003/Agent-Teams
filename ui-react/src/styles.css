@@ -20546,3 +20546,15 @@ body[data-ds-dark-theme] .plan-card-foot { border-top-color: #2d3b55; }
 .ralph-status.s-complete { color: #347a53; }
 .ralph-status.s-blocked, .ralph-status.s-error { color: #b42318; }
 .ralph-state pre { margin: 4px 0 0; max-height: 100px; overflow: auto; white-space: pre-wrap; font-family: inherit; font-size: 10px; line-height: 1.5; color: var(--subtle); }
+/* 隔离区写入状态：文件树看不到 worktree 时给用户解释 */
+.fp-isolated {
+  display: flex; align-items: center; gap: 5px; min-width: 0;
+  padding: 5px 7px; margin: 2px 0 3px;
+  border: 1px solid #dbe7ff; border-radius: 7px;
+  background: #f6f9ff; color: #475569; font-size: 9.5px;
+}
+.fp-isolated i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #2f6bff; animation: fpPulse 1.2s ease-in-out infinite; }
+.fp-isolated b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #2f6bff; font-weight: 700; }
+.fp-isolated em { flex: none; margin-left: auto; font-style: normal; color: #94a3b8; }
+@keyframes fpPulse { 50% { opacity: .35; } }
+body[data-ds-dark-theme] .fp-isolated { background: #1d2638; border-color: #2d3b55; color: #b7c3d6; }.live-truncated { flex: none; padding: 1px 7px; border-radius: 999px; background: #fff6e5; color: #9a5b00; font-size: 9.5px; white-space: nowrap; }

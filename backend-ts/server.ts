@@ -6912,7 +6912,7 @@ async function callMember(
           // 存进 runtime.liveWrite，前端代码区会实时刷新（不用等文件落盘）
           // 上限保护：正文每次快照都要全量序列化，太大的文件只推前面一段，
           // 避免 90ms 一次的推送把 IPC 打爆。
-          const MAX_LIVE = 400 * 1024
+          const MAX_LIVE = Math.max(64 * 1024, Number(process.env.AT_LIVE_WRITE_CHARS ?? 400 * 1024) || 400 * 1024)
           const content = ev.content.length > MAX_LIVE ? ev.content.slice(0, MAX_LIVE) : ev.content
           // 模型给的常是相对路径：统一成绝对路径，
           // 前端树节点的 path 也是绝对路径，两边才对得上
@@ -7674,6 +7674,22 @@ const handlers: Record<string, Handler> = {
       })(),
       busy: unboundWork ? false : r.busy,
       liveWrite: unboundWork ? '' : r.liveWrite,
+      // 成员正在 task worktree 里写：文件树看不到它，给 UI 一个明确状态
+      isolatedWrite: (() => {
+        if (unboundWork || !r.liveWrite || !workspace) return null
+        const p = String((r.liveWrite as Record<string, unknown>).path ?? '')
+        if (!p) return null
+        const main = String(workspace).replace(/[\\/]+$/, '').toLowerCase()
+        if (p.toLowerCase() === main || p.toLowerCase().startsWith(main + '\\') || p.toLowerCase().startsWith(main + '/')) {
+          return null
+        }
+        return {
+          path: p,
+          chars: Number((r.liveWrite as Record<string, unknown>).chars ?? 0) || 0,
+          tool: String((r.liveWrite as Record<string, unknown>).tool ?? ''),
+          truncated: Boolean((r.liveWrite as Record<string, unknown>).truncated),
+        }
+      })(),
       // 本轮写出的文件路径：文件树靠它增量插入（一个个长出来，而不是全量刷新）
       livePaths: unboundWork ? [] : r.livePaths,
       // 活动流：谁正在思考、已经等了多久（界面顶部的「正在思考」条就吃这个）

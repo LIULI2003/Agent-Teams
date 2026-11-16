@@ -4755,6 +4755,7 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
   codeOpen,
   boardOpen,
   mergePending = null,
+  isolatedWrite = null,
   filesOpen = true,
   onToggleFiles}) {
   const [moreOpen, setMoreOpen] = useState(false);   // 更多操作下拉
@@ -5130,6 +5131,19 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
             </button>
           ) : null}
         </div>
+
+        {isolatedWrite ? (
+          <div className="fp-isolated" title={isolatedWrite.path}>
+            <i aria-hidden="true" />
+            <span>隔离区写入中</span>
+            <b>{String(isolatedWrite.path || "").split(/[\\/]/).pop()}</b>
+            <em>
+              {isolatedWrite.chars ? `${isolatedWrite.chars} 字符` : ""}
+              {isolatedWrite.truncated ? " · 预览已截断" : ""}
+              {" · 任务结束同步"}
+            </em>
+          </div>
+        ) : null}
 
         <div className="fp-actions">
           <button className="icon-btn fp-btn" title="打开目录" onClick={async () => { setTree({}); setOpen({}); await load(root || null); }}><FpIcon kind="folder" /></button>
@@ -5793,6 +5807,11 @@ function CodePane({ file, onOpenCode, onOpenFile, rev = 0 }) {
         {file.live ? (
           <span className="live-badge" title="AI 正在写入这个文件，内容会实时刷新">
             <span className="live-dot" />实时生成中
+          </span>
+        ) : null}
+        {file.truncated ? (
+          <span className="live-truncated" title="单文件实时预览有上限，完整内容以落盘文件为准">
+            预览已截断{file.chars ? ` · ${file.chars} 字符` : ""}
           </span>
         ) : null}
         <span className={"hint" + (msg.startsWith("保存失败") ? " bad" : "")}>
@@ -8719,6 +8738,8 @@ function App() {
       name: String(lw.path).split(/[\\/]/).pop() || lw.path,
       text: lw.content || "",
       live: true,
+      truncated: Boolean(lw.truncated),
+      chars: Number(lw.chars || 0),
     };
     setCodeFile(f);
     setCodeTabs((ts) =>
@@ -10746,6 +10767,7 @@ function App() {
         workDir={filesRoot}
         sandbox={!!thread?.sandbox}
         livePaths={thread?.livePaths || null}
+        isolatedWrite={thread?.isolatedWrite || null}
         onClose={() => setStagePane(null)}
         termOpen={dockTerm}
         onToggleTerm={(force) => setDockTerm((v) => (typeof force === 'boolean' ? force : !v))}
