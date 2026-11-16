@@ -222,6 +222,25 @@ if (connectClicked) {
   await sleep(200)
 }
 
+// 任务图节点拖动
+const dragInfo = await evalJs(`(() => {
+  const n = document.querySelector('.tg-node');
+  if (!n) return null;
+  const r = n.getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2, left: n.style.left };
+})()`)
+if (dragInfo) {
+  await call('Input.dispatchMouseEvent', { type: 'mousePressed', x: dragInfo.x, y: dragInfo.y, button: 'left', clickCount: 1 })
+  await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: dragInfo.x + 60, y: dragInfo.y + 30, button: 'left' })
+  await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: dragInfo.x + 60, y: dragInfo.y + 30, button: 'left' })
+  await sleep(500)
+  const dragMoved = await evalJs(`(() => {
+    const n = document.querySelector('.tg-node');
+    return !!n && n.style.left !== ${JSON.stringify(dragInfo.left)};
+  })()`)
+  if (!dragMoved) failures.push('拖动任务图节点后位置没有变化')
+}
+
 ws.close()
 if (failures.length) {
   console.error('便携 UI 冒烟失败：')
