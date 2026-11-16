@@ -1416,9 +1416,31 @@ function TaskGraph({ gid, groups: allGroups, onOpen, pair, focusName, onClearFil
   // 节点拖动：只改本地坐标，不写回任务图；重置按钮恢复自动布局
   const [moved, setMoved] = useState({});
   const [moveHistory, setMoveHistory] = useState([]);
+  const [connectMode, setConnectMode] = useState(false);
+  const [connectFrom, setConnectFrom] = useState("");
+  const [extraEdges, setExtraEdges] = useState([]);
   const dragRef = useRef(null);
   const draggedRef = useRef(false);
   const posKey = gid ? `at.tg.pos.${gid}` : "";
+  const edgeKey = gid ? `at.tg.edges.${gid}` : "";
+  useEffect(() => {
+    if (!edgeKey) return;
+    try {
+      const raw = localStorage.getItem(edgeKey);
+      setExtraEdges(raw ? JSON.parse(raw) : []);
+    } catch {
+      setExtraEdges([]);
+    }
+    setConnectFrom("");
+  }, [edgeKey]);
+  useEffect(() => {
+    if (!edgeKey) return;
+    try {
+      localStorage.setItem(edgeKey, JSON.stringify(extraEdges));
+    } catch {
+      /* ignore */
+    }
+  }, [edgeKey, extraEdges]);
   useEffect(() => {
     if (!posKey) return;
     try {
@@ -1595,6 +1617,29 @@ function TaskGraph({ gid, groups: allGroups, onOpen, pair, focusName, onClearFil
     return out;
   }, [viewGroups, posOf]);
 
+  const extraEdgePaths = useMemo(() => {
+    const byKey = new Map(viewGroups.map((g) => [g.key, g]));
+    return extraEdges
+      .map((e) => {
+        const from = byKey.get(e.from);
+        const to = byKey.get(e.to);
+        if (!from || !to) return null;
+        const a = posOf(from);
+        const b = posOf(to);
+        if (!a || !b) return null;
+        const x1 = a.x + TG_COL_W;
+        const y1 = a.y + TG_CARD_H / 2;
+        const x2 = b.x + TG_COL_W;
+        const y2 = b.y + TG_CARD_H / 2;
+        const dx = Math.max(28, Math.abs(x2 - x1) / 2);
+        return {
+          key: `${e.from}>${e.to}`,
+          d: `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`,
+        };
+      })
+      .filter(Boolean);
+  }, [extraEdges, viewGroups, posOf]);
+
   const fit = useCallback(() => {
     const el = scrollRef.current;
     if (!el || !layout.w) return;
@@ -1626,6 +1671,7 @@ function TaskGraph({ gid, groups: allGroups, onOpen, pair, focusName, onClearFil
         <span>{depCount ? `${depCount} 条依赖 · ${levels.length} 层` : "彼此没有依赖，可以并行"}</span>
         {pair ? <span className="tg-filter">{pair.from} → {pair.to}</span> : null}
         {focusName ? <span className="tg-filter">只看 {focusName}</span> : null}
+        {connectFrom ? <span className="tg-filter">已选起点，再点一个节点连线</span> : null}
         <span className="tg-legend">
           <i className="tg-lg run" />进行中 {counts.run || 0}
           <i className="tg-lg done" />待验收 {counts.done || 0}
@@ -1652,6 +1698,16 @@ function TaskGraph({ gid, groups: allGroups, onOpen, pair, focusName, onClearFil
             title="把同一成员的任务收成一张卡；点汇总卡展开"
           >
             {foldMembers ? "展开大图" : "按成员折叠"}
+          </button>
+          <button
+            className={"tg-chip" + (connectMode ? " on" : "")}
+            onClick={() => {
+              setConnectMode((v) => !v);
+              setConnectFrom("");
+            }}
+            title="布局连线（仅视图，不改变任务依赖）"
+          >
+            {connectMode ? "结束连线" : "布局连线"}
           </button>
           {moveHistory.length ? (
             <button
@@ -1733,6 +1789,21 @@ function TaskGraph({ gid, groups: allGroups, onOpen, pair, focusName, onClearFil
             <svg className="tg-edges" width={layout.w} height={layout.h} aria-hidden="true">
               {movedEdges.map((e) => (
                 <path key={e.key} d={e.d} fill="none" stroke="rgba(47,107,255,.35)" strokeWidth="1.4" strokeLinecap="round" />
+              ))}
+              {extraEdgePaths.map((e) => (
+                <path
+                  key={"x-" + e.key}
+                  d={e.d}
+                  className="tg-extra-edge"
+                  fill="none"
+                  stroke="rgba(154,91,0,.55)"
+                  strokeWidth="1.3"
+                  strokeDasharray="5 4"
+                  style={{ pointerEvents: "stroke", cursor: "pointer" }}
+                  onClick={() => setExtraEdges((list) => list.filter((x) => `${x.from}>${x.to}` !== e.key))}
+                >
+                  <title>布局连线（仅视图），点击删除</title>
+                </path>
               ))}
             </svg>
             {levels.map((l) => (
@@ -1816,6 +1887,19 @@ function TaskGraph({ gid, groups: allGroups, onOpen, pair, focusName, onClearFil
                     if (draggedRef.current) {
                       e.preventDefault();
                       e.stopPropagation();
+                      return;
+                    }
+                    if (connectMode) {
+                      if (!connectFrom) {
+                        setConnectFrom(g.key);
+                      } else if (connectFrom !== g.key) {
+                        setExtraEdges((list) =>
+                          list.some((x) => x.from === connectFrom && x.to === g.key)
+                            ? list
+                            : [...list, { from: connectFrom, to: g.key }],
+                        );
+                        setConnectFrom("");
+                      }
                       return;
                     }
                     onOpen(g.rep);
