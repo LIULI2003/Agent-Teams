@@ -85,6 +85,9 @@ import {
   openRun,
   saveCheckpoint,
   listCheckpoints,
+  getIdempotent,
+  putIdempotent,
+  runIdempotencyKey,
   type LedgerTask,
 } from './runledger.ts'
 import {
@@ -2638,7 +2641,7 @@ async function runMode(params: {
         deps: t.deps,
         deliverable: t.deliverable,
         taskKey: t.id,
-      }, steps),
+      }, steps, runId),
     )
   }
 
@@ -2969,6 +2972,7 @@ async function runMode(params: {
         testTitle,
         { deps: [], deliverable: t.deliverable, taskKey: `${t.id}#test` },
         steps,
+        runId,
       )
       // 测试工单也要走「测试中」这一步（assigned 不能直接跳到 verify）
       if (testTk) moveTicket(testTk, 'testing', tester.name)
@@ -3101,6 +3105,7 @@ async function runMode(params: {
               `【缺陷】${t.milestone || '阶段'} 测试未通过：${t.title}`.slice(0, 60) + `｜先读 ${failRel}`,
               { deps: [], deliverable: t.deliverable, taskKey: `${t.id}#defect` },
               steps,
+              runId,
             )
           } catch {
             /* 工单失败不影响返工 */
@@ -3341,7 +3346,7 @@ async function runMode(params: {
                   deps: t.deps,
                   deliverable: t.deliverable,
                   taskKey: t.id,
-                }, steps),
+                }, steps, runId),
               )
             } catch {
               /* 工单失败不影响调度 */
@@ -5184,8 +5189,17 @@ function createDispatchTicket(
   ask: string,
   meta?: { deps?: string[]; deliverable?: string[]; taskKey?: string },
   steps?: Step[],
+  runId?: string,
 ): string {
   if (!db) return ''
+  const ticketIkey =
+    runId && meta?.taskKey
+      ? `ticket:${gid}:${runIdempotencyKey(runId, String(meta.taskKey), 1)}`
+      : ''
+  if (ticketIkey) {
+    const existing = getIdempotent(db as never, ticketIkey)
+    if (existing) return existing
+  }
   const now = new Date().toISOString()
   const id = `tk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
   const row = db.prepare('SELECT COALESCE(MAX(no),0) AS mx FROM tickets WHERE gid=?1').get(gid) as { mx?: number }
@@ -5220,6 +5234,7 @@ function createDispatchTicket(
   }
   // 指派成立的这一刻就是一次 AI→AI 交接：立刻记一条，别等任务跑完
   if (steps) pushAssignStep(steps, hostName, memberName, title, id, no)
+  if (ticketIkey) putIdempotent(db as never, ticketIkey, id)
   return id
 }
 

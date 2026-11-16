@@ -109,6 +109,11 @@ CREATE TABLE IF NOT EXISTS run_checkpoints (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (run_id, phase, task_id, attempt)
 );
+CREATE TABLE IF NOT EXISTS run_idempotency (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 `
 
 function nowIso(): string {
@@ -156,6 +161,41 @@ export function saveCheckpoint(db: LedgerDb, c: RunCheckpoint): void {
   } catch (e) {
     console.warn('[ledger] 写检查点失败：', String(e))
   }
+}
+
+/** 读一个幂等键；没有就返回 null。 */
+export function getIdempotent(db: LedgerDb, key: string): string | null {
+  if (!db || !key) return null
+  try {
+    ensureLedgerTables(db)
+    const row = db.prepare('SELECT value FROM run_idempotency WHERE key=?1').get(key) as
+      | { value?: string }
+      | undefined
+    return row?.value ? String(row.value) : null
+  } catch {
+    return null
+  }
+}
+
+/** 写一个幂等键；已存在则保留第一个结果。 */
+export function putIdempotent(db: LedgerDb, key: string, value: string): void {
+  if (!db || !key) return
+  try {
+    ensureLedgerTables(db)
+    db.prepare(
+      'INSERT OR IGNORE INTO run_idempotency (key,value,created_at) VALUES (?1,?2,?3)',
+    ).run(key, String(value ?? ''), nowIso())
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * 一个任务/工单级幂等键：runId:taskId:attempt 或业务自定义。
+ * 给崩溃恢复用，避免同一件事重复建单/重复写同一份结果。
+ */
+export function runIdempotencyKey(runId: string, taskId: string, attempt = 1): string {
+  return `${runId || 'no-run'}:${taskId || 'no-task'}:${Math.max(1, Math.round(attempt) || 1)}`
 }
 
 /** 读一轮的所有检查点（按时间正序），给恢复/证据面板用。 */
