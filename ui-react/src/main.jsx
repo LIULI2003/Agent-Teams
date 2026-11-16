@@ -228,6 +228,22 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
               {thread.pendingMerge.status === "blocked" ? "强制合并" : "合并本轮"}
             </button>
           ) : null}
+          <button
+            className="run-report"
+            onClick={async () => {
+              const r = await ask("runReport", { runId });
+              const md = String(r?.data?.markdown || "");
+              if (!md) return;
+              const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(blob);
+              a.download = `${runId || "run"}.md`;
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+            }}
+          >
+            导出报告
+          </button>
           {!busy && tasks.length && tasks.every((t) => t.done) && !thread?.pendingMerge && phase !== "done" ? (
             <button className="run-verify" onClick={onVerify}>重跑验证</button>
           ) : null}

@@ -8505,6 +8505,44 @@ const handlers: Record<string, Handler> = {
     return { gid, q, items: items.slice(0, limit) }
   },
 
+  /** 导出本轮 Markdown 报告：任务、检查点、改动、事件，给归档/复盘用。 */
+  runReport: (body) => {
+    const gid = currentGroupId(body)
+    if (!db) return { gid, runId: '', markdown: '' }
+    const runId = String(body.runId ?? findLatestRun(db as never, gid)?.runId ?? '')
+    if (!runId) return { gid, runId, markdown: '' }
+    const st = loadRun(db as never, runId)
+    if (!st) return { gid, runId, markdown: '' }
+    const cps = listCheckpoints(db as never, runId)
+    const events = listRunEvents(db as never, runId, 300)
+    const lines: string[] = []
+    lines.push(`# Run ${runId}`, '')
+    lines.push(`- 会话: ${gid}`)
+    lines.push(`- 状态: ${st.status} / ${st.phase}`)
+    lines.push(`- 请求: ${st.request}`, '')
+    lines.push('## 任务', '', '| id | 负责人 | 任务 | 状态 | 产物 |', '|---|---|---|---|---|')
+    for (const t of st.tasks) {
+      lines.push(
+        `| ${t.id} | ${t.who} | ${String(t.task).replace(/\|/g, '\\|')} | ${t.done ? '完成' : '待执行'} | ${(t.deliverable || []).join('、')} |`,
+      )
+    }
+    lines.push('', '## 检查点', '')
+    for (const c of cps) {
+      lines.push(`### ${c.phase}${c.taskId ? ` / ${c.taskId}` : ''}`, '')
+      lines.push(`- 状态: ${c.status}`)
+      if (c.verifyReport) lines.push('', '```text', c.verifyReport.slice(0, 3000), '```')
+      if (Array.isArray(c.changes) && c.changes.length) {
+        lines.push('', '改动：')
+        for (const ch of c.changes as Array<Record<string, unknown>>) {
+          lines.push(`- ${String(ch.status)} ${String(ch.file)} (+${ch.added} / -${ch.removed})`)
+        }
+      }
+    }
+    lines.push('', '## 事件', '')
+    for (const e of events) lines.push(`- ${e.createdAt} ${e.type} ${e.taskId} ${e.payload}`.slice(0, 400))
+    return { gid, runId, markdown: lines.join('\n').slice(0, 120000) }
+  },
+
   /** 项目阶段产物：读取 .agentteams/<runId> 下的 PRD/ARCH/API/TASKS/PROGRESS */
   artifacts: (body) => {
     const gid = currentGroupId(body)
