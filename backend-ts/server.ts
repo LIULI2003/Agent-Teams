@@ -3313,6 +3313,39 @@ async function runMode(params: {
     }
   }
 
+  // 高危任务自动审查：命中破坏性命令时才调用负责人模型，避免每个任务都多花一次调用。
+  // 审查不通过 → 不进入任务图，直接停在 paused，留给用户修改/停用。
+  if (process.env.AT_AUTO_REVIEW !== '0') {
+    const RISKY = /(rm\s+-rf|Remove-Item[^\n]*-Recurse|git\s+reset\s+--hard|Format-Volume|DROP\s+TABLE|shutdown|Stop-Computer|del\s+\/f)/i
+    const riskyTasks = graphTasks.filter((t) => RISKY.test(String(t.ask ?? '')) || RISKY.test(String(t.verify ?? '')))
+    for (const t of riskyTasks) {
+      try {
+        const rr = await handlers.reviewTask({ groupId: gid, runId, taskId: t.id })
+        const rv = (rr as { review?: Record<string, unknown> })?.review
+        if (rv?.safe === false) {
+          const risks = Array.isArray(rv.risks) ? rv.risks.join('；') : ''
+          closeRun(db as never, runId, 'interrupted')
+          setRunPhase(db as never, runId, 'paused')
+          appendRunEvent(db as never, runId, gid, 'task_review_blocked', t.id, risks)
+          insertMessage(
+            gid,
+            2,
+            host.id,
+            host.name,
+            `任务 ${t.id} 的高危命令审查未通过，已阻止执行：${risks.slice(0, 800)}\n` +
+              `请修改任务命令或确认风险后再继续。`,
+          )
+          return {
+            replies: [{ agent: host.name, text: '高危任务审查未通过，已暂停。', ok: false, channel: 'review', elapsedMs: 0 }],
+            mode,
+          }
+        }
+      } catch (e) {
+        runTrace(`task-review fail ${t.id} ${String((e as Error)?.message ?? e).slice(0, 120)}`)
+      }
+    }
+  }
+
   try {
     outcomes = await runTaskGraph(graphTasks, graphDeps)
   } catch (e) {
