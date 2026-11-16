@@ -19,6 +19,7 @@
  */
 import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { spawnSync } from 'node:child_process'
 
 const args = process.argv.slice(2)
 const dry = args.includes('--dry-run')
@@ -63,13 +64,34 @@ function copy(from, to) {
   console.log('复制', from, '→', to)
 }
 
+/** vendor 里有 pnpm junction；cpSync 遇到绝对 junction 会失败，robocopy 跟随复制。 */
+function copyVendor(from, to) {
+  const src = join(root, from)
+  const dst = join(out, to)
+  mkdirSync(dst, { recursive: true })
+  if (process.platform === 'win32') {
+    const r = spawnSync(
+      'robocopy',
+      [src, dst, '/E', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'],
+      { encoding: 'utf8', windowsHide: true, timeout: 30 * 60 * 1000 },
+    )
+    if ((r.status ?? 99) > 7) {
+      console.error('robocopy 失败', r.status, (r.stdout || '').slice(-2000), (r.stderr || '').slice(-1000))
+      process.exit(1)
+    }
+    console.log('复制', from, '→', to, '(robocopy)')
+    return
+  }
+  copy(from, to)
+}
+
 copy('electron/node_modules/electron/dist', 'runtime')
 copy('electron/main.js', 'app/electron/main.js')
 copy('electron/preload.js', 'app/electron/preload.js')
 copy('electron/package.json', 'app/electron/package.json')
 copy('electron/ui', 'app/electron/ui')
 copy('backend-ts', 'app/backend-ts')
-copy('vendor/deepseek-harness', 'app/vendor/deepseek-harness')
+copyVendor('vendor/deepseek-harness', 'app/vendor/deepseek-harness')
 mkdirSync(join(out, 'app', 'vendor', 'node'), { recursive: true })
 cpSync(join(root, 'vendor/node/node.exe'), join(out, 'app/vendor/node/node.exe'))
 mkdirSync(join(out, 'app', 'Release', 'data'), { recursive: true })
