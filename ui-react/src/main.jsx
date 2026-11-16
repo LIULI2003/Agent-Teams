@@ -164,7 +164,7 @@ function PromptHost() {
   );
 }
 
-function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onRetry, onVerify, onMerge }) {
+function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAcceptRisk, onRetry, onVerify, onMerge }) {
   const [events, setEvents] = useState(null);
   const [artifacts, setArtifacts] = useState(null);
   const [q, setQ] = useState("");
@@ -197,6 +197,7 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onRetry,
   }, [runId]);
   const tasks = thread?.ledger?.tasks || [];
   const phase = thread?.ledger?.phase || "—";
+  const autoReviewBlocked = (events || []).some((e) => e.type === "task_review_blocked");
   return (
     <div className="tk-mask" onClick={onClose} role="presentation">
       <div className="tk-card run-panel" role="dialog" aria-modal="true" aria-label="运行面板" onClick={(e) => e.stopPropagation()}>
@@ -217,6 +218,9 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onRetry,
           {busy ? <button className="run-stop" onClick={onStop}>停止全部</button> : null}
           {!busy && phase === "paused" ? (
             <button className="run-continue" onClick={onContinue}>继续</button>
+          ) : null}
+          {!busy && phase === "paused" && autoReviewBlocked ? (
+            <button className="run-accept-risk" onClick={onAcceptRisk}>风险放行</button>
           ) : null}
           {!busy && thread?.pendingMerge ? (
             <button className="run-merge" onClick={onMerge}>
@@ -9990,6 +9994,10 @@ function App() {
           onContinue={() => {
             setRunPanelOpen(false);
             send("继续");
+          }}
+          onAcceptRisk={() => {
+            setRunPanelOpen(false);
+            send("继续", null, { __acceptRisk: true });
           }}
           onMerge={async () => {
             await ask("mergeApply", { mergeId: thread?.pendingMerge?.id });

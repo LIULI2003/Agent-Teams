@@ -1759,6 +1759,8 @@ async function runMode(params: {
   approvedPlan?: Record<string, unknown> | null
   /** 自动续跑/定时触发不弹计划审批 */
   auto?: boolean
+  /** 用户已确认高危任务风险，允许跳过自动审查 */
+  acceptRisk?: boolean
 }): Promise<{ replies: Array<Record<string, unknown>>; mode: string; dispatched?: Array<Record<string, unknown>> }> {
   const { gid, members, workspace, permission, text, maxTokens, channel } = params
   const mode = normalizeMode(params.mode)
@@ -3315,7 +3317,7 @@ async function runMode(params: {
 
   // 高危任务自动审查：命中破坏性命令时才调用负责人模型，避免每个任务都多花一次调用。
   // 审查不通过 → 不进入任务图，直接停在 paused，留给用户修改/停用。
-  if (process.env.AT_AUTO_REVIEW !== '0') {
+  if (process.env.AT_AUTO_REVIEW !== '0' && !params.acceptRisk) {
     const RISKY = /(rm\s+-rf|Remove-Item[^\n]*-Recurse|git\s+reset\s+--hard|Format-Volume|DROP\s+TABLE|shutdown|Stop-Computer|del\s+\/f)/i
     const riskyTasks = graphTasks.filter((t) => RISKY.test(String(t.ask ?? '')) || RISKY.test(String(t.verify ?? '')))
     for (const t of riskyTasks) {
@@ -8229,6 +8231,7 @@ const handlers: Record<string, Handler> = {
         channel: group.kind === 'work' ? 'headless' : 'sdk',
         approvedPlan,
         auto: Boolean(body.__auto || body.__trigger),
+        acceptRisk: body.__acceptRisk === true,
       })
       // 用户手动这一轮跑完了：开着自动模式就把后续轮次接上（不阻塞本次响应）
       // 计划待批准时不能自动续跑：否则会绕过审批直接开干。
