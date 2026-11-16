@@ -170,6 +170,7 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
   const [q, setQ] = useState("");
   const [results, setResults] = useState(null);
   const [taskReviews, setTaskReviews] = useState({});
+  const [taskEvidence, setTaskEvidence] = useState(null);
   const [replay, setReplay] = useState(null);
   const [replayPaused, setReplayPaused] = useState(false);
   const replayRef = useRef(null);
@@ -294,6 +295,17 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
                       审
                     </button>
                   ) : null}
+                  <button
+                    className="run-review-task"
+                    onClick={async () => {
+                      const r = await ask("runCheckpoints", { runId: thread?.ledger?.runId });
+                      const items = (r?.data?.items || []).filter((c) => String(c.taskId) === String(t.id));
+                      setTaskEvidence({ ticket: { no: t.id, title: t.task }, items, events: events || [] });
+                    }}
+                    title="查看任务证据"
+                  >
+                    证
+                  </button>
                   {!busy ? (
                     <button className="run-retry" onClick={() => onRetry?.(t.id)} title="把任务重新标成待执行">
                       重试
@@ -367,6 +379,14 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
           )}
         </div>
       </div>
+      {taskEvidence ? (
+        <EvidenceDialog
+          ticket={taskEvidence.ticket}
+          items={taskEvidence.items}
+          events={taskEvidence.events}
+          onClose={() => setTaskEvidence(null)}
+        />
+      ) : null}
     </div>
   );
 }
