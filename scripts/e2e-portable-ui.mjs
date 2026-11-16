@@ -110,6 +110,12 @@ if (teamSelected) {
     runPanelOpened = await evalJs(`!!document.querySelector('.run-panel')`)
     if (!runPanelOpened) failures.push('点击「运行」后没有出现运行面板')
     if (runPanelOpened) {
+      const retried = await click('重试')
+      if (retried) {
+        await sleep(400)
+        const fatal = await evalJs(`document.body.innerText.includes('界面出错了')`)
+        if (fatal) failures.push('点击运行面板「重试」后界面崩溃')
+      }
       const hasEvents = await evalJs(`document.querySelectorAll('.run-event').length > 0`)
       if (hasEvents) {
         const replayClicked = await click('回放')
