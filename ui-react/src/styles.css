@@ -20378,8 +20378,9 @@ body[data-ds-dark-theme] .ws-menu button.danger { color: #f87171; }
 .ws-card:not(.open):not(.on):hover { background: #f4f6fa !important; }
 .ws-card.on:not(.open),
 .ws-card.open { background: #f4f6fa !important; }
-/* 只保留外层一层的选中底；head 不再叠任何底色/光晕 */
-.ws-card.on:not(.open) { background: #f4f6fa !important; }
+/* 工作区行与侧栏同色：折叠/选中态都不铺灰底；只有展开的整组用浅灰区分 */
+.ws-card.on:not(.open) { background: transparent !important; }
+.ws-card.on:not(.open):hover { background: rgba(15, 23, 42, .035) !important; }
 /* head 也是 role=button，会吃到全局的 ::after 霓虹光晕，
    叠在卡片内部就变成第二层。只保留外层 .ws-card 的光晕。 */
 .ws-card-head::after,
