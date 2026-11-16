@@ -20271,16 +20271,16 @@ body[data-ds-dark-theme] .tg-zbtn, body[data-ds-dark-theme] .tg-zval { backgroun
 body[data-ds-dark-theme] .tg-empty b { color: #b6c2d4; }
 /* ============================================================================
    SIDEBAR-WIDTH (2026-11-14 用户要求「刚好露出完整的工作区名字」)
-   180px 会把 Agent Project 截成 "Agent Pro..."，280px 又太宽。
-   改成 200–220px 的窄档自适应：刚好容纳文件夹图标 + 完整工作区名 + 操作位，
+   184px 仍能完整容纳 Agent Project；再窄才会截断。
+   改成 184–196px 的窄档自适应：文件夹图标 + 完整工作区名 + 操作位，
    聊天区仍是 minmax(0,1fr)，不会被撑破。
    ========================================================================== */
 .layout:not(.side-collapsed) {
-  grid-template-columns: clamp(200px, 15vw, 220px) minmax(0, 1fr) !important;
+  grid-template-columns: clamp(184px, 14vw, 196px) minmax(0, 1fr) !important;
 }
 @media (max-width: 760px) {
   .layout:not(.side-collapsed) {
-    grid-template-columns: 196px minmax(0, 1fr) !important;
+    grid-template-columns: 184px minmax(0, 1fr) !important;
   }
 }
 /* 工作区空态：明显有团队时给一个直接进入的按钮，避免停在空屏 */
