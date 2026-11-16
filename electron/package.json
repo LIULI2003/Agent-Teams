@@ -29,6 +29,28 @@
           "*.dll",
           "*.json"
         ]
+      },
+      {
+        "from": "../backend-ts",
+        "to": "backend-ts",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../vendor/deepseek-harness",
+        "to": "vendor/deepseek-harness",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../vendor/node/node.exe",
+        "to": "vendor/node/node.exe"
+      },
+      {
+        "from": "../Release/data/agentteams.db",
+        "to": "seed/agentteams.db"
       }
     ],
     "win": {

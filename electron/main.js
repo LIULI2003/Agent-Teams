@@ -14,7 +14,34 @@ function log() {
 const BACKEND_PORT = Number(process.env.AGENTTEAMS_PORT || 47822);
 const CDP_PORT = String(process.env.AGENTTEAMS_CDP_PORT || "9222");
 // 运行时数据（会话存档 / 沙箱 HOME/TMP）统一放到工作区之外，工作区只留工程文件
-const RUNTIME_DIR = process.env.AGENTTEAMS_RUNTIME_DIR || "D:\\AgentTeamsRuntime";
+// 打包后不能写 D:\AgentTeamsRuntime（新电脑可能没有 D 盘/权限），放 userData。
+const RUNTIME_DIR =
+  process.env.AGENTTEAMS_RUNTIME_DIR ||
+  (app.isPackaged ? pathMod.join(app.getPath("userData"), "runtime") : "D:\\AgentTeamsRuntime");
+
+/** 打包后 backend-ts / vendor 在 resources 下；开发时在项目根。 */
+function runtimeRoot() {
+  const res = process.resourcesPath || "";
+  if (res && fsLog.existsSync(pathMod.join(res, "backend-ts", "server.ts"))) return res;
+  return pathMod.join(__dirname, "..");
+}
+
+/** 可写数据库：开发用 Release/data；打包后复制 seed 到 userData。 */
+function resolveDbPath() {
+  if (!app.isPackaged) return pathMod.join(__dirname, "..", "Release", "data", "agentteams.db");
+  const dir = pathMod.join(app.getPath("userData"), "data");
+  const target = pathMod.join(dir, "agentteams.db");
+  try {
+    fsLog.mkdirSync(dir, { recursive: true });
+    if (!fsLog.existsSync(target)) {
+      const seed = pathMod.join(process.resourcesPath || "", "seed", "agentteams.db");
+      if (fsLog.existsSync(seed)) fsLog.copyFileSync(seed, target);
+    }
+  } catch (e) {
+    log("准备数据库失败", String(e));
+  }
+  return target;
+}
 try {
   fsLog.mkdirSync(RUNTIME_DIR, { recursive: true });
   fsLog.mkdirSync(pathMod.join(RUNTIME_DIR, "sandbox-home"), { recursive: true });
@@ -219,13 +246,14 @@ function tsLogToFile(tag, text) {
  * @returns {Promise<{child: any, port: number}|null>}
  */
 async function launchTsBackend(db, preferredPort) {
-  const tsEntry = pathMod.join(__dirname, "..", "backend-ts", "server.ts");
+  const root = runtimeRoot();
+  const tsEntry = pathMod.join(root, "backend-ts", "server.ts");
   if (!fs.existsSync(tsEntry)) {
     log("找不到 TS 后端入口", tsEntry);
     return null;
   }
   // 优先用随包 Node 24；没有就用 Electron 自己的 Node（需要 ELECTRON_RUN_AS_NODE）
-  const bundledNode = pathMod.join(__dirname, "..", "vendor", "node", "node.exe");
+  const bundledNode = pathMod.join(root, "vendor", "node", "node.exe");
   const useBundled = fs.existsSync(bundledNode);
   const nodeExe = useBundled ? bundledNode : process.execPath;
   const port = await findFreePort(preferredPort || BACKEND_PORT);
@@ -235,11 +263,11 @@ async function launchTsBackend(db, preferredPort) {
     // --expose-internals：harness 的 native 插件（node-addon-require-builtin）需要它
     ["--expose-internals", "--experimental-strip-types", tsEntry],
     {
-      cwd: pathMod.dirname(tsEntry),
+      cwd: root,
       windowsHide: true,
       env: Object.assign({}, process.env, {
         ELECTRON_RUN_AS_NODE: useBundled ? "" : "1",
-        AT_ROOT: pathMod.join(__dirname, ".."),
+        AT_ROOT: root,
         AT_DB: db,
         AT_TS_PORT: String(port),
         AT_NODE_EXE: process.execPath,
@@ -329,7 +357,7 @@ async function createWindow() {
   let info;
 
   {
-    const db = path.join(pathMod.join(__dirname, ".."), "Release", "data", "agentteams.db");
+    const db = resolveDbPath();
     const tsPort = await startTsBackend(db);
     if (tsPort) {
       info = { port: tsPort, token: "", exe: "typescript" };
