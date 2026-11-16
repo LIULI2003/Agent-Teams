@@ -118,6 +118,15 @@ import {
   formatPlanSummary,
 } from './planapproval.ts'
 import {
+  ensureApprovalTable,
+  createApproval,
+  listApprovals,
+  getApproval,
+  decideApproval,
+  expireApprovals,
+  type ApprovalKind,
+} from './approvals.ts'
+import {
   classifyFault,
   describeFault,
   isFailoverWorthwhile,
@@ -200,6 +209,7 @@ try {
   if (db) {
     ensurePendingPlanTable(db as never)
     ensureBoardTables(db as never)
+    ensureApprovalTable(db as never)
   }
 } catch {
   /* 老库/表被锁：按需建表即可 */
@@ -334,6 +344,26 @@ function mergeAutoOf(gid: string): boolean {
 
 function mergeAutoSet(gid: string, on: boolean): void {
   setSetting(`merge.auto.${gid}`, on ? '1' : '0')
+}
+
+/** 待合并改动登记到统一审批入口；业务动作仍走 mergeApply / mergeDiscard。 */
+function registerMergeApproval(gid: string, pending: PendingMerge | null): void {
+  if (!db || !pending) return
+  createApproval(db as never, {
+    gid,
+    kind: 'merge',
+    refId: pending.id,
+    title: `${pending.status === 'blocked' ? '验证未过' : '待合并'}：${pending.summary || '本轮改动'}`.slice(0, 160),
+    payload: JSON.stringify({
+      runId: pending.runId,
+      status: pending.status,
+      summary: pending.summary,
+      note: pending.note,
+      stageDir: pending.stageDir,
+    }),
+    requestedBy: 'agentteams',
+    ttlMs: 7 * 24 * 60 * 60 * 1000,
+  })
 }
 
 // ───────────────────────── 离线授权（机器码 + RSA 验签） ─────────────────────────
@@ -2354,6 +2384,14 @@ async function runMode(params: {
   ) {
     const pending = savePendingPlan(db as never, gid, text, plan)
     if (pending) {
+      createApproval(db as never, {
+        gid,
+        kind: 'plan',
+        refId: pending.planId,
+        title: `计划：${pending.goal || text}`.slice(0, 160),
+        payload: pending.planJson,
+        requestedBy: host.name,
+      })
       const summary = formatPlanSummary(pending)
       insertMessage(gid, 2, host.id, host.name, summary)
       runTrace(`plan-pending ${gid} ${pending.planId} tasks=${pending.tasks.length}`)
@@ -3437,6 +3475,7 @@ async function runMode(params: {
           report: gate,
         })
         runTrace(`merge blocked ${gid} ${pendingMerge.id}`)
+        registerMergeApproval(gid, pendingMerge)
         insertMessage(
           gid,
           2,
@@ -3474,6 +3513,7 @@ async function runMode(params: {
           report: gate,
         })
         runTrace(`merge pending ${gid} ${pendingMerge.id} files=${roundDiff.files.length}`)
+        registerMergeApproval(gid, pendingMerge)
         insertMessage(
           gid,
           2,
@@ -3522,6 +3562,7 @@ async function runMode(params: {
             commands: [],
           },
         })
+        registerMergeApproval(gid, pendingMerge)
         insertMessage(
           gid,
           2,
@@ -6527,6 +6568,7 @@ async function handleMergeIntent(
 
   if (isDiscard) {
     discardPendingMerge(db as never, rec)
+    decideApproval(db as never, gid, rec.id, 'merge', 'rejected', 'user')
     say('已丢弃这一轮的改动，主目录保持原样。')
     runTrace(`merge discard ${gid} ${rec.id}`)
     return { ok: true, discarded: rec.id }
@@ -6539,6 +6581,7 @@ async function handleMergeIntent(
     return { ok: true, id: rec.id }
   }
   const applied = applyPendingMerge(db as never, rec)
+  decideApproval(db as never, gid, rec.id, 'merge', applied.ok ? 'approved' : 'rejected', 'user')
   say(applied.ok ? `已合并：\n${applied.summary}` : `合并失败：\n${applied.summary}`)
   if (applied.ok && rec.runId) {
     try {
@@ -7640,6 +7683,16 @@ const handlers: Record<string, Handler> = {
           return null
         }
       })(),
+      // 待处理审批：计划/合并/blocked 的统一入口（业务动作仍走各自流程）
+      approvals: (() => {
+        if (!db || unboundWork) return []
+        try {
+          expireApprovals(db as never, gid)
+          return listApprovals(db as never, gid, 'pending', 20)
+        } catch {
+          return []
+        }
+      })(),
       // 当前会话的项目（与 Rust thread 一致：取最新一个，没有就 null）
       project: (() => {
         // 工作区解绑后，旧项目不该继续挂在面板上
@@ -7671,6 +7724,8 @@ const handlers: Record<string, Handler> = {
       const g0 = goalOf(gid)
       if (g0.status === 'blocked' || g0.status === 'stopped') {
         goalSet(gid, { status: 'open', blockedRounds: 0, blockedKey: '', note: '' })
+        const st = findUnfinishedRun(db as never, gid)
+        if (st) decideApproval(db as never, gid, st.runId, 'blocked', 'approved', 'user')
       }
     }
 
@@ -7828,6 +7883,7 @@ const handlers: Record<string, Handler> = {
         approvedPlan = JSON.parse(pendingPlan.planJson) as Record<string, unknown>
         runText = pendingPlan.request || text
         clearPendingPlan(db as never, gid)
+        decideApproval(db as never, gid, pendingPlan.planId, 'plan', 'approved', 'user')
         // 计划里的目标/验收直接变成团队 goal：自动模式收尾时会拿它判定
         goalSet(gid, {
           objective: pendingPlan.goal || runText,
@@ -7843,6 +7899,7 @@ const handlers: Record<string, Handler> = {
     } else if (pendingPlan && !body.__auto && !body.__trigger) {
       // 用户没批准又发了别的话：旧计划作废，按新需求重新规划。
       clearPendingPlan(db as never, gid)
+      decideApproval(db as never, gid, pendingPlan.planId, 'plan', 'rejected', 'user')
     }
 
     if (body.__auto || body.__trigger) {
@@ -8063,6 +8120,7 @@ const handlers: Record<string, Handler> = {
       throw new Error(`这轮改动的暂存目录已经不在了：${rec.stageDir}`)
     }
     const r = applyPendingMerge(db as never, rec)
+    decideApproval(db as never, gid, rec.id, 'merge', r.ok ? 'approved' : 'rejected', 'user')
     if (r.ok && rec.runId) {
       try {
         closeRun(db as never, rec.runId, 'done')
@@ -8084,6 +8142,7 @@ const handlers: Record<string, Handler> = {
       : latestPendingMerge(db as never, gid)
     if (!rec) throw new Error('没有待丢弃的改动')
     discardPendingMerge(db as never, rec)
+    decideApproval(db as never, gid, rec.id, 'merge', 'rejected', 'user')
     runTrace(`merge discard ${gid} ${rec.id}`)
     return { ok: true, discarded: rec.id }
   },
@@ -8117,6 +8176,29 @@ const handlers: Record<string, Handler> = {
     if (!db) return { gid, runId: '', items: [] }
     const runId = String(body.runId ?? findLatestRun(db as never, gid)?.runId ?? '')
     return { gid, runId, items: runId ? listCheckpoints(db as never, runId) : [] }
+  },
+
+  /** 统一人工确认：计划 / 合并 / blocked / 高危操作 */
+  approvals: (body) => {
+    const gid = currentGroupId(body)
+    if (!db) return { gid, pending: [], history: [] }
+    expireApprovals(db as never, gid)
+    return {
+      gid,
+      pending: listApprovals(db as never, gid, 'pending', 50),
+      history: listApprovals(db as never, gid, undefined, 50),
+    }
+  },
+
+  approvalDecide: (body) => {
+    const gid = currentGroupId(body)
+    const kind = String(body.kind ?? '') as ApprovalKind
+    const refId = String(body.refId ?? body.id ?? '')
+    const decision = String(body.decision ?? '') === 'approved' ? 'approved' : 'rejected'
+    if (!['plan', 'merge', 'blocked', 'destructive'].includes(kind)) {
+      throw new Error(`未知审批类型：${kind}`)
+    }
+    return decideApproval(db as never, gid, refId, kind, decision, 'user')
   },
 
   // ── 自动模式 / 目标 / 触发器（2026-11-11） ──
@@ -11957,6 +12039,15 @@ async function supervise(gid: string): Promise<void> {
               .map((t) => `${t.id} ${t.task}`)
               .join('；')
               .slice(0, 600)}`,
+          })
+          createApproval(db as never, {
+            gid,
+            kind: 'blocked',
+            refId: pending.runId,
+            title: `自动模式 blocked：${nowPending.map((t) => t.id).join('、')}`.slice(0, 160),
+            payload: JSON.stringify(nowPending.map((t) => ({ id: t.id, who: t.who, task: t.task }))),
+            requestedBy: hostName,
+            ttlMs: 0,
           })
           autoSay(
             gid,
