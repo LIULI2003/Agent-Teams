@@ -3381,6 +3381,11 @@ async function runMode(params: {
             `任务 ${t.id} 的高危命令审查未通过，已阻止执行：${risks.slice(0, 800)}\n` +
               `请修改任务命令或确认风险后再继续。`,
           )
+          try {
+            handlers.runReport({ groupId: gid, runId })
+          } catch {
+            /* ignore */
+          }
           return {
             replies: [{ agent: host.name, text: '高危任务审查未通过，已暂停。', ok: false, channel: 'review', elapsedMs: 0 }],
             mode,
