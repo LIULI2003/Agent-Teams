@@ -164,7 +164,7 @@ function PromptHost() {
   );
 }
 
-function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAcceptRisk, onRetry, onVerify, onMerge }) {
+function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAcceptRisk, onRetry, onVerify, onMerge, onFocusTask }) {
   const [events, setEvents] = useState(null);
   const [artifacts, setArtifacts] = useState(null);
   const [q, setQ] = useState("");
@@ -350,7 +350,13 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
           {events === null ? <p className="tk-miss">加载中…</p> : !events.length ? <p className="tk-miss">还没有运行事件。</p> : (
             <div className="run-events">
               {events.slice(-80).map((e, i) => (
-                <div className={"run-event" + (replay === i ? " on" : "")} key={e.id}>
+                <div
+                  className={"run-event" + (replay === i ? " on" : "") + (e.taskId ? " task-link" : "")}
+                  key={e.id}
+                  onClick={() => {
+                    if (e.taskId) onFocusTask?.(e.taskId);
+                  }}
+                >
                   <span>{String(e.createdAt || "").slice(11, 19)}</span>
                   <b>{e.type}</b>
                   {e.taskId ? <code>{e.taskId}</code> : null}
@@ -1534,7 +1540,7 @@ const TG_CARD_H = 100;
 const TG_GAP_Y = 12;
 const TG_TOP = 34;
 
-function TaskGraph({ gid, runId, groups: allGroups, onOpen, pair, focusName, onClearFilters, onDepsChanged }) {
+function TaskGraph({ gid, runId, highlightTask, groups: allGroups, onOpen, pair, focusName, onClearFilters, onDepsChanged }) {
   const [scope, setScope] = useState("all");
   const [foldMembers, setFoldMembers] = useState(false);
   const [foldPhase, setFoldPhase] = useState(false);
@@ -2061,9 +2067,10 @@ function TaskGraph({ gid, runId, groups: allGroups, onOpen, pair, focusName, onC
               const st = ticketState(g.rep);
               const ups = g.upstreams || [];
               const files = Array.isArray(g.rep.deliverable) ? g.rep.deliverable.length : 0;
+              const isFocus = !!highlightTask && String(g.rep.taskKey || "") === String(highlightTask);
               return (
                 <button
-                  className={"tg-node " + st.cls}
+                  className={"tg-node " + st.cls + (isFocus ? " focus" : "")}
                   key={g.key}
                   style={{ left: p.x, top: p.y, width: TG_COL_W, height: TG_CARD_H }}
                   onPointerDown={(e) => {
@@ -2141,7 +2148,7 @@ function TaskGraph({ gid, runId, groups: allGroups, onOpen, pair, focusName, onC
     </div>
   );
 }
-function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, onRefresh, onClose, auto, onOpenAuto, ledger }) {
+function FlowBoard({ gid, focusTask, members, messages, steps, tickets, busy, onTicketAct, onRefresh, onClose, auto, onOpenAuto, ledger }) {
   // 协作链筛选 + 固定成员：两者互斥，按团队持久化，切页签/重开面板/刷新都保留
   const [pair, setPairState] = useState(null);
   const [focusName, setFocusNameState] = useState("");
@@ -2651,6 +2658,7 @@ function FlowBoard({ gid, members, messages, steps, tickets, busy, onTicketAct, 
           <TaskGraph
             gid={gid}
             runId={ledger?.runId}
+            highlightTask={focusTask}
             onDepsChanged={onRefresh}
             groups={folded.groups}
             onOpen={(t) => setOpenT(t)}
@@ -9073,6 +9081,7 @@ function App() {
   const [planEditOpen, setPlanEditOpen] = useState(false);
   const [planReview, setPlanReview] = useState(null);
   const [runPanelOpen, setRunPanelOpen] = useState(false);
+  const [focusTask, setFocusTask] = useState("");
   const [ralphObjective, setRalphObjective] = useState("");
   const [ralphRounds, setRalphRounds] = useState(8);
   const [ralphAgent, setRalphAgent] = useState("");
@@ -10006,6 +10015,11 @@ function App() {
             await ask("mergeApply", { mergeId: thread?.pendingMerge?.id });
             await pull();
             setRunPanelOpen(false);
+          }}
+          onFocusTask={(taskId) => {
+            setFocusTask(taskId);
+            setRunPanelOpen(false);
+            setStagePane("board");
           }}
           onRetry={async (taskId) => {
             await ask("runRetry", { runId: thread?.ledger?.runId, taskId });
@@ -11466,6 +11480,7 @@ function App() {
                   <div className="pane-board">
                     <FlowBoard
                       gid={thread?.gid}
+                      focusTask={focusTask}
                       auto={auto}
                       ledger={thread?.ledger}
                       onRefresh={pull}

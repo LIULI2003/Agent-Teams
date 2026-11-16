@@ -20623,4 +20623,6 @@ body[data-ds-dark-theme] .run-event.on { background: #2a2417; }.run-replay-range
 .approval-h-risk.bad { color: #b42318; }.run-task-risk { flex: none; padding: 0 4px; border-radius: 3px; background: var(--inner); font-size: 8.5px; }
 .run-task-risk.safe { color: #347a53; }
 .run-task-risk.bad { color: #b42318; }
-.run-review-task { flex: none; height: 20px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--subtle); font: inherit; font-size: 9px; cursor: pointer; }.run-accept-risk { height: 24px; padding: 0 9px; border: 1px solid rgba(180,35,24,.25); border-radius: 6px; background: #fff6f4; color: #b42318; font: inherit; font-size: 10px; cursor: pointer; }
+.run-review-task { flex: none; height: 20px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--subtle); font: inherit; font-size: 9px; cursor: pointer; }.run-accept-risk { height: 24px; padding: 0 9px; border: 1px solid rgba(180,35,24,.25); border-radius: 6px; background: #fff6f4; color: #b42318; font: inherit; font-size: 10px; cursor: pointer; }.run-event.task-link { cursor: pointer; }
+.run-event.task-link:hover { background: var(--inner); }
+.tg-node.focus { outline: 2px solid rgba(255,159,10,.75); outline-offset: 2px; box-shadow: 0 0 0 4px rgba(255,159,10,.12); }
