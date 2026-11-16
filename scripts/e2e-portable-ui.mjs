@@ -197,6 +197,31 @@ if (phaseFoldClicked) {
   if (!expanded) failures.push('阶段折叠后找不到「展开大图」')
 }
 
+// 布局连线 → 应用为依赖
+const connectClicked = await click('布局连线')
+if (connectClicked) {
+  const linked = await evalJs(`(() => {
+    const nodes = [...document.querySelectorAll('.tg-node')];
+    if (nodes.length < 2) return false;
+    nodes[0].click();
+    nodes[1].click();
+    return true;
+  })()`)
+  if (!linked) failures.push('任务图节点不足，无法测试布局连线')
+  else {
+    await sleep(300)
+    const applied = await click('应用为依赖')
+    if (!applied) failures.push('连线后找不到「应用为依赖」')
+    else {
+      await sleep(700)
+      const depOk = await evalJs(`document.body.innerText.includes('已写入') || document.body.innerText.includes('依赖')`)
+      if (!depOk) failures.push('应用为依赖后没有反馈')
+    }
+  }
+  await click('结束连线')
+  await sleep(200)
+}
+
 ws.close()
 if (failures.length) {
   console.error('便携 UI 冒烟失败：')
