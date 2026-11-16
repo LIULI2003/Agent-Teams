@@ -124,6 +124,7 @@ import {
   formatPlanSummary,
 } from './planapproval.ts'
 import { writePlanArtifacts } from './artifacts.ts'
+import { ensureRalphTable, createRalph, getRalph, updateRalph, listRalph } from './ralph.ts'
 import {
   ensureApprovalTable,
   createApproval,
@@ -218,6 +219,7 @@ try {
     ensureBoardTables(db as never)
     ensureApprovalTable(db as never)
     ensureLedgerTables(db as never)
+    ensureRalphTable(db as never)
     const rec = recoverRunCheckpoints(db as never)
     if (rec.tasks) console.log(`[ledger] 检查点恢复：${rec.runs} 轮 / 修正 ${rec.tasks} 个任务`)
   }
@@ -7787,6 +7789,15 @@ const handlers: Record<string, Handler> = {
           return []
         }
       })(),
+      // 当前 Ralph 运行（单目标、每轮全新 worker）
+      ralph: (() => {
+        if (unboundWork) return null
+        try {
+          return listRalph(db as never, gid)[0] ?? null
+        } catch {
+          return null
+        }
+      })(),
       // 当前会话的项目（与 Rust thread 一致：取最新一个，没有就 null）
       project: (() => {
         // 工作区解绑后，旧项目不该继续挂在面板上
@@ -8331,6 +8342,36 @@ const handlers: Record<string, Handler> = {
       tasks: Array.isArray(body.tasks) ? (body.tasks as Array<Record<string, unknown>>) : undefined,
     })
     return plan ? { ok: true, plan } : { ok: false, error: '没有待修改的计划' }
+  },
+
+  // ── Ralph 模式（单目标、每轮全新 worker） ──
+  ralphStart: (body) => {
+    const gid = currentGroupId(body)
+    if (!db) throw new Error('数据库不可用')
+    const objective = String(body.objective ?? '').trim()
+    if (!objective) throw new Error('objective 为空')
+    const run = createRalph(
+      db as never,
+      gid,
+      objective,
+      Number(body.maxRounds ?? process.env.AT_RALPH_MAX_ROUNDS ?? 8),
+    )
+    if (!run) throw new Error('创建 Ralph 运行失败')
+    void runRalph(gid, run.id)
+    return { ok: true, run }
+  },
+
+  ralphState: (body) => {
+    const gid = currentGroupId(body)
+    if (!db) return { gid, run: null, runs: [] }
+    const id = String(body.runId ?? '')
+    return { gid, run: id ? getRalph(db as never, id) : listRalph(db as never, gid)[0] ?? null, runs: listRalph(db as never, gid) }
+  },
+
+  ralphStop: (body) => {
+    const id = String(body.runId ?? '')
+    if (id) RALPH_STOP.add(id)
+    return { ok: true, runId: id }
   },
 
   // ── 自动模式 / 目标 / 触发器（2026-11-11） ──
@@ -12065,9 +12106,136 @@ async function judgeGoal(gid: string, goal: GoalState): Promise<{ done: boolean;
   }
 }
 
+const RALPH_STOP = new Set<string>()
+
+/**
+ * Ralph 式循环：每轮一个全新模型会话，只带不可变 objective + 上一轮报告。
+ * 不是团队任务图；用于"单目标、反复全新 worker"的场景。
+ */
+async function runRalph(gid: string, runId: string): Promise<void> {
+  if (!db) return
+  const run0 = getRalph(db as never, runId)
+  if (!run0) return
+  let run = run0
+  const hostRow = db
+    .prepare('SELECT host_agent_id AS host FROM groups WHERE id=?1')
+    .get(gid) as { host?: string | null } | undefined
+  if (!hostRow?.host) {
+    updateRalph(db as never, runId, { status: 'error', lastReport: '这个团队没有负责人' })
+    return
+  }
+  const host = db
+    .prepare(
+      `SELECT id,name,model,base_url AS baseUrl,api_key AS apiKey,
+              COALESCE(thinking,'low') AS thinking, COALESCE(context_window,131072) AS contextWindow
+       FROM agents WHERE id=?1`,
+    )
+    .get(String(hostRow.host)) as
+    | { id: string; name: string; model: string; baseUrl: string; apiKey: string; thinking: string; contextWindow: number }
+    | undefined
+  if (!host) {
+    updateRalph(db as never, runId, { status: 'error', lastReport: '找不到负责人配置' })
+    return
+  }
+  let keys = new Map<string, string>()
+  try {
+    keys = await agentKeys([host], host.apiKey)
+  } catch {
+    /* 解密失败就用原值，让错误更直白 */
+  }
+  const member = {
+    id: host.id,
+    name: host.name,
+    model: host.model,
+    baseUrl: host.baseUrl,
+    apiKey: keys.get(host.id) ?? host.apiKey,
+    thinking: host.thinking,
+    contextWindow: Number(host.contextWindow) || 131072,
+  }
+  const group = db.prepare('SELECT workspace_path AS ws,kind FROM groups WHERE id=?1').get(gid) as
+    | { ws?: string; kind?: string }
+    | undefined
+  const workspace = workspaceFor(gid, group?.ws || '')
+  const permission = resolvedPerm(gid)
+  let lastReport = run.lastReport
+
+  try {
+    for (let round = run.rounds + 1; round <= run.maxRounds; round++) {
+      if (RALPH_STOP.has(runId)) {
+        updateRalph(db as never, runId, { status: 'stopped', rounds: round - 1 })
+        appendRunEvent(db as never, runId, gid, 'ralph_stopped', '', 'user stop')
+        break
+      }
+      const prompt =
+        `You are a fresh worker in a Ralph loop. You do not inherit previous conversations.\n\n` +
+        `Immutable objective:\n${run.objective}\n\n` +
+        `Round: ${round}/${run.maxRounds}\n\n` +
+        `Previous bounded report:\n${lastReport || '(none)'}\n\n` +
+        `The shared workspace is the authoritative state. Inspect it, do the next concrete chunk of work, ` +
+        `and leave the workspace runnable. Do not restate the plan; do not ask the user.\n\n` +
+        `End with exactly one JSON object:\n` +
+        `{"status":"continue|complete|blocked","summary":"what changed","evidence":"tests/files/commands","next":"next concrete step (empty if done)"}\n` +
+        `No markdown fences, no extra prose after the JSON.`
+      let text = ''
+      let ok = false
+      try {
+        const res = await callMember(
+          gid,
+          workspace,
+          permission,
+          member,
+          prompt,
+          outputBudget('work'),
+          'headless',
+          false,
+          true,
+          true,
+          { maxSteps: Number(process.env.AT_RALPH_STEPS ?? 24), sessionTag: `ralph-${runId}-${round}` },
+        )
+        text = String(res.text ?? '')
+        ok = res.ok
+        if (!ok) text = String(res.error ?? text)
+      } catch (e) {
+        text = `调用失败：${String((e as Error)?.message ?? e).slice(0, 300)}`
+      }
+      const parsed = extractJson(text) as Record<string, unknown> | null
+      const status = String(parsed?.status ?? 'continue')
+      const summary = String(parsed?.summary ?? text.slice(-1500)).slice(0, 2000)
+      const evidence = String(parsed?.evidence ?? '').slice(0, 2000)
+      const next = String(parsed?.next ?? '').slice(0, 800)
+      lastReport = `round ${round}: ${summary}\n证据：${evidence}\n下一步：${next}`.slice(0, 8000)
+      const terminal = status === 'complete' ? 'complete' : status === 'blocked' ? 'blocked' : 'running'
+      run = updateRalph(db as never, runId, {
+        rounds: round,
+        status: terminal,
+        lastReport,
+      }) ?? run
+      appendRunEvent(db as never, runId, gid, `ralph_round`, '', JSON.stringify({ round, status, summary }))
+      if (!ok && status === 'continue') {
+        // 连续失败由 maxRounds 兜底；这里如实记录，不假装完成
+        appendRunEvent(db as never, runId, gid, 'ralph_error', '', text.slice(0, 500))
+      }
+      if (terminal !== 'running') break
+    }
+    const final = getRalph(db as never, runId)
+    if (final?.status === 'running') {
+      updateRalph(db as never, runId, {
+        status: 'stopped',
+        lastReport: `${final.lastReport}\n（达到 maxRounds=${final.maxRounds}，未报告 complete/blocked）`.slice(0, 8000),
+      })
+    }
+  } catch (e) {
+    updateRalph(db as never, runId, {
+      status: 'error',
+      lastReport: `Ralph 异常：${String((e as Error)?.message ?? e).slice(0, 500)}`,
+    })
+  } finally {
+    RALPH_STOP.delete(runId)
+  }
+}
+
 /** 自动接着跑：一轮一轮直到做完 / 停 / 超预算 / 到轮数上限 */
-async function supervise(gid: string): Promise<void> {
-  if (!db || !gid) return
+async function supervise(gid: string): Promise<void> {  if (!db || !gid) return
   if (SUPERVISING.has(gid)) return
   const cfg0 = autoCfg(gid)
   if (!cfg0.enabled) return

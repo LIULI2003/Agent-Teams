@@ -8373,6 +8373,8 @@ function App() {
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [approvalHistory, setApprovalHistory] = useState([]);
   const [planEditOpen, setPlanEditOpen] = useState(false);
+  const [ralphObjective, setRalphObjective] = useState("");
+  const [ralphRounds, setRalphRounds] = useState(8);
   const wsSeq = useRef(1);
   const [openWs, setOpenWs] = useState(null); // 当前展开的工作区卡片 id
   const [wsShowAll, setWsShowAll] = useState(() => new Set()); // 这些工作区展开"其余会话"
@@ -10000,6 +10002,62 @@ function App() {
                                           />
                                         </label>
                                       </div>
+
+                                      <div className="auto-sec">Ralph（单目标，每轮全新上下文）</div>
+                                      <textarea
+                                        className="auto-input"
+                                        rows={2}
+                                        placeholder="不可变目标（留空则用上面的目标）"
+                                        value={ralphObjective}
+                                        onChange={(e) => setRalphObjective(e.target.value)}
+                                      />
+                                      <div className="ralph-row">
+                                        <label>
+                                          <span>轮数</span>
+                                          <input
+                                            className="auto-input auto-num"
+                                            type="number"
+                                            min={1}
+                                            max={50}
+                                            value={ralphRounds}
+                                            onChange={(e) => setRalphRounds(Math.max(1, Math.min(50, Number(e.target.value) || 8)))}
+                                          />
+                                        </label>
+                                        <button
+                                          className="ralph-start"
+                                          disabled={thread?.ralph?.status === "running"}
+                                          onClick={async () => {
+                                            const objective = ralphObjective.trim() || auto?.goal?.objective || "";
+                                            if (!objective) return;
+                                            const r = await ask("ralphStart", { objective, maxRounds: ralphRounds });
+                                            if (r?.data?.ok) {
+                                              setRalphObjective(objective);
+                                              await pull();
+                                            }
+                                          }}
+                                        >
+                                          {thread?.ralph?.status === "running" ? "运行中…" : "启动 Ralph"}
+                                        </button>
+                                        {thread?.ralph?.status === "running" ? (
+                                          <button
+                                            className="ralph-stop"
+                                            onClick={async () => {
+                                              await ask("ralphStop", { runId: thread.ralph.id });
+                                              await pull();
+                                            }}
+                                          >
+                                            停止
+                                          </button>
+                                        ) : null}
+                                      </div>
+                                      {thread?.ralph ? (
+                                        <div className="ralph-state">
+                                          <span className={"ralph-status s-" + thread.ralph.status}>
+                                            {thread.ralph.status} · {thread.ralph.rounds}/{thread.ralph.maxRounds}
+                                          </span>
+                                          <pre>{String(thread.ralph.lastReport || "").slice(-600)}</pre>
+                                        </div>
+                                      ) : null}
 
                                       <div className="auto-run">
                                         <span className={"auto-dot" + (auto?.running ? " live" : "")} />
