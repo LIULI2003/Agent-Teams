@@ -9036,6 +9036,7 @@ function App() {
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [approvalHistory, setApprovalHistory] = useState([]);
   const [planEditOpen, setPlanEditOpen] = useState(false);
+  const [planReview, setPlanReview] = useState(null);
   const [runPanelOpen, setRunPanelOpen] = useState(false);
   const [ralphObjective, setRalphObjective] = useState("");
   const [ralphRounds, setRalphRounds] = useState(8);
@@ -11010,8 +11011,32 @@ function App() {
                                 <button className="plan-edit-btn" onClick={() => setPlanEditOpen(true)}>
                                   修改计划
                                 </button>
+                                <button
+                                  className="plan-edit-btn"
+                                  onClick={async () => {
+                                    setPlanReview({ loading: true });
+                                    const r = await ask("reviewPlan", { groupId: thread.pendingPlan ? undefined : undefined });
+                                    setPlanReview(r?.data || { error: r?.error || "审查失败" });
+                                  }}
+                                >
+                                  审查计划
+                                </button>
                                 <span>要改计划，直接在下面说哪里要改；发送后会重新规划。</span>
                               </div>
+                              {planReview ? (
+                                <div className="plan-review">
+                                  {planReview.loading ? "审查中…" : planReview.error ? `审查失败：${planReview.error}` : (
+                                    <>
+                                      <b className={planReview.review?.safe ? "safe" : "unsafe"}>
+                                        {planReview.review?.safe ? "风险检查通过" : "发现风险"}
+                                      </b>
+                                      {(planReview.review?.risks || []).map((x, i) => <span key={"r" + i}>⚠ {x}</span>)}
+                                      {(planReview.review?.suggestions || []).map((x, i) => <span key={"s" + i}>建议：{x}</span>)}
+                                      {!planReview.review ? <span>{String(planReview.raw || "").slice(0, 500)}</span> : null}
+                                    </>
+                                  )}
+                                </div>
+                              ) : null}
                             </div>
                           ) : null}
                           {(() => {

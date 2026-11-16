@@ -8654,6 +8654,70 @@ const handlers: Record<string, Handler> = {
     return decideApproval(db as never, gid, refId, kind, decision, 'user')
   },
 
+  /** 让负责人对当前计划做一次风险审查（模型调用，不执行计划）。 */
+  reviewPlan: async (body) => {
+    const gid = currentGroupId(body)
+    if (!db) throw new Error('数据库不可用')
+    const plan = getPendingPlan(db as never, gid)
+    if (!plan) throw new Error('没有待审查的计划')
+    const hostRow = db.prepare('SELECT host_agent_id AS host FROM groups WHERE id=?1').get(gid) as
+      | { host?: string | null }
+      | undefined
+    if (!hostRow?.host) throw new Error('这个团队没有负责人')
+    const host = db
+      .prepare(
+        `SELECT id,name,model,base_url AS baseUrl,api_key AS apiKey,
+                COALESCE(thinking,'low') AS thinking, COALESCE(context_window,131072) AS contextWindow
+         FROM agents WHERE id=?1`,
+      )
+      .get(String(hostRow.host)) as
+      | { id: string; name: string; model: string; baseUrl: string; apiKey: string; thinking: string; contextWindow: number }
+      | undefined
+    if (!host) throw new Error('找不到负责人配置')
+    let key = host.apiKey
+    try {
+      const ks = await agentKeys([{ id: host.id, api_key: host.apiKey }], host.apiKey)
+      key = ks.get(host.id) ?? host.apiKey
+    } catch {
+      /* 用原值 */
+    }
+    const member = {
+      id: host.id,
+      name: host.name,
+      model: host.model,
+      baseUrl: host.baseUrl,
+      apiKey: key,
+      thinking: host.thinking,
+      contextWindow: Number(host.contextWindow) || 131072,
+    }
+    const workspace = workspaceFor(gid, String(body.workspacePath || ''))
+    const prompt =
+      `You are a plan risk reviewer. Do not execute anything. Review the plan for data loss, ` +
+      `destructive commands, privilege escalation, and missing verification. Return exactly one JSON object:\n` +
+      `{"safe":true|false,"risks":["..."],"suggestions":["..."]}\n\n` +
+      `Plan:\n${plan.planJson.slice(0, 12000)}`
+    const res = await callMember(
+      gid,
+      workspace,
+      'read-only',
+      member,
+      prompt,
+      2000,
+      'sdk',
+      false,
+      true,
+      false,
+      { maxSteps: 6, sessionTag: `plan-review-${plan.planId}` },
+    )
+    const parsed = extractJson(String(res.text ?? '')) as Record<string, unknown> | null
+    return {
+      ok: !!res.ok,
+      raw: String(res.text ?? '').slice(0, 4000),
+      review: parsed ?? null,
+      error: res.ok ? '' : String(res.error ?? '模型调用失败'),
+    }
+  },
+
   /** 只改计划的某一项，不重新规划；planId/审批关系保持不变 */
   planRevise: (body) => {
     const gid = currentGroupId(body)

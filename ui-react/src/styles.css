@@ -20615,4 +20615,7 @@ body[data-ds-dark-theme] .fp-isolated { background: #1d2638; border-color: #2d3b
 .run-replay-btn { height: 20px; padding: 0 7px; border: 1px solid var(--line); border-radius: 4px; background: var(--card); color: var(--subtle); font: inherit; font-size: 9px; cursor: pointer; }
 .run-replay-btn:disabled { opacity: .45; cursor: default; }
 .run-event.on { background: #fff8ec; border-radius: 4px; }
-body[data-ds-dark-theme] .run-event.on { background: #2a2417; }.run-replay-range { flex: 1; min-width: 80px; accent-color: #2f6bff; }
+body[data-ds-dark-theme] .run-event.on { background: #2a2417; }.run-replay-range { flex: 1; min-width: 80px; accent-color: #2f6bff; }.plan-review { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--inner); display: flex; flex-direction: column; gap: 3px; font-size: 10px; color: var(--subtle); }
+.plan-review b.safe { color: #347a53; }
+.plan-review b.unsafe { color: #b42318; }
+.plan-review span { line-height: 1.5; }
