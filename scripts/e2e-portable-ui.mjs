@@ -161,6 +161,23 @@ if (autoClicked) {
   await sleep(300)
 }
 
+// 任务图节点 → 工单证据弹窗
+const nodeClicked = await evalJs(`(() => {
+  const n = document.querySelector('.tg-node');
+  if (!n) return false;
+  n.click();
+  return true;
+})()`)
+await sleep(500)
+if (nodeClicked) {
+  const ticketOpen = await evalJs(`!!document.querySelector('.tk-card')`)
+  if (!ticketOpen) failures.push('点击任务图节点后没有打开工单证据')
+  else {
+    await click('✕')
+    await sleep(200)
+  }
+}
+
 ws.close()
 if (failures.length) {
   console.error('便携 UI 冒烟失败：')
