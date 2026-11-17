@@ -212,6 +212,9 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
     return [...map.values()];
   }, [tasks]);
   const visibleTasks = agentFilter ? tasks.filter((t) => String(t.who || "待指派") === agentFilter) : tasks;
+  const planReview = (thread?.approvals || []).find(
+    (a) => String(a.refId || "").startsWith("plan-review:") && a.status === "pending",
+  );
   const autoReviewBlocked = (events || []).some((e) => e.type === "task_review_blocked");
   return (
     <div className="tk-mask" onClick={onClose} role="presentation">
@@ -308,6 +311,34 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
               {thread.pendingMerge.status === "blocked" ? "验证未过 · 待处理" : "待合并"}
             </span>
             <em>{String(thread.pendingMerge.summary || "").split("\n")[0]}</em>
+          </div>
+        ) : null}
+        {planReview ? (
+          <div className="run-plan-review">
+            <div className="run-plan-review-head">
+              <b>DSH 计划评审</b>
+              <span>plan mode 正在等待人工决定</span>
+            </div>
+            <pre>{String(planReview.payload || "").slice(0, 6000)}</pre>
+            <div className="run-plan-review-act">
+              <button
+                className="ok"
+                onClick={async () => {
+                  await ask("approvalDecide", { kind: planReview.kind, refId: planReview.refId, decision: "approved" });
+                  onClose();
+                }}
+              >
+                批准计划
+              </button>
+              <button
+                onClick={async () => {
+                  await ask("approvalDecide", { kind: planReview.kind, refId: planReview.refId, decision: "rejected" });
+                  onClose();
+                }}
+              >
+                继续规划
+              </button>
+            </div>
           </div>
         ) : null}
         {results ? (

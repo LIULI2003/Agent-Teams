@@ -96,6 +96,47 @@ export interface TurnResult {
 }
 
 const readOnlySessions = new Set<string>()
+const planGidBySession = new Map<string, string>()
+let lastPlanGid = ''
+
+export type PlanReviewRequest = { gid?: string; sessionId: string; plan: string; title: string }
+let planReviewHandler: ((req: PlanReviewRequest) => Promise<boolean>) | null = null
+export function setPlanReviewHandler(fn: ((req: PlanReviewRequest) => Promise<boolean>) | null): void {
+  planReviewHandler = fn
+}
+
+function installPlanReviewAnswerer(ctx: any): void {
+  if (process.env.AT_PLAN_HUMAN_REVIEW !== '1') return
+  try {
+    ctx.on('user-questions/request', async (request: any, next: () => Promise<unknown>) => {
+      const q = request?.questions?.[0]
+      const intent = q?.intent
+      if (intent?.kind !== 'plan-review' || typeof intent.approve !== 'string') return next()
+      const sessionId = String(request?.agent?.session?.id ?? '')
+      const gid = planGidBySession.get(sessionId) || lastPlanGid
+      const keep = String(q.options?.[1]?.label ?? 'Keep planning')
+      console.log(`[plan-review] request session=${sessionId} gid=${gid}`)
+      let ok = false
+      if (planReviewHandler) {
+        try {
+          ok = await planReviewHandler({
+            gid,
+            sessionId,
+            plan: String(q.detail ?? ''),
+            title: String(q.detail ?? '').split('\n')[0] ?? '',
+          })
+        } catch (e) {
+          console.warn(`[plan-review] handler error ${String((e as Error)?.message ?? e).slice(0, 160)}`)
+        }
+      }
+      console.log(`[plan-review] decision=${ok ? 'approve' : 'keep'}`)
+      return { answers: [{ id: q.id, selected: [ok ? intent.approve : keep] }] }
+    })
+    console.log('[inproc] plan review human answerer enabled')
+  } catch (e) {
+    console.warn(`[inproc] plan review answerer 安装失败：${String((e as Error)?.message ?? e).slice(0, 160)}`)
+  }
+}
 
 function installReadOnlyGuard(ctx: any): void {
   try {
@@ -773,6 +814,7 @@ export async function ensureBooted(configs: AgentConfig[], maxTokens = 16384, wo
     console.log(`[inproc] engine ready in ${Date.now() - started}ms (${configs.length} providers)`)
     installRiskyToolGuard(ctx)
     installReadOnlyGuard(ctx)
+    installPlanReviewAnswerer(ctx)
     return {
       signature: sig,
       ctx,
@@ -1400,6 +1442,10 @@ export async function inprocTurn(req: TurnRequest): Promise<TurnResult> {
   //   免得正在跑的会话踩在已释放的 native 资源上把进程搞崩。
   activeTurns++
   if (req.readOnly) readOnlySessions.add(req.sessionId)
+  if (req.gid) {
+    planGidBySession.set(req.sessionId, req.gid)
+    lastPlanGid = req.gid
+  }
   streamHandlers.set(req.sessionId, (delta) => {
     if (firstDeltaMs === null) firstDeltaMs = Date.now() - started
     text += delta
@@ -1548,6 +1594,7 @@ export async function inprocTurn(req: TurnRequest): Promise<TurnResult> {
     }
 
     agentRef.current = agent
+    if (req.readOnly && agent?.session?.id) readOnlySessions.add(String(agent.session.id))
     if (req.planMode) {
       try {
         const pm = booted.ctx.get('planMode')
@@ -1589,6 +1636,8 @@ export async function inprocTurn(req: TurnRequest): Promise<TurnResult> {
   } finally {
     activeTurns--
     readOnlySessions.delete(req.sessionId)
+    if (agentRef.current?.session?.id) readOnlySessions.delete(String(agentRef.current.session.id))
+    planGidBySession.delete(req.sessionId)
     usageHandlers.delete(req.sessionId)
     compactHandlers.delete(req.sessionId)
     streamHandlers.delete(req.sessionId)

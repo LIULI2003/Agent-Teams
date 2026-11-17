@@ -36,7 +36,7 @@ import {
   startWatchdog,
 } from './watchdog.ts'
 import { buildContext, type ChatMessage } from './context.ts'
-import { abortSession as inprocAbort, dropSession as inprocDropSession, ensureBooted, inprocTurn, isReady as inprocReady } from './inproc.ts'
+import { abortSession as inprocAbort, dropSession as inprocDropSession, ensureBooted, inprocTurn, isReady as inprocReady, setPlanReviewHandler } from './inproc.ts'
 import { runTaskGraph, parseTestVerdict, type GraphTask } from './orchestrator.ts'
 import { formatVerifyReport, verifyWorkspace } from './verify.ts'
 import {
@@ -7047,6 +7047,8 @@ async function callMember(
         prompt: toSend,
         cwd: workspace,
         maxTokens,
+        gid,
+        agentName: member.name,
         planMode: opts?.planMode === true,
         readOnly: permission === 'read-only',
         maxSteps: opts?.maxSteps,
@@ -13767,6 +13769,37 @@ void (async () => {
   } catch (e) {
     console.warn('[env] 环境预检失败：', String((e as Error)?.message ?? e))
   }
+
+setPlanReviewHandler(async (req) => {
+  if (!db || !req.gid) {
+    console.warn(`[plan-review] no db/gid gid=${req.gid ?? '-'}`)
+    return false
+  }
+  const refId = `plan-review:${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  try {
+    createApproval(db as never, {
+      gid: req.gid,
+      kind: 'destructive',
+      refId,
+      title: `DSH 计划评审：${req.title || '未命名计划'}`.slice(0, 160),
+      payload: req.plan.slice(0, 12000),
+      requestedBy: 'dsh-plan-mode',
+      ttlMs: 0,
+    })
+    console.log(`[plan-review] approval created gid=${req.gid} ref=${refId}`)
+  } catch (e) {
+    console.warn(`[plan-review] approval create fail ${String((e as Error)?.message ?? e).slice(0, 160)}`)
+    return false
+  }
+  const deadline = Date.now() + 75_000
+  while (Date.now() < deadline) {
+    const cur = getApproval(db as never, req.gid, refId, 'destructive')
+    if (cur?.status === 'approved') return true
+    if (cur?.status === 'rejected' || cur?.status === 'expired') return false
+    await new Promise((r) => setTimeout(r, 300))
+  }
+  return false
+})
 
 server.listen(PORT, '127.0.0.1', () => {
   // ★ Maven 依赖预热（2026-11-08）

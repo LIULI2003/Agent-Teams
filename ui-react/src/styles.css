@@ -20639,4 +20639,12 @@ body[data-ds-dark-theme] .run-agent-card.on { background: #1d2638; }
 .run-agent-state { grid-column: 2; grid-row: 2; font-size: 9px; color: #2f6bff; }
 .run-agent-state.done { color: #347a53; }
 .run-agent-card em { grid-column: 1 / -1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; color: var(--subtle); font-style: normal; }
-.run-agent-clear { align-self: center; height: 24px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 6px; background: transparent; color: var(--subtle); font: inherit; font-size: 9px; cursor: pointer; }
+.run-agent-clear { align-self: center; height: 24px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 6px; background: transparent; color: var(--subtle); font: inherit; font-size: 9px; cursor: pointer; }.run-plan-review { margin: 2px 0 8px; padding: 8px; border: 1px solid rgba(154,91,0,.3); border-radius: 8px; background: #fffaf0; }
+body[data-ds-dark-theme] .run-plan-review { background: #2a2418; }
+.run-plan-review-head { display: flex; align-items: baseline; gap: 7px; }
+.run-plan-review-head b { color: #9a5b00; font-size: 10.5px; }
+.run-plan-review-head span { color: var(--subtle); font-size: 9px; }
+.run-plan-review pre { max-height: 220px; overflow: auto; margin: 6px 0; padding: 7px; border-radius: 6px; background: var(--inner); white-space: pre-wrap; font-family: inherit; font-size: 10px; line-height: 1.55; }
+.run-plan-review-act { display: flex; gap: 6px; }
+.run-plan-review-act button { height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; font-size: 10px; cursor: pointer; }
+.run-plan-review-act button.ok { border-color: rgba(52,122,83,.35); background: #eaf7ef; color: #347a53; }
