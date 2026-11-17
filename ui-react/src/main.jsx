@@ -11528,16 +11528,16 @@ function App() {
                             <span className="ws-pop-team-name">{g.name}</span>
                             <span className="ws-pop-team-meta">{g.members} 人</span>
                           </button>
-                          {/* 悬停才出现的删除：彻底删团队（含对话/工单/记忆） */}
+                          {/* 从工作区解绑：保留团队本身，不彻底删除 */}
                           <button
                             className="ws-pop-team-del"
-                            title="删除团队（含对话、工单、记忆）"
+                            title="从工作区移除团队（保留团队本身）"
                             onClick={async (e) => {
                               e.stopPropagation();
-                              if (!(await appConfirm(`彻底删除团队「${g.name}」？\n\n它的对话、工单、记忆都会被清空，无法恢复。`))) return;
-                              const r = await ask("deleteGroup", { groupId: g.id });
+                              if (!(await appConfirm(`从工作区移除团队「${g.name}」？\n\n会清理该工作区下的会话/工单数据，但团队本身保留，可重新加入。`))) return;
+                              const r = await ask("unbindTeam", { groupId: g.id });
                               if (r?.error || (r?.data && r.data.ok === false)) return;
-                              // 删的可能是当前会话：允许自动重选一个，别停在白屏
+                              // 移除的可能是当前会话：允许自动重选一个，别停在白屏
                               autoPickedRef.current = false;
                               await pull();
                             }}
