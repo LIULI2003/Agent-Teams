@@ -171,6 +171,7 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
   const [results, setResults] = useState(null);
   const [taskReviews, setTaskReviews] = useState({});
   const [taskEvidence, setTaskEvidence] = useState(null);
+  const [agentFilter, setAgentFilter] = useState("");
   const [replay, setReplay] = useState(null);
   const [replayPaused, setReplayPaused] = useState(false);
   const replayRef = useRef(null);
@@ -198,6 +199,19 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
   }, [runId]);
   const tasks = thread?.ledger?.tasks || [];
   const phase = thread?.ledger?.phase || "—";
+  const agents = useMemo(() => {
+    const map = new Map();
+    for (const t of tasks) {
+      const name = String(t.who || "待指派");
+      if (!map.has(name)) map.set(name, { name, total: 0, done: 0, current: "" });
+      const a = map.get(name);
+      a.total += 1;
+      if (t.done) a.done += 1;
+      else if (!a.current) a.current = String(t.task || "");
+    }
+    return [...map.values()];
+  }, [tasks]);
+  const visibleTasks = agentFilter ? tasks.filter((t) => String(t.who || "待指派") === agentFilter) : tasks;
   const autoReviewBlocked = (events || []).some((e) => e.type === "task_review_blocked");
   return (
     <div className="tk-mask" onClick={onClose} role="presentation">
@@ -248,6 +262,31 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
             <button className="run-verify" onClick={onVerify}>重跑验证</button>
           ) : null}
         </div>
+        {agents.length ? (
+          <div className="run-agents">
+            {agents.map((a) => (
+              <button
+                key={a.name}
+                className={"run-agent-card" + (agentFilter === a.name ? " on" : "")}
+                onClick={() => setAgentFilter((v) => (v === a.name ? "" : a.name))}
+                title={a.current || "没有待执行任务"}
+              >
+                <Avatar name={a.name} />
+                <span className="run-agent-name">{a.name}</span>
+                <span className="run-agent-count">
+                  {a.done}/{a.total}
+                </span>
+                <span className={"run-agent-state" + (!a.current && a.done === a.total ? " done" : "")}>
+                  {busy && a.current ? "运行中" : a.current ? "待执行" : "已完成"}
+                </span>
+                {a.current ? <em>{a.current}</em> : null}
+              </button>
+            ))}
+            {agentFilter ? (
+              <button className="run-agent-clear" onClick={() => setAgentFilter("")}>全部成员</button>
+            ) : null}
+          </div>
+        ) : null}
         <div className="run-search">
           <input
             value={q}
@@ -284,10 +323,10 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
           </div>
         ) : null}
         <div className="run-body">
-          <div className="run-sec">任务</div>
-          {!tasks.length ? <p className="tk-miss">还没有任务。</p> : (
+          <div className="run-sec">任务{agentFilter ? ` · ${agentFilter}` : ""}</div>
+          {!visibleTasks.length ? <p className="tk-miss">这个成员没有任务。</p> : (
             <div className="run-tasks">
-              {tasks.map((t) => (
+              {visibleTasks.map((t) => (
                 <div className="run-task" key={t.id}>
                   <span className={"run-task-dot" + (t.done ? " done" : "")} />
                   <code>{t.id}</code>

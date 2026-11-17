@@ -110,6 +110,23 @@ if (teamSelected) {
     runPanelOpened = await evalJs(`!!document.querySelector('.run-panel')`)
     if (!runPanelOpened) failures.push('点击「运行」后没有出现运行面板')
     if (runPanelOpened) {
+      const agentCount = await evalJs(`document.querySelectorAll('.run-agent-card').length`)
+      if (agentCount < 2) failures.push(`运行面板 Agent 卡数量不足：${agentCount}`)
+      else {
+        const agentClicked = await evalJs(`(() => {
+          const c = document.querySelector('.run-agent-card');
+          if (!c) return false;
+          c.click();
+          return true;
+        })()`)
+        await sleep(300)
+        if (!agentClicked) failures.push('找不到运行面板 Agent 卡')
+        else {
+          const filtered = await evalJs(`!!document.querySelector('.run-agent-card.on') && document.querySelectorAll('.run-task').length === 1`)
+          if (!filtered) failures.push('点击 Agent 卡后任务没有按成员过滤')
+          await click('全部成员')
+        }
+      }
       const retried = await click('重试')
       if (retried) {
         await sleep(400)

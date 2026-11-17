@@ -20628,4 +20628,15 @@ body[data-ds-dark-theme] .run-event.on { background: #2a2417; }.run-replay-range
 .tg-node.focus { outline: 2px solid rgba(255,159,10,.75); outline-offset: 2px; box-shadow: 0 0 0 4px rgba(255,159,10,.12); }.run-report { margin-left: auto; height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--subtle); font: inherit; font-size: 10px; cursor: pointer; }
 .run-report:hover { color: #2f6bff; border-color: rgba(47,107,255,.35); }.goal-block-state { margin: 4px 0 2px; padding: 4px 7px; border-radius: 5px; background: var(--inner); color: var(--subtle); font-size: 9.5px; }
 .goal-block-state.bad { background: #fff0ef; color: #b42318; }.approval-risk-detail { flex-basis: 100%; margin-top: 3px; padding: 4px 6px; border-radius: 4px; background: #fff6f4; color: #b42318; font-size: 9.5px; line-height: 1.5; white-space: pre-wrap; }
-body[data-ds-dark-theme] .approval-risk-detail { background: #2a1a18; }
+body[data-ds-dark-theme] .approval-risk-detail { background: #2a1a18; }.run-agents { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 6px; }
+.run-agent-card { flex: 1 1 150px; min-width: 0; display: grid; grid-template-columns: 22px 1fr auto; grid-template-rows: auto auto; gap: 2px 6px; align-items: center; padding: 6px 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.run-agent-card:hover { border-color: rgba(47,107,255,.35); }
+.run-agent-card.on { border-color: rgba(47,107,255,.55); background: #f4f8ff; }
+body[data-ds-dark-theme] .run-agent-card.on { background: #1d2638; }
+.run-agent-card .avatar { width: 22px; height: 22px; grid-row: span 2; }
+.run-agent-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 700; }
+.run-agent-count { font-size: 9px; color: var(--subtle); }
+.run-agent-state { grid-column: 2; grid-row: 2; font-size: 9px; color: #2f6bff; }
+.run-agent-state.done { color: #347a53; }
+.run-agent-card em { grid-column: 1 / -1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 9px; color: var(--subtle); font-style: normal; }
+.run-agent-clear { align-self: center; height: 24px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 6px; background: transparent; color: var(--subtle); font: inherit; font-size: 9px; cursor: pointer; }
