@@ -2286,7 +2286,7 @@ function TaskGraph({ gid, runId, highlightTask, groups: allGroups, onOpen, pair,
     </div>
   );
 }
-function FlowBoard({ gid, focusTask, members, messages, steps, tickets, busy, onTicketAct, onRefresh, onClose, auto, onOpenAuto, ledger, renderRunPanel, openRunTick = 0 }) {
+function FlowBoard({ gid, focusTask, members, messages, steps, tickets, busy, onTicketAct, onRefresh, onClose, auto, onOpenAuto, ledger, renderRunPanel }) {
   // 协作链筛选 + 固定成员：两者互斥，按团队持久化，切页签/重开面板/刷新都保留
   const [pair, setPairState] = useState(null);
   const [focusName, setFocusNameState] = useState("");
@@ -2566,9 +2566,6 @@ function FlowBoard({ gid, focusTask, members, messages, steps, tickets, busy, on
   }, [msgs.length]);
 
   const [tab, setTab] = useState("board");
-  useEffect(() => {
-    if (openRunTick > 0) setTab("run");
-  }, [openRunTick]);
   const [openT, setOpenT] = useState(null);
   const [evidence, setEvidence] = useState(null);
   const [mergeInfo, setMergeInfo] = useState(null);
@@ -9224,7 +9221,6 @@ function App() {
   const [planEditOpen, setPlanEditOpen] = useState(false);
   const [planReview, setPlanReview] = useState(null);
   const [runPanelOpen, setRunPanelOpen] = useState(false);
-  const [flowRunTick, setFlowRunTick] = useState(0);
   const [focusTask, setFocusTask] = useState("");
   const [ralphObjective, setRalphObjective] = useState("");
   const [ralphRounds, setRalphRounds] = useState(8);
@@ -10745,16 +10741,6 @@ function App() {
                               </span>
                             ) : null}
                             <ModelCheck />
-                            <button
-                              className="thread-clear"
-                              title="查看本轮运行账本、时间线、暂停/重试/合并"
-                              onClick={() => {
-                                setStagePane("board");
-                                setFlowRunTick((n) => n + 1);
-                              }}
-                            >
-                              运行
-                            </button>
                             <ModePicker
                               groupId={sidebar?.current}
                               mode={curMode}
@@ -11652,7 +11638,6 @@ function App() {
                       }}
                       members={cards.length ? cards : thread?.members}
                       renderRunPanel={() => renderRunPanel(true)}
-                      openRunTick={flowRunTick}
                       messages={thread?.messages}
                       steps={thread?.steps}
                       tickets={thread?.tickets}
