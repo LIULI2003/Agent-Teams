@@ -8914,7 +8914,7 @@ function App() {
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, []);
-  const [cards, setCards] = useState(FALLBACK);
+  const [cards, setCards] = useState([]);
   const [thread, setThread] = useState(null);
   const [sidebar, setSidebar] = useState(null);
   // 多会话（2026-11-11）：当前团队的会话列表 + 会话下拉是否展开
@@ -10132,6 +10132,12 @@ function App() {
   // 黑白单色体系：不传 colors，GenBackdrop 使用主题各自的灰阶丝迹带（纸上墨 / 暗夜银）
   return (
     <div className="app" onMouseDown={onChromeMouseDown} onDoubleClick={onChromeDoubleClick}>
+      {!sidebar ? (
+        <div className="app-boot" role="status" aria-live="polite">
+          <i aria-hidden="true" />
+          <b>正在加载工作区…</b>
+        </div>
+      ) : null}
       <GenBackdrop seedKey={sidebar?.current || "app"} />
       {/* 赛博底纹（2026-11-04）：数字网格 + 渐变暗纹 + 呼吸光斑 + 扫描线。
           只在暗色主题出现（浅色主题下 display:none）——

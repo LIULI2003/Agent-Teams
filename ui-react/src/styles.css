@@ -20766,4 +20766,26 @@ body[data-ds-dark-theme] .run-panel .tk-kind { background: #1d2638; }
 .new-team-card .pick-grid.vert .pick-card.has-tag .pick-tag-input {
   display: block;
   margin-bottom: 0;
+}/* 首屏加载：sidebar 还没回来时盖住 FALLBACK/空工作区，避免闪出假的 AI 卡片墙 */
+.app-boot {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--bg);
+  color: var(--subtle);
+  font-size: 12px;
 }
+.app-boot i {
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent, #2f6bff);
+  border-radius: 50%;
+  animation: appBootSpin .8s linear infinite;
+}
+.app-boot b { font-weight: 500; }
+@keyframes appBootSpin { to { transform: rotate(360deg); } }
