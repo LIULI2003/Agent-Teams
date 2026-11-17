@@ -20683,4 +20683,20 @@ body[data-ds-dark-theme] .run-panel .tk-kind { background: #1d2638; }
   background: var(--card);
 }
 .flow-top .flow-full { height: 100%; }
-.flow-top .fb-body { min-height: 0; }
+.flow-top .fb-body { min-height: 0; }/* 创建团队：底部操作栏固定在卡片可见区域，成员很多时也不会把「创建团队」挤出屏幕 */
+.new-team-card .nt-foot {
+  position: sticky;
+  bottom: -16px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px -18px -16px;
+  padding: 10px 18px;
+  background: var(--card-strong);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 13px 13px;
+  box-shadow: 0 -8px 18px -16px rgba(16,24,40,.3);
+}
+.new-team-card .nt-foot .hint { flex: 1; min-width: 0; margin: 0; }
+.new-team-card .nt-foot .send { flex: none; }
