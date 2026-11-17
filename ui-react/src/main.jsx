@@ -4979,7 +4979,7 @@ function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated }) {
                 </div>
               </div>
 
-              <div className="row nt-foot">
+              <div className="row">
                 <span className="hint">{msg}</span>
                 <button className="ws-pick sm" onClick={closeMorph}>取消</button>
                 <button className="send" onClick={create}>创建团队</button>
