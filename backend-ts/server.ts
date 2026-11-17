@@ -8937,6 +8937,7 @@ const handlers: Record<string, Handler> = {
 
   /** 用 DSH 原生 plan mode 跑一轮（只用于手动验证 / 诊断）。 */
   planProbe: async (body) => {
+    if (process.env.AT_PLAN_PROBE !== '1') throw new Error('planProbe 是诊断接口，设置 AT_PLAN_PROBE=1 才启用')
     const gid = currentGroupId(body)
     if (!db) throw new Error('数据库不可用')
     const hostRow = db.prepare('SELECT host_agent_id AS host FROM groups WHERE id=?1').get(gid) as
