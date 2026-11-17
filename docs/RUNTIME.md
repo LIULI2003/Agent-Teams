@@ -63,6 +63,12 @@ execute → verify → merge → done|interrupted|paused
 - 运行面板：重试、回放、暂停/继续、进度拖拽。
 - 便携 UI 冒烟：`node scripts/e2e-portable-ui.mjs --cdp=9222`（先运行 `node scripts/sync-portable-ui.mjs`）。
 
+## 交互与许可证
+
+- Agent 运行面板、TaskGraph 交互均为本仓库原创实现；Agent Zero / SuperAGI 只参考“运行管理”的 UX 组织方式，不复制其代码。
+- 节点画布参考 Dify / Langflow 的交互习惯（缩放、拖动、连线、折叠），不复制其代码或资源。
+- 新增第三方代码必须确认 license 并在提交说明中记录来源。
+
 ## 自检
 
 ```powershell
