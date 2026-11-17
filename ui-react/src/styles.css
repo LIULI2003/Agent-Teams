@@ -20810,4 +20810,9 @@ body[data-ds-dark-theme] .run-panel .tk-kind { background: #1d2638; }
   border-bottom: 1px solid var(--line);
   background: var(--card);
 }
-.flow-top.pane-board .flow-full { height: 100%; }
+.flow-top.pane-board .flow-full { height: 100%; }/* 工作流程与聊天区各占一半：上方面板固定半屏，下方聊天保留半屏 */
+.flow-top.pane-board {
+  height: 40vh;
+  max-height: 40vh;
+  min-height: 240px;
+}
