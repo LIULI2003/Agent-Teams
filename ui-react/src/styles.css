@@ -20850,4 +20850,16 @@ body[data-ds-dark-theme] .run-panel .tk-kind { background: #1d2638; }
   width: 50% !important;
   margin-left: 50% !important;
   margin-right: 0 !important;
+}/* 聊天在左、工作流程在右 */
+.thread-pane:has(.flow-top) > .flow-top.pane-board {
+  grid-column: 2;
+  border-right: 0;
+  border-left: 1px solid var(--line);
 }
+.thread-pane:has(.flow-top) > .thread-body {
+  grid-column: 1;
+}
+.stage-main:has(.flow-top) > .composer-wrap {
+  margin-left: 0 !important;
+  margin-right: 50% !important;
+}.stage-main:has(.flow-top) > .composer-wrap { box-sizing: border-box !important; }
