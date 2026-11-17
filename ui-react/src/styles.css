@@ -20647,4 +20647,5 @@ body[data-ds-dark-theme] .run-plan-review { background: #2a2418; }
 .run-plan-review pre { max-height: 220px; overflow: auto; margin: 6px 0; padding: 7px; border-radius: 6px; background: var(--inner); white-space: pre-wrap; font-family: inherit; font-size: 10px; line-height: 1.55; }
 .run-plan-review-act { display: flex; gap: 6px; }
 .run-plan-review-act button { height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; font-size: 10px; cursor: pointer; }
-.run-plan-review-act button.ok { border-color: rgba(52,122,83,.35); background: #eaf7ef; color: #347a53; }
+.run-plan-review-act button.ok { border-color: rgba(52,122,83,.35); background: #eaf7ef; color: #347a53; }.run-plan-start { height: 24px; padding: 0 8px; border: 1px solid rgba(154,91,0,.35); border-radius: 6px; background: #fffaf0; color: #9a5b00; font: inherit; font-size: 10px; cursor: pointer; }
+.run-plan-probe-msg { margin: 2px 0 5px; padding: 4px 7px; border-radius: 5px; background: var(--inner); color: var(--subtle); font-size: 9.5px; }

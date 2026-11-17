@@ -172,6 +172,7 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
   const [taskReviews, setTaskReviews] = useState({});
   const [taskEvidence, setTaskEvidence] = useState(null);
   const [agentFilter, setAgentFilter] = useState("");
+  const [planProbeMsg, setPlanProbeMsg] = useState("");
   const [replay, setReplay] = useState(null);
   const [replayPaused, setReplayPaused] = useState(false);
   const replayRef = useRef(null);
@@ -261,10 +262,25 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
           >
             导出报告
           </button>
+          {thread?.pendingPlan ? (
+            <button
+              className="run-plan-start"
+              onClick={() => {
+                setPlanProbeMsg("DSH 评审已发起，等待计划评审卡…");
+                void ask("planProbe", { text: JSON.stringify(thread.pendingPlan) })
+                  .then((r) => setPlanProbeMsg(r?.data?.ok ? "DSH 评审已返回" : `DSH 评审失败：${r?.data?.error || "未知错误"}`))
+                  .catch((e) => setPlanProbeMsg(`DSH 评审失败：${String(e?.message || e)}`));
+              }}
+              title="用 DSH 原生 plan mode 评审当前计划（需 AT_PLAN_PROBE=1 与 AT_PLAN_HUMAN_REVIEW=1）"
+            >
+              DSH 评审
+            </button>
+          ) : null}
           {!busy && tasks.length && tasks.every((t) => t.done) && !thread?.pendingMerge && phase !== "done" ? (
             <button className="run-verify" onClick={onVerify}>重跑验证</button>
           ) : null}
         </div>
+        {planProbeMsg ? <div className="run-plan-probe-msg">{planProbeMsg}</div> : null}
         {agents.length ? (
           <div className="run-agents">
             {agents.map((a) => (
