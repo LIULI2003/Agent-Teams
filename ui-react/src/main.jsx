@@ -5880,11 +5880,7 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
   return (
     <>
       <div className="pane-tools fp-rootbar">
-        {/* 工具栏两行：
-            ① 目录（占满）+ 「…」+ 收起面板
-            ② 文件 / 运行 / 视图图标，按用途从左到右排
-            以前目录框独占一行、四个图标再挤成两行，窄面板下会折成三行，
-            最后剩一个「…」孤零零挂在第三行。 */}
+        {/* 单行工具栏：目录 + 收起；所有动作在下方一行按钮里，低频动作收进「…」 */}
         <div className="fp-rootline">
           <input
             className="fp-rootinput"
@@ -5894,64 +5890,6 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
             title={root || "目录（留空=当前会话工作区）"}
             spellCheck={false}
           />
-          <div className="fp-more-wrap">
-            <button
-              className="icon-btn fp-btn"
-              title="更多操作（构建 / 测试 / 运行 / 停止）"
-              onClick={(e) => { e.stopPropagation(); setMoreOpen((v) => !v); }}
-            >
-              <FpIcon kind="more" />
-            </button>
-            {moreOpen ? (
-              <div className="fp-more" onClick={(e) => e.stopPropagation()}>
-                <button
-                  className="fp-more-item"
-                  disabled={!!running}
-                  onClick={() => { setMoreOpen(false); runCmd("cargo build -p agentteams-server --release", "构建"); }}
-                >
-                  <FpIcon kind="build" />
-                  构建
-                </button>
-                <button
-                  className="fp-more-item"
-                  disabled={!!running}
-                  onClick={() => { setMoreOpen(false); runCmd("cargo test -p agentteams-server", "测试"); }}
-                >
-                  <FpIcon kind="test" />
-                  测试
-                </button>
-                <button
-                  className="fp-more-item"
-                  disabled={!!running}
-                  onClick={async () => {
-                    setMoreOpen(false);
-                    const r = await ask("fileRun", rootPath ? { path: rootPath } : {});
-                    if (r?.data?.ok) {
-                      // ★ 输出直接进下方终端（用户要求），不在上面再开一块"输出"
-                      setRunOut("");
-                      onToggleTerm && onToggleTerm(true);
-                    } else {
-                      setRunOut("启动失败：" + (r?.data?.error || ""));
-                    }
-                  }}
-                >
-                  <FpIcon kind="run" />
-                  运行
-                </button>
-                <button
-                  className="fp-more-item"
-                  onClick={async () => {
-                    setMoreOpen(false);
-                    const r = await ask("fileStop");
-                    setRunOut(r?.data?.ok ? "已停止 pid " + r.data.pid : "没有正在运行的进程");
-                  }}
-                >
-                  <FpIcon kind="stop" />
-                  停止
-                </button>
-              </div>
-            ) : null}
-          </div>
           {onClose ? (
             <button className="icon-btn fp-btn fp-close" title="收起面板" onClick={onClose}>
               <FpIcon kind="panel" size={16} />
@@ -5992,43 +5930,73 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
           >
             <FpIcon kind="run" size={16} />
           </button>
-          <button
-            className={"icon-btn fp-btn" + (boardOpen ? " on" : "")}
-            title={
-              mergePending
-                ? mergePending.status === "blocked"
-                  ? "工作流程：验证未通过，有待处理的改动"
-                  : "工作流程：有一轮改动待确认合并"
-                : boardOpen
-                  ? "收起工作流程"
-                  : "打开工作流程（取代代码区）"
-            }
-            onClick={() => onToggleBoard && onToggleBoard()}
-          >
-            <FpIcon kind="dag" size={16} />
-            {mergePending ? (
-              <span className={"fp-merge-dot" + (mergePending.status === "blocked" ? " bad" : "")} aria-hidden="true" />
+          <div className="fp-more-wrap">
+            <button
+              className="icon-btn fp-btn"
+              title="更多操作（构建 / 测试 / 停止 / 工作流程 / 终端 / 诊断）"
+              onClick={(e) => { e.stopPropagation(); setMoreOpen((v) => !v); }}
+            >
+              <FpIcon kind="more" />
+            </button>
+            {moreOpen ? (
+              <div className="fp-more" onClick={(e) => e.stopPropagation()}>
+                <button
+                  className="fp-more-item"
+                  disabled={!!running}
+                  onClick={() => { setMoreOpen(false); runCmd("cargo build -p agentteams-server --release", "构建"); }}
+                >
+                  <FpIcon kind="build" />
+                  构建
+                </button>
+                <button
+                  className="fp-more-item"
+                  disabled={!!running}
+                  onClick={() => { setMoreOpen(false); runCmd("cargo test -p agentteams-server", "测试"); }}
+                >
+                  <FpIcon kind="test" />
+                  测试
+                </button>
+                <button
+                  className="fp-more-item"
+                  onClick={async () => {
+                    setMoreOpen(false);
+                    const r = await ask("fileStop");
+                    setRunOut(r?.data?.ok ? "已停止 pid " + r.data.pid : "没有正在运行的进程");
+                  }}
+                >
+                  <FpIcon kind="stop" />
+                  停止
+                </button>
+                <button
+                  className="fp-more-item"
+                  onClick={() => { setMoreOpen(false); onToggleBoard && onToggleBoard(); }}
+                >
+                  <FpIcon kind="dag" />
+                  工作流程
+                </button>
+                <button
+                  className="fp-more-item"
+                  onClick={() => { setMoreOpen(false); onToggleTerm && onToggleTerm(); }}
+                >
+                  <FpIcon kind="term" />
+                  终端
+                </button>
+                <button
+                  className="fp-more-item"
+                  disabled={!!running}
+                  onClick={async () => {
+                    setMoreOpen(false);
+                    const r = await ask("problems", rootPath ? { path: rootPath } : {});
+                    setProbs(r?.data?.problems || []);
+                    setProbsOut(r?.data?.output || r?.data?.error || "");
+                  }}
+                >
+                  <FpIcon kind="diagnose" />
+                  诊断
+                </button>
+              </div>
             ) : null}
-          </button>
-          <button
-            className={"icon-btn fp-btn" + (termOpen ? " on" : "")}
-            title={termOpen ? "收起终端" : "在下方打开终端"}
-            onClick={() => onToggleTerm && onToggleTerm()}
-          >
-            <FpIcon kind="term" size={16} />
-          </button>
-          <button
-            className="icon-btn fp-btn"
-            title="诊断（编译并列出错误/警告）"
-            disabled={!!running}
-            onClick={async () => {
-              const r = await ask("problems", rootPath ? { path: rootPath } : {});
-              setProbs(r?.data?.problems || []);
-              setProbsOut(r?.data?.output || r?.data?.error || "");
-            }}
-          >
-            <FpIcon kind="diagnose" />
-          </button>
+          </div>
         </div>
       </div>
 
