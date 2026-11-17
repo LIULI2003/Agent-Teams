@@ -27,12 +27,22 @@ if (await import('node:fs').then((m) => m.existsSync(file))) {
   process.exit(1)
 }
 const rpc = async (cmd, body = {}) => {
-  const r = await fetch(`${base}/cmd`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ cmd, groupId: gid, ...body }),
-  })
-  return r.json()
+  let last
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    try {
+      const r = await fetch(`${base}/cmd`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ cmd, groupId: gid, ...body }),
+      })
+      if (!r.ok) throw new Error(`HTTP ${r.status}`)
+      return r.json()
+    } catch (e) {
+      last = e
+      await new Promise((resolve) => setTimeout(resolve, 700))
+    }
+  }
+  throw last
 }
 const probe = rpc('planProbe', {
   workspacePath: workspace,
