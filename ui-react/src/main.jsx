@@ -9423,8 +9423,10 @@ function App() {
    * 只自动接一次，之后一切以用户点选为准。
    */
   const autoPickedRef = useRef(false);
+  const suppressAutoPickRef = useRef(0);
   useEffect(() => {
     if (!sidebar) return;
+    if (Date.now() < suppressAutoPickRef.current) return;
     const items = sidebar.items || [];
     // 已经有选中的会话：把"这次自动接过了"的锁复位，下次没有会话时还能再接
     if (sidebar.current && items.some((g) => g.id === sidebar.current)) {
@@ -9500,12 +9502,19 @@ function App() {
   // 点 AI 行：打开它已有的单聊，没有就用这个 AI 建一个（成员的 name 匹配）
   const openDirect = useCallback(
     async (agent) => {
+      suppressAutoPickRef.current = Date.now() + 4000;
+      // 先切到 AI 页签，避免 selectGroup 拉回数据时被工作区页的兜底逻辑当成“非团队”清掉
+      setSidePage("ai");
+      setChatSel(false);
       const hit = (sidebar?.items || []).find(
         (g) => g.kind === "direct" && (g.name === agent.name || g.name.indexOf(agent.name) === 0)
       );
       if (hit) {
         tabSelRef.current.ai = hit.id;
         await selectGroup(hit.id);
+        setListSel(hit.id);
+        setSelKind("direct");
+        setSidePage("ai");
         return;
       }
       const r = await ask("createGroup", { name: agent.name, members: [agent.id], kind: "direct" });
@@ -9514,6 +9523,9 @@ function App() {
         tabSelRef.current.ai = gid;
         await ask("select", { groupId: gid });
         await pull();
+        setListSel(gid);
+        setSelKind("direct");
+        setSidePage("ai");
       }
     },
     [sidebar, selectGroup, pull]
