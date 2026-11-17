@@ -20658,4 +20658,10 @@ body[data-ds-dark-theme] .run-panel .tk-kind { background: #1d2638; }
 .run-panel .tk-x { flex: none; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--subtle); font: inherit; font-size: 12px; cursor: pointer; }
 .run-panel .tk-x:hover { background: var(--inner); color: var(--text); }
 .run-panel .run-summary { flex: none; flex-wrap: wrap; row-gap: 5px; padding: 8px 12px; }
-.run-panel .run-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 12px 10px; }
+.run-panel .run-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 12px 10px; }/* 工作流程 → 运行：把运行面板内嵌到页签，不再弹模态 */
+.flow-run { flex: 1; min-height: 0; width: 100%; overflow: hidden; }
+.flow-run .run-mask { position: static; inset: auto; z-index: auto; display: block; padding: 0; background: transparent; backdrop-filter: none; }
+.flow-run .run-panel { width: 100% !important; max-height: none !important; height: 100%; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+.flow-run .run-panel .tk-head { padding: 8px 2px; }
+.flow-run .run-panel .run-summary { padding: 8px 2px; }
+.flow-run .run-panel .run-body { padding: 2px 2px 8px; }

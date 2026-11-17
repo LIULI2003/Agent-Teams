@@ -164,7 +164,7 @@ function PromptHost() {
   );
 }
 
-function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAcceptRisk, onRetry, onVerify, onMerge, onFocusTask }) {
+function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAcceptRisk, onRetry, onVerify, onMerge, onFocusTask, embedded = false }) {
   const [events, setEvents] = useState(null);
   const [artifacts, setArtifacts] = useState(null);
   const [q, setQ] = useState("");
@@ -229,7 +229,7 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
         <header className="tk-head">
           <span className="tk-kind task">运行</span>
           <span className="tk-title">Agent 运行面板</span>
-          <button className="tk-x" onClick={onClose} aria-label="关闭">✕</button>
+          {!embedded ? <button className="tk-x" onClick={onClose} aria-label="关闭">✕</button> : null}
         </header>
         <div className="run-summary">
           <span className={"run-dot" + (busy ? " live" : "")} />
@@ -347,7 +347,7 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
                 className="ok"
                 onClick={async () => {
                   await ask("approvalDecide", { kind: planReview.kind, refId: planReview.refId, decision: "approved" });
-                  onClose();
+                  onClose?.();
                 }}
               >
                 批准计划
@@ -355,7 +355,7 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
               <button
                 onClick={async () => {
                   await ask("approvalDecide", { kind: planReview.kind, refId: planReview.refId, decision: "rejected" });
-                  onClose();
+                  onClose?.();
                 }}
               >
                 继续规划
@@ -424,7 +424,7 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
             </div>
           )}
           <div className="run-sec">项目产物</div>
-          {artifacts === null ? <p className="tk-miss">加载中…</p> : !artifacts.length ? <p className="tk-miss">还没有 PRD / ARCH / API / PROGRESS 产物。</p> : (
+          {!runId ? <p className="tk-miss">当前还没有运行账本；发起一轮任务后这里会出现产物。</p> : artifacts === null ? <p className="tk-miss">加载中…</p> : !artifacts.length ? <p className="tk-miss">还没有 PRD / ARCH / API / PROGRESS 产物。</p> : (
             <div className="run-artifacts">
               {artifacts.map((f) => (
                 <details key={f.name} className="run-artifact">
@@ -467,7 +467,7 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
             ) : null}
             {replay !== null ? <span>事件 {replay + 1} / {Math.min(80, events?.length || 0)}</span> : null}
           </div>
-          {events === null ? <p className="tk-miss">加载中…</p> : !events.length ? <p className="tk-miss">还没有运行事件。</p> : (
+          {!runId ? <p className="tk-miss">当前还没有运行事件。</p> : events === null ? <p className="tk-miss">加载中…</p> : !events.length ? <p className="tk-miss">还没有运行事件。</p> : (
             <div className="run-events">
               {events.slice(-80).map((e, i) => (
                 <div
@@ -2286,7 +2286,7 @@ function TaskGraph({ gid, runId, highlightTask, groups: allGroups, onOpen, pair,
     </div>
   );
 }
-function FlowBoard({ gid, focusTask, members, messages, steps, tickets, busy, onTicketAct, onRefresh, onClose, auto, onOpenAuto, ledger }) {
+function FlowBoard({ gid, focusTask, members, messages, steps, tickets, busy, onTicketAct, onRefresh, onClose, auto, onOpenAuto, ledger, renderRunPanel, openRunTick = 0 }) {
   // 协作链筛选 + 固定成员：两者互斥，按团队持久化，切页签/重开面板/刷新都保留
   const [pair, setPairState] = useState(null);
   const [focusName, setFocusNameState] = useState("");
@@ -2566,6 +2566,9 @@ function FlowBoard({ gid, focusTask, members, messages, steps, tickets, busy, on
   }, [msgs.length]);
 
   const [tab, setTab] = useState("board");
+  useEffect(() => {
+    if (openRunTick > 0) setTab("run");
+  }, [openRunTick]);
   const [openT, setOpenT] = useState(null);
   const [evidence, setEvidence] = useState(null);
   const [mergeInfo, setMergeInfo] = useState(null);
@@ -2636,6 +2639,7 @@ function FlowBoard({ gid, focusTask, members, messages, steps, tickets, busy, on
     { k: "board", label: "看板", n: stat.total },
     { k: "feed", label: "动态", n: handoffs.length + toolSteps.length },
     { k: "dag", label: "任务图", n: folded.groups.length },
+    { k: "run", label: "运行", n: (ledger?.tasks || []).length },
   ];
 
   // 页签滑块：按真实宽度量，不强行三等分（"看板/动态/任务图"宽度本来就不一样）
@@ -2805,6 +2809,7 @@ function FlowBoard({ gid, focusTask, members, messages, steps, tickets, busy, on
             onClearFilters={clearFilters}
           />
         ) : null}
+        {tab === "run" ? <div className="flow-run">{renderRunPanel?.()}</div> : null}
       </div>
 
       {mergeOpen && pendingMerge ? (
@@ -9219,6 +9224,7 @@ function App() {
   const [planEditOpen, setPlanEditOpen] = useState(false);
   const [planReview, setPlanReview] = useState(null);
   const [runPanelOpen, setRunPanelOpen] = useState(false);
+  const [flowRunTick, setFlowRunTick] = useState(0);
   const [focusTask, setFocusTask] = useState("");
   const [ralphObjective, setRalphObjective] = useState("");
   const [ralphRounds, setRalphRounds] = useState(8);
@@ -10058,6 +10064,51 @@ function App() {
     pull();
   };
 
+  // 运行面板：模态入口和「工作流程 → 运行」内嵌页共用同一套实现
+  const renderRunPanel = (embedded = false, onClose = () => setRunPanelOpen(false)) => (
+    <RunPanel
+      embedded={embedded}
+      thread={thread}
+      busy={!!thread?.busy}
+      onClose={onClose}
+      onStop={async () => {
+        await stopAll();
+        await pull();
+      }}
+      onPause={async () => {
+        await ask("runPause", { runId: thread?.ledger?.runId });
+        await pull();
+        onClose();
+      }}
+      onContinue={() => {
+        onClose();
+        send("继续");
+      }}
+      onAcceptRisk={() => {
+        onClose();
+        send("继续", null, { __acceptRisk: true });
+      }}
+      onMerge={async () => {
+        await ask("mergeApply", { mergeId: thread?.pendingMerge?.id });
+        await pull();
+        onClose();
+      }}
+      onFocusTask={(taskId) => {
+        setFocusTask(taskId);
+        onClose();
+        setStagePane("board");
+      }}
+      onRetry={async (taskId) => {
+        await ask("runRetry", { runId: thread?.ledger?.runId, taskId });
+        await pull();
+      }}
+      onVerify={async () => {
+        await ask("resumeVerify", { runId: thread?.ledger?.runId });
+        await pull();
+      }}
+    />
+  )
+
   // 「汇流」背景：以当前会话 id 为种子 → 每个会话拥有独一无二的场。
   // 黑白单色体系：不传 colors，GenBackdrop 使用主题各自的灰阶丝迹带（纸上墨 / 暗夜银）
   return (
@@ -10127,48 +10178,7 @@ function App() {
       {planEditOpen && thread?.pendingPlan ? (
         <PlanEditDialog plan={thread.pendingPlan} onClose={() => setPlanEditOpen(false)} onSaved={pull} />
       ) : null}
-      {runPanelOpen ? (
-        <RunPanel
-          thread={thread}
-          busy={!!thread?.busy}
-          onClose={() => setRunPanelOpen(false)}
-          onStop={async () => {
-            await stopAll();
-            await pull();
-          }}
-          onPause={async () => {
-            await ask("runPause", { runId: thread?.ledger?.runId });
-            await pull();
-            setRunPanelOpen(false);
-          }}
-          onContinue={() => {
-            setRunPanelOpen(false);
-            send("继续");
-          }}
-          onAcceptRisk={() => {
-            setRunPanelOpen(false);
-            send("继续", null, { __acceptRisk: true });
-          }}
-          onMerge={async () => {
-            await ask("mergeApply", { mergeId: thread?.pendingMerge?.id });
-            await pull();
-            setRunPanelOpen(false);
-          }}
-          onFocusTask={(taskId) => {
-            setFocusTask(taskId);
-            setRunPanelOpen(false);
-            setStagePane("board");
-          }}
-          onRetry={async (taskId) => {
-            await ask("runRetry", { runId: thread?.ledger?.runId, taskId });
-            await pull();
-          }}
-          onVerify={async () => {
-            await ask("resumeVerify", { runId: thread?.ledger?.runId });
-            await pull();
-          }}
-        />
-      ) : null}
+      {runPanelOpen ? renderRunPanel() : null}
       {/* 悬浮控制簇：功能行（向左生长）+ 箭头 + 窗口控制（无边框壳的标题栏职责），卡片区域直通到顶 */}
       <div className="float-ctrl">
         <div className="bar-menu" ref={menuRef}>
@@ -10738,7 +10748,10 @@ function App() {
                             <button
                               className="thread-clear"
                               title="查看本轮运行账本、时间线、暂停/重试/合并"
-                              onClick={() => setRunPanelOpen(true)}
+                              onClick={() => {
+                                setStagePane("board");
+                                setFlowRunTick((n) => n + 1);
+                              }}
                             >
                               运行
                             </button>
@@ -11638,6 +11651,8 @@ function App() {
                         setAutoPop((v) => !v);
                       }}
                       members={cards.length ? cards : thread?.members}
+                      renderRunPanel={() => renderRunPanel(true)}
+                      openRunTick={flowRunTick}
                       messages={thread?.messages}
                       steps={thread?.steps}
                       tickets={thread?.tickets}
