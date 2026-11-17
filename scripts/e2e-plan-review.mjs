@@ -46,7 +46,7 @@ const rpc = async (cmd, body = {}) => {
 }
 const probe = rpc('planProbe', {
   workspacePath: workspace,
-  text: `Plan how to create ${file} containing hello. Do not execute; output the plan.`,
+  text: `Use plan mode. Call exit_plan_mode now with a one-line plan to create ${file}. Do not execute; do not write files.`,
 })
 let approval = null
 for (let i = 0; i < 80; i += 1) {

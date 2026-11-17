@@ -96,6 +96,7 @@ export interface TurnResult {
 }
 
 const readOnlySessions = new Set<string>()
+const readOnlyAgents = new WeakSet<object>()
 const planGidBySession = new Map<string, string>()
 let lastPlanGid = ''
 
@@ -142,9 +143,11 @@ function installReadOnlyGuard(ctx: any): void {
   try {
     const tools = ctx.get('tools')
     if (!tools?.guard) return
-    tools.guard((exec: { name?: string; agent?: { session?: { id?: string } } }) => {
+    tools.guard((exec: { name?: string; agent?: object & { session?: { id?: string } } }) => {
       const sid = String(exec?.agent?.session?.id ?? '')
-      if (!sid || !readOnlySessions.has(sid)) return undefined
+      const byAgent = exec?.agent !== undefined && readOnlyAgents.has(exec.agent)
+      const bySession = !!sid && readOnlySessions.has(sid)
+      if (!byAgent && !bySession) return undefined
       const name = String(exec?.name ?? '')
       if (/write|edit|patch|shell|bash|pwsh|powershell|exec|run|delete|remove|move|create/i.test(name)) {
         return 'AgentTeams read-only: 只读轮不允许写入或执行命令'
@@ -1594,6 +1597,7 @@ export async function inprocTurn(req: TurnRequest): Promise<TurnResult> {
     }
 
     agentRef.current = agent
+    if (req.readOnly && agent) readOnlyAgents.add(agent)
     if (req.readOnly && agent?.session?.id) readOnlySessions.add(String(agent.session.id))
     if (req.planMode) {
       try {
