@@ -20752,4 +20752,18 @@ body[data-ds-dark-theme] .run-panel .tk-kind { background: #1d2638; }
 .new-team-card .nt-body.on .ts-right .pick-grid.vert {
   width: 100%;
   scrollbar-gutter: stable;
+}/* 选中成员含标签时必须是自适应高度，否则 44px 固定高度会让标签输入压到下一位成员身上 */
+.new-team-card .pick-grid.vert {
+  grid-auto-rows: auto;
+  align-content: start;
+  align-items: start;
+}
+.new-team-card .pick-grid.vert .pick-card.has-tag {
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+}
+.new-team-card .pick-grid.vert .pick-card.has-tag .pick-tag-input {
+  display: block;
+  margin-bottom: 0;
 }
