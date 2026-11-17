@@ -10073,6 +10073,34 @@ function App() {
     />
   )
 
+  const renderFlowBoard = () => (
+    <FlowBoard
+      gid={thread?.gid}
+      focusTask={focusTask}
+      auto={auto}
+      ledger={thread?.ledger}
+      onRefresh={pull}
+      onOpenAuto={(pos) => {
+        if (pos) setAutoPos(pos);
+        setAutoPop((v) => !v);
+      }}
+      members={cards.length ? cards : thread?.members}
+      renderRunPanel={() => renderRunPanel(true)}
+      messages={thread?.messages}
+      steps={thread?.steps}
+      tickets={thread?.tickets}
+      onTicketAct={async (kind, ticketId, patch) => {
+        if (kind === "assign") {
+          await ask("ticketAssign", { ticketId, ...patch });
+        } else {
+          await ask("ticketStatus", { ticketId, ...patch });
+        }
+        await pull();
+      }}
+      onClose={() => setStagePane(null)}
+    />
+  )
+
   // 「汇流」背景：以当前会话 id 为种子 → 每个会话拥有独一无二的场。
   // 黑白单色体系：不传 colors，GenBackdrop 使用主题各自的灰阶丝迹带（纸上墨 / 暗夜银）
   return (
@@ -11133,6 +11161,9 @@ function App() {
                             </div>
                           );
                         })()}
+                        {stagePane === "board" ? (
+                          <div className="flow-top">{renderFlowBoard()}</div>
+                        ) : null}
                         <div
                           className={
                             // 气泡版式：群聊页签 + 当前打开的确实是群聊
@@ -11583,7 +11614,7 @@ function App() {
             </div>
             </div>
             {/* 右侧面板：文件 / 代码。关闭时用等宽占位，保证聊天区宽度不变、间距为 0 */}
-            {stagePane ? (
+            {stagePane && stagePane !== "board" ? (
               <div
                 className={"stage-pane mode-" + stagePane + (codeOpen ? "" : " code-closed")}
                 style={paneW ? { ["--pane-w"]: paneW + "px" } : undefined}
