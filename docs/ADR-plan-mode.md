@@ -27,6 +27,7 @@ DSH 原生 `plan-mode` 的 `exit_plan_mode` 依赖 `user-questions` answerer。
 ## E2E 证据
 
 - 后端：`planProbe` → `exit_plan_mode` → approvals(`plan-review:*`) pending；批准后 model 尝试 `write`，被 read-only guard 拒绝，目标文件不存在。
+- 后端 E2E：`node scripts/e2e-plan-review.mjs ...` 输出 `PLAN-REVIEW-E2E PASS (approved, read-only file absent)`。
 - UI：便携 Electron 打开待批准计划 → 运行面板 → 「DSH 评审」→ 计划评审卡出现 → 「批准计划」→ 卡消失，目标文件不存在。
 
 ## 后果
