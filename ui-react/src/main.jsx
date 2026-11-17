@@ -5941,6 +5941,24 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
           >
             <FpIcon kind="run" size={16} />
           </button>
+          <button
+            className={"icon-btn fp-btn" + (boardOpen ? " on" : "")}
+            title={
+              mergePending
+                ? mergePending.status === "blocked"
+                  ? "工作流程：验证未通过，有待处理的改动"
+                  : "工作流程：有一轮改动待确认合并"
+                : boardOpen
+                  ? "收起工作流程"
+                  : "打开工作流程 / 任务图"
+            }
+            onClick={() => onToggleBoard && onToggleBoard()}
+          >
+            <FpIcon kind="dag" size={16} />
+            {mergePending ? (
+              <span className={"fp-merge-dot" + (mergePending.status === "blocked" ? " bad" : "")} aria-hidden="true" />
+            ) : null}
+          </button>
           <div className="fp-more-wrap">
             <button
               className="icon-btn fp-btn"
