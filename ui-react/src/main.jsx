@@ -377,7 +377,7 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
         ) : null}
         <div className="run-body">
           <div className="run-sec">任务{agentFilter ? ` · ${agentFilter}` : ""}</div>
-          {!visibleTasks.length ? <p className="tk-miss">这个成员没有任务。</p> : (
+          {!visibleTasks.length ? <p className="tk-miss">{agentFilter ? "这个成员没有任务。" : "还没有任务。"}</p> : (
             <div className="run-tasks">
               {visibleTasks.map((t) => (
                 <div className="run-task" key={t.id}>
