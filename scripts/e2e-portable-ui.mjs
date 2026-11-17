@@ -110,6 +110,14 @@ if (teamSelected) {
     runPanelOpened = await evalJs(`!!document.querySelector('.run-panel')`)
     if (!runPanelOpened) failures.push('点击「运行」后没有出现运行面板')
     if (runPanelOpened) {
+      const hasPlanReview = await evalJs(`!!document.querySelector('.run-plan-review')`)
+      if (hasPlanReview) {
+        const rejected = await click('继续规划')
+        await sleep(500)
+        const stillThere = await evalJs(`!!document.querySelector('.run-plan-review')`)
+        if (!rejected) failures.push('找不到「继续规划」按钮')
+        else if (stillThere) failures.push('拒绝计划评审后卡片没有消失')
+      }
       const agentCount = await evalJs(`document.querySelectorAll('.run-agent-card').length`)
       if (agentCount < 2) failures.push(`运行面板 Agent 卡数量不足：${agentCount}`)
       else {
