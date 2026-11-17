@@ -20788,4 +20788,17 @@ body[data-ds-dark-theme] .run-panel .tk-kind { background: #1d2638; }
   animation: appBootSpin .8s linear infinite;
 }
 .app-boot b { font-weight: 500; }
-@keyframes appBootSpin { to { transform: rotate(360deg); } }
+@keyframes appBootSpin { to { transform: rotate(360deg); } }/* 成员列表改用 flex 纵向排列，避免 grid 行高在固定高度容器里被压缩导致卡片重叠 */
+.new-team-card .pick-grid.vert {
+  display: flex !important;
+  flex-direction: column !important;
+  grid-template-columns: none !important;
+  grid-template-rows: none !important;
+  grid-auto-rows: auto !important;
+  align-items: stretch !important;
+  gap: 6px !important;
+}
+.new-team-card .pick-grid.vert > .pick-card {
+  width: 100%;
+  flex: 0 0 auto;
+}
