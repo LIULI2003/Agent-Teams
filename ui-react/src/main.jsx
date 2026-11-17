@@ -224,7 +224,7 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
   );
   const autoReviewBlocked = (events || []).some((e) => e.type === "task_review_blocked");
   return (
-    <div className="tk-mask" onClick={onClose} role="presentation">
+    <div className="tk-mask run-mask" onClick={onClose} role="presentation">
       <div className="tk-card run-panel" role="dialog" aria-modal="true" aria-label="运行面板" onClick={(e) => e.stopPropagation()}>
         <header className="tk-head">
           <span className="tk-kind task">运行</span>

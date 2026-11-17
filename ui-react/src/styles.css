@@ -20648,4 +20648,14 @@ body[data-ds-dark-theme] .run-plan-review { background: #2a2418; }
 .run-plan-review-act { display: flex; gap: 6px; }
 .run-plan-review-act button { height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--text); font: inherit; font-size: 10px; cursor: pointer; }
 .run-plan-review-act button.ok { border-color: rgba(52,122,83,.35); background: #eaf7ef; color: #347a53; }.run-plan-start { height: 24px; padding: 0 8px; border: 1px solid rgba(154,91,0,.35); border-radius: 6px; background: #fffaf0; color: #9a5b00; font: inherit; font-size: 10px; cursor: pointer; }
-.run-plan-probe-msg { margin: 2px 0 5px; padding: 4px 7px; border-radius: 5px; background: var(--inner); color: var(--subtle); font-size: 9.5px; }
+.run-plan-probe-msg { margin: 2px 0 5px; padding: 4px 7px; border-radius: 5px; background: var(--inner); color: var(--subtle); font-size: 9.5px; }/* 运行面板从 pane-board 移到 app 根节点后，必须自带遮罩/卡片样式 */
+.run-mask { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15,23,42,.18); backdrop-filter: blur(2px); }
+.run-panel { position: relative; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 60px rgba(15,23,42,.18); }
+.run-panel .tk-head { display: flex; align-items: center; gap: 8px; flex: none; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+.run-panel .tk-kind { flex: none; padding: 2px 6px; border-radius: 5px; background: #eef4ff; color: #2f6bff; font-size: 9px; }
+body[data-ds-dark-theme] .run-panel .tk-kind { background: #1d2638; }
+.run-panel .tk-title { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 700; color: var(--text); }
+.run-panel .tk-x { flex: none; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--subtle); font: inherit; font-size: 12px; cursor: pointer; }
+.run-panel .tk-x:hover { background: var(--inner); color: var(--text); }
+.run-panel .run-summary { flex: none; flex-wrap: wrap; row-gap: 5px; padding: 8px 12px; }
+.run-panel .run-body { flex: 1; min-height: 0; overflow: auto; padding: 4px 12px 10px; }
