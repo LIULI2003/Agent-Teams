@@ -5969,13 +5969,6 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
                 </button>
                 <button
                   className="fp-more-item"
-                  onClick={() => { setMoreOpen(false); onToggleBoard && onToggleBoard(); }}
-                >
-                  <FpIcon kind="dag" />
-                  工作流程
-                </button>
-                <button
-                  className="fp-more-item"
                   onClick={() => { setMoreOpen(false); onToggleTerm && onToggleTerm(); }}
                 >
                   <FpIcon kind="term" />

@@ -7206,21 +7206,21 @@ body { background: var(--bg) !important; }
 /* == fp-more-dropdown == */
 .fp-more-wrap { position: relative; display: inline-flex; }
 .fp-more {
-  position: absolute; top: calc(100% + 7px); right: -2px; z-index: 40;
-  width: 164px; padding: 6px;
+  position: absolute; top: calc(100% + 7px); left: 50%; right: auto; z-index: 40;
+  width: 132px; padding: 6px;
+  transform: translateX(-50%);
   background: var(--dsw-alias-bg-base); border: 1px solid var(--line);
   border-radius: 12px; box-shadow: 0 18px 44px -18px rgba(16,24,40,.45), 0 2px 8px rgba(16,24,40,.08);
   backdrop-filter: blur(10px);
   display: flex; flex-direction: column; gap: 1px;
-  transform-origin: top right;
   animation: fpMenuIn .12s ease-out;
 }
 .fp-more::before {
-  content: ""; position: absolute; top: -5px; right: 14px; width: 8px; height: 8px;
+  content: ""; position: absolute; top: -5px; left: calc(50% - 4px); width: 8px; height: 8px;
   background: var(--dsw-alias-bg-base); border-left: 1px solid var(--line); border-top: 1px solid var(--line);
   transform: rotate(45deg);
 }
-@keyframes fpMenuIn { from { opacity: 0; transform: translateY(-3px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes fpMenuIn { from { opacity: 0; } to { opacity: 1; } }
 .fp-more-item {
   display: flex; align-items: center; gap: 9px;
   padding: 7px 9px; border: 0; border-radius: 7px; background: transparent;
