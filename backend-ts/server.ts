@@ -3005,6 +3005,7 @@ async function runMode(params: {
         /* ignore */
       }
     },
+    isCancelled: () => stopRequestedSince(gid, roundStartedAt),
     onTaskAttempt: (t, attempt) => {
       try {
         if (db) {
