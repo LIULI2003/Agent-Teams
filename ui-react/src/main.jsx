@@ -5530,6 +5530,7 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
   filesOpen = true,
   onToggleFiles}) {
   const [moreOpen, setMoreOpen] = useState(false);   // 更多操作下拉
+  const [morePos, setMorePos] = useState(null);
   const [root, setRoot] = useState("");
   const [tree, setTree] = useState({});
   const [open, setOpen] = useState({});
@@ -5934,12 +5935,27 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
             <button
               className="icon-btn fp-btn"
               title="更多操作（构建 / 测试 / 停止 / 工作流程 / 终端 / 诊断）"
-              onClick={(e) => { e.stopPropagation(); setMoreOpen((v) => !v); }}
+              onClick={(e) => {
+                e.stopPropagation();
+                const r = e.currentTarget.getBoundingClientRect();
+                const width = 132;
+                const left = Math.min(window.innerWidth - width - 8, Math.max(8, r.left + r.width / 2 - width / 2));
+                setMorePos({ left, top: r.bottom + 7, arrow: r.left + r.width / 2 - left });
+                setMoreOpen((v) => !v);
+              }}
             >
               <FpIcon kind="more" />
             </button>
-            {moreOpen ? (
-              <div className="fp-more" onClick={(e) => e.stopPropagation()}>
+            {moreOpen ? createPortal(
+              <div
+                className="fp-more fp-more-fixed"
+                style={{
+                  left: morePos?.left,
+                  top: morePos?.top,
+                  ["--arrow-x"]: `${morePos?.arrow ?? 66}px`,
+                }}
+                onClick={(e) => e.stopPropagation()}
+              >
                 <button
                   className="fp-more-item"
                   disabled={!!running}
@@ -5987,7 +6003,8 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
                   <FpIcon kind="diagnose" />
                   诊断
                 </button>
-              </div>
+              </div>,
+              document.body,
             ) : null}
           </div>
         </div>

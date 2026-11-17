@@ -20706,4 +20706,6 @@ body[data-ds-dark-theme] .run-panel .tk-kind { background: #1d2638; }
   overscroll-behavior: contain;
   padding-right: 4px;
 }
-.new-team-card .ts-right { min-height: 0; }
+.new-team-card .ts-right { min-height: 0; }/* 更多菜单用 portal 固定定位，避免被文件面板裁掉右侧 */
+.fp-more.fp-more-fixed { position: fixed; left: 0; top: 0; right: auto; transform: none; }
+.fp-more.fp-more-fixed::before { left: var(--arrow-x, 50%); }
