@@ -20815,4 +20815,39 @@ body[data-ds-dark-theme] .run-panel .tk-kind { background: #1d2638; }
   height: 40vh;
   max-height: 40vh;
   min-height: 240px;
+}/* 工作流程与聊天左右分屏：工作流程左半，聊天右半 */
+.thread-pane:has(.flow-top) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.thread-pane:has(.flow-top) > .thread-head {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+.thread-pane:has(.flow-top) > .flow-top.pane-board {
+  grid-column: 1;
+  grid-row: 2;
+  width: auto;
+  height: 100%;
+  max-height: none;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+  border-bottom: 0;
+}
+.thread-pane:has(.flow-top) > .thread-body {
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 0;
+}
+.stage-main:has(.flow-top) .composer-wrap {
+  width: 50%;
+  margin-left: 50%;
+}.thread-pane:has(.flow-top) {
+  display: grid !important;
+  flex-direction: initial !important;
+}.stage-main:has(.flow-top) > .composer-wrap {
+  width: 50% !important;
+  margin-left: 50% !important;
+  margin-right: 0 !important;
 }
