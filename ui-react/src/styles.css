@@ -3786,7 +3786,7 @@ html, body { background: transparent !important; }
 /* == code-block-light-v1 == */
 /* 代码块：浅底 + 顶部语言栏（配色来自引擎的 InspiredGitHub 主题，深色字用浅底） */
 .bubble-text.md pre {
-  background: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-markdown-code-block);
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 10px;
   padding: 30px 14px 12px;
@@ -3794,7 +3794,7 @@ html, body { background: transparent !important; }
 }
 .bubble-text.md pre::before {
   color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-markdown-code-block-banner);
   border-bottom: 1px solid var(--dsw-alias-border-l2);
 }
 .bubble-text.md pre code {
@@ -3812,12 +3812,12 @@ html, body { background: transparent !important; }
 /* == code-block-light-v2 == */
 /* 覆盖旧的深色 .md-pre 规则（它的选择器更具体） */
 .bubble-text.md .md-pre {
-  background: var(--dsw-alias-state-business-primary) !important;
+  background: var(--dsw-alias-markdown-code-block) !important;
   border: 1px solid var(--dsw-alias-border-l2) !important;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.7) !important;
 }
 .bubble-text.md .md-pre::before {
-  background: var(--dsw-alias-state-business-primary) !important;
+  background: var(--dsw-alias-markdown-code-block-banner) !important;
   color: var(--dsw-alias-label-primary) !important;
   border-bottom: 1px solid var(--dsw-alias-border-l2) !important;
 }
@@ -3827,7 +3827,7 @@ html, body { background: transparent !important; }
 /* 顶部语言栏是绝对定位，正文必须让出 30px，否则被压住 */
 .bubble-text.md .md-pre {
   padding: 30px 14px 12px !important;
-  background: var(--dsw-alias-state-business-primary) !important;
+  background: var(--dsw-alias-markdown-code-block) !important;
   color: var(--dsw-alias-label-primary) !important;
   border: 1px solid var(--dsw-alias-border-l2) !important;
   border-radius: 10px !important;
@@ -7340,9 +7340,9 @@ body { background: var(--bg) !important; }
 
 /* 行内代码：柔和灰蓝，不再是刺眼的粉 */
 .bubble-text.md code {
-  background: var(--dsw-alias-state-business-primary) !important;
+  background: var(--dsw-alias-markdown-inline-code) !important;
   color: var(--dsw-alias-label-primary) !important;
-  border: 1px solid var(--dsw-alias-state-business-primary) !important;
+  border: 1px solid var(--dsw-alias-border-l2) !important;
   border-radius: 5px !important;
   padding: 1px 5px !important;
   font-size: 12px !important;
@@ -7350,8 +7350,8 @@ body { background: var(--bg) !important; }
 }
 /* 代码块 */
 .bubble-text.md pre {
-  background: var(--dsw-alias-state-business-primary) !important;
-  border: 1px solid var(--dsw-alias-state-business-primary) !important;
+  background: var(--dsw-alias-markdown-code-block) !important;
+  border: 1px solid var(--dsw-alias-border-l2) !important;
   border-radius: 10px !important;
   padding: 10px 12px !important;
   overflow-x: auto;
