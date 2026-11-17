@@ -11478,20 +11478,18 @@ const handlers: Record<string, Handler> = {
     if (!db) throw new Error('数据库不可用')
     const gid = String(body.groupId ?? '')
     if (!gid) throw new Error('groupId 为空')
-    // 先按"解绑前"的工作区把会话库/运行数据全清掉，再去解绑，
-    // 否则路径算不到旧文件；团队本身（成员/角色/名称）保留，重新绑定时是干净的。
     const nameRow = db.prepare("SELECT COALESCE(name,'') AS name FROM groups WHERE id=?1").get(gid) as
       | { name?: string }
       | undefined
     if (!nameRow) throw new Error('找不到这个团队')
-    const purged = purgeTeamData(gid)
+    // 只解除工作区绑定；团队、会话、工单、运行账本和记忆全部保留，重新加入即可恢复。
     const r = db
       .prepare("UPDATE groups SET workspace_path = '', workspace_group_id = NULL WHERE id = ?1")
       .run(gid)
     if (Number(r.changes ?? 0) === 0) throw new Error('找不到这个团队')
     clearCurrentGroup(gid)
-    auditLog('unbindTeam', `team=${gid} name=${nameRow.name ?? ''} purged=${purged}`)
-    return { ok: true, id: gid, purged, cleared: true }
+    auditLog('unbindTeam', `team=${gid} name=${nameRow.name ?? ''} kept=1`)
+    return { ok: true, id: gid, kept: true, purged: 0, cleared: true }
   },
 
   deleteWorkspace: (body) => {

@@ -9999,8 +9999,8 @@ function App() {
           e.stopPropagation();
           const msg =
             `从工作区移出「${g.name}」并结束这一轮？\n\n` +
-            `它的聊天记录、工单、看板、运行账本、记忆和项目数据都会被清空（回到全新状态），` +
-            `团队成员与身份卡绑定会保留，之后可在「选择群聊/团队」里重新加入。`;
+            `聊天记录、工单、看板、运行账本、记忆和项目数据都会保留；` +
+            `团队成员与身份卡绑定也保留，之后可在「选择群聊/团队」里重新加入并继续。`;
           if (await appConfirm(msg)) {
             ask("unbindTeam", { groupId: g.id }).then(() => {
           // 解绑后立刻把聊天区清空，别等下一次刷新还显示旧对话
@@ -11565,7 +11565,7 @@ function App() {
                             title="从工作区移除团队（保留团队本身）"
                             onClick={async (e) => {
                               e.stopPropagation();
-                              if (!(await appConfirm(`从工作区移除团队「${g.name}」？\n\n会清理该工作区下的会话/工单数据，但团队本身保留，可重新加入。`))) return;
+                              if (!(await appConfirm(`从工作区移除团队「${g.name}」？\n\n聊天记录、工单、运行账本和记忆都会保留；团队仍在「团队」里，之后可重新加入。`))) return;
                               const r = await ask("unbindTeam", { groupId: g.id });
                               if (r?.error || (r?.data && r.data.ok === false)) return;
                               // 移除的可能是当前会话：允许自动重选一个，别停在白屏
