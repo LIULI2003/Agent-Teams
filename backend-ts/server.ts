@@ -3005,6 +3005,23 @@ async function runMode(params: {
         /* ignore */
       }
     },
+    onTaskAttempt: (t, attempt) => {
+      try {
+        if (db) {
+          saveCheckpoint(db as never, {
+            runId,
+            phase: 'execute',
+            taskId: t.id,
+            attempt,
+            status: 'running',
+            output: `owner=${t.owner} attempt=${attempt}`,
+          })
+          appendRunEvent(db as never, runId, gid, 'task_attempt', t.id, `attempt=${attempt} owner=${t.owner}`)
+        }
+      } catch {
+        /* 检查点失败不影响执行 */
+      }
+    },
     onTaskStart: (t) => {
       try {
         if (db) {

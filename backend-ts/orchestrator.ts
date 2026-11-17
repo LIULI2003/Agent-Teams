@@ -170,6 +170,8 @@ export interface OrchestratorDeps {
   }>
   /** 记录进度（写记忆池 / 工单） */
   onTaskStart?: (t: GraphTask) => void
+  /** 任务每次尝试开始时写一个内部检查点（attempt 从 1 开始） */
+  onTaskAttempt?: (t: GraphTask, attempt: number) => void
   onTaskEnd?: (o: TaskOutcome) => void
   /** 注入下游任务的上游交接内容 */
   handoffOf: (id: string) => string
@@ -496,6 +498,11 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
 
     while (attempt < 2) {
       attempt += 1
+      try {
+        deps.onTaskAttempt?.(t, attempt)
+      } catch (e) {
+        log(`[orchestrator] ${t.id} attempt 检查点失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
+      }
       // ★ 取消检查（2026-11-05）：用户点过「终止」就不再往下走了。
       //   特别是第 2 次尝试 —— 那会**再调一次模型**，
       //   用户以为停了，后台却还在烧钱。
