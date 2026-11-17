@@ -10311,33 +10311,32 @@ const handlers: Record<string, Handler> = {
   },
 
 
-  /** 停止生成：打断当前组的常驻 worker，并清掉忙碌标记 */
+  /** 停止生成：打断所有组的常驻 worker，并清掉忙碌标记 */
   stop: (body) => {
     const gid = currentGroupId(body)
     if (!gid) return { ok: false, note: '当前没有在跑的引擎进程' }
-    // ★ 记下"这一刻被叫停了"（2026-11-09）
-    //   只 kill 当前这一次调用是不够的：失败后代码会自动重试一次，
-    //   重试又会起一轮全新调用 → 用户看到"点了终止，它还在继续跑"。
-    //   这里留一个时间戳，让后续的重试/循环能看见"已经叫停了"。
-    LAST_STOP.set(gid, Date.now())
-    killActiveRuns(gid)
-    const r = rt(gid)
-    r.busy = false
-    // 同进程引擎里正在 await 的那次请求也要真打断，否则界面还会继续显示"思考中"
-    try {
-      for (const sess of (SESSIONS.get(gid) ?? new Map()).values()) {
-        inprocAbort(`ip-${sess.id}`)
+    // 停止语义是“所有任务全部停下”：除了当前组，还要覆盖其它仍在跑的组。
+    const gids = new Set<string>([gid, ...ACTIVE_RUNS.keys(), ...SESSIONS.keys()])
+    for (const g of gids) {
+      LAST_STOP.set(g, Date.now())
+      killActiveRuns(g)
+      const rr = rt(g)
+      rr.busy = false
+      try {
+        for (const sess of (SESSIONS.get(g) ?? new Map()).values()) {
+          inprocAbort(`ip-${sess.id}`)
+        }
+      } catch {
+        /* 引擎没起来就算了 */
       }
-    } catch {
-      /* 引擎没起来就算了 */
+      settleOpenRuns(g, '已停止')
+      rr.streams.clear()
     }
-    settleOpenRuns(gid, "已停止")
-    r.streams.clear()
     // 返回结构必须与 Rust 一致（不要多塞诊断字段，否则 parity 会飘）
     return {
       ok: true,
       cancelled: true,
-      note: '已请求停止：正在生成的成员会在本次调用结束后退出，不再发起新的调用',
+      note: `已请求停止：覆盖 ${gids.size} 个组，正在生成的成员会在本次调用结束后退出，不再发起新的调用`,
     }
   },
 
