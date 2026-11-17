@@ -5531,6 +5531,16 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
   onToggleFiles}) {
   const [moreOpen, setMoreOpen] = useState(false);   // 更多操作下拉
   const [morePos, setMorePos] = useState(null);
+  const moreCloseTimer = useRef(null);
+  useEffect(() => {
+    if (!moreOpen) return undefined;
+    const onDown = (e) => {
+      if (e.target?.closest?.(".fp-more, .fp-more-wrap")) return;
+      setMoreOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [moreOpen]);
   const [root, setRoot] = useState("");
   const [tree, setTree] = useState({});
   const [open, setOpen] = useState({});
@@ -5938,7 +5948,7 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
               onClick={(e) => {
                 e.stopPropagation();
                 const r = e.currentTarget.getBoundingClientRect();
-                const width = 132;
+                const width = 112;
                 const left = Math.min(window.innerWidth - width - 8, Math.max(8, r.left + r.width / 2 - width / 2));
                 setMorePos({ left, top: r.bottom + 7, arrow: r.left + r.width / 2 - left });
                 setMoreOpen((v) => !v);
@@ -5955,6 +5965,13 @@ function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePat
                   ["--arrow-x"]: `${morePos?.arrow ?? 66}px`,
                 }}
                 onClick={(e) => e.stopPropagation()}
+                onMouseEnter={() => {
+                  if (moreCloseTimer.current) clearTimeout(moreCloseTimer.current);
+                }}
+                onMouseLeave={() => {
+                  if (moreCloseTimer.current) clearTimeout(moreCloseTimer.current);
+                  moreCloseTimer.current = setTimeout(() => setMoreOpen(false), 160);
+                }}
               >
                 <button
                   className="fp-more-item"

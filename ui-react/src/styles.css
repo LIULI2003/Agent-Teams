@@ -7207,7 +7207,7 @@ body { background: var(--bg) !important; }
 .fp-more-wrap { position: relative; display: inline-flex; }
 .fp-more {
   position: absolute; top: calc(100% + 7px); left: 50%; right: auto; z-index: 40;
-  width: 132px; padding: 6px;
+  width: 112px; padding: 5px;
   transform: translateX(-50%);
   background: var(--dsw-alias-bg-base); border: 1px solid var(--line);
   border-radius: 12px; box-shadow: 0 18px 44px -18px rgba(16,24,40,.45), 0 2px 8px rgba(16,24,40,.08);
@@ -7222,9 +7222,9 @@ body { background: var(--bg) !important; }
 }
 @keyframes fpMenuIn { from { opacity: 0; } to { opacity: 1; } }
 .fp-more-item {
-  display: flex; align-items: center; gap: 9px;
-  padding: 7px 9px; border: 0; border-radius: 7px; background: transparent;
-  font-size: 11.5px; color: var(--text); cursor: pointer; text-align: left;
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 8px; border: 0; border-radius: 7px; background: transparent;
+  font-size: 11px; color: var(--text); cursor: pointer; text-align: left;
 }
 /* ⑱ 段：菜单项图标与文字同一套画法（16×16 线性 SVG），
    固定 15px 见方并居中 —— 四个动作的图标大小、基线才一致。 */
