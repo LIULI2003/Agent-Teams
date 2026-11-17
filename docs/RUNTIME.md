@@ -78,7 +78,7 @@ node scripts/check-backend-imports.mjs
 
 ## 已知缺口
 
-- DSH plan mode 策略可通过 `planProbe` 启动并产出规划文本；`exit_plan_mode` 仍缺 `userQuestions` 审批通道，未接入正式规划流程。长期策略见 [ADR-plan-mode.md](ADR-plan-mode.md)。
+- DSH plan mode 策略可通过 `planProbe` 启动并产出规划文本；`AT_PLAN_HUMAN_REVIEW=1` 时 `exit_plan_mode` 会写入统一 approvals 并阻塞等待人工评审（运行面板「DSH 计划评审」卡），批准后仍在 read-only 下运行。生产规划仍走自有计划门。长期策略见 [ADR-plan-mode.md](ADR-plan-mode.md)。
 - `readOnly` 调用已在 inproc 工具层强制（write/edit/shell/exec 等直接拒绝）；E2E：只读轮要求写文件，模型回复“现在这轮是只读模式，写不了文件”，target 不存在。
 - `maxSteps` 已在 inproc 工具调用层强制，超过预算会取消本轮。
 - `blockedAfterRounds` 已按 `blockedKey` + `blockedRounds` 实现：同一阻塞条件连续达到阈值才 blocked，条件变化或有新完成任务会清零；`goal-blocked-test` 通过。
