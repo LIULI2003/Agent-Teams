@@ -8939,6 +8939,11 @@ const handlers: Record<string, Handler> = {
   },
 
   /** 用 DSH 原生 plan mode 跑一轮（只用于手动验证 / 诊断）。 */
+  /** DSH plan review 能力开关：只有 probe + 人工评审都开启时才暴露 UI。 */
+  planReviewCapability: () => ({
+    enabled: process.env.AT_PLAN_PROBE === '1' && process.env.AT_PLAN_HUMAN_REVIEW === '1',
+  }),
+
   planProbe: async (body) => {
     if (process.env.AT_PLAN_PROBE !== '1') throw new Error('planProbe 是诊断接口，设置 AT_PLAN_PROBE=1 才启用')
     const gid = currentGroupId(body)

@@ -173,6 +173,12 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
   const [taskEvidence, setTaskEvidence] = useState(null);
   const [agentFilter, setAgentFilter] = useState("");
   const [planProbeMsg, setPlanProbeMsg] = useState("");
+  const [planCap, setPlanCap] = useState(false);
+  useEffect(() => {
+    ask("planReviewCapability")
+      .then((r) => setPlanCap(r?.data?.enabled === true))
+      .catch(() => setPlanCap(false));
+  }, []);
   const [replay, setReplay] = useState(null);
   const [replayPaused, setReplayPaused] = useState(false);
   const replayRef = useRef(null);
@@ -262,7 +268,7 @@ function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAccept
           >
             导出报告
           </button>
-          {thread?.pendingPlan ? (
+          {thread?.pendingPlan && planCap ? (
             <button
               className="run-plan-start"
               onClick={() => {
