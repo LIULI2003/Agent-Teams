@@ -10948,7 +10948,7 @@ function App() {
                                           <span>Worker</span>
                                           <select value={ralphAgent} onChange={(e) => setRalphAgent(e.target.value)}>
                                             <option value="">负责人</option>
-                                            {(members || []).map((m) => (
+                                            {(cards.length ? cards : thread?.members || []).map((m) => (
                                               <option key={m.id} value={m.id}>{m.name}</option>
                                             ))}
                                           </select>
