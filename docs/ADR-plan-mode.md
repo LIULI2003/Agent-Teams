@@ -24,6 +24,11 @@ DSH 原生 `plan-mode` 的 `exit_plan_mode` 依赖 `user-questions` answerer。
 4. **工具级审查保持规则守卫**（`AT_TOOL_GUARD=1`），并保留任务级 `reviewTask` 模型审查。
    不引入异步 pre-tool middleware，除非 DSH 提供正式的异步策略接口。
 
+## E2E 证据
+
+- 后端：`planProbe` → `exit_plan_mode` → approvals(`plan-review:*`) pending；批准后 model 尝试 `write`，被 read-only guard 拒绝，目标文件不存在。
+- UI：便携 Electron 打开待批准计划 → 运行面板 → 「DSH 评审」→ 计划评审卡出现 → 「批准计划」→ 卡消失，目标文件不存在。
+
 ## 后果
 
 - DSH plan review 可以进入 AgentTeams 的 approvals 和运行面板，不再依赖自动放行。
