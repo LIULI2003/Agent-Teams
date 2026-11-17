@@ -20708,4 +20708,32 @@ body[data-ds-dark-theme] .run-panel .tk-kind { background: #1d2638; }
 }
 .new-team-card .ts-right { min-height: 0; }/* 更多菜单用 portal 固定定位，避免被文件面板裁掉右侧 */
 .fp-more.fp-more-fixed { position: fixed; left: 0; top: 0; right: auto; transform: none; }
-.fp-more.fp-more-fixed::before { left: var(--arrow-x, 50%); }
+.fp-more.fp-more-fixed::before { left: var(--arrow-x, 50%); }/* 创建团队：卡片内容撑满固定高度；右侧成员区自适应滚动，底部按钮不再随成员增加下移 */
+.new-team-card .nt-body.on {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.new-team-card .nt-body.on .team-split {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.new-team-card .nt-body.on .ts-left,
+.new-team-card .nt-body.on .ts-right {
+  min-height: 0;
+}
+.new-team-card .nt-body.on .ts-right {
+  display: flex;
+  flex-direction: column;
+}
+.new-team-card .nt-body.on .ts-right .pick-grid.vert {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+}
+.new-team-card .nt-body.on > .row:last-child {
+  flex: 0 0 auto;
+  margin-top: 8px;
+}
