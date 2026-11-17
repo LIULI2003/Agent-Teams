@@ -20736,4 +20736,20 @@ body[data-ds-dark-theme] .run-panel .tk-kind { background: #1d2638; }
 .new-team-card .nt-body.on > .row:last-child {
   flex: 0 0 auto;
   margin-top: 8px;
+}/* 创建团队：左右两列必须拉伸到同一高度，右侧列表才能形成真正的滚动容器 */
+.new-team-card .nt-body.on .team-split {
+  align-items: stretch;
+}
+.new-team-card .nt-body.on .ts-left {
+  overflow-y: auto;
+}
+.new-team-card .nt-body.on .ts-right {
+  overflow: hidden;
+}
+.new-team-card .nt-body.on .ts-right h4 {
+  flex: 0 0 auto;
+}
+.new-team-card .nt-body.on .ts-right .pick-grid.vert {
+  width: 100%;
+  scrollbar-gutter: stable;
 }
