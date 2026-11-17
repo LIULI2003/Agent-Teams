@@ -20801,4 +20801,13 @@ body[data-ds-dark-theme] .run-panel .tk-kind { background: #1d2638; }
 .new-team-card .pick-grid.vert > .pick-card {
   width: 100%;
   flex: 0 0 auto;
+}/* 工作流程移到聊天上方后仍沿用 pane-board 内部排版，避免 FlowBoard 失去面板作用域样式 */
+.flow-top.pane-board {
+  width: 100%;
+  height: min(42vh, 430px);
+  min-height: 240px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
 }
+.flow-top.pane-board .flow-full { height: 100%; }
