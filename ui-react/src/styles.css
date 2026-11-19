@@ -20862,4 +20862,19 @@ body[data-ds-dark-theme] .run-panel .tk-kind { background: #1d2638; }
 .stage-main:has(.flow-top) > .composer-wrap {
   margin-left: 0 !important;
   margin-right: 50% !important;
-}.stage-main:has(.flow-top) > .composer-wrap { box-sizing: border-box !important; }
+}.stage-main:has(.flow-top) > .composer-wrap { box-sizing: border-box !important; }/* 文件/代码区不再贴边通高：改成独立圆角卡片，并与聊天区留出间距 */
+.grid { gap: 12px !important; }
+.grid:has(.stage-pane) .stage-main {
+  flex: 1 1 auto !important;
+}
+.grid:has(.stage-pane) .stage-pane {
+  flex: 0 0 38% !important;
+  width: 38% !important;
+  min-width: 360px;
+  margin: 0 !important;
+  padding: 12px 14px !important;
+  border: 1px solid var(--line) !important;
+  border-left: 1px solid var(--line) !important;
+  border-radius: 14px !important;
+  background: var(--bg) !important;
+}
