@@ -20877,4 +20877,23 @@ body[data-ds-dark-theme] .run-panel .tk-kind { background: #1d2638; }
   border-left: 1px solid var(--line) !important;
   border-radius: 14px !important;
   background: var(--bg) !important;
+}/* 输入框与聊天头部同宽：头部左右到聊天列边界，输入框也铺到同一宽度 */
+.dock,
+.composer-wrap .dock {
+  width: calc(100% - 40px) !important;
+  max-width: none !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+.dock .dock-box,
+.composer-wrap .dock .dock-box {
+  width: 100% !important;
+  max-width: none !important;
+}.stage-main > .composer-wrap {
+  width: 100% !important;
+  max-width: none !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
 }
