@@ -17,7 +17,7 @@
 import { runAgent, type AgentTool, type AgentRun } from './agent.ts'
 import { compactHistory } from './compact.ts'
 import { fileTools, withCwd } from './tools.ts'
-import { ownShell } from './shell.ts'
+import { PersistentShell } from './pshell.ts'
 import type { ChatMessage, LlmConfig } from './llm.ts'
 
 export interface OwnTurnParams {
@@ -80,10 +80,17 @@ function normThinking(v: string | undefined): 'off' | 'low' | 'medium' | 'high' 
 }
 
 /**
- * bash 工具：走 own/shell（沙箱外，由后端进程执行）。
- * 语义对齐 DSH 的 bash：返回退出码 + 输出；超时会杀进程树。
+ * bash 工具：走**持久 shell**（own/pshell.ts）。
+ *
+ * 为什么不用 own/shell.ts：那个每次都是新进程，成员必须每条命令都 cd 到项目目录，
+ * `$env:X = ...` 下一条就丢，激活的虚拟环境也没了。持久 shell 把状态留在同一个
+ * PowerShell 进程里（cwd / 环境变量 / 函数），这才是成员能连续干活的前提。
+ *
+ * 长驻服务（npm run dev / vite）仍然不该用 bash：那些用产品的 run_shell 通道
+ * （沙箱外 detached + 日志落盘），否则会一直占着这条命令。
  */
 function makeBashTool(workspace: string): AgentTool {
+  const shell = new PersistentShell(workspace)
   return {
     def: {
       name: 'bash',
@@ -103,11 +110,16 @@ function makeBashTool(workspace: string): AgentTool {
       const command = String(args.command ?? '')
       if (!command.trim()) return 'command 不能为空'
       const timeoutMs = Number(args.timeout_ms ?? 120_000)
-      const spec = ownShell.resolve({ command, workdir: workspace, timeoutMs })
-      const ex = await ownShell.execute(spec)
-      const r = await ex.result()
-      const head = `exit=${r.exitCode}${r.timedOut ? '（超时被杀）' : ''}  耗时=${r.elapsedMs}ms`
-      return `${head}\n${r.tail}`.slice(0, 30_000)
+      // ★ 2026-11-22：走**持久 shell**（同一个 PowerShell 进程）。
+      //   这样 cwd / 环境变量 / 函数定义跨调用保留 —— 成员不必每条命令都 cd。
+      //   命令挂住（等输入/死循环）时持久 shell 会杀掉自己并重建，不影响后续。
+      const r = await shell.exec(command, timeoutMs)
+      const head =
+        `exit=${r.exitCode ?? 'null'}` +
+        `${r.timedOut ? '（超时，shell 已重置）' : ''}` +
+        `  cwd=${shell.cwdOf()}` +
+        `  耗时=${r.elapsedMs}ms`
+      return `${head}\n${r.output}`.slice(0, 30_000)
     },
   }
 }
