@@ -29,6 +29,9 @@ const GROUPS = {
   credentials: ['credentials'],
   // identity：匿名用户 id（遥测用，llm-deepseek 的 host.js 要它）
   identity: ['identity'],
+  // test-support：测试基础设施（llm-replay 录制回放 / session-snapshot 快照断言 /
+  // mock-server）—— 用户要求把验证覆盖率提到 100%，这是唯一可行的路径
+  testing: ['test-support'],
   session: ['session', 'session-query', 'context', 'compaction'],
   tools: ['shell', 'fs', 'terminal', 'mcp', 'jobs', 'schedule', 'lsp'],
   orchestration: ['subagent', 'workflow', 'goal', 'todo', 'plan', 'skill'],
