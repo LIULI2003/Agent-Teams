@@ -5,7 +5,7 @@
  * @module @deepseek-ai/dsh-authorization/types
  */
 
-import type { CredentialKey } from '../../credentials-credentials/src/index.ts'
+import type { CredentialKey } from '../../credentials-credentials/src/types.ts'
 
 /** One way a flow can obtain its credential, named by the flow that offers it. */
 export interface AuthorizationMethod {

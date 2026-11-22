@@ -6,7 +6,7 @@ import Schema from '../../schemastery/src/index.ts'
 import { brandString } from '../../util-brand/src/index.ts'
 import type {} from '../../attachment-attachment/src/index.ts'
 import type { CommandResult } from '../../interaction-commands/src/index.ts'
-import type { SessionId } from '../../core-session/src/index.ts'
+import type { SessionId } from '../../core-session/src/types.ts'
 import {
   DEFAULT_SESSION_LOG_COMPRESSION_LEVEL,
   flushLiveSessionLog,

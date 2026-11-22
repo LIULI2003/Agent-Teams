@@ -16,6 +16,8 @@ import type { EntryTree } from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '../../core-agent/src/index.ts'
 import type {} from '../../llm-deepseek-llm-api-extensions/src/index.ts'
 import type { SessionId } from '../../core-session/src/index.ts'
+import type {} from '@deepseek-ai/dsh-agent-preset-registry'
+import type {} from '@deepseek-ai/dsh-app-boot'
 import type { DeepSeekPluginPackageIdentity, DeepSeekPluginPackageInventoryExtension } from './types.ts'
 import type {} from './types.ts'
 

@@ -1,4 +1,4 @@
-import type { LlmFailure } from '../../llm-llm/src/index.ts'
+import type { LlmFailure } from '../../llm-llm/src/types.ts'
 import type { RetryId } from './brand.ts'
 
 export type { RetryId }

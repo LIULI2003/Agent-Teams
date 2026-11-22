@@ -9,8 +9,7 @@
 
 import { Context, Service } from '../../cordis/src/index.ts'
 import type { Session, SessionSeq } from '../../core-session/src/index.ts'
-// 原 @deepseek-ai/dsh-commands/brand 在 vendor 里没有独立包目录，只有这一个 brand 类型；内联。
-type CommandId = string & { readonly __commandId?: unique symbol }
+import type { CommandId } from '../../interaction-commands/src/brand.ts'
 import type { CompactionResult } from './types.ts'
 import type { CompactionCheckpointSource } from './checkpoint.ts'
 

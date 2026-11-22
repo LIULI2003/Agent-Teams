@@ -1,20 +1,20 @@
-import { BlockAssembler, expandAssistantStream } from '../../llm-llm/src/index.ts'
-import { deepEqualJson } from '../../util-values/src/index.ts'
+import { BlockAssembler, expandAssistantStream } from '../../../llm-llm/src/index.ts'
+import { deepEqualJson } from '../../../util-values/src/index.ts'
 import {
   SessionFormatError,
   SessionFormatUnsupportedMigrationError,
   sessionFormatCount,
   snapshotSessionFormatJson,
-} from '../../session-session-format/src/index.ts'
+} from '../../../session-session-format/src/index.ts'
 import type {
   SessionFormatArtifact,
   SessionFormatEvent,
   SessionFormatJsonValue,
-} from '../../session-session-format/src/index.ts'
+} from '../../../session-session-format/src/index.ts'
 import {
   assertReleasedPayloadSemantics,
   assertReleasedSurfaceMetadata,
-} from '../../session-session-format-v0-to-v1/src/index.ts'
+} from '../../../session-session-format-v0-to-v1/src/index.ts'
 import { RELEASED_V2_EVENT_DISPOSITIONS, RELEASED_V2_EVENT_TYPES } from '../dispositions.ts'
 import {
   assertReleasedV2Keys,

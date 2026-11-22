@@ -1,7 +1,7 @@
 /** Shared pure fold of the Session's turn and step events. */
 import type { TurnBoundaryProjection } from './types.ts'
 import type { ProjectionDefinition } from '../../session-session-projection/src/index.ts'
-import type { SessionSeq } from '../../core-session/src/index.ts'
+import type { SessionSeq } from '../../core-session/src/types.ts'
 import { brandNumber } from '../../util-brand/src/index.ts'
 import { z as zod } from 'zod'
 

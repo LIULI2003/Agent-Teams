@@ -11,7 +11,7 @@
 export {}
 
 import type { Branded } from '../../util-brand/src/index.ts'
-import type { OptionalSessionSeq, SessionSeq } from '../../core-session/src/index.ts'
+import type { OptionalSessionSeq, SessionSeq } from '../../core-session/src/types.ts'
 
 /** Identifies one session-title provider registration. */
 export type SessionTitleProviderId = Branded<'SessionTitleProviderId'>

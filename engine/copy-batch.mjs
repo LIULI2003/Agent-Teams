@@ -81,15 +81,32 @@ function rewriteImports(dir) {
       }
       if (!/\.(ts|tsx)$/.test(e.name)) continue
       const t = readFileSync(f, 'utf8')
-      const after = t.replace(/(from\s+["'])@deepseek-ai\/([^"'/]+)(\/[^"']*)?(["'])/g, (m, pre, pkg, sub, post) => {
+      // ★ 必须保留子路径（和第 3 轮 fix-imports 修的是同一个坑）：
+      //   `@deepseek-ai/dsh-core-tools/pipeline` 是 src/pipeline.ts，
+      //   不是 src/index.ts。改成 index.ts 会导致导出符号缺失。
+      const after = t.replace(/(from\s+)(["'])@deepseek-ai\/([^"'/]+)(\/[^"']*)?(["'])/g, (m, pre, q1, pkg, sub, q2) => {
         const full = `@deepseek-ai/${pkg}`
         const target = mapping[full]
         if (!target) {
           unmapped.add(`${full}${sub ?? ''}`)
           return m
         }
+        let file = 'index.ts'
+        if (sub) {
+          const bare = sub.replace(/^\//, '')
+          if (bare === 'client' || bare.startsWith('client/')) {
+            unmapped.add(`${full}${sub}`)
+            return m
+          }
+          if (existsSync(join(HERE, target, 'src', `${bare}.ts`))) file = `${bare}.ts`
+          else if (existsSync(join(HERE, target, 'src', bare, 'index.ts'))) file = `${bare}/index.ts`
+          else {
+            unmapped.add(`${full}${sub}（目标不存在）`)
+            return m
+          }
+        }
         rewritten++
-        return `${pre}../../${target}/src/index.ts${post}`
+        return `${pre}${q1}../../${target}/src/${file}${q2}`
       })
       if (after !== t) writeFileSync(f, after)
     }

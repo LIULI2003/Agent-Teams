@@ -1,9 +1,9 @@
-import { createSessionFormatCatalog } from '../../session-session-format/src/index.ts'
+import { createSessionFormatCatalog } from '../../../session-session-format/src/index.ts'
 import type {
   SessionFormatArtifact,
   SessionFormatCurrentEncoder,
   SessionFormatRecovery,
-} from '../../session-session-format/src/index.ts'
+} from '../../../session-session-format/src/index.ts'
 import { releasedV0SessionFormatCodec, releasedV1SessionFormatCodec } from '../codec.ts'
 import { sessionFormatV0ToV1 } from '../migration.ts'
 import { assertReleasedV1Header } from '../validation.ts'

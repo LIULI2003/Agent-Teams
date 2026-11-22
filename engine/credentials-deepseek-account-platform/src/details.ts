@@ -1,6 +1,6 @@
 /** Platform Web profile and wallet queries projected for account UI consumers. */
 import { z } from 'zod'
-import type { AccountBonusNotification, AccountBonusOrderId, AccountDetails, AccountProfile, AccountUserId } from '../../credentials-deepseek-account/src/index.ts'
+import type { AccountBonusNotification, AccountBonusOrderId, AccountDetails, AccountProfile, AccountUserId } from '../../credentials-deepseek-account/src/types.ts'
 import { AccountUnauthorizedError, PlatformAuthError, requestAccount, requestBonusNotified, requestUnnotifiedBonuses } from './protocol.ts'
 
 const user = z.object({

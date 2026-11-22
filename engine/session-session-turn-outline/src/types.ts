@@ -7,8 +7,8 @@
  * @module @deepseek-ai/dsh-session-turn-outline/types
  */
 
-import type { SessionSeq } from '../../core-session/src/index.ts'
-import type { SessionProjectionSummaryExcluded } from '../../session-session-projection/src/index.ts'
+import type { SessionSeq } from '../../core-session/src/types.ts'
+import type { SessionProjectionSummaryExcluded } from '../../session-session-projection/src/types.ts'
 
 export {}
 

@@ -2,6 +2,7 @@
 import type { Context } from '../../cordis/src/index.ts'
 import { APP_IDENTITY, assertUsableApiKey, LlmError } from '../../llm-llm/src/index.ts'
 import type { LlmModelBadge } from '../../llm-llm/src/index.ts'
+import type {} from '@deepseek-ai/cordis-plugin-loader'
 import { launchEnvironmentOf } from '../../util-launch-environment/src/index.ts'
 import {
   catalogModelInfo, createModelListingCache, refuseListedModel, registerDeepSeekProvider, requestModelListing, resolveListedCatalog,

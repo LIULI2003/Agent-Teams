@@ -7,9 +7,9 @@
  * @module @deepseek-ai/dsh-commands/types
  */
 
-import type { SessionSeq } from '../../core-session/src/index.ts'
+import type { SessionSeq } from '../../core-session/src/types.ts'
 import type { CommandDefinitionId, CommandId } from './brand.ts'
-import type { EncodedImageAttachment } from '../../attachment-attachment/src/index.ts'
+import type { EncodedImageAttachment } from '../../attachment-attachment/src/types.ts'
 
 /** One browser-submitted command attachment: encoded image input or a staged file receipt. */
 export type CommandSubmitAttachment =

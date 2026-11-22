@@ -3,6 +3,7 @@
  *
  * @module @deepseek-ai/dsh-agent-default-model
  */
+import type {} from '@deepseek-ai/dsh-settings'
 
 import type { Volatile } from '../../cordis/src/index.ts'
 
@@ -10,6 +11,7 @@ import { Context, Service } from '../../cordis/src/index.ts'
 import z from '../../schemastery/src/index.ts'
 import type { ModelSelection } from '../../core-agent/src/index.ts'
 import { ReasoningEffortId } from '../../llm-llm/src/index.ts'
+import type {} from '@deepseek-ai/dsh-config-editor'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {

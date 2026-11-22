@@ -54,7 +54,9 @@
  *
  * @module @deepseek-ai/dsh-llm-pi-ai
  */
+import type {} from '@deepseek-ai/dsh-settings'
 
+import type {} from '@deepseek-ai/cordis-plugin-loader'
 
 import type { Context } from '../../cordis/src/index.ts'
 import { launchEnvironmentOf } from '../../util-launch-environment/src/index.ts'

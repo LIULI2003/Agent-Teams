@@ -4,7 +4,7 @@
  */
 
 import type { Context } from '../../cordis/src/index.ts'
-import { CommandDefinitionId } from '../../interaction-commands/src/index.ts'
+import { CommandDefinitionId } from '../../interaction-commands/src/brand.ts'
 import type { CommandInvocation, CommandResult } from '../../interaction-commands/src/index.ts'
 import { GoalError } from '../../goal-goal/src/index.ts'
 import type { GoalPhase, GoalRef, GoalView } from '../../goal-goal/src/index.ts'

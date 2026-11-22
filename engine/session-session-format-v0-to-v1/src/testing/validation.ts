@@ -1,4 +1,4 @@
-import type { SessionFormatArtifact } from '../../session-session-format/src/index.ts'
+import type { SessionFormatArtifact } from '../../../session-session-format/src/index.ts'
 import { RELEASED_V0_EVENT_DISPOSITIONS } from '../dispositions.ts'
 import { assertReleasedArtifactRelationships } from '../relationships.ts'
 import {

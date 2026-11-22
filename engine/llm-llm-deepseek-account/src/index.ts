@@ -1,4 +1,5 @@
 /** Account-token authentication, the account model listing, and version gating for the DeepSeek account route. */
+import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type { Context } from '../../cordis/src/index.ts'
 import { ACCOUNT_QUOTA_EXCEEDED_CODE, APP_IDENTITY, LlmError, QUOTA_EXCEEDED_CODE } from '../../llm-llm/src/index.ts'
 import type {} from '../../credentials-deepseek-account/src/index.ts'

@@ -1,5 +1,7 @@
 /** Shared Host wiring for the DeepSeek protocol adapter. */
 import type { Context } from '../../cordis/src/index.ts'
+import type {} from '@deepseek-ai/dsh-settings'
+import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '../../fs-fs/src/index.ts'
 import { resolveImageAttachmentAccess } from '../../llm-llm/src/index.ts'
 import { getOrCreateAnonymousUserId, type AnonymousUserId } from '../../identity-anonymous-user-id/src/index.ts'

@@ -1,10 +1,10 @@
 /** Client-safe question, answer, and event types. @module @deepseek-ai/dsh-user-questions/types */
 
 import type { Scoped } from '../../core-scope/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import type { ToolCallId } from '../../llm-llm/src/index.ts'
-import type {} from '../../core-session/src/index.ts'
-import type {} from '../../session-session-projection/src/index.ts'
+import type { Agent } from '../../core-agent/src/types.ts'
+import type { ToolCallId } from '../../llm-llm/src/brand.ts'
+import type {} from '../../core-session/src/types.ts'
+import type {} from '../../session-session-projection/src/types.ts'
 
 /** One selectable answer offered to the user. */
 export interface AskUserQuestionOption {

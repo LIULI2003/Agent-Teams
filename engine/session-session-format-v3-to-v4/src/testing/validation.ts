@@ -1,5 +1,5 @@
-import { SessionFormatEventCollector } from '../../session-session-format/src/index.ts'
-import type { SessionFormatArtifact } from '../../session-session-format/src/index.ts'
+import { SessionFormatEventCollector } from '../../../session-session-format/src/index.ts'
+import type { SessionFormatArtifact } from '../../../session-session-format/src/index.ts'
 import { releasedV4SessionFormatCodec } from '../codec.ts'
 
 /**

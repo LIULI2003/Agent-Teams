@@ -11,6 +11,8 @@
 import { createRequire } from 'node:module'
 import z from '../../schemastery/src/index.ts'
 import type { Context } from '../../cordis/src/index.ts'
+import type {} from '@deepseek-ai/dsh-command-feedback'
+import type {} from '@deepseek-ai/dsh-message-feedback'
 import { Session, type SessionEvent } from '../../core-session/src/index.ts'
 import {
   SessionTelemetryBackend,

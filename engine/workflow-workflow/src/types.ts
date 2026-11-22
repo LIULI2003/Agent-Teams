@@ -7,7 +7,7 @@
  */
 
 import type { Branded } from '../../util-brand/src/index.ts'
-import type { SessionId } from '../../core-session/src/index.ts'
+import type { SessionId } from '../../core-session/src/types.ts'
 
 /** Identifies one workflow run. */
 export type WorkflowRunId = Branded<'WorkflowRunId'>

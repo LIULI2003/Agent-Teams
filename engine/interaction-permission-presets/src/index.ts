@@ -11,12 +11,13 @@
  *
  * @module dsh-permission-presets
  */
+import type {} from '@deepseek-ai/dsh-settings'
 import type {} from '../../core-agent/src/index.ts'
 
 import type { Volatile } from '../../cordis/src/index.ts'
 
 import { Context, Service } from '../../cordis/src/index.ts'
-import { CommandDefinitionId } from '../../interaction-commands/src/index.ts'
+import { CommandDefinitionId } from '../../interaction-commands/src/brand.ts'
 import z from '../../schemastery/src/index.ts'
 import { z as zod } from 'zod'
 import { Remote, TypertRemoteService } from '../../typert-protocol/src/index.ts'

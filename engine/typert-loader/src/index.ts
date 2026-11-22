@@ -31,6 +31,8 @@ import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { Context } from '../../cordis/src/index.ts'
 import z from '../../schemastery/src/index.ts'
+import type {} from '@deepseek-ai/cordis-plugin-loader'
+import type {} from '@deepseek-ai/dsh-app-boot'
 import type {} from '../../typert-registry/src/index.ts'
 import type { TypertContribution } from '../../typert-registry/src/types.ts'
 

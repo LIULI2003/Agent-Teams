@@ -8,7 +8,7 @@
  * 用法：node engine/fix-imports.mjs [--dry]
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -60,6 +60,18 @@ let rewrites = 0
 const stillUnmapped = new Map()
 
 function walk(dir) {
+  // ★ 每个文件到 engine/ 的相对前缀要按它所在的子目录深度算：
+  //   engine/<pkg>/src/x.ts      → ../../
+  //   engine/<pkg>/src/patch/x.ts → ../../../
+  //   之前固定写 '../../'，子目录里的文件就指错了（fs-tool-fs/src/patch/*）。
+  const upToEngine = (fileAbs) => {
+    const rel = relative(HERE, dirname(fileAbs)).split(/[\\/]/).filter(Boolean)
+    // rel 形如 ['<pkg>','src'] 或 ['<pkg>','src','patch']
+    // 到 engine/ 需要的 ../ 层数 = rel.length（每一层都要退一次）
+    //   engine/<pkg>/src/x.ts       → 2 → ../../
+    //   engine/<pkg>/src/patch/x.ts → 3 → ../../../
+    return '../'.repeat(rel.length)
+  }
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const f = join(dir, e.name)
     if (e.isDirectory()) {
@@ -101,7 +113,7 @@ function walk(dir) {
         }
       }
       changed++
-      return `${pre}${q1}../../${target}/src/${file}${q2}`
+      return `${pre}${q1}${upToEngine(f)}${target}/src/${file}${q2}`
     })
     if (changed) {
       rewrites += changed

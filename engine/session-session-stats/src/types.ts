@@ -8,7 +8,7 @@
  * @module @deepseek-ai/dsh-session-stats/types
  */
 
-import type { SessionProjectionSummaryExcluded } from '../../session-session-projection/src/index.ts'
+import type { SessionProjectionSummaryExcluded } from '../../session-session-projection/src/types.ts'
 
 // Marks this file a module so the declaration below AUGMENTS the projection
 // table instead of declaring an ambient module.

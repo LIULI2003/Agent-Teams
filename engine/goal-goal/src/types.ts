@@ -11,7 +11,7 @@
  */
 
 import type { Branded } from '../../util-brand/src/index.ts'
-import type { SessionId } from '../../core-session/src/index.ts'
+import type { SessionId } from '../../core-session/src/types.ts'
 
 /** Identifies one goal across its durable revisions. */
 export type GoalId = Branded<'GoalId'>

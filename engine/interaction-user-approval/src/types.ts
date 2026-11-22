@@ -7,8 +7,8 @@
 
 import type { Branded } from '../../util-brand/src/index.ts'
 import type { Scoped } from '../../core-scope/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import type { ToolCallId } from '../../llm-llm/src/index.ts'
+import type { Agent } from '../../core-agent/src/types.ts'
+import type { ToolCallId } from '../../llm-llm/src/brand.ts'
 
 /**
  * Pairs one `approval/asked` audit event with its `approval/decided`.
