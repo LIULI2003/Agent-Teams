@@ -121,7 +121,17 @@ export function buildBody(cfg: LlmConfig, messages: ChatMessage[], stream: boole
     model: cfg.model,
     messages: messages.map((m) => {
       const out: Record<string, unknown> = { role: m.role, content: m.content }
-      if (m.tool_calls?.length) out.tool_calls = m.tool_calls
+      // ★ 回传 assistant 的工具调用时必须是 OpenAI 的嵌套格式：
+      //   { id, type:'function', function:{ name, arguments } }
+      //   直接把内部扁平结构 { id, name, arguments } 发出去会被网关拒：
+      //   HTTP 422 "messages[1]: missing field `type`"（deepseek 实测）
+      if (m.tool_calls?.length) {
+        out.tool_calls = m.tool_calls.map((c) => ({
+          id: c.id,
+          type: 'function',
+          function: { name: c.name, arguments: c.arguments },
+        }))
+      }
       if (m.tool_call_id) out.tool_call_id = m.tool_call_id
       if (m.name) out.name = m.name
       return out
