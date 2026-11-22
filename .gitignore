@@ -31,3 +31,5 @@ electron/ui/
 !engine/
 !engine/cordis/node_modules/
 !engine/cordis/node_modules/**
+# Vite 每次重启 dev server 生成的临时配置残留（2026-11-22 清了 119 个）
+vite.config.js.timestamp-*
