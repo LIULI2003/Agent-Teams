@@ -6,6 +6,28 @@
 
 ---
 
+## ★ 2026-11-22 当天晚些的重大变更（本文件下半部分的数据已部分过时）
+
+当天下午到晚上做了一件大事：**把 AI 引擎换成我们自己的**。
+
+- 新增 `backend-ts/own/`（13 个模块 / 3,081 行）：agent 循环、模型网关、五个文件工具、
+  持久 shell、上下文压缩、会话历史、规划/只读模式、审批闸门、MCP 客户端。
+  详见 [`backend-ts/own/README.md`](backend-ts/own/README.md)。
+- 新增 `engine/`（6,006 行）：从 DSH 抄源码进我们仓库的插件容器
+  （cordis / schemastery / cosmokit / util-values / timeout / scope），自建构建脚本
+  `engine/build.mjs`。
+- **产品默认走自有引擎**（`settings.own_engine`，设置页可关）。
+  vendor 的 DSH 引擎默认不再启动，只在回退路径上使用。
+- 已验证：把 `vendor/deepseek-harness` 目录整个改名后，仍能跑完整任务
+  （起前后端 + 登录拿 token + 打接口）。
+- 后端拆分早已完成：`core/` 13 / `capability/` 23 / `rpc/` 5 / `probe/` 29，
+  `server.ts` 从 15,137 行降到 ~14,000 行。
+
+因此下面关于「引擎调用链」「inproc 通道」的描述要看这一节的最新情况；
+凡是提到 `runProfile` / `DSH` / `inproc` 作为**主路径**的地方，现在都已经是**回退路径**。
+
+---
+
 ## 一、进程拓扑
 
 ```
