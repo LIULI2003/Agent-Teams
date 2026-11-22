@@ -7704,6 +7704,8 @@ async function callMember(
               prompt: toSend,
               maxTokens,
               maxSteps: opts?.maxSteps,
+              // ★ 模式约束：规划阶段和只读轮**在工具层摘掉写工具**，不靠提示词
+              mode: opts?.planMode === true ? 'plan' : permission === 'read-only' ? 'readonly' : 'normal',
               // ★ 2026-11-22：带上会话历史，否则自有引擎每轮都是"新人"（直聊会明显失忆）。
               //   只取「用户说的 + 自己说的」，从最近往前攒预算（见 own/history.ts 的注释）。
               history: toChatMessages(

@@ -16,6 +16,7 @@
  */
 import { runAgent, type AgentTool, type AgentRun } from './agent.ts'
 import { compactHistory } from './compact.ts'
+import { applyMode, withModeNote, type ToolMode } from './modes.ts'
 import { fileTools, withCwd } from './tools.ts'
 import { PersistentShell } from './pshell.ts'
 import type { ChatMessage, LlmConfig } from './llm.ts'
@@ -51,6 +52,14 @@ export interface OwnTurnParams {
    * 由 server.ts 通过 own/teamTools.ts 注入 —— engine 本身不依赖任何后端能力。
    */
   extraTools?: AgentTool[]
+  /**
+   * 工具模式：
+   *   'normal'   全部工具（默认）
+   *   'plan'     规划阶段 —— 只给只读工具（负责人拆任务时不能改文件）
+   *   'readonly' 只读轮   —— 同上，更严格
+   * 由 server.ts 的 opts.planMode / permission === 'read-only' 决定。
+   */
+  mode?: ToolMode
   /** 流式增量回调（前端打字机） */
   onDelta?: (d: { text?: string; reasoning?: string }) => void
   /** 工具调用观测（trace） */
@@ -145,15 +154,21 @@ function makeCfg(p: OwnTurnParams): LlmConfig {
 export async function runOwnTurn(p: OwnTurnParams): Promise<OwnTurnResult> {
   const startedAt = Date.now()
   const cfg = makeCfg(p)
-  const tools: AgentTool[] = [
+  const mode: ToolMode = p.mode ?? 'normal'
+  const rawTools: AgentTool[] = [
     ...withCwd(fileTools, p.workspace),
     makeBashTool(p.workspace),
     // 团队协作工具由调用方注入（own/teamTools.ts），engine 本身不依赖后端
     ...(p.extraTools ?? []),
   ]
+  // ★ 模式约束靠**摘掉工具**实现，不靠提示词（提示词对模型只是建议）。
+  //   plan / readonly 下 write/edit/bash 这些根本不出现在工具列表里，
+  //   模型就算想改也没有可调的东西。
+  const tools = applyMode(rawTools, mode)
 
   const messages: ChatMessage[] = []
-  if (p.system && p.system.trim()) messages.push({ role: 'system', content: p.system })
+  const sys = withModeNote(p.system, mode)
+  if (sys.trim()) messages.push({ role: 'system', content: sys })
   // 会话历史（调用方给的，已按该成员视角过滤）
   // ★ 超出预算时先压缩：把老对话摘要成一段话，保留最近几轮原文。
   //   不压缩的话 own/history.ts 会把最老的历史直接丢掉，模型就真失忆了。
