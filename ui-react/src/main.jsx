@@ -6,6 +6,11 @@ import { findProvider, modelsOf, normalizeBase } from "./providers.js";
 import GenBackdrop from "./GenBackdrop.jsx";
 import FilePanel from "./FilePanel.jsx";
 import { highlightCode, highlightHtmlBlocks } from "./highlight.js";
+// ★ 2026-11-22：Markdown 渲染换成 DSH 的组件（shiki + mdast + GFM + katex）
+//   原来是后端 21 行的 mdHtml + highlight.js，表格/任务列表/脚注/数学都缺。
+//   这套 3,380 行来自 vendor 的 ui-primitives/markdown，依赖 19 个 npm 包，
+//   能力对齐 DSH（流式增量解析、TextMate 级高亮、GFM、KaTeX）。
+import { MarkdownText } from "./markdown/MarkdownText.tsx";
 import PtyTerminal from "./pty.jsx";
 import TaskFlow from "./taskflow.jsx";
 import { dedupeFlowRows } from "./flowEvents.js";
@@ -49,6 +54,16 @@ import "./browser.css";
 
 // 侧边栏标题随页签切换
 const SIDE_TITLES = { home: "工作区", ai: "会话", chat: "会话" };
+/**
+ * Markdown 组件的界面文案（DSH 的 MarkdownText 要求必传 labels）。
+ *
+ * 必须**引用稳定**：注释里写明"a new identity discards the streaming render cache
+ * mid-message" —— 每次渲染新建对象会让流式解析缓存失效。
+ */
+const MD_LABELS = {
+  code: { copyLabel: "复制", copiedLabel: "已复制" },
+  footnotes: "脚注",
+};
 
 /** 权限模式 → 输入框下方那枚标签的文案 */
 const PERM_LABEL = {
@@ -4151,7 +4166,7 @@ function App() {
                                     })()}
                                   </div>
                                 ) : null}
-                                {m.role !== "user" && m.html ? (
+                                {m.role !== "user" && m.text ? (
                                   <div
                                     className="bubble-text md"
                                     onClick={(e) => {
@@ -4164,8 +4179,9 @@ function App() {
                                         openBrowser(href);
                                       }
                                     }}
-                                    dangerouslySetInnerHTML={{ __html: highlightHtmlBlocks(m.html) }}
-                                  />
+                                  >
+                                    <MarkdownText text={m.text} labels={MD_LABELS} variant="compact" />
+                                  </div>
                                 ) : (
                                   <div className="bubble-text">{m.text}</div>
                                 )}
