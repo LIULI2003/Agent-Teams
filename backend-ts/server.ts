@@ -7785,6 +7785,13 @@ async function callMember(
               // engine 不依赖后端，这里注入；走本机 /cmd，复用现有 handler 的权限与落库。
               // 直聊（非团队）不需要这些工具，注入只会浪费上下文。
               extraTools: [...teamToolsList, ...(ownMcp as never[])],
+              // 逐请求上报 usage —— 和 inproc 的 onUsage 口径一致，
+              // 否则 own engine 的 token 账目会偏少，看板数字对不上。
+              onUsage: (u) => {
+                realIn += Math.max(0, Number(u.input) || 0)
+                realOut += Math.max(0, Number(u.output) || 0)
+                realReason += Math.max(0, Number(u.reasoning) || 0)
+              },
               onDelta: (d) => {
                 const piece = String(d.text ?? '')
                 if (!piece) return
@@ -7801,11 +7808,8 @@ async function callMember(
                 runTrace(`own-tool ${member.name} ${name} ok=${ok} ${ms}ms ${String(args).slice(0, 120)}`)
               },
             })
-            if (own.usage) {
-              realIn += Math.max(0, own.usage.input || 0)
-              realOut += Math.max(0, own.usage.output || 0)
-              realReason += Math.max(0, own.usage.reasoning || 0)
-            }
+            // 注意：这里**不要**再累加 own.usage —— onUsage 已经逐请求加过了，
+            // 两处都加会让 token 账目翻倍（对比回归时就吃过统计口径的亏）。
             runTrace(`own-engine ${member.name} ok=${own.ok} steps=${own.steps ?? 0} ${own.elapsedMs}ms`)
             return {
               ok: own.ok,

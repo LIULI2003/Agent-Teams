@@ -43,6 +43,15 @@ export interface AgentOptions {
   /** 每次工具调用前后回调（用来写 trace / 前端显示） */
   onToolStart?: (call: ToolCall) => void
   onToolEnd?: (call: ToolCall, result: string, ms: number) => void
+  /**
+   * 每轮 LLM 请求的真实 usage 回调（一次工具循环里有几次请求就回调几次）。
+   *
+   * 为什么要这个：`AgentRun.usage` 是**整个 runTurn 的累计**，
+   * 而 server 侧是按「每次上游请求」记账的（inproc 的 onUsage 就是每请求一次）。
+   * 不细分的话，own engine 的 token 账目会跟 inproc 对不上，
+   * 看上去像"自有引擎更费 token"，其实是统计口径不同。
+   */
+  onUsage?: (u: LlmUsage) => void
 }
 
 export interface AgentToolTrace {
@@ -126,6 +135,12 @@ export async function runAgent(opts: AgentOptions): Promise<AgentRun> {
       opts.onDelta,
     )
     usage = addUsage(usage, res.usage)
+    // 每请求上报一次（server 的记账是逐请求的，见 AgentOptions.onUsage 的注释）
+    try {
+      opts.onUsage?.(res.usage)
+    } catch {
+      /* 回调失败不影响主流程 */
+    }
 
     if (!res.ok) {
       return {

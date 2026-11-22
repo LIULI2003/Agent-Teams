@@ -69,6 +69,8 @@ export interface OwnTurnParams {
   gate?: ApprovalGate
   /** 敏感级操作（改 package.json / 安装依赖）是否也要确认，默认 false */
   askSensitive?: boolean
+  /** 逐请求 usage 回调（server 按这个记账，和 inproc 口径一致） */
+  onUsage?: (u: { input: number; output: number; reasoning: number; estimated: boolean }) => void
   /** 流式增量回调（前端打字机） */
   onDelta?: (d: { text?: string; reasoning?: string }) => void
   /** 工具调用观测（trace） */
@@ -223,6 +225,11 @@ export async function runOwnTurn(p: OwnTurnParams): Promise<OwnTurnResult> {
       },
       onToolEnd: (call, result, ms) => {
         p.onTool?.(call.name, call.arguments, result, ms, !/^工具执行失败/.test(result))
+      },
+      // 逐请求上报 usage：server 的记账是每次上游请求一条，
+      // 不透传的话 own engine 的 token 账目会跟 inproc 对不上。
+      onUsage: (u) => {
+        p.onUsage?.(u)
       },
     })
   } catch (e) {
