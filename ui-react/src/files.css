@@ -1,0 +1,824 @@
+/* files.css —— 原 styles.css 第 24100~24922 行（搬家，不改规则） */
+
+.pane-board .mb-edge.on {
+  background: #0f172a !important;
+  border-color: #0f172a !important;
+  color: #fff !important;
+}
+.pane-board .mb-edge.on b,
+.pane-board .mb-edge.on i,
+.pane-board .mb-edge.on em {
+  color: #fff !important;
+  background: transparent !important;
+}
+
+/* 成员卡上的「N 待验收」 */
+.pane-board .mb-mmeta .m-done,
+.pane-board .m-done { color: #475569 !important; }
+.pane-board .m-done i { background: #64748b !important; }
+
+/* 成员卡 hover 边框：蓝 → 灰 */
+.pane-board .mb-mrow:hover { border-color: rgba(15, 23, 42, .18) !important; }
+.pane-board .mb-mrow.open { border-color: rgba(15, 23, 42, .26) !important; }
+
+/* tab 上的计数徽标：蓝底蓝字 → 灰底深灰字 */
+.pane-board .fb-tab.on i {
+  color: #0f172a !important;
+  background: rgba(15, 23, 42, .08) !important;
+}
+.pane-board .fb-tab i { color: #64748b; }
+/* 看板灰度化 · 补漏（成员卡的状态点、交互列表的状态） */
+.pane-board .mb-mrow .m-done i,
+.pane-board .mb-mmeta .m-done i,
+.pane-board .m-done i,
+.pane-board .mb-flow-state i {
+  background: #64748b !important;
+}
+.pane-board .m-done,
+.pane-board .mb-mrow .m-done,
+.pane-board .mb-flow-state,
+.pane-board .mb-flow-state.done,
+.pane-board .mb-flow-state.wait,
+.pane-board .mb-flow-state.bad {
+  color: #475569 !important;
+}
+/* 成员卡右侧的「N 件」括号：灰底降低对比，别抢状态 */
+.pane-board .mb-mrow .mb-mcount,
+.pane-board .mb-mrow .m-count {
+  background: rgba(15, 23, 42, .04) !important;
+  border-color: rgba(15, 23, 42, .08) !important;
+  color: #64748b !important;
+}
+/* 看板灰度化 · 状态点是伪元素画的（.mb-mlive::before），背景扫描查不到，单独覆盖 */
+.pane-board .mb-mlive::before { background: #cbd5e1 !important; }
+.pane-board .mb-mlive.s-run::before { background: #0f172a !important; }
+.pane-board .mb-mlive.s-done::before { background: #64748b !important; }
+.pane-board .mb-mlive.s-wait::before { background: #94a3b8 !important; }
+.pane-board .mb-mlive.s-bad::before { background: #b42318 !important; }
+.pane-board .mb-mlive.on { color: #0f172a !important; }
+.pane-board .mb-mlive.on::before {
+  background: #0f172a !important;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, .1) !important;
+}
+/* 成员卡里的分段进度条：绿/蓝 → 灰阶 */
+.pane-board .mb-mbar i.s-done { background: #64748b !important; }
+.pane-board .mb-mbar i.s-run { background: #0f172a !important; }
+.pane-board .mb-mbar i.s-wait { background: #cbd5e1 !important; }
+/* 协作筛选的选中态：不要黑底（2026-11-21 用户：按钮不要变成黑色）
+   改成"白底 + 深色描边 + 深色字"——和未选中的浅灰底区分开，但不抢眼。 */
+.pane-board .mb-edge.on {
+  background: #fff !important;
+  border-color: #0f172a !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .1);
+}
+.pane-board .mb-edge.on b,
+.pane-board .mb-edge.on i {
+  color: #0f172a !important;
+  background: transparent !important;
+}
+.pane-board .mb-edge.on em {
+  background: rgba(15, 23, 42, .08) !important;
+  color: #0f172a !important;
+}
+/* ============================================================================
+   计划横幅（2026-11-21 用户：批准按钮别是黑的；横幅太宽）
+   ① 批准：黑底 → 白底 + 深色描边（主按钮靠描边和字重区分，不靠黑块）
+      详情：更浅的灰边，作为次要按钮
+   ② 宽度：横幅原来是 flex 撑满 composer 宽度，内容只占一半、右边大片空白。
+      改成 fit-content + 居中，goal 允许收缩，最长 560px。
+   ========================================================================== */
+.plan-banner {
+  width: fit-content;
+  max-width: min(100%, 860px);
+  margin-inline: auto;
+}
+.plan-banner-goal {
+  flex: 0 1 auto;
+  max-width: 560px;
+}
+.plan-banner-approve {
+  background: #fff !important;
+  color: #0f172a !important;
+  border: 1px solid #0f172a !important;
+  font-weight: 650;
+  box-shadow: none !important;
+}
+.plan-banner-approve:hover {
+  background: rgba(15, 23, 42, .06) !important;
+  transform: none !important;
+}
+.plan-banner-approve:active { background: rgba(15, 23, 42, .12) !important; }
+
+.plan-banner-detail {
+  background: transparent !important;
+  border: 1px solid rgba(15, 23, 42, .16) !important;
+  color: #475569 !important;
+}
+.plan-banner-detail:hover {
+  background: rgba(15, 23, 42, .05) !important;
+  border-color: rgba(15, 23, 42, .26) !important;
+}
+
+body[data-ds-dark-theme] .plan-banner-approve {
+  background: transparent !important;
+  color: #eef2f7 !important;
+  border-color: #eef2f7 !important;
+}
+body[data-ds-dark-theme] .plan-banner-approve:hover { background: rgba(255, 255, 255, .1) !important; }
+body[data-ds-dark-theme] .plan-banner-detail {
+  background: transparent !important;
+  border-color: rgba(255, 255, 255, .2) !important;
+  color: #c7cfdb !important;
+}
+/* ============================================================================
+   计划卡收尾（2026-11-21 用户：待批准还是黑的；点完按钮周围有黑边）
+   ① 「待批准」徽标：黑底白字 → 浅灰底 + 深灰字（和整体灰阶统一）
+   ② 「批准」按钮：黑描边 → 浅灰描边；并清掉 focus/active 的轮廓，
+      避免点过之后残留一圈黑边
+   ========================================================================== */
+.plan-card-kicker,
+.plan-banner .plan-card-kicker,
+.plan-card .plan-card-kicker {
+  background: rgba(15, 23, 42, .07) !important;
+  color: #334155 !important;
+  box-shadow: none !important;
+}
+body[data-ds-dark-theme] .plan-card-kicker,
+body[data-ds-dark-theme] .plan-banner .plan-card-kicker,
+body[data-ds-dark-theme] .plan-card .plan-card-kicker {
+  background: rgba(255, 255, 255, .12) !important;
+  color: #dbe3ee !important;
+}
+
+.plan-banner-approve,
+.plan-approve {
+  border: 1px solid rgba(15, 23, 42, .16) !important;
+  color: #0f172a !important;
+  background: #fff !important;
+  outline: none !important;
+  -webkit-tap-highlight-color: transparent;
+}
+.plan-banner-approve:hover,
+.plan-approve:hover {
+  background: rgba(15, 23, 42, .05) !important;
+  border-color: rgba(15, 23, 42, .24) !important;
+}
+.plan-banner-approve:focus,
+.plan-banner-approve:focus-visible,
+.plan-banner-approve:active,
+.plan-approve:focus,
+.plan-approve:focus-visible,
+.plan-approve:active {
+  outline: none !important;
+  box-shadow: none !important;
+  border-color: rgba(15, 23, 42, .24) !important;
+  background: rgba(15, 23, 42, .06) !important;
+}
+body[data-ds-dark-theme] .plan-banner-approve,
+body[data-ds-dark-theme] .plan-approve {
+  border-color: rgba(255, 255, 255, .22) !important;
+  color: #eef2f7 !important;
+  background: transparent !important;
+}
+/* ============================================================================
+   看板：黑边 & 蓝胶囊（2026-11-21 用户：黑边问题）
+   ① 协作筛选的选中态：白底 + 黑描边 → 浅灰底（无描边），去掉黑边
+   ② tab 下方那个「负责人 → GLM ×」筛选提示还是蓝色，改成灰阶
+   ========================================================================== */
+.pane-board .mb-edge.on {
+  background: rgba(15, 23, 42, .09) !important;
+  border-color: rgba(15, 23, 42, .1) !important;
+  color: #0f172a !important;
+  box-shadow: none !important;
+}
+.pane-board .mb-edge.on b,
+.pane-board .mb-edge.on i { color: #0f172a !important; }
+.pane-board .mb-edge.on em {
+  background: rgba(15, 23, 42, .1) !important;
+  color: #0f172a !important;
+}
+
+.pane-board .fb-filter {
+  background: rgba(15, 23, 42, .06) !important;
+  border-color: rgba(15, 23, 42, .1) !important;
+  color: #334155 !important;
+}
+.pane-board .fb-filter b { color: #0f172a !important; }
+.pane-board .fb-filter i { color: #64748b !important; }
+.pane-board .fb-filter:hover {
+  background: rgba(15, 23, 42, .1) !important;
+  border-color: rgba(15, 23, 42, .16) !important;
+}
+/* ============================================================================
+   修正选择器作用域（2026-11-21）
+   之前给看板写的一批规则都带 .pane-board 前缀，但"工作流程"弹层的根类其实是
+   .flow-full —— 不在 .pane-board 里，所以像 .fb-filter 那条根本没命中
+   （截图里「负责人 → GLM ×」还是蓝的）。
+   这里把要看板的规则改成全局（不带前缀），.fb-* / .mb-* 只有这里用得到。
+   ========================================================================== */
+.fb-filter {
+  background: rgba(15, 23, 42, .06) !important;
+  border: 1px solid rgba(15, 23, 42, .1) !important;
+  color: #334155 !important;
+  border-radius: 999px;
+}
+.fb-filter b { color: #0f172a !important; }
+.fb-filter i { color: #64748b !important; font-style: normal; }
+.fb-filter:hover {
+  background: rgba(15, 23, 42, .1) !important;
+  border-color: rgba(15, 23, 42, .18) !important;
+}
+/* tab 上的计数：统一灰，不要蓝底 */
+.fb-tab i,
+.fb-tab.on i {
+  background: rgba(15, 23, 42, .07) !important;
+  color: #475569 !important;
+}
+.fb-tab.on i { color: #0f172a !important; background: rgba(15, 23, 42, .1) !important; }
+.fb-tab.on { color: #0f172a !important; }
+.fb-tab:hover { color: #0f172a !important; }
+/* tab 底部的滑块/下划线：如果还在用蓝色，改成深灰 */
+.fb-tab-ink { background: #0f172a !important; }
+/* ============================================================================
+   修 tab 的黑块（2026-11-21 用户："怎么回事"）
+   我上一条把 .fb-tab-ink 的 background 改成了 #0f172a —— 它不是下划线，
+   是**选中 tab 后面的白色滑块**（absolute 定位、left/width 由 JS 算），
+   染黑之后就成了截图里那块黑胶囊，还盖住了旁边 tab 的文字。
+   恢复原样：白底 + 淡描边；并确保 tab 文字始终压在滑块上面。
+   ========================================================================== */
+.fb-tab-ink {
+  background: #fff !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .08), 0 0 0 1px rgba(15, 23, 42, .04) !important;
+}
+.fb-tab {
+  position: relative !important;
+  z-index: 2 !important;
+}
+.fb-tab.on {
+  color: #0f172a !important;
+  font-weight: 600;
+}
+/* ============================================================================
+   工作模式弹窗（2026-11-22 用户：卡片太大；蓝绿两色看不懂）
+   ① 缩小：卡片宽度、内边距、选项高度都收一档
+   ② 配色统一成黑白灰：
+      · 当前模式  = 浅灰底 + 深色字 + 一个"当前"小标签（不再整块绿色）
+      · 鼠标悬停  = 稍深一点的灰（不再蓝色）
+      · 选中/聚焦 = 深色描边（不再蓝底）
+   ========================================================================== */
+/* 尺寸交给 JS 的 geo（morph 动画要用 width/height 过渡），这里只管内边距 */
+.mode-card .nt-body { padding: 14px 16px 12px !important; }
+.mode-form { gap: 6px !important; }
+.mode-form h4 { font-size: 12.5px !important; margin-bottom: 2px !important; }
+
+.mode-opt {
+  padding: 9px 11px !important;
+  border: 1px solid rgba(15, 23, 42, .1) !important;
+  border-radius: 10px !important;
+  background: #fff !important;
+  text-align: left;
+  cursor: pointer;
+  transition: background 130ms ease, border-color 130ms ease;
+}
+.mode-opt:hover {
+  background: rgba(15, 23, 42, .045) !important;
+  border-color: rgba(15, 23, 42, .18) !important;
+}
+.mode-opt.on {
+  background: rgba(15, 23, 42, .06) !important;
+  border-color: rgba(15, 23, 42, .24) !important;
+}
+.mode-opt.on .mo-title { color: #0f172a !important; }
+.mode-opt.on .mo-desc { color: #475569 !important; }
+
+.mo-title {
+  font-size: 12px !important;
+  font-weight: 600;
+  color: #0f172a !important;
+}
+.mo-desc {
+  font-size: 11px !important;
+  color: #64748b !important;
+  line-height: 1.4 !important;
+}
+.mo-cur {
+  background: #0f172a !important;
+  color: #fff !important;
+  font-size: 9px !important;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 1px 7px !important;
+}
+.mode-actions { margin-top: 4px; }
+.mode-actions .ws-pick {
+  height: 30px !important;
+  border-radius: 9px !important;
+  border: 1px solid rgba(15, 23, 42, .12) !important;
+  background: #fff !important;
+  color: #334155 !important;
+  font-size: 12px !important;
+}
+.mode-actions .ws-pick:hover { background: rgba(15, 23, 42, .05) !important; }
+
+/* 深色模式：同一套灰阶，反色 */
+body[data-ds-dark-theme] .mode-opt {
+  background: rgba(255, 255, 255, .04) !important;
+  border-color: rgba(255, 255, 255, .12) !important;
+}
+body[data-ds-dark-theme] .mode-opt:hover { background: rgba(255, 255, 255, .09) !important; }
+body[data-ds-dark-theme] .mode-opt.on {
+  background: rgba(255, 255, 255, .1) !important;
+  border-color: rgba(255, 255, 255, .26) !important;
+}
+body[data-ds-dark-theme] .mo-title { color: #eef2f7 !important; }
+body[data-ds-dark-theme] .mo-desc { color: #9aa6b8 !important; }
+body[data-ds-dark-theme] .mo-cur { background: #eef2f7 !important; color: #0b1220 !important; }
+/* ============================================================================
+   工作模式弹窗 · 视觉重做（2026-11-22）
+   问题：四个选项长得一模一样，看不出差别；"当前"是个黑药丸，抢眼但没信息量；
+        底部一个大"取消"占掉一整行。
+   改法：
+     · 每个模式配 18px 线性图标（并行=竖排线 / 串行=箭头 / 主持人=人形 / 工作=清单）
+     · 图标 + 两行文字栅格，左边对齐，扫一眼能分清
+     · 当前项用右侧对勾，不用色块（整块仍淡淡加深，够识别就行）
+     · 标题行右侧一个 ×，去掉底部"取消"
+   ========================================================================== */
+.mode-form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mode-form-head h4 { margin: 0 !important; }
+.mode-x {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.mode-x:hover { background: rgba(15, 23, 42, .07); color: #0f172a; }
+.mode-hint {
+  margin: -2px 0 4px !important;
+  font-size: 10.5px !important;
+  color: #94a3b8 !important;
+  line-height: 1.45;
+}
+
+.mode-opt {
+  display: grid !important;
+  grid-template-columns: 20px minmax(0, 1fr) 16px;
+  align-items: start;
+  gap: 9px !important;
+  padding: 8px 10px !important;
+}
+.mo-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: #64748b;
+}
+.mo-icon svg { width: 17px; height: 17px; }
+.mode-opt.on .mo-icon { color: #0f172a; }
+.mo-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.mo-title { line-height: 1.35; }
+.mo-desc { line-height: 1.4 !important; }
+.mo-check {
+  align-self: center;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+body[data-ds-dark-theme] .mode-x { color: #7b8494; }
+body[data-ds-dark-theme] .mode-x:hover { background: rgba(255, 255, 255, .1); color: #eef2f7; }
+body[data-ds-dark-theme] .mode-hint { color: #7b8494 !important; }
+body[data-ds-dark-theme] .mo-icon { color: #9aa6b8; }
+body[data-ds-dark-theme] .mode-opt.on .mo-icon { color: #eef2f7; }
+body[data-ds-dark-theme] .mo-check { color: #eef2f7; }
+/* ============================================================================
+   工作模式弹窗 · 紧凑化（2026-11-22 用户：四周空白太多、最后一项显示不全）
+   两道 padding 叠加才导致内容溢出：
+     geo（inline style）  12px 14px
+     .nt-body（CSS）      14px 16px 12px
+   现在 .nt-body 归零，只留 geo 那层；选项行高与间距同步收紧。
+   ========================================================================== */
+.mode-card .nt-body { padding: 0 !important; }
+.mode-form { gap: 4px !important; }
+.mode-form-head { margin-bottom: 0 !important; }
+.mode-hint { margin: 0 0 4px !important; font-size: 10px !important; }
+
+.mode-opt {
+  padding: 6px 9px !important;
+  gap: 8px !important;
+  border-radius: 9px !important;
+}
+.mo-icon { width: 18px !important; height: 18px !important; margin-top: 0 !important; }
+.mo-icon svg { width: 15px !important; height: 15px !important; }
+.mo-title { font-size: 11.5px !important; }
+.mo-desc { font-size: 10.5px !important; margin: 0 !important; }
+.mo-check { font-size: 11px !important; }
+/* ============================================================================
+   计划卡：默认展开 + 和聊天正文同宽（2026-11-22 用户要求）
+   .chat-overlay 本身贴着 composer 宽度（聊天列 632），卡片只要 stretch 就是同宽；
+   这里显式写死，防止 morph/内层 flex 把它收窄。
+   ========================================================================== */
+.plan-card {
+  width: 100%;
+  box-sizing: border-box;
+}
+.plan-card .plan-card-line > span { width: 100%; }
+/* 计划卡宽度对齐聊天正文（实测：聊天列 .thread-body = 632px，composer = 672px）
+   .chat-overlay 比聊天列宽 40px，所以卡片要自己夹到 632 并居中。 */
+.plan-card {
+  width: 100%;
+  max-width: 632px;
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
+}
+.plan-banner { max-width: 632px; }
+/* ============================================================================
+   文件区宽度（2026-11-22 用户：文件区域初始宽度要和任务视图一样）
+   实测：任务视图 .pane-board = 626px；文件区 .pane-split 只有 527，
+        里面文件树 .pane-files 仅 137（25%），文件名被截得没法看。
+   处理：
+     · .pane-split 撑满父级（和看板同宽 626）
+     · 文件树占比 25% → 30%，并且给一个够读的最小宽度（190）
+   ========================================================================== */
+.stage-pane .pane-split {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+.stage-pane .pane-split { --files-w: 30% !important; --tree-pct: 30% !important; }
+.stage-pane .pane-files {
+  width: auto;
+  min-width: 190px !important;
+}
+/* ============================================================================
+   文件面板宽度 = 任务视图宽度（2026-11-22 用户要求）
+   根因：只有 .mode-board 有显式宽度（62vw），文件/代码模式没写 →
+        它们走 lex: 1 1 auto，只拿到剩余空间（实测 527 vs 看板 626）。
+   这里给 mode-files / mode-code 加上同一套尺寸，三种模式宽度一致。
+   ========================================================================== */
+.grid > .stage-pane.mode-files,
+.grid > .stage-pane.mode-code,
+.grid > .stage-pane.code-closed {
+  flex: 0 0 62vw !important;
+  width: 62vw !important;
+  min-width: 420px !important;
+  max-width: 900px !important;
+}
+.stage-pane .pane-split { width: 100% !important; }
+/* 修正：CSS 自定义属性不支持 !important，上一条的 --files-w: 30% !important 是无效声明，
+   所以文件树还卡在 min-width(190)。这里直接给 .pane-files 写死百分比宽度。 */
+.stage-pane .pane-files {
+  width: auto;
+  min-width: 200px !important;
+  max-width: 70% !important;
+}
+/* ==========================================================================
+   文件面板宽度对齐任务视图（2026-11-22 第 3 次，这次按实测数值写）
+   实测（同窗口 1521）：
+     任务视图  .pane-board 626   在 .thread-pane 里，和聊天列并排（1324 里占 626）
+     文件面板  .stage-pane 900   走 62vw，把聊天列压到 424 ← 这就是"不一样宽"
+   所以把文件/代码面板固定成 626，和看板同宽，聊天列就能保持 632 不被压。
+   ========================================================================== */
+.grid > .stage-pane.mode-files,
+.grid > .stage-pane.mode-code,
+.grid > .stage-pane.code-closed {
+  flex: 0 0 626px !important;
+  width: 626px !important;
+  min-width: 380px !important;
+  max-width: 626px !important;
+}
+/* ============================================================================
+   状态色回归（2026-11-22 用户："还是加上点颜色吧，有关状态的"）
+   原则：**只有状态点上色，文字和底色仍是灰阶** —— 一眼能分出谁在跑、谁待验收，
+        又不会回到之前那种满屏蓝绿的花哨感。
+     执行中   蓝 #2f6bff
+     待验收   琥珀 #f59e0b
+     已完成   绿 #10b981
+     失败     红 #dc2626
+     空闲     灰 #94a3b8
+   ========================================================================== */
+/* 成员卡左侧的状态点（伪元素画的） */
+.pane-board .mb-mlive::before,
+.grid .mb-mlive::before { background: #94a3b8 !important; }
+.pane-board .mb-mlive.s-run::before,
+.grid .mb-mlive.s-run::before { background: #2f6bff !important; box-shadow: 0 0 0 3px rgba(47, 107, 255, .12); }
+.pane-board .mb-mlive.s-done::before,
+.grid .mb-mlive.s-done::before { background: #f59e0b !important; }
+.pane-board .mb-mlive.s-wait::before,
+.grid .mb-mlive.s-wait::before { background: #94a3b8 !important; }
+.pane-board .mb-mlive.s-bad::before,
+.grid .mb-mlive.s-bad::before { background: #dc2626 !important; }
+
+/* 「N 人在执行」那行：文字保持深灰，点变蓝 */
+.pane-board .mb-exec-live,
+.grid .mb-exec-live { color: #1d4ed8 !important; }
+.pane-board .mb-exec-live::before,
+.grid .mb-exec-live::before { background: #2f6bff !important; }
+
+/* 顶部统计胶囊：底色/文字仍灰，只把圆点上色 */
+.pane-board .fb-stat.run i,
+.grid .fb-stat.run i { background: #2f6bff !important; }
+.pane-board .fb-stat.wait i,
+.grid .fb-stat.wait i { background: #f59e0b !important; }
+.pane-board .fb-stat.done i,
+.grid .fb-stat.done i { background: #10b981 !important; }
+.pane-board .fb-stat.bad i,
+.grid .fb-stat.bad i { background: #dc2626 !important; }
+
+/* 交互列表的状态（已接取 / 待验收 …）：点时上色 */
+.pane-board .mb-flow-state i,
+.grid .mb-flow-state i { background: #94a3b8 !important; }
+.pane-board .mb-flow-state.done i,
+.grid .mb-flow-state.done i { background: #10b981 !important; }
+.pane-board .mb-flow-state.run i,
+.grid .mb-flow-state.run i { background: #2f6bff !important; }
+.pane-board .mb-flow-state.bad i,
+.grid .mb-flow-state.bad i { background: #dc2626 !important; }
+
+/* 成员卡里的分段进度条也恢复一点语义色 */
+.pane-board .mb-mbar i.s-run,
+.grid .mb-mbar i.s-run { background: #2f6bff !important; }
+.pane-board .mb-mbar i.s-done,
+.grid .mb-mbar i.s-done { background: #10b981 !important; }
+.pane-board .mb-mbar i.s-wait,
+.grid .mb-mbar i.s-wait { background: #cbd5e1 !important; }
+/* ============================================================================
+   恢复拖动（2026-11-22 用户：调整框拖不动了）
+   原因：上一条把面板宽度写死成 width: 626px !important，
+        拖拽时 JS 写的是 CSS 变量 --pane-w / --files-w，被 !important 硬值压掉了。
+   改法：CSS 只写 ar(--变量, 默认值)，拖拽把变量写到 style 上即可生效。
+   ========================================================================== */
+.grid > .stage-pane.mode-files,
+.grid > .stage-pane.mode-code,
+.grid > .stage-pane.code-closed {
+  flex: 0 0 var(--pane-w, 626px) !important;
+  width: var(--pane-w, 626px) !important;
+  min-width: 380px !important;
+  max-width: 900px !important;
+}
+/* 文件树：默认 30%，拖动时用 --files-w 覆盖 */
+.stage-pane .pane-files {
+  width: auto;
+  min-width: 180px !important;
+  max-width: 70% !important;
+}
+/* 分隔条跟着走（否则拖动时位置和面板边缘对不上） */
+.stage-pane .pane-splitter {
+  right: var(--files-w, 30%) !important;
+}
+/* 文件树宽度交给 flex（拖拽改的就是 inline flex；不能有 !important 否则拖不动） */
+.stage-pane .pane-files {  }
+/* 文件树左侧分隔线（2026-11-22 用户："文件树这边的线呢"）
+   之前有条 .pane-files { border-left: 0 !important } 把它关掉了，
+   文件区和代码区糊在一起分不清。这里补回来。 */
+.stage-pane .pane-files {
+  border-left: 1px solid var(--line) !important;
+  box-shadow: inset 1px 0 0 rgba(16, 24, 40, .04) !important;
+}
+/* 面板整体左边缘也补一条（和聊天区的分界） */
+.grid > .stage-pane.mode-files,
+.grid > .stage-pane.mode-code {
+  box-shadow: inset 1px 0 0 rgba(16, 24, 40, .10) !important;
+}
+/* 分隔条（文件树 / 代码区之间）
+   2026-11-22 用户反馈："太靠上了，而且不能拖动"
+   ① 位置：
+ight 用 --files-w，拖拽时已同步这个变量；这里去掉 !important，
+      否则 CSS 永远压住拖拽写进去的值 → 线不动。
+   ② 高度：原来 top:0 一直顶到面板最上面，和顶部工具栏那条边框叠在一起显脏；
+      现在从 6px 开始、留 6px 收尾，看起来是一条独立的分隔线。 */
+.stage-pane .pane-splitter {
+  top: 6px !important;
+  bottom: 6px !important;
+  right: var(--files-w, 30%) !important;
+  width: 9px !important;
+  border-radius: 4px;
+}
+.stage-pane .pane-splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: var(--line);
+  border-radius: 1px;
+}
+.stage-pane .pane-splitter:hover::after { background: var(--dsw-alias-state-business-primary); }
+/* 分隔条再修（2026-11-22 用户：线别顶到工具栏、还是拖不动）
+   ① 顶部对齐：从工具栏（目录输入框 + 图标行）下方开始，对着第一个文件
+   ② 拖不动的原因：.pane-files 的 z-index 是 2、.pane-code 是 1，
+      splitter 没设 z-index 就被盖在下面，鼠标根本点不到它。
+      这里抬到 6，并确保 pointer-events 正常。 */
+.stage-pane .pane-splitter {
+  top: 74px !important;
+  bottom: 8px !important;
+  z-index: 6 !important;
+  pointer-events: auto !important;
+  background: transparent !important;
+}
+.stage-pane .pane-splitter::after {
+  left: 4px;
+  width: 1px;
+  background: var(--line);
+}
+.stage-pane .pane-splitter:hover::after,
+.stage-pane .pane-splitter:active::after {
+  background: var(--dsw-alias-state-business-primary);
+  width: 2px;
+}
+/* 分隔条位置修正（2026-11-22 用户：线跑到代码区中间了，要回到代码区与文件树的分界）
+   原因：--files-w 被两种单位来回写（JSX 写 px、拖拽写 %），CSS 又用 
+ight: var(--files-w)，
+        于是线飘到代码区中间。
+   统一：位置只用 --tree-pct（百分比，拖拽时更新），并往左挪 2px 蹭住文件树左边缘。*/
+.stage-pane .pane-splitter {
+  right: calc(var(--tree-pct, 30%) + 2px) !important;
+  top: 74px !important;
+  bottom: 8px !important;
+  width: 9px !important;
+  z-index: 6 !important;
+  background: transparent !important;
+}
+.stage-pane .pane-splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: var(--line);
+  border-radius: 1px;
+}
+.stage-pane .pane-splitter:hover::after,
+.stage-pane .pane-splitter:active::after {
+  background: var(--dsw-alias-state-business-primary);
+  width: 2px;
+}
+/* 分隔条：贴住文件树左边缘（放进 .pane-files 内部后，用 left:-4px 定位）
+   这样不用算百分比，永远和文件树边缘对齐。 */
+.stage-pane .pane-files { position: absolute !important; }
+.stage-pane .pane-files > .pane-splitter {
+  position: absolute !important;
+  left: -5px !important;
+  right: auto !important;
+  top: 74px !important;
+  bottom: 8px !important;
+  width: 9px !important;
+  z-index: 6 !important;
+  background: transparent !important;
+  cursor: col-resize;
+}
+.stage-pane .pane-files > .pane-splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: var(--line);
+  border-radius: 1px;
+}
+.stage-pane .pane-files > .pane-splitter:hover::after,
+.stage-pane .pane-files > .pane-splitter:active::after {
+  background: var(--dsw-alias-state-business-primary);
+  width: 2px;
+}
+/* 代码区宽度必须和文件树用**同一个变量**算，否则两边对不上（实测代码区右边缘 1349
+   压到文件树 910 下面，重叠 400 多像素）。 */
+.stage-pane .pane-split { --tree-pct: 30%; }
+.stage-pane .pane-files {
+  
+  width: 30%;
+}
+.stage-pane .pane-code {
+  right: calc(var(--tree-pct, 30%) + 7px) !important;
+}
+/* 代码区 right 必须压过旧规则（旧的是 --files-w 25% + !important） */
+.stage-pane .pane-code {
+  right: calc(var(--tree-pct, 30%) + 7px) !important;
+  width: auto !important;
+  left: 0 !important;
+}
+/* ============================================================================
+   聊天区实时动作条（2026-11-22）
+   照 DSH 的做法：成员干活时，把"谁在做什么"直接摊在对话里，而不是只留一句"正在思考"。
+   一行一条：成员 · 动作 · 目标 · 耗时；失败标红。
+   ========================================================================== */
+.live-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 2px 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, .02);
+}
+.live-step {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-height: 18px;
+  font-size: 10.5px;
+  color: #64748b;
+  line-height: 1.4;
+}
+.live-step b {
+  flex: none;
+  min-width: 58px;
+  font-weight: 650;
+  color: #334155;
+}
+.live-step em {
+  flex: none;
+  font-style: normal;
+  color: #475569;
+  min-width: 76px;
+}
+.live-step .ls-target {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #94a3b8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9.5px;
+}
+.live-step i {
+  flex: none;
+  font-style: normal;
+  color: #94a3b8;
+  font-variant-numeric: tabular-nums;
+}
+.live-step.bad em,
+.live-step.bad b { color: #b42318; }
+.live-step.ok em { color: #0f172a; }
+body[data-ds-dark-theme] .live-steps {
+  background: rgba(255, 255, 255, .04);
+  border-color: rgba(255, 255, 255, .1);
+}
+body[data-ds-dark-theme] .live-step { color: #9aa6b8; }
+body[data-ds-dark-theme] .live-step b,
+body[data-ds-dark-theme] .live-step em { color: #dbe3ee; }
+/* 紧急修复（2026-11-22 用户截图：代码区没了、提示文字和文件树重叠）
+   原因：我把 .pane-files 的 width 改成了 uto —— 它是 absolute 定位，
+        width:auto 且 left:auto/right:0 时宽度不可控，结果把整个面板占满，
+        底下 .pane-code 的空状态提示就露出来和文件树叠在一起。
+   修法：absolute 必须有明确宽度；拖拽改的是 inline style，所以**不能加 !important**。 */
+.stage-pane .pane-files {
+  width: 30% !important;
+  left: auto !important;
+  right: 0 !important;
+  min-width: 190px !important;
+  max-width: 70% !important;
+}
+/* 代码区：左到右，right 留出文件树宽度 */
+.stage-pane .pane-code {
+  left: 0 !important;
+  right: calc(30% + 7px) !important;
+  width: auto !important;
+}
+/* 去掉文件树顶部的多余竖线（2026-11-22 用户："这里的线去掉"）
+   之前给 .pane-files 加了 border-left，它从面板最顶端一直画下来，
+   和分隔条（top:74px 才开始）叠成两条线，顶部还戳到目录输入框的圆角里。
+   分隔条已经有自己的 1px 线了，这里把边框去掉。 */
+.stage-pane .pane-files {
+  border-left: 0 !important;
+  box-shadow: none !important;
+}
+/* ============================================================================
+   文件树必须是不透明底（2026-11-22 用户截图：代码文字透过文件树显示，两块糊在一起）
+   根因：早期为了让两个 pane 无缝，写了
+     .pane-split, .pane-files, .pane-code { background: transparent !important }
+   文件树是 absolute 叠在代码区上的，一旦背景透明，底下的代码就透出来了。
+   ========================================================================== */
+.stage-pane .pane-files {
+  background: var(--dsw-alias-bg-base) !important;
+  overflow: hidden !important;
+}
+/* 代码区右侧留出文件树的位置，避免文字被压在下面（即使有几十像素重叠也看不见字） */
+.stage-pane .pane-code {
+  padding-right: 8px !important;
+  overflow: hidden !important;
+}

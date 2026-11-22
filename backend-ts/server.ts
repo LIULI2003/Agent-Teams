@@ -18,12 +18,24 @@ import { DatabaseSync } from 'node:sqlite'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash, createVerify } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { resolve as resolvePath, dirname, join } from 'node:path'
-import { runEngine } from './engine.ts'
-import { agentKeys, decryptKeys, encryptKey, invalidateKeys } from './dpapi.ts'
-import { workerFor } from './dsh_sdk.ts'
-import { dispatch as lspDispatch } from './lsp.ts'
+import {
+  appendFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { resolve as resolvePath, dirname, join, sep as pathSep } from 'node:path'
+import { runEngine } from './core/engine.ts'
+import { agentKeys, decryptKeys, encryptKey, invalidateKeys } from './core/dpapi.ts'
+// SDK 通道（2026-11-22 起改用官方 SDK 的适配层，见 own/dshClient.ts）
+import { workerFor } from './own/dshClient.ts'
+import { dispatch as lspDispatch } from './capability/lsp.ts'
 import {
   beginRun,
   clearEvents as clearWatchEvents,
@@ -34,11 +46,49 @@ import {
   markRetry,
   snapshot as watchSnapshot,
   startWatchdog,
-} from './watchdog.ts'
-import { buildContext, type ChatMessage } from './context.ts'
-import { abortSession as inprocAbort, dropSession as inprocDropSession, ensureBooted, inprocTurn, isReady as inprocReady, setPlanReviewHandler } from './inproc.ts'
-import { runTaskGraph, parseTestVerdict, type GraphTask } from './orchestrator.ts'
-import { formatVerifyReport, verifyWorkspace } from './verify.ts'
+} from './capability/watchdog.ts'
+import { buildContext, type ChatMessage } from './core/context.ts'
+import { abortSession as inprocAbort, dropSession as inprocDropSession, ensureBooted, inprocTurn, isReady as inprocReady, setPlanReviewHandler } from './core/inproc.ts'
+import { runTaskGraph, parseTestVerdict, type GraphTask } from './core/orchestrator.ts'
+import { formatVerifyReport, verifyWorkspace } from './capability/verify.ts'
+import { recipeInfo as smokeRecipeInfo, runSmoke as smokeRun } from './capability/smoke.ts'
+import { blameErrors, formatBlame } from './capability/blame.ts'
+// 终端六工具的 RPC 实现在 rpc/terminal.ts（这里只留 killTerminalsForGid：停止/结束会话时要清进程树）
+import { killTerminalsForGid } from './capability/terminals.ts'
+import { createTerminalRpc } from './rpc/terminal.ts'
+import { createBoardRpc } from './rpc/board.ts'
+import { createFileRpc } from './rpc/file.ts'
+import { createRunRpc } from './rpc/run.ts'
+import { createTeamRpc } from './rpc/team.ts'
+import {
+  getRunLogs,
+  getRunPids,
+  getRunUrls,
+  killRunProcesses,
+  killStaleProjectProcesses,
+  readRunLogs,
+  runLogDir,
+  saveRunLogs,
+  saveRunPids,
+  setProcTrace,
+  setRunLog,
+  setRunPids,
+  setRunUrl,
+} from './capability/procrun.ts'
+import {
+  ACTIVE_RUNS,
+  ENGINE_SEEN,
+  LAST_STOP,
+  RUN_PAUSE,
+  SESSIONS,
+  killActiveRuns,
+  rt,
+  stopRequestedSince,
+  trackActiveRun,
+  type Runtime,
+  type SessState,
+  type Step,
+} from './core/runtime.ts'
 import {
   applyPendingMerge,
   applyRound,
@@ -58,7 +108,7 @@ import {
   type RoundDiff,
   updatePendingMerge,
   type RoundStage,
-} from './mergegate.ts'
+} from './capability/mergegate.ts'
 import {
   ensureBoardTables,
   publishTask,
@@ -73,8 +123,9 @@ import {
   tasksOf,
   postMsg,
   newMsgs,
+  ackMsgs,
   boardHint,
-} from './board.ts'
+} from './core/board.ts'
 import {
   appendRunTasks,
   closeRun,
@@ -95,9 +146,8 @@ import {
   putIdempotent,
   runIdempotencyKey,
   type LedgerTask,
-} from './runledger.ts'
+} from './core/runledger.ts'
 import {
-  addTrigger,
   ensureAutoSchema,
   listAutoGroupIds,
   listTriggers,
@@ -106,15 +156,14 @@ import {
   nextBlockedRounds,
   parseAuto,
   parseGoal,
-  removeTrigger,
   touchTrigger,
   triggerDue,
   type AutoConfig,
   type GoalState,
-} from './auto.ts'
-import { TICKET_STATES, ticketStatusOk } from './ticketflow.ts'
-import { applyMilestoneGates, normalizeDeps, planTasks, serializeSameOwner } from './taskplan.ts'
-import { buildReplanPrompt, parseReplanTasks } from './replan.ts'
+} from './capability/auto.ts'
+import { TICKET_STATES, ticketStatusOk } from './core/ticketflow.ts'
+import { applyMilestoneGates, normalizeDeps, planTasks, serializeSameOwner } from './core/taskplan.ts'
+import { buildReplanPrompt, parseReplanTasks } from './capability/replan.ts'
 import {
   ensurePendingPlanTable,
   savePendingPlan,
@@ -123,9 +172,9 @@ import {
   revisePendingPlan,
   isPlanApprovalText,
   formatPlanSummary,
-} from './planapproval.ts'
-import { writePlanArtifacts } from './artifacts.ts'
-import { ensureRalphTable, createRalph, getRalph, updateRalph, listRalph } from './ralph.ts'
+} from './capability/planapproval.ts'
+import { writePlanArtifacts } from './capability/artifacts.ts'
+import { ensureRalphTable, createRalph, getRalph, updateRalph, listRalph } from './capability/ralph.ts'
 import {
   ensureApprovalTable,
   createApproval,
@@ -136,7 +185,7 @@ import {
   updateApprovalReview,
   expireApprovals,
   type ApprovalKind,
-} from './approvals.ts'
+} from './capability/approvals.ts'
 import {
   classifyFault,
   describeFault,
@@ -144,10 +193,10 @@ import {
   rawErrorOf,
   summarizeFailures,
   type FaultRecord,
-} from './fault.ts'
-import { icoToPng } from './ico2png.ts'
-import { prepareIsolated } from './worktree.ts'
-import { providerCatalog, MAX_MODELS_PER_PROVIDER } from './providers.ts'
+} from './capability/fault.ts'
+import { icoToPng } from './capability/ico2png.ts'
+import { prepareIsolated } from './capability/worktree.ts'
+import { providerCatalog, MAX_MODELS_PER_PROVIDER } from './capability/providers.ts'
 import {
   backupDir,
   httpJson,
@@ -157,10 +206,44 @@ import {
   telemetryPath,
   telemetryRecord,
   removeQuiet,
-} from './tail-commands.ts'
+} from './capability/tail-commands.ts'
 
 const PORT = Number(process.env.AT_TS_PORT ?? 47900)
 const STARTED_AT = Date.now()
+
+/**
+ * 逐任务测试关卡的环境关缓存（2026-11-20）
+ *
+ * readinessGate 会跑 npm install + npm run build，代价不小。同一轮里 4 个开发任务
+ * 如果每个都重跑一遍纯属浪费 —— 环境不会因为多写了几个 .java 就变。
+ * 只缓存"成功"，失败不缓存（下一个任务可能正好把它修好）。
+ */
+const readinessOkByRun = new Map<string, boolean>()
+
+/**
+ * 当前每个任务在跑的 dispatch（`runId:taskId → dispatchId`）—— 完成权栅栏。
+ *
+ * Orca 的做法是每次尝试一条 dispatch_contexts，worker_done 必须带 dispatchId；
+ * 我们这边对应"任务结束事件必须带当前 dispatchId"。重试/换人之后，旧尝试晚到的结论
+ * 会被这一层挡掉，不会把新一次的执行结果覆盖成旧的。
+ */
+const activeDispatch = new Map<string, string>()
+
+/** 测试关卡的串行闸：一次只让一个任务进测试员，避免同一个成员被并发调 */
+let gateBusy = false
+const gateWaiters: Array<() => void> = []
+function acquireGate(): Promise<void> {
+  if (!gateBusy) {
+    gateBusy = true
+    return Promise.resolve()
+  }
+  return new Promise<void>((resolve) => gateWaiters.push(resolve))
+}
+function releaseGate(): void {
+  const next = gateWaiters.shift()
+  if (next) next()
+  else gateBusy = false
+}
 
 // ★ 把当前 node 所在目录塞进 PATH（2026-11-07）
 //   实测故障：成员在 pws 里跑 `node` 报 "node.exe cannot be found"。
@@ -745,17 +828,11 @@ function resolveExecutable(cmd: string): string | null {
 
 
 /** 当前在跑的调用（用于 stop 打断）：gid → 一组 kill 函数 */
-const ACTIVE_RUNS = new Map<string, Set<() => void>>()
 
 /** 最近一次"停止"的时间戳：gid → ms（2026-11-09）
  *  用途：终止不只是杀当前这次调用，还要让**重试逻辑**知道别再来一轮。 */
-const LAST_STOP = new Map<string, number>()
 
 /** 这次调用开始之后，用户有没有点过终止？ */
-function stopRequestedSince(gid: string, sinceMs: number): boolean {
-  const t = LAST_STOP.get(gid)
-  return typeof t === 'number' && t >= sinceMs
-}
 
 /** 登记一个可打断的调用，返回注销函数 */
 function registerRun(gid: string, kill: () => void): () => void {
@@ -771,21 +848,6 @@ function registerRun(gid: string, kill: () => void): () => void {
 }
 
 /** 打断某个组的所有在跑调用，返回打断数量 */
-function killActiveRuns(gid: string): number {
-  const set = ACTIVE_RUNS.get(gid)
-  if (!set) return 0
-  let n = 0
-  for (const kill of set) {
-    try {
-      kill()
-      n += 1
-    } catch {
-      /* 已经结束的调用忽略 */
-    }
-  }
-  set.clear()
-  return n
-}
 
 /** 全局模型覆盖（对应 Rust state.model_override） */
 let modelOverride: string | null = null
@@ -1098,47 +1160,11 @@ async function mcpCallTool(
 // ─────────────────────── 构建/运行辅助（对应 Rust build_dir / detect_build_cmd / parse_problems）───────────────────────
 
 /** 正在跑的 fileRun 子进程 pid（对应 Rust state.run_pid） */
-let runPid: number | null = null
 /** 运行中的进程（多进程版，2026-11-07 重建） */
-let runPids: Array<{ pid: number; label: string }> = []
 /** label → 日志路径；停止后仍保留，便于回看输出 */
-const runUrls = new Map<string, string>()
-const runLogs = new Map<string, string>()
-const RUN_PIDS_FILE = join(ROOT_DIR, 'Release/data/run-pids.json')
-const RUN_LOGS_FILE = join(ROOT_DIR, 'Release/data/run-logs.json')
 
-function saveRunPids(): void {
-  try {
-    mkdirSync(join(ROOT_DIR, 'Release/data'), { recursive: true })
-    writeFileSync(RUN_PIDS_FILE, JSON.stringify(runPids), 'utf8')
-  } catch {
-    /* ignore */
-  }
-}
 
-function saveRunLogs(): void {
-  try {
-    mkdirSync(join(ROOT_DIR, 'Release/data'), { recursive: true })
-    writeFileSync(
-      RUN_LOGS_FILE,
-      JSON.stringify([...runLogs.entries()].map(([label, log]) => ({ label, log }))),
-      'utf8',
-    )
-  } catch {
-    /* ignore */
-  }
-}
 
-function readRunLogs(): Array<{ label: string; log: string }> {
-  try {
-    const raw = JSON.parse(readFileSync(RUN_LOGS_FILE, 'utf8')) as Array<{ label?: string; log?: string }>
-    return raw
-      .filter((x) => x && typeof x.label === 'string' && typeof x.log === 'string')
-      .map((x) => ({ label: String(x.label), log: String(x.log) }))
-  } catch {
-    return []
-  }
-}
 
 /** 杀掉所有记录在案的运行进程（含 App 重启前遗留的孤儿），返回杀掉的个数 */
 /**
@@ -1151,76 +1177,7 @@ function readRunLogs(): Array<{ label: string; log: string }> {
  * 这里按"命令行里包含本项目目录"来识别孤儿（只动本项目的进程，
  * 不会误杀用户的其它 java/node），并把它们连同子进程一起结束。
  */
-function killStaleProjectProcesses(dir: string): number {
-  const target = String(dir ?? '').trim()
-  if (!target) return 0
-  let pids: number[] = []
-  try {
-    // -like 通配符里要转义 ' 和 [ ]；路径用单引号包住传给 PowerShell
-    const pattern = target.replace(/'/g, "''")
-    const script =
-      `Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | ` +
-      `Where-Object { $_.CommandLine -ne $null -and $_.CommandLine.Contains('${pattern}') -and ` +
-      `$_.Name -notmatch '^(node|electron)\\.exe$' -and $_.ProcessId -ne ${process.pid} } | ` +
-      `Select-Object -ExpandProperty ProcessId`
-    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
-      encoding: 'utf8',
-      windowsHide: true,
-      timeout: 20000,
-    })
-    pids = String(r.stdout ?? '')
-      .split(/\r?\n/)
-      .map((x) => Number(x.trim()))
-      .filter((x) => Number.isFinite(x) && x > 0)
-  } catch {
-    return 0
-  }
-  let n = 0
-  for (const pid of pids) {
-    try {
-      spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true })
-      n += 1
-    } catch {
-      /* 早就没了 */
-    }
-  }
-  if (n) {
-    runTrace(`clean-stale ${n} 个进程（${target}）`)
-    // 给系统一点时间释放端口
-    try {
-      spawnSync('powershell.exe', ['-NoProfile', '-Command', 'Start-Sleep -Milliseconds 600'], {
-        windowsHide: true,
-        timeout: 5000,
-      })
-    } catch {
-      /* ignore */
-    }
-  }
-  return n
-}
 
-function killRunProcesses(): number {  const targets = new Map<number, string>()
-  for (const p of runPids) targets.set(p.pid, p.label)
-  try {
-    const prev = JSON.parse(readFileSync(RUN_PIDS_FILE, 'utf8')) as Array<{ pid?: number; label?: string }>
-    for (const p of prev) if (p?.pid) targets.set(Number(p.pid), String(p.label ?? ''))
-  } catch {
-    /* 没有历史记录 */
-  }
-  let n = 0
-  for (const pid of targets.keys()) {
-    try {
-      spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true })
-      n += 1
-    } catch {
-      /* 早就没了 */
-    }
-  }
-  runPids = []
-  runPid = null
-  saveRunPids()
-  return n
-}
 
 
 /** 构建目录：显式 path → 会话工作区 → 当前目录 */
@@ -1762,7 +1719,16 @@ async function runMode(params: {
   /** 用户已确认高危任务风险，允许跳过自动审查 */
   acceptRisk?: boolean
 }): Promise<{ replies: Array<Record<string, unknown>>; mode: string; dispatched?: Array<Record<string, unknown>> }> {
-  const { gid, members, workspace, permission, text, maxTokens, channel } = params
+  const { gid, workspace, permission, text, maxTokens, channel } = params
+  /**
+   * ★ 可变的成员列表（2026-11-22 用户要求：负责人自己选人）
+   *
+   * 以前这里是 const —— 成员在进 runMode 之前就定死了（= 组里已绑定的人）。
+   * 现在负责人可以在计划里派活给「还没进这个团队」的 AI，
+   * 系统在计划批准后把人拉进组、并 append 到这个数组里，
+   * 后面的调度器（graphDeps.call → members.find）就能找到他。
+   */
+  let members: ModeMember[] = params.members
   const mode = normalizeMode(params.mode)
   const call = async (m: ModeMember, ask: string, persist: boolean, silent = false, budgetOverride?: number, permOverride?: 'read-only' | 'workspace-write' | 'danger-full-access') => {
     const res = await callMember(
@@ -2066,6 +2032,36 @@ async function runMode(params: {
   }
   const roster = others.map(rosterOf).join('、') || '（没有其他成员）'
   const teamSize = others.length + 1
+
+  // ★ 组外可选成员（2026-11-22 用户要求：负责人自己选人）
+  //
+  // 以前名册只有「这个团队里已经绑定的人」，负责人没有选择权 ——
+  // 组里配了谁就用谁，哪怕任务明显更适合另一个模型。
+  //
+  // 现在把「本机配好的全部 AI」都列出来，组内的直接派，组外的标成可拉入；
+  // 负责人选中后（任务的 owner 写了那个名字），计划批准时会自动加进团队。
+  // 只读查询 + 失败静默：查不到就退化成旧行为（只有组内成员）。
+  let outsideNames: string[] = []
+  try {
+    const rows = db
+      ? (db.prepare('SELECT name FROM agents ORDER BY name').all() as Array<{ name?: string }>)
+      : []
+    const inGroup = new Set(members.map((m) => String(m.name ?? '')))
+    outsideNames = rows
+      .map((r) => String(r.name ?? '').trim())
+      .filter((n) => !!n && !inGroup.has(n))
+  } catch {
+    outsideNames = []
+  }
+  const canRecruit = outsideNames.length > 0
+  const outsideBlock = canRecruit
+    ? `\n【还能拉的人（本机配好了，但不在这个团队里）】\n` +
+      `${outsideNames.join('、')}\n` +
+      `如果某块活明显更适合他们，直接在任务的 owner 里写名字 —— 系统会当场把他们加进团队再派活。\n` +
+      `**组里人少的时候尤其值得看一眼**：只有你一个人时，一个人扛完整个项目会很慢；\n` +
+      `缺前端就拉个前端，缺测试就拉个测试，缺后端就拉个后端。\n` +
+      `不需要就别拉：人越多，协调成本越高、越慢。\n`
+    : ''
   // ★ 任务上限放开（P2，2026-11-13）
   //   以前写死 4 个：4 人团队做多天的项目时，第 5 个任务起就不拆了，
   //   负责人只能把"前端两个页面 + 后端 + 测试"硬塞进 4 个任务里。
@@ -2122,11 +2118,12 @@ async function runMode(params: {
   const planPrompt =
     `你是本会话的负责人，现在是【工作模式】。用户说：${text}\n\n` +
     `团队成员：${roster}\n` +
+    `${outsideBlock}` +
     `${projectSkillBlock(gid)}` +
     `\n` +
     // ★ 去标签后：让负责人**按人数**决定拆分粒度（2026-11-09）
     `团队一共 ${teamSize} 人（含你自己）。按人数决定拆几块，目标是"最小能完成这个项目"：\n` +
-    `· 1 人 → 不拆，你自己一个人做完；\n` +
+    `· 1 人 → ${canRecruit ? `**先看上面「还能拉的人」**：这件事明显需要前端/后端/测试分工的，就拉人再拆；纯一个人能做完的（改个文件、答个问题）不拆；` : '不拆，你自己一个人做完；'}\n` +
     `· 2 人 → 拆 2 块（例如 前端 / 后端）；\n` +
     `· 3 人 → 拆 2~3 块（前后端 + 测试或联调）；\n` +
     `· 4 人及以上 → 最多 4 块，别为了"人人有活"硬拆。\n` +
@@ -2148,7 +2145,16 @@ async function runMode(params: {
     `4) 每个任务必须小到"一轮能写完 1~3 个文件"，并给出产出文件路径（deliverable）与验收方式（verify）；\n` +
     `   **verify 必填**：必须是一条系统真能执行的命令（例如 \`npm run build\`、\`node --check src/x.js\`、\`mvn -q -DskipTests compile\`），` +
     `不要写"人工检查""确保可用"这类跑不了的话 —— 系统会真的去跑它，跑不过就打回。\n` +
-    `5) tasks 之间如果有先后关系，用 deps 指明依赖的任务 id（前端依赖后端契约、测试依赖前后端完成）。\n` +
+    // ★ 2026-11-19 并发度实测（EWSR 那次）：计划写成 t1(GLM 骨架) → t2(GLM)/t3(Qwen) → t4(kimi)，
+    //   t1 跑了 6 分 15 秒，这 6 分钟里另外三个人全程闲着；t1 一结束 t2/t3 才同秒开跑。
+    //   并发本来就是 4（AT_TASK_CONCURRENCY），是 deps 把自己锁死的。
+    //   所以这里把"什么时候才允许写 deps"写死，别再让模型凭感觉串链子。
+    `5) **只有真的必须先有后有时才写 deps，能并行的绝不要串**：\n` +
+    `   · 前端任务**不要**依赖后端任务 —— 契约已经在你给它的提示里，前端照契约写自己的文件即可；\n` +
+    `     写成"等后端跑完再开工"= 白等十几分钟（实测：4 人团队全程只有 1 个人在干）；\n` +
+    `   · 只依赖"某个文件得先存在"时，用**文件级依赖** \`file:<相对路径>\`（例 \`file:docs/contract.md\`），\n` +
+    `     文件一落盘下游立刻开跑，不用等上游整个任务跑完；同一个人的两个任务才算真串行；\n` +
+    `   · 只有测试 / 收口任务才写任务 id（deps 指向所有开发任务）。\n` +
     // ★ ask 要短。分工列表会把 ask 原样展示给用户，长的描述既难读，
     //   又是输出预算被吃光的主因（实测一次规划 4 个任务就超预算截断）。
     `6) 每个任务的 ask 控制在 60 字以内，写清楚"做什么 + 产出哪些文件"即可，` +
@@ -2158,6 +2164,8 @@ async function runMode(params: {
     `那样只有 owner 会干活，另一个人从头到尾闲着（实测发生过：分工说两个人，实际只有一个人动）。\n` +
     `8) **按人拆任务**：M1 里每个开发者一个任务（前端一个、后端一个…），` +
     `这些任务互相**不设依赖**，这样几个人可以同时开工；M2 是一个测试任务，deps 指向所有开发任务。` +
+    `注意：**同一个成员身上的两个任务会被串行执行**（引擎不允许同一成员并发），` +
+    `所以能同时干的活要分给不同的人，别把两件并行的活都挂在一个人名下。` +
     `任务总数上限 ${maxRoundTasks} 个（大项目可以按里程碑放开；单个任务内部仍然允许写很多文件，文件粒度 ≠ 任务粒度）。\n` +
     // ★ 里程碑（P2，2026-11-13）：多天大项目靠它分层，别一口气排 12 个任务
     `8.1) 跨多个阶段/多天的项目用 milestone 标阶段（"M1"/"M2"…）：同阶段内并行，` +
@@ -2428,7 +2436,11 @@ async function runMode(params: {
                 db as never,
                 gid,
                 pending.planId,
-                JSON.stringify({ safe: false, risks: ['自动风险审查失败或没有返回有效结论，按不安全处理'] }),
+                JSON.stringify({
+                  safe: null,
+                  unknown: true,
+                  risks: ['风险审查没能给出结论（模型调用失败或返回为空）。这不代表计划有风险，不会因此阻止批准。'],
+                }),
               )
             }
           })
@@ -2438,7 +2450,11 @@ async function runMode(params: {
                 db as never,
                 gid,
                 pending.planId,
-                JSON.stringify({ safe: false, risks: [`自动风险审查失败：${String((e as Error)?.message ?? e).slice(0, 200)}`] }),
+                JSON.stringify({
+                  safe: null,
+                  unknown: true,
+                  risks: [`风险审查调用失败：${String((e as Error)?.message ?? e).slice(0, 200)}（不代表计划有风险，不会阻止批准）`],
+                }),
               )
             } catch {
               /* ignore */
@@ -2658,6 +2674,60 @@ async function runMode(params: {
     milestone: (t as { milestone?: string }).milestone,
   }))
 
+  // ★ 负责人自己选人（2026-11-22 用户要求）
+  //
+  //   计划里可能出现「不在这个团队里」的 owner —— 那是负责人从组外名册里挑的。
+  //   这里把人拉进组（幂等）+ 追加到 members，后面的调度器（graphDeps.call
+  //   里的 members.find）就能找到他，不需要改调度器。
+  //
+  //   失败一律静默降级：拉不进来就让那个任务按原来的 owner 走
+  //   （owner 找不到时 call 会 fallback 到 host，不会崩）。
+  try {
+    const wanted = [...new Set(graphTasks.map((t) => String(t.owner ?? '').trim()).filter(Boolean))]
+    const known = new Set(members.map((m) => String(m.name ?? '')))
+    const missing = wanted.filter((n) => !known.has(n))
+    for (const nm of missing) {
+      try {
+        const row = db
+          ?.prepare('SELECT id, name, model, base_url, api_key, thinking FROM agents WHERE name=?1')
+          .get(nm) as
+          | { id?: string; name?: string; model?: string; base_url?: string; api_key?: string; thinking?: string }
+          | undefined
+        if (!row?.id) {
+          runTrace(`recruit-miss ${gid} ${nm}`)
+          continue
+        }
+        db?.prepare(
+          "INSERT OR IGNORE INTO group_agents (group_id, agent_id, muted, nickname, role) VALUES (?1,?2,0,'','')",
+        ).run(gid, row.id)
+        const ks = await agentKeys(
+          [{ id: String(row.id), api_key: String(row.api_key ?? '') }],
+          String(row.api_key ?? ''),
+        )
+        members.push({
+          id: String(row.id),
+          name: String(row.name ?? nm),
+          model: String(row.model ?? ''),
+          baseUrl: String(row.base_url ?? ''),
+          apiKey: ks.get(String(row.id)) ?? '',
+          thinking: String(row.thinking ?? ''),
+        })
+        runTrace(`recruit ${gid} ${nm}`)
+      } catch (e) {
+        runTrace(`recruit-fail ${gid} ${nm} ${String((e as Error)?.message ?? e).slice(0, 100)}`)
+      }
+    }
+    if (missing.length) {
+      try {
+        insertMessage(gid, 2, host.id, host.name, `按计划把 ${missing.join('、')} 拉进了团队一起干。`)
+      } catch {
+        /* 提示失败不影响执行 */
+      }
+    }
+  } catch {
+    /* 拉人整体失败也继续跑（退化成只有原成员） */
+  }
+
   // 依赖归一化 + 里程碑闸门 + 同成员串行（都在 taskplan 里，方便单测）
   const depPlan = normalizeDeps(graphTasks)
   if (depPlan.unresolved.length) {
@@ -2757,8 +2827,13 @@ async function runMode(params: {
   // "四个任务都写完了、但整个项目编译不过"—— 那时坏代码已经在主目录里了。
   // 整轮暂存让"验证不过 → 主目录一个字节没变"成为可能。
   //
-  // AT_STAGE=0 可关掉（排障 / 小改动时想直接落盘）。
-  const stageEnabled = process.env.AT_STAGE !== '0' && process.env.AT_ISOLATE !== '0'
+  // ★ 2026-11-21 改默认：**默认直接写工作区**，不再整轮暂存。
+  //   原因（用户实测）：进程中途重启时这一轮"未收口"，代码卡在暂存区、
+  //   主目录是空的、又没有 pending_merge 记录 → 负责人以为没做，重新规划"重做"。
+  //   暂存区的保护价值抵不过"代码看不见"的代价，所以改成显式开启：
+  //     AT_STAGE=1   重新开启整轮暂存（验证不过就不落主目录）
+  //     AT_ISOLATE=1 恢复任务级隔离（每任务一个 worktree）；默认直接写工作区
+  const stageEnabled = process.env.AT_STAGE === '1'
   let stage: RoundStage | null = null
   if (stageEnabled) {
     try {
@@ -2796,10 +2871,14 @@ async function runMode(params: {
     // 任务隔离（2026-11-12）：每个任务在自己的 worktree / 影子目录里干活，
     // 跑完把产出收割回"本轮工作区"（暂存区），失败整个丢弃 —— 两个人同时改同一文件不再互相覆盖。
     // AT_ISOLATE=0 可临时关掉（排障用）。
+    // ★ 2026-11-22 默认直接写工作区（用户要求）：
+    //   以前每个任务都建一个 worktree 隔离区，成员写在里面、结束后收割回来 ——
+    //   用户在文件区看到的是"隔离区写入中"的幽灵节点，一闪一闪，而且工作区根本没动静。
+    //   现在默认**不隔离**，成员直接写 execWs（= 主工作区）。
+    //   想恢复隔离：AT_ISOLATE=1（整轮暂存另由 AT_STAGE=1 控制）。
     isolate:
-      process.env.AT_ISOLATE === '0'
-        ? undefined
-        : (t: GraphTask) => {
+      process.env.AT_ISOLATE === '1'
+        ? (t: GraphTask) => {
             const iso = prepareIsolated(execWs, t.id)
             runTrace(`isolate ${t.id} mode=${iso.mode} dir=${iso.dir}`)
             // Windows 上偶尔删不干净（文件被占用）——清理失败只记日志，不能让收割失败
@@ -2825,7 +2904,8 @@ async function runMode(params: {
               },
               discard: () => safeCleanup(),
             }
-          },
+          }
+        : undefined,
     // 契约正文：每个任务开跑都带着同一份基准，成员不用自己猜
     contract: contractBrief,
     // 整轮上限：某个任务卡住不让整轮永远挂着（排队里的直接判超时收尾）
@@ -2834,6 +2914,9 @@ async function runMode(params: {
     // 工作模式是串行的（规划 → 任务 → 收口），任务内部再被并发压着，
     // 整个等待时间就被乘上去了。4 个成员的组正好能一次跑完。
     concurrency: Number(process.env.AT_TASK_CONCURRENCY ?? 4),
+    // ★ 换人重派用的全员名单（2026-11-22）：某个任务两次都没交出任何文件时，
+    //   调度器会从这份名单里挑一个空闲的顶上 —— 前提是它知道团队里有谁。
+    allMembers: members.map((m) => m.name),
     call: (owner, ask, persist, busy, cwd, taskId) => {
       // 隔离模式下 cwd 是任务的 worktree；没给就用本轮工作区（暂存区）
       const workDir = String(cwd || '').trim() || execWs
@@ -2891,6 +2974,8 @@ async function runMode(params: {
             maxSteps: Number(process.env.AT_MAX_STEPS ?? 18),
             // 每个工单独立会话：不背上一单的几十轮历史，只带本轮契约/交接
             sessionTag: taskId ? `task-${taskId}` : undefined,
+            // ★ 2026-11-21：任务 id 传进调用里，工具流水按任务归因（运行面板要按任务展开）
+            taskId: taskId || undefined,
           },
         )
         // ★ 代码必须写进工作区（2026-11-07 重建）
@@ -2996,6 +3081,10 @@ async function runMode(params: {
       return run()
     },
     handoffOf: (id) => handoffs.get(id) ?? '',
+    // ★ 2026-11-21 返工反馈（整个工作模式统一）：任务开工前先看"这一项有没有欠账"，
+    //   不管是构建失败、测试打回、验收失败还是人工重试 —— 都从这里读，不各写各的。
+    readFeedback: (taskId) => readTaskFeedback(gid, taskId),
+    ackFeedback: (taskId) => ackTaskFeedback(gid, taskId),
     addHandoff: (o) => {
       const brief = `${o.title}\n产物：${o.files.join('、') || '（无）'}\n结论：${o.text.slice(-300)}`
       handoffs.set(o.id, brief)
@@ -3006,7 +3095,9 @@ async function runMode(params: {
       }
     },
     isCancelled: () => stopRequestedSince(gid, roundStartedAt),
-    onTaskAttempt: (t, attempt) => {
+    onTaskAttempt: (t, attempt, dispatchId) => {
+      // ★ 2026-11-21 dispatch 栅栏：登记"当前在跑的这一次"，任务结束时要拿它对账
+      activeDispatch.set(`${runId}:${t.id}`, dispatchId)
       try {
         if (db) {
           saveCheckpoint(db as never, {
@@ -3015,9 +3106,16 @@ async function runMode(params: {
             taskId: t.id,
             attempt,
             status: 'running',
-            output: `owner=${t.owner} attempt=${attempt}`,
+            output: `owner=${t.owner} attempt=${attempt} dispatch=${dispatchId}`,
           })
-          appendRunEvent(db as never, runId, gid, 'task_attempt', t.id, `attempt=${attempt} owner=${t.owner}`)
+          appendRunEvent(
+            db as never,
+            runId,
+            gid,
+            'task_attempt',
+            t.id,
+            `attempt=${attempt} owner=${t.owner} dispatch=${dispatchId}`,
+          )
         }
       } catch {
         /* 检查点失败不影响执行 */
@@ -3058,20 +3156,43 @@ async function runMode(params: {
      *   · 开发工单的状态被推进：testing → verify（通过）/ fixing（打回）。
      */
     testGate: async (t, o, attempt) => {
+      // 同一时刻只跑一个测试关卡：inproc 引擎按成员算签名，同一成员并发调会互相踢引擎。
+      // 4 个开发任务同时交付时，排个队比崩掉强。
+      await acquireGate()
+      try {
       // ★ 环境就绪关卡不依赖"有没有测试员"（2026-11-09）
       //   以前没测试员就直接 return，连 npm install / 编译都不跑了 ——
       //   这是错的：环境关是最便宜的真相来源，必须永远跑。
+      //
+      // ★ 2026-11-20：恢复逐任务测试关卡后，这里要按**轮次**缓存"成功"结果 ——
+      //   否则 4 个任务就 4 次 npm install + 4 次 build，纯浪费。
+      //   失败结果不缓存：下一个任务可能正好把它修好了，必须重查。
       if (attempt === 1) {
-        const rd = readinessGate(workspace)
-        if (!rd.ok) {
-          const report0 =
-            `环境未就绪，无法进入功能测试。\n` +
-            `失败命令：${rd.cmd}\n` +
-            `输出（最后 20 行）：\n${rd.out}\n\n` +
-            `请开发修正上述错误后重新提交（不要改测试代码绕过）。`
-          const tk0 = ticketOf.get(t.id)
-          if (tk0) moveTicket(tk0, 'fixing', tester?.name ?? t.owner)
-          return { pass: false, report: report0, tookOver: false }
+        const cached = readinessOkByRun.get(runId) === true
+        if (!cached) {
+          const rd = readinessGate(workspace)
+          if (!rd.ok) {
+            const report0 =
+              `环境未就绪，无法进入功能测试。\n` +
+              `失败命令：${rd.cmd}\n` +
+              `输出（最后 20 行）：\n${rd.out}\n\n` +
+              `请开发修正上述错误后重新提交（不要改测试代码绕过）。`
+            const tk0 = ticketOf.get(t.id)
+            if (tk0) {
+              try {
+                moveTicket(tk0, 'fixing', tester?.name ?? t.owner)
+              } catch {
+                /* 工单还在别的状态，不影响判定 */
+              }
+            }
+            return { pass: false, report: report0, tookOver: false }
+          }
+          readinessOkByRun.set(runId, true)
+          // 老轮次别一直堆着（Map 按插入顺序，删最早的）
+          if (readinessOkByRun.size > 20) {
+            const first = readinessOkByRun.keys().next().value
+            if (first) readinessOkByRun.delete(first)
+          }
         }
       }
       // 没有测试员 → 只做环境关，功能测试交给"负责人派的测试任务"
@@ -3084,8 +3205,38 @@ async function runMode(params: {
       }
 
       const devTk = ticketOf.get(t.id)
+      // 工单状态流转有白名单，状态对不上（比如老数据停在 new）会抛异常。
+      // 关卡本身不能被一张工单拖垮 —— 包一层，失败只记一行日志。
+      const safeMove = (id: string | undefined, to: string, who: string, extra?: Record<string, unknown>) => {
+        if (!id) return
+        try {
+          moveTicket(id, to, who, extra)
+        } catch (e) {
+          console.log(`[testGate] 工单流转失败 ${id} → ${to}：${String((e as Error)?.message ?? e).slice(0, 120)}`)
+        }
+      }
       // 开发工单先转入「测试中」，让看板上看得出卡在哪一关
-      if (devTk) moveTicket(devTk, 'testing', tester.name)
+      safeMove(devTk, 'testing', tester.name)
+
+      // ★ 2026-11-21：把"开发 → 测试"这条交接写进 run_events。
+      //   以前交接只落在工单/步骤里，运行面板画不出成员之间的流向；
+      //   有了这两条事件（交付测试 / 测试结论），协作图才能画出 GLM → 测试 → 负责人。
+      const emitHandoff = (from: string, to: string, ok: boolean, label: string) => {
+        try {
+          if (!db || !from || !to || from === to) return
+          appendRunEvent(
+            db as never,
+            runId,
+            gid,
+            'handoff',
+            t.id,
+            JSON.stringify({ from, to, ok, label }),
+          )
+        } catch {
+          /* 记账失败不影响关卡 */
+        }
+      }
+      emitHandoff(t.owner, tester.name, true, '交付测试')
 
       const testTitle = `【测试${attempt > 1 ? `·第${attempt}轮` : ''}】${t.title}`
       const testTk = createDispatchTicket(
@@ -3098,7 +3249,7 @@ async function runMode(params: {
         runId,
       )
       // 测试工单也要走「测试中」这一步（assigned 不能直接跳到 verify）
-      if (testTk) moveTicket(testTk, 'testing', tester.name)
+      safeMove(testTk, 'testing', tester.name)
 
       let report = ''
       let pass = false
@@ -3144,8 +3295,15 @@ async function runMode(params: {
         pass = false
       }
 
-      // 测试工单落定：通过 → 待确认（verify）；未通过 → 缺陷待修（fixing）
-      if (testTk) moveTicket(testTk, pass ? 'verify' : 'fixing', host.name, { evidence: report.slice(-500) })
+      // 测试工单落定：通过 → 直接闭环（AI 已判定，不需要人再点一次）；未通过 → 缺陷待修
+      // 同时记一条「测试 → 负责人」的结论交接（协作图用）
+      emitHandoff(tester.name, host.name, pass, pass ? '测试通过' : '测试打回')
+      if (pass) {
+        safeMove(testTk, 'verify', host.name, { evidence: report.slice(-500) })
+        safeMove(testTk, 'closed', tester.name, { evidence: 'AI 测试通过，自动关闭' })
+      } else {
+        safeMove(testTk, 'fixing', host.name, { evidence: report.slice(-500) })
+      }
       // 开发工单：通过 → 待负责人验收；未通过 → 打回开发
       if (devTk) {
         // ★ 打回时必须带"可照着改"的证据（2026-11-08）：
@@ -3158,7 +3316,14 @@ async function runMode(params: {
               `失败命令：${(report.match(/【执行命令】([\s\S]{0,200}?)(?=\n【|$)/)?.[1] ?? '(报告里没写)').trim()}\n` +
               `输出尾部：\n${(report.match(/【命令输出】([\s\S]{0,1200})/)?.[1] ?? report.slice(-800)).trim()}\n` +
               `缺陷描述：\n${report.slice(-600)}`
-        moveTicket(devTk, pass ? 'verify' : 'fixing', tester.name, { evidence: ev })
+        safeMove(devTk, pass ? 'verify' : 'fixing', tester.name, { evidence: ev })
+        // ★ 测试打回也进统一返工通道：下次这个任务开工，提示词里会带测试员的报告
+        if (!pass) {
+          writeTaskFeedback(gid, runId, t.id, 'test', `${String(t.title || t.id)}：${ev}`.slice(0, 1800))
+        }
+        // 通过就自动闭环：AI 已经判定过，再让人点一次「回归通过」纯属多余。
+        // （代码要落回工作区仍走「合并本轮」，那是另一件事。）
+        if (pass) safeMove(devTk, 'closed', tester.name, { evidence: 'AI 测试通过，自动关闭' })
       }
       // 测试员把结论交回负责人 —— 又一条 AI→AI 交接
       pushDispatchStep(steps, tester.name, host.name, pass, 0, report.slice(0, 400))
@@ -3244,8 +3409,38 @@ async function runMode(params: {
           (failRel ? `\n\n失败原文已落盘：${failRel}（先读这个文件再改）` : ''),
         tookOver: true,
       }
+      } finally {
+        releaseGate()
+      }
     },
     onTaskEnd: (o) => {
+      // ★ 2026-11-21 dispatch 栅栏（照 Orca 的完成权）：
+      //   任务会被重试 / 换人 / 「继续」重跑，旧尝试晚到的结论只能作废。
+      //   这里拿 o.dispatchId 跟"当前登记的那一次"对账，对不上就不写工单、不记账，
+      //   只留一条被拒事件，免得把新一次的结果覆盖掉。
+      const key = `${runId}:${o.id}`
+      const expected = activeDispatch.get(key)
+      const fenceRejected = Boolean(o.dispatchId && expected && o.dispatchId !== expected)
+      try {
+        if (fenceRejected && db) {
+          appendRunEvent(
+            db as never,
+            runId,
+            gid,
+            'task_fenced',
+            o.id,
+            `stale dispatch=${o.dispatchId} current=${expected}`,
+          )
+        }
+      } catch {
+        /* ignore */
+      }
+      if (fenceRejected) {
+        console.log(`[dispatch-fence] ${o.id} 旧尝试 ${o.dispatchId} 晚到，当前 ${expected}，丢弃结论`)
+        runTrace(`fenced ${o.id} stale=${o.dispatchId} current=${expected}`)
+        return
+      }
+      activeDispatch.delete(key)
       try {
         if (db) {
           saveCheckpoint(db as never, {
@@ -3256,7 +3451,10 @@ async function runMode(params: {
             status: o.ok ? 'done' : o.blocked ? 'blocked' : 'failed',
             workspaceHash: '',
             verifyReport: [o.verifyCmd, o.verifyOutput].filter(Boolean).join('\n').slice(-4000),
-            output: `owner=${o.owner} files=${o.files.join('、')}\n${o.harvestSummary || ''}\n${o.text.slice(-1200)}`,
+            output:
+              `owner=${o.owner} files=${o.files.join('、')} dispatch=${o.dispatchId ?? ''}` +
+              `${o.retryOfDispatchId ? ` retryOf=${o.retryOfDispatchId}` : ''}\n` +
+              `${o.harvestSummary || ''}\n${o.text.slice(-1200)}`,
             changes: o.changes || [],
           })
           appendRunEvent(
@@ -3265,16 +3463,39 @@ async function runMode(params: {
             gid,
             'task_end',
             o.id,
-            `${o.ok ? 'done' : o.blocked ? 'blocked' : 'failed'} ${o.files.join(',')}`,
+            `${o.ok ? 'done' : o.blocked ? 'blocked' : 'failed'} ${o.files.join(',')} dispatch=${o.dispatchId ?? ''}`,
           )
         }
       } catch {
         /* ignore */
       }
+      // ★ B 档第 2 条：这一轮如果成员提了问题，就不是"失败"，是"等回答"。
+      //   照 Orca 的语义 —— 提问后结束回合，答案作为下一轮开场消息回来；
+      //   这里把它标成 blocked、不动工单状态，免得被当成返工失败。
+      const openQuestion = pendingQuestionOf(gid, o.id)
+      if (openQuestion) {
+        o.blocked = true
+        try {
+          if (db) {
+            appendRunEvent(
+              db as never,
+              runId,
+              gid,
+              'question_waiting',
+              o.id,
+              `${openQuestion.asked_by}：${openQuestion.question.slice(0, 160)}`,
+            )
+          }
+        } catch {
+          /* ignore */
+        }
+        console.log(`[question] ${o.id} 在等回答（${openQuestion.id}），不算失败`)
+      }
       const tk = ticketOf.get(o.id)
       // gated = true 表示这张工单的状态已经被测试关卡接管（testing/verify/fixing），
       // 这里就不能再按"成功→verify、失败→assigned"覆盖回去。
-      if (tk && !o.gated) {
+      // 有未回答问题的任务也一样：保持原状，等回答后再跑。
+      if (tk && !o.gated && !openQuestion) {
         // ★ 三态落库，不再是简单的"通过/不通过"：
         //   · 产物齐且验收过        → verify（可验收）
         //   · 产物齐但验收跑不了/没过 → assigned（待复核，不是阻塞）
@@ -3726,14 +3947,93 @@ async function runMode(params: {
         )
       }
     } else if (!gate.ok) {
-      // 没开暂存（AT_STAGE=0）：主目录已经被改了，只能如实报告
+      // 没开暂存（默认）：产物已经直接写进工作区，构建挂了只能如实报告 + 定位到人
       mergeState = 'blocked'
+      // ★ 2026-11-21：把构建/测试失败定位到「哪个文件 → 哪个任务 → 哪个成员」，
+      //   然后给对应成员开缺陷工单、在聊天里点名（以前只会说一句"验证未通过"）。
+      let blameText = ''
+      try {
+        const gateOut = [
+          gate.reason || '',
+          ...(gate.commands || []).map((c) => c.tail || ''),
+        ].join('\n')
+        const { groups, unattributed, hits } = blameErrors(
+          gateOut,
+          graphTasks.map((t) => ({ id: t.id, owner: t.owner, deliverable: t.deliverable })),
+          workspace,
+        )
+        if (hits.length) {
+          runTrace(`blame ${groups.length} owners / ${hits.length} files / ${unattributed} unattributed`)
+          try {
+            appendRunEvent(
+              db as never,
+              runId,
+              gid,
+              'gate_blame',
+              '',
+              formatBlame(groups, unattributed).slice(0, 4000),
+            )
+          } catch {
+            /* ignore */
+          }
+          for (const g of groups) {
+            // 每个出问题的成员一张缺陷工单，下次他被叫起来时先看到这张单
+            try {
+              createDispatchTicket(
+                gid,
+                host.name,
+                g.owner,
+                `【缺陷】构建/测试失败：${g.files.slice(0, 3).join('、')}\n\n${g.samples.join('\n')}`,
+                { deliverable: g.files, deps: [], taskKey: `${g.taskId || 'gate'}-fix` },
+                steps,
+                runId,
+              )
+            } catch {
+              /* 建单失败不影响报告 */
+            }
+            // 把这个人的任务重新打开：下次「继续」只重跑这些出问题的活，
+            // 不会把已经做对的任务又重做一遍（返工也只返该返的）。
+            // output 里留下失败原因，账本和界面都能看到"为什么返工"。
+            try {
+              if (db && g.taskId) {
+                const why = `【返工】构建/测试失败：${g.files.slice(0, 3).join('、')}\n${g.samples
+                  .slice(0, 3)
+                  .join('\n')}`.slice(0, 1500)
+                db.prepare('UPDATE work_run_items SET done=0, output=?1 WHERE run_id=?2 AND task_id=?3').run(
+                  why,
+                  runId,
+                  g.taskId,
+                )
+                // ★ 同时写进统一反馈通道：下一轮这个任务开工时，orchestrator 会把它
+                //   拼进提示词 —— 成员一上来就知道自己上次哪里编译不过。
+                writeTaskFeedback(
+                  gid,
+                  runId,
+                  g.taskId,
+                  'build',
+                  `构建/测试失败，涉及文件：${g.files.join('、')}\n${g.samples.join('\n')}`,
+                )
+              }
+            } catch {
+              /* ignore */
+            }
+          }
+          blameText =
+            `\n\n**问题定位到人**：\n${formatBlame(groups, unattributed)}\n\n` +
+            (groups.length
+              ? `已经给 ${groups.map((g) => g.owner).join('、')} 各开了一张缺陷工单；` +
+                `回复「继续」我会带着这些错误让他们返工。`
+              : '没匹配到具体任务归属（可能是公共文件/契约问题，需要你判断）。')
+        }
+      } catch (e) {
+        runTrace(`blame fail ${String((e as Error)?.message ?? e).slice(0, 120)}`)
+      }
       insertMessage(
         gid,
         2,
         host.id,
         host.name,
-        `构建/测试没过，这一轮不能算完成：\n\n${gateNote.slice(-1600)}`,
+        `构建/测试没过，这一轮不能算完成：\n\n${gateNote.slice(-1600)}${blameText}`,
       )
     }
   } catch (e) {
@@ -4366,14 +4666,8 @@ function diagnoseEndpoint(base: string, model: string): string | null {
 //   压力阈值 min(80%·W, W−O−64k)，保留最近 16% 尾部原文，更旧的段摘要成一条消息），
 //   AT 只在用户手动「新会话」时换 sessionId（newSession RPC，epoch 落盘）。
 
-interface SessState {
-  id: string
-  turns: number
-}
 
-const SESSIONS = new Map<string, SessState>()
 /** 这条（团队|会话|成员）在本次进程里是否已经喂过历史（决定要不要补灌） */
-const ENGINE_SEEN = new Set<string>()
 
 /**
  * 思考原文最多留多少字（只留尾部）。
@@ -5649,6 +5943,10 @@ function buildTestAsk(
     `3) 写出完整的测试过程（做了什么、看到什么），最后给结论。\n\n` +
     `【硬性要求：必须留下可执行证据】（2026-11-08）\n` +
     `· 你至少要**真的执行一条命令**来验证（curl / node / npm test / mvn test / 启动服务看端口）；\n` +
+    // ★ 2026-11-20：起服务是测试员最容易卡死的一步（实测有人前台跑 spring-boot:run 挂满 15 分钟）。
+    //   run_smoke 工具就是为这一步准备的：它自己起服务 → 等端口（60s 硬超时）→ 打探针 → 杀进程。
+    `· **要起服务做冒烟测试，直接调用 \`run_smoke\` 工具**：它替你起服务、等端口、打探针、杀进程、\n` +
+    `  写 tests/last-run.json，全程有超时；有它就别自己写 Start-Sleep 轮询，也别前台起长期进程。\n` +
     `· 正文里必须出现这样的两块，缺一不可：\n` +
     `    【执行命令】<你实际敲的那条命令>\n` +
     `    【命令输出】<原样贴出最后 20 行，不要概括>\n` +
@@ -5762,14 +6060,356 @@ function ensureDelegationTable(): void {
     status TEXT NOT NULL,
     result TEXT NOT NULL DEFAULT '',
     progress TEXT NOT NULL DEFAULT '',
+    depth INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_del_gid ON delegations(gid, created_at);`)
+  // 老库补列（A 档第 2 条：嵌套深度）
+  try {
+    const cols = db.prepare('PRAGMA table_info(delegations)').all() as Array<{ name?: string }>
+    if (!cols.some((c) => String(c.name) === 'depth')) {
+      db.exec('ALTER TABLE delegations ADD COLUMN depth INTEGER NOT NULL DEFAULT 1')
+    }
+  } catch {
+    /* 补列失败不影响主流程 */
+  }
 }
 
-function delegationGet(id: string): DelegationRow | null {
-  if (!db || !id) return null
+/**
+ * 某个成员「当前在跑的那次派活」处在第几层（A 档第 2 条，照 Orca 的 dispatch depth）。
+ *
+ * 根协调者直接派 = 1 层；被派的成员再派 = 2 层……沿 delegations.parent 往上走。
+ * 走不到底（数据缺失/成环）按已走的层数算 —— 宁可早一点拒绝，也不要无限嵌套。
+ */
+function delegationDepthOf(gid: string, name: string): number {
+  if (!db || !gid || !name) return 0
+  ensureDelegationTable()
+  let depth = 0
+  let cur = name
+  const seen = new Set<string>()
+  while (cur && depth < 12 && !seen.has(cur)) {
+    seen.add(cur)
+    const row = db
+      .prepare(
+        "SELECT parent FROM delegations WHERE gid=?1 AND agent=?2 AND status='running' ORDER BY created_at DESC LIMIT 1",
+      )
+      .get(gid, cur) as { parent?: string } | undefined
+    if (!row) break
+    depth += 1
+    cur = String(row.parent ?? '').trim()
+  }
+  return depth
+}
+
+/**
+ * 组地址展开（A 档第 4 条，照 Orca 的 @all / @idle / @codex）。
+ *
+ * 以前 mail_send 只认具体名字或 `*`，群发要一条条发；
+ * 现在 `@all` / `@idle` / `@running` / `@<成员>` 都展开成收件人列表。
+ * 解析不出来返回空数组，由调用方报错 —— 不静默退化成"发给所有人"。
+ */
+/**
+ * 决策闸门（A 档第 5 条，照 Orca 的 decision gate）。
+ *
+ * 和"审批"不同：审批是给人看的对话框；闸门是**卡住某个任务**的结构化问题，
+ * 有了结论才算解开，期间重试/重派都会被拒。
+ */
+function ensureGatesTable(): void {
+  if (!db) return
+  db.exec(`CREATE TABLE IF NOT EXISTS decision_gates (
+    id TEXT PRIMARY KEY,
+    gid TEXT NOT NULL,
+    run_id TEXT NOT NULL DEFAULT '',
+    task_id TEXT NOT NULL,
+    question TEXT NOT NULL,
+    options TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'pending',
+    resolution TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    resolved_at TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX IF NOT EXISTS idx_gates_task ON decision_gates(gid, task_id, status);`)
+}
+
+type GateRow = {
+  id: string
+  gid: string
+  run_id: string
+  task_id: string
+  question: string
+  options: string
+  status: string
+  resolution: string
+  created_at: string
+  resolved_at: string
+}
+
+/** 这个任务当前有没有未决闸门（有就返回它） */
+function pendingGateOf(gid: string, taskId: string): GateRow | null {
+  if (!db || !gid || !taskId) return null
+  ensureGatesTable()
+  try {
+    return (
+      (db
+        .prepare(
+          "SELECT * FROM decision_gates WHERE gid=?1 AND task_id=?2 AND status='pending' ORDER BY created_at DESC LIMIT 1",
+        )
+        .get(gid, taskId) as GateRow | undefined) ?? null
+    )
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 这个任务在本轮里「连续失败」了几次（A 档第 6 条，照 Orca 的 circuit_broken）。
+ *
+ * 从最近一条 task_end 往前数，遇到成功的就停 —— 只看"连续"，跨过一次成功就重新计。
+ * 只读 run_events，不改任何状态；熔断判定由调用方做。
+ */
+function taskFailureStreak(runId: string, taskId: string): number {
+  if (!db || !runId || !taskId) return 0
+  try {
+    const rows = db
+      .prepare(
+        "SELECT payload FROM run_events WHERE run_id=?1 AND task_id=?2 AND type='task_end' ORDER BY id DESC LIMIT 20",
+      )
+      .all(runId, taskId) as Array<{ payload?: string }>
+    let streak = 0
+    for (const r of rows) {
+      const p = String(r.payload ?? '')
+      if (p.startsWith('done')) break
+      streak += 1
+    }
+    return streak
+  } catch {
+    return 0
+  }
+}
+
+function expandMailGroup(gid: string, group: string, from: string): string[] {
+  if (!db || !gid) return []
+  const raw = group.replace(/^@/, '').trim()
+  const members = (
+    db
+      .prepare(
+        'SELECT a.name AS name FROM group_agents ga JOIN agents a ON a.id=ga.agent_id WHERE ga.group_id=?1',
+      )
+      .all(gid) as Array<{ name?: string }>
+  )
+    .map((r) => String(r.name ?? '').trim())
+    .filter(Boolean)
+  const others = members.filter((n) => n !== from)
+  if (!raw || raw === 'all') return others
+  if (raw === 'idle') {
+    const running = new Set(watchSnapshot(gid).runs.map((r) => String(r.member)))
+    return others.filter((n) => !running.has(n))
+  }
+  if (raw === 'running') {
+    const running = new Set(watchSnapshot(gid).runs.map((r) => String(r.member)))
+    return others.filter((n) => running.has(n))
+  }
+  // 我们只有单一工作区，@worktree:<id> 视为全组
+  if (raw === 'worktree' || raw.startsWith('worktree:')) return others
+  if (members.includes(raw)) return [raw]
+  return []
+}
+
+/**
+ * 待回答问题（B 档第 2 条，照 Orca 的 ask = 发信 + 结束回合）。
+ *
+ * 和"决策闸门"的分工：闸门是**卡住一个任务**、等人给结论；
+ * 这里是成员干到一半**开口问**，问完主动结束本轮，答案作为下一轮的开场消息回来。
+ * 协议上不存在"阻塞等待"，所以不会出现成员卡在等人那种情况。
+ */
+function ensureQuestionsTable(): void {
+  if (!db) return
+  db.exec(`CREATE TABLE IF NOT EXISTS pending_questions (
+    id TEXT PRIMARY KEY,
+    gid TEXT NOT NULL,
+    run_id TEXT NOT NULL DEFAULT '',
+    task_id TEXT NOT NULL DEFAULT '',
+    dispatch_id TEXT NOT NULL DEFAULT '',
+    asked_by TEXT NOT NULL DEFAULT '',
+    question TEXT NOT NULL,
+    options TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'pending',
+    answer TEXT NOT NULL DEFAULT '',
+    answered_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    answered_at TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX IF NOT EXISTS idx_q_task ON pending_questions(gid, task_id, status);`)
+}
+
+type QuestionRow = {
+  id: string
+  gid: string
+  run_id: string
+  task_id: string
+  dispatch_id: string
+  asked_by: string
+  question: string
+  options: string
+  status: string
+  answer: string
+  answered_by: string
+  created_at: string
+  answered_at: string
+}
+
+/** 某个任务当前有没有未回答的问题 */
+function pendingQuestionOf(gid: string, taskId: string): QuestionRow | null {
+  if (!db || !gid || !taskId) return null
+  ensureQuestionsTable()
+  try {
+    return (
+      (db
+        .prepare(
+          "SELECT * FROM pending_questions WHERE gid=?1 AND task_id=?2 AND status='pending' ORDER BY created_at DESC LIMIT 1",
+        )
+        .get(gid, taskId) as QuestionRow | undefined) ?? null
+    )
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 任务级返工反馈（2026-11-21）
+ *
+ * 为什么要有这张表：以前"上一轮为什么没过"只存在两个地方 ——
+ *   · 本轮 attempt 2 的 `testFeedback` / `verifyFeedback`（活不过这一轮）
+ *   · `work_run_items.output`（给人看的，成员看不到）
+ * 结果跨轮返工时，成员开工只拿到原任务描述，等于"上次错哪了"没人告诉他。
+ *
+ * 现在统一成一个通道：**任何来源的失败都写一条**，任务开工时由 orchestrator
+ * 通过 deps.readFeedback 读出来拼进提示词；任务成功后再 ack。
+ * 这样"整个工作模式"都有同一个欠账机制，新加失败来源不用再改提示词。
+ */
+function ensureFeedbackTable(): void {
+  if (!db) return
+  db.exec(`CREATE TABLE IF NOT EXISTS task_feedback (
+    id TEXT PRIMARY KEY,
+    gid TEXT NOT NULL,
+    run_id TEXT NOT NULL DEFAULT '',
+    task_id TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'build',
+    detail TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    consumed_at TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX IF NOT EXISTS idx_tf_task ON task_feedback(gid, task_id, consumed_at);`)
+}
+
+function writeTaskFeedback(
+  gid: string,
+  runId: string,
+  taskId: string,
+  kind: string,
+  detail: string,
+): void {
+  if (!db || !gid || !taskId || !String(detail || '').trim()) return
+  ensureFeedbackTable()
+  try {
+    db.prepare(
+      'INSERT INTO task_feedback (id,gid,run_id,task_id,kind,detail,created_at,consumed_at) VALUES (?1,?2,?3,?4,?5,?6,?7,\'\')',
+    ).run(
+      `tf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      gid,
+      runId,
+      taskId,
+      kind,
+      String(detail).slice(0, 2000),
+      new Date().toISOString(),
+    )
+  } catch {
+    /* 写反馈失败不影响主流程 */
+  }
+}
+
+/** orchestrator 开工前调用：这个任务还没消费的返工原因（最多 3 条） */
+function readTaskFeedback(gid: string, taskId: string): Array<{ kind: string; detail: string; createdAt: string }> {
+  if (!db || !gid || !taskId) return []
+  ensureFeedbackTable()
+  try {
+    const rows = db
+      .prepare(
+        "SELECT kind,detail,created_at FROM task_feedback WHERE gid=?1 AND task_id=?2 AND consumed_at='' ORDER BY created_at DESC LIMIT 3",
+      )
+      .all(gid, taskId) as Array<{ kind: string; detail: string; created_at: string }>
+    return rows.map((r) => ({ kind: String(r.kind), detail: String(r.detail), createdAt: String(r.created_at) }))
+  } catch {
+    return []
+  }
+}
+
+/** 任务成功结束后调用：把欠账标记为已消费，下次别再重复提同一件事 */
+function ackTaskFeedback(gid: string, taskId: string): number {
+  if (!db || !gid || !taskId) return 0
+  ensureFeedbackTable()
+  try {
+    const r = db
+      .prepare("UPDATE task_feedback SET consumed_at=?1 WHERE gid=?2 AND task_id=?3 AND consumed_at=''")
+      .run(new Date().toISOString(), gid, taskId)
+    return Number((r as { changes?: number }).changes ?? 0)
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * 幂等回执（B 档第 3 条，照 Orca 的 mutation_receipts）。
+ *
+ * 场景：同一个写请求因为网络重试/工具重调用被执行两遍 —— 会开出两张工单、发两条一样的信。
+ * 调用方只要带一个稳定的 requestId，第二次就直接拿第一次的结果，不重复执行。
+ * 不带 requestId 的请求行为完全不变（不做去重），所以是个纯增益的开关。
+ */
+function ensureMutationReceipts(): void {
+  if (!db) return
+  db.exec(`CREATE TABLE IF NOT EXISTS mutation_receipts (
+    id TEXT PRIMARY KEY,
+    gid TEXT NOT NULL,
+    op TEXT NOT NULL,
+    request_id TEXT NOT NULL,
+    result TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_receipt_op ON mutation_receipts(gid, op, request_id);`)
+}
+
+async function withIdempotency<T>(gid: string, op: string, requestId: unknown, run: () => Promise<T> | T): Promise<T> {
+  const rid = String(requestId ?? '').trim()
+  if (!db || !rid) return await run()
+  ensureMutationReceipts()
+  try {
+    const hit = db
+      .prepare('SELECT result FROM mutation_receipts WHERE gid=?1 AND op=?2 AND request_id=?3')
+      .get(gid, op, rid) as { result?: string } | undefined
+    if (hit?.result) return JSON.parse(String(hit.result)) as T
+  } catch {
+    /* 读不到就当没命中 */
+  }
+  const out = await run()
+  try {
+    db.prepare(
+      'INSERT OR REPLACE INTO mutation_receipts (id,gid,op,request_id,result,created_at) VALUES (?1,?2,?3,?4,?5,?6)',
+    ).run(
+      `mr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      gid,
+      op,
+      rid,
+      JSON.stringify(out ?? null),
+      new Date().toISOString(),
+    )
+  } catch {
+    /* 回执写失败不影响主流程 */
+  }
+  return out
+}
+
+function delegationGet(id: string): DelegationRow | null {  if (!db || !id) return null
   ensureDelegationTable()
   const row = db.prepare('SELECT * FROM delegations WHERE id=?1').get(id) as DelegationRow | undefined
   return row ?? null
@@ -5939,6 +6579,10 @@ function purgeTeamData(gid: string): number {
   del('DELETE FROM team_triggers WHERE gid=?1', gid)
   del('DELETE FROM pending_merges WHERE gid=?1', gid)
   del('DELETE FROM messages WHERE group_id=?1', gid)
+  // ★ 2026-11-22：这两张表以前漏了 —— 团队删掉/重建之后，待批准的计划横幅还挂在
+  //   聊天上方（pending_plans 按 gid 存，gid 不变就跟着"新团队"一起复活）。
+  del('DELETE FROM pending_plans WHERE gid=?1', gid)
+  del('DELETE FROM approvals WHERE gid=?1', gid)
 
   // ⑥ 项目层（project_tasks / project_memory 按 project_id 清）
   let projectIds: string[] = []
@@ -6617,35 +7261,8 @@ function ticketUpdate(
 
 // ─────────────────────── 运行时状态（对应 Rust 的 stream/steps/liveWrite/busy）───────────────────────
 
-type Step = {
-  agent: string
-  name: string
-  label: string
-  target: string
-  args: string
-  ok: boolean | null
-  ms: number
-  ts: string
-  detail?: string
-}
 
-type Runtime = {
-  busy: boolean
-  streams: Map<string, string>
-  /** 内部轮次（规划/重试）的正文：只给"思考框"看，不进聊天 */
-  thinking: Map<string, string>
-  /** 每个思考框最后一次更新的时间戳 */
-  thinkingAt: Map<string, number>
-  /** 推理模型的原生思考原文（reasoning-delta 流），展示用 */
-  reasoning: Map<string, string>
-  reasoningAt: Map<string, number>
-  steps: Step[]
-  liveWrite: Record<string, unknown> | null
-  /** 本轮写出/正在写的文件路径（相对工作区）：文件树靠它做增量插入 */
-  livePaths: string[]
-}
 
-const runtime = new Map<string, Runtime>()
 
 /** 一轮结束/被停止后收尾：把还挂在"正在…"的看板条目、活动流和 assigned 工单一并落定。
  *  否则发送按钮已经变回箭头，聊天里还写着"正在输出"、卡片还显示"执行中"。 */
@@ -6665,10 +7282,16 @@ function settleOpenRuns(gid: string, reason = "结束"): void {
   } catch {
     /* 看板没有该组就跳过 */
   }
-  // 工单：assigned/fixing → verify（待回归），不再算"执行中"
+  // 工单：assigned → verify（待回归），不再算"执行中"
+  //
+  // ★ 2026-11-20：**不再把 fixing 一起刷成 verify**。
+  //   fixing 现在的含义是"测试打回、等返工"（逐任务测试关卡会这么写），
+  //   一起刷等于把"测失败"说成"可以验收了" —— 用户看到的就是
+  //   "一轮跑完 4 张全待验收，但测试其实挂了"。
+  //   真正测过的单在 testGate 里已经自己推到 verify 了，这里只兜底没测过的。
   try {
     db?.prepare(
-      "UPDATE tickets SET status='verify', updated_at=?1 WHERE gid=?2 AND status IN ('assigned','fixing')",
+      "UPDATE tickets SET status='verify', updated_at=?1 WHERE gid=?2 AND status='assigned'",
     ).run(new Date().toISOString(), gid)
   } catch {
     /* 老库没有这些列 */
@@ -6804,24 +7427,6 @@ async function handleMergeIntent(
 
 
 
-function rt(gid: string): Runtime {
-  let r = runtime.get(gid)
-  if (!r) {
-    r = {
-      busy: false,
-      streams: new Map(),
-      thinking: new Map(),
-      thinkingAt: new Map(),
-      reasoning: new Map(),
-      reasoningAt: new Map(),
-      steps: [],
-      liveWrite: null,
-      livePaths: [],
-    }
-    runtime.set(gid, r)
-  }
-  return r
-}
 
 /** 与 Rust 的 insert_message 一致：ISO-8601 带 7 位小数 + Z */
 function stampIso(): string {
@@ -6842,8 +7447,43 @@ function insertMessage(
   if (!db) throw new Error('数据库不可用')
   const id = newId()
   const target = convDb(gid) ?? db
-  const ws = wsTagOf(gid)
-  const sid = convSessionOf(gid)
+  let ws = wsTagOf(gid)
+  let sid = convSessionOf(gid)
+  // ★ 2026-11-21 写入端兜底（用户选 2）：
+  //   会话的**第一条**消息写进来时，workspace session 往往还没建，
+  //   于是 ws/session_id 都是空的；而读取端是按 session_id 过滤的
+  //   （`?2='' OR COALESCE(session_id,'')=?2`），那条消息就永远读不出来
+  //   —— 用户会以为"我最早发的那句话没了"。
+  //   这里先尝试用该会话最近一条带 session 的消息补齐；仍然没有就自己建一次 session。
+  if (!sid || !ws) {
+    try {
+      const prev = target
+        .prepare(
+          "SELECT session_id, ws FROM messages WHERE group_id=?1 AND COALESCE(session_id,'')<>'' ORDER BY rowid DESC LIMIT 1",
+        )
+        .get(gid) as { session_id?: string; ws?: string } | undefined
+      if (!sid) sid = String(prev?.session_id || '')
+      if (!ws) ws = String(prev?.ws || '')
+      if (!sid) {
+        // 还没有任何带 session 的消息 → 主动建一次（ensureWorkspaceSession 幂等）。
+        // 注意必须用 groups.workspace_path 的真实值：传空会退到默认目录，
+        // 建出一个"错的工作区 session"，把消息按错误的 ws 分出去。
+        try {
+          const wsRow = db
+            .prepare("SELECT COALESCE(workspace_path,'') AS ws FROM groups WHERE id=?1")
+            .get(gid) as { ws?: string } | undefined
+          const wsPath = String(wsRow?.ws ?? '').trim()
+          ensureWorkspaceSession(gid, wsPath || workspaceFor(gid, ''))
+          sid = convSessionOf(gid)
+          if (!ws) ws = wsTagOf(gid)
+        } catch {
+          /* 建不出来就保持空，读取端还有兜底 */
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
   try {
     target.prepare(
       `INSERT INTO messages (id, group_id, agent_id, agent_name, role, content, created_at, ws, session_id)
@@ -6901,7 +7541,7 @@ async function callMember(
    * 本轮调用预算。maxSteps 计的是工具调用次数（一次 tool-call 算一步），
    * 只给无人值守的团队任务传；直聊/规划不设上限，保持 DSH 原生行为。
    */
-  opts?: { maxSteps?: number; sessionTag?: string; planMode?: boolean },
+  opts?: { maxSteps?: number; sessionTag?: string; planMode?: boolean; taskId?: string },
 ): Promise<{
   agent: string
   agentId: string
@@ -7195,6 +7835,35 @@ async function callMember(
             hit.ok = ev.ok ?? true
             // 真实耗时：结果到达时间 - 开始执行时间（harness 不一定上报 ms）
             hit.ms = ev.ms && ev.ms > 0 ? ev.ms : Math.max(0, Date.now() - (hit.startedAt ?? Date.now()))
+            // ★ 2026-11-21：工具调用落库。
+            //   以前 steps 只活在内存里 —— 一轮结束 / 界面重载之后，
+            //   「动态」页签的工具/代码永远是 0（同时也就看不到"到底执行了什么命令"）。
+            //   这里在**结果到达时**写一条 run_events(type='tool')，一条记录带齐
+            //   谁 / 什么工具 / 目标 / 成败 / 耗时，前端按它渲染执行流水。
+            try {
+              if (db) {
+                const rid = String(findLatestRun(db as never, gid)?.runId ?? '')
+                if (rid) {
+                  appendRunEvent(
+                    db as never,
+                    rid,
+                    gid,
+                    'tool',
+                    String(opts?.taskId ?? ''),
+                    JSON.stringify({
+                      agent: hit.agent,
+                      name: hit.name,
+                      target: String(hit.target ?? '').slice(0, 160),
+                      ok: hit.ok,
+                      ms: hit.ms,
+                      ts: hit.ts,
+                    }),
+                  )
+                }
+              }
+            } catch {
+              /* 记账失败不影响调用 */
+            }
           }
         },
       })
@@ -7668,8 +8337,40 @@ function avatarDataUrlNormalized(dataUrl: string): string {
 
 type Handler = (body: Record<string, unknown>) => Promise<unknown> | unknown
 
+// 把诊断日志接到 procrun（它内部要记 clean-stale 之类的 trace）
+setProcTrace(runTrace)
+
 const handlers: Record<string, Handler> = {
   ping: () => ({ ok: true }),
+
+  // 团队域（groups / team / groupSettings / setPermission / groupPerm / memberRole / sessions）
+  // 实现已搬到 rpc/team.ts，这里只展开
+  ...createTeamRpc({
+    currentGroupId,
+    getDb: () => db as never,
+    groupMode,
+    setSetting,
+    resolvedPerm,
+    defaultPerm: DEFAULT_PERM,
+    tagOf,
+    convSessionOf,
+    listConvSessions,
+    // 生命周期（第二批）：清数据 / 克隆 / 会话指针 / 日志
+    newId,
+    stampIso,
+    nowStamp,
+    cloneTeam,
+    purgeTeamData,
+    clearCurrentGroup,
+    runTrace,
+    auditLog,
+    setting,
+    // 会话轮换（第四批）：切会话 / 新建会话 / 会话库 / epoch 轮换
+    setConvSession,
+    newConvSession,
+    convDb,
+    bumpSessionEpoch,
+  }),
 
   /** 后端自述：迁移进度与运行时（非契约命令，供运维/我使用） */
   backendInfo: () => ({
@@ -8183,14 +8884,35 @@ const handlers: Record<string, Handler> = {
       } catch {
         riskReview = null
       }
+      // ★ 2026-11-21 修两处：
+      //   ① 只有**明确判定不安全**（safe === false）才拦；审查失败写的是 safe:null + unknown，
+      //      不再按"不安全"处理（以前审查一失败，用户点批准就被挡，很莫名其妙）。
+      //   ② 这条提示改由**负责人**说，不再冒出一个"系统"身份（那是假成员，看着像 bug）。
       if (riskReview?.safe === false && body.__acceptRisk !== true) {
-        insertMessage(
-          gid,
-          2,
-          null,
-          '系统',
-          `风险检查未通过，已阻止执行。风险：${(Array.isArray(riskReview.risks) ? riskReview.risks.join('；') : '').slice(0, 800)}\n确认要继续时请在批准请求里带 __acceptRisk=true。`,
-        )
+        const risks = Array.isArray(riskReview.risks) ? riskReview.risks.join('；') : ''
+        try {
+          const hostRowRisk = db
+            .prepare('SELECT host_agent_id AS host FROM groups WHERE id=?1')
+            .get(gid) as { host?: string | null } | undefined
+          const hostNameRisk =
+            hostRowRisk?.host
+              ? String(
+                  (db.prepare('SELECT name FROM agents WHERE id=?1').get(String(hostRowRisk.host)) as
+                    | { name?: string }
+                    | undefined)?.name || hostNameOf(gid),
+                )
+              : hostNameOf(gid)
+          insertMessage(
+            gid,
+            2,
+            hostRowRisk?.host ? String(hostRowRisk.host) : null,
+            hostNameRisk || '负责人',
+            `这份计划的风险检查没通过，我先没让开工。风险：${risks.slice(0, 800) || '（未列出具体项）'}\n` +
+              `如果你确认没问题，直接再点一次「批准并开始」，我会带确认继续执行。`,
+          )
+        } catch {
+          insertMessage(gid, 2, null, hostNameOf(gid) || '负责人', `这份计划的风险检查没通过，已暂停。`)
+        }
         r.busy = false
         return { ok: false, error: 'plan-risk' }
       }
@@ -8219,7 +8941,9 @@ const handlers: Record<string, Handler> = {
 
     if (body.__auto || body.__trigger) {
       const why = body.__trigger
-        ? `定时任务到点，我开始这一轮：${text.slice(0, 80)}`
+        ? body.__triggerReason
+          ? String(body.__triggerReason)
+          : `定时任务到点，我开始这一轮：${text.slice(0, 80)}`
         : `自动继续（第 ${Number(body.__autoRound) || 1} 轮）：接着把没做完的任务做完。`
       insertMessage(gid, 2, null, hostNameOf(gid), why)
     } else if (!approvedPlan) {
@@ -8507,136 +9231,12 @@ const handlers: Record<string, Handler> = {
   tickets: (body) => ({ gid: currentGroupId(body), items: listTickets(currentGroupId(body)) }),
 
   /** 一轮运行的所有检查点：恢复/证据面板用 */
-  runCheckpoints: (body) => {
-    const gid = currentGroupId(body)
-    if (!db) return { gid, runId: '', items: [] }
-    const runId = String(body.runId ?? findLatestRun(db as never, gid)?.runId ?? '')
-    return { gid, runId, items: runId ? listCheckpoints(db as never, runId) : [] }
-  },
 
   /** 追加式运行事件流：回放/时间线用 */
-  runEvents: (body) => {
-    const gid = currentGroupId(body)
-    if (!db) return { gid, runId: '', items: [] }
-    const runId = String(body.runId ?? findLatestRun(db as never, gid)?.runId ?? '')
-    return {
-      gid,
-      runId,
-      items: runId ? listRunEvents(db as never, runId, Number(body.limit ?? 500)) : [],
-    }
-  },
 
   /** 轻量会话检索：消息 + 运行事件；给"找不到就重读"一个直接入口。 */
-  search: (body) => {
-    const gid = currentGroupId(body)
-    const q = String(body.q ?? '').trim()
-    if (!q || !db) return { gid, q, items: [] }
-    const limit = Math.max(1, Math.min(50, Number(body.limit ?? 20)))
-    const like = `%${q.replace(/[%_]/g, '')}%`
-    const items: Array<Record<string, unknown>> = []
-    try {
-      const conn = convDb(gid) ?? db
-      const rows = conn
-        .prepare(
-          `SELECT id,agent_name,role,content,created_at FROM messages
-           WHERE group_id=?1 AND content LIKE ?2
-           ORDER BY created_at DESC LIMIT ?3`,
-        )
-        .all(gid, like, limit) as Array<Record<string, unknown>>
-      for (const r of rows) {
-        items.push({
-          kind: 'message',
-          id: String(r.id ?? ''),
-          who: String(r.agent_name ?? ''),
-          text: String(r.content ?? '').slice(0, 2000),
-          at: String(r.created_at ?? ''),
-        })
-      }
-    } catch {
-      /* ignore */
-    }
-    try {
-      const rows = db
-        .prepare(
-          'SELECT id,type,task_id,payload,created_at FROM run_events WHERE gid=?1 AND (payload LIKE ?2 OR type LIKE ?2) ORDER BY id DESC LIMIT ?3',
-        )
-        .all(gid, like, limit) as Array<Record<string, unknown>>
-      for (const r of rows) {
-        items.push({
-          kind: 'event',
-          id: String(r.id ?? ''),
-          who: String(r.type ?? ''),
-          text: String(r.payload ?? '').slice(0, 1000),
-          at: String(r.created_at ?? ''),
-          taskId: String(r.task_id ?? ''),
-        })
-      }
-    } catch {
-      /* ignore */
-    }
-    items.sort((a, b) => String(b.at).localeCompare(String(a.at)))
-    return { gid, q, items: items.slice(0, limit) }
-  },
 
   /** 导出本轮 Markdown 报告：任务、检查点、改动、事件，给归档/复盘用。 */
-  runReport: (body) => {
-    const gid = currentGroupId(body)
-    if (!db) return { gid, runId: '', markdown: '' }
-    const runId = String(body.runId ?? findLatestRun(db as never, gid)?.runId ?? '')
-    if (!runId) return { gid, runId, markdown: '' }
-    const st = loadRun(db as never, runId)
-    if (!st) return { gid, runId, markdown: '' }
-    const cps = listCheckpoints(db as never, runId)
-    const events = listRunEvents(db as never, runId, 300)
-    const lines: string[] = []
-    lines.push(`# Run ${runId}`, '')
-    lines.push(`- 会话: ${gid}`)
-    lines.push(`- 状态: ${st.status} / ${st.phase}`)
-    lines.push(`- 请求: ${st.request}`, '')
-    lines.push('## 任务', '', '| id | 负责人 | 任务 | 状态 | 产物 | 输出 |', '|---|---|---|---|---|---|')
-    for (const t of st.tasks) {
-      const out = String((t as { output?: string }).output ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ').slice(0, 120)
-      lines.push(
-        `| ${t.id} | ${t.who} | ${String(t.task).replace(/\|/g, '\\|')} | ${t.done ? '完成' : '待执行'} | ${(t.deliverable || []).join('、')} | ${out} |`,
-      )
-    }
-    lines.push('', '## 检查点', '')
-    for (const c of cps) {
-      lines.push(`### ${c.phase}${c.taskId ? ` / ${c.taskId}` : ''}`, '')
-      lines.push(`- 状态: ${c.status}`)
-      if (c.verifyReport) lines.push('', '```text', c.verifyReport.slice(0, 3000), '```')
-      if (Array.isArray(c.changes) && c.changes.length) {
-        lines.push('', '改动：')
-        for (const ch of c.changes as Array<Record<string, unknown>>) {
-          lines.push(`- ${String(ch.status)} ${String(ch.file)} (+${ch.added} / -${ch.removed})`)
-        }
-      }
-    }
-    lines.push('', '## 事件', '')
-    for (const e of events) lines.push(`- ${e.createdAt} ${e.type} ${e.taskId} ${e.payload}`.slice(0, 400))
-    lines.push('', '## 审批', '')
-    for (const a of listApprovals(db as never, gid, undefined, 50)) {
-      if (!String(a.refId).includes(runId) && !String(a.payload).includes(runId)) continue
-      lines.push(`- ${a.kind} / ${a.status} / ${a.title} / ${a.decidedAt || a.createdAt}`)
-    }
-    const markdown = lines.join('\n').slice(0, 120000)
-    let saved = ''
-    try {
-      const groupWs = db
-        .prepare('SELECT workspace_path AS ws FROM groups WHERE id=?1')
-        .get(gid) as { ws?: string } | undefined
-      const workspace = workspaceFor(gid, String(body.workspacePath || groupWs?.ws || ''))
-      const safe = runId.replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 64)
-      const dir = join(workspace, '.agentteams', safe)
-      mkdirSync(dir, { recursive: true })
-      const p = join(dir, 'REPORT.md')
-      writeFileSync(p, `${markdown}\n`, 'utf8')
-      saved = p
-    } catch {
-      /* 报告写盘失败不影响接口返回 */
-    }
-    return { gid, runId, markdown, saved }
-  },
 
   /** 项目阶段产物：读取 .agentteams/<runId> 下的 PRD/ARCH/API/TASKS/PROGRESS */
   artifacts: (body) => {
@@ -8665,6 +9265,31 @@ const handlers: Record<string, Handler> = {
       /* ignore */
     }
     return { gid, runId, files }
+  },
+
+  /**
+   * 功能验收：这个项目的"怎么测"（不执行任何命令，只读配方/探测）
+   * 2026-11-20 —— 测试任务老卡住，根因是让模型自己拼"起服务+等端口"。
+   * 改成系统侧通用 runner，前端在「运行」旁边加一个「验收」页签展示。
+   */
+  smokeInfo: (body) => {
+    const gid = currentGroupId(body)
+    const groupWs = db
+      ? (db.prepare('SELECT workspace_path AS ws FROM groups WHERE id=?1').get(gid) as { ws?: string } | undefined)
+      : undefined
+    const workspace = workspaceFor(gid, String(body.workspacePath || groupWs?.ws || ''))
+    return { gid, workspace, ...smokeRecipeInfo(workspace) }
+  },
+
+  /** 跑一次功能验收：起服务 → 等端口 → 打探针 → 杀进程 → 写 tests/last-run.json */
+  smokeRun: async (body) => {
+    const gid = currentGroupId(body)
+    const groupWs = db
+      ? (db.prepare('SELECT workspace_path AS ws FROM groups WHERE id=?1').get(gid) as { ws?: string } | undefined)
+      : undefined
+    const workspace = workspaceFor(gid, String(body.workspacePath || groupWs?.ws || ''))
+    const port = Number(body.port) > 0 ? Number(body.port) : undefined
+    return await smokeRun(workspace, { port, skipBuild: body.skipBuild === true })
   },
 
   /** 崩溃发生在 verify/merge 阶段：任务都已完成但暂存区还在，直接重跑验证，不重新规划。 */
@@ -8714,19 +9339,6 @@ const handlers: Record<string, Handler> = {
     return { ok: true, gate, pendingMerge: pending }
   },
   /** 暂停：不再启动新任务，当前任务跑完后停在 paused；回复「继续」恢复。 */
-  runPause: (body) => {
-    const gid = currentGroupId(body)
-    RUN_PAUSE.add(gid)
-    appendRunEvent(
-      db as never,
-      String(body.runId ?? findLatestRun(db as never, gid)?.runId ?? ''),
-      gid,
-      'run_pause_requested',
-      '',
-      'user',
-    )
-    return { ok: true, gid }
-  },
 
   /** 修改当前轮某个任务的依赖（只影响未执行的后续恢复；会做环检测）。 */
   taskSetDeps: (body) => {
@@ -8822,7 +9434,156 @@ const handlers: Record<string, Handler> = {
     return { ok: true, runId, taskKey: picked.taskId, deps: picked.from }
   },
 
+  // ── 成员终端（2026-11-22，照 @deepseek-ai/dsh-tool-terminal 的六个工具）──────
+  //   实现已搬到 rpc/terminal.ts（这里只展开）。
+  //   为什么要它：成员以前只能 read/write 猜文件，跑不了 `npm run dev`，
+  //   所以"把项目跑起来给我看"这类活永远做不成。
+  //   owner 隔离：会话按 gid+agent 归属，别人的 sessionId 调不动。
+  ...createTerminalRpc({
+    currentGroupId,
+    auditLog,
+    getDb: () => db as never,
+    fallbackCwd: () => process.cwd(),
+  }),
+
   /** 把账本里的某个任务重新标成待执行；下一次「继续」会重新派发。 */
+  /** 成员提问：记录问题并让调用方结束本轮（B 档第 2 条） */
+  askCoordinator: (body) => {
+    if (!db) throw new Error('数据库不可用')
+    const gid = currentGroupId(body)
+    const question = String(body.question ?? '').trim()
+    const askedBy = String(body.who ?? body.from ?? '').trim()
+    if (!gid) throw new Error('还没有选中会话')
+    if (!question) throw new Error('问题为空')
+    const taskId = String(body.taskId ?? '').trim()
+    const runId = String(body.runId ?? findLatestRun(db as never, gid)?.runId ?? '')
+    ensureQuestionsTable()
+    const id = `q-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+    const options = JSON.stringify(Array.isArray(body.options) ? body.options.map(String) : [])
+    db.prepare(
+      'INSERT INTO pending_questions (id,gid,run_id,task_id,dispatch_id,asked_by,question,options,status,answer,answered_by,created_at,answered_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,\'pending\',\'\',\'\',?9,\'\')',
+    ).run(id, gid, runId, taskId, String(body.dispatchId ?? ''), askedBy, question, options, new Date().toISOString())
+    try {
+      appendRunEvent(db as never, runId, gid, 'question_open', taskId, `${askedBy}：${question.slice(0, 160)}`)
+    } catch {
+      /* ignore */
+    }
+    return {
+      ok: true,
+      questionId: id,
+      // 关键：让模型**立刻结束本轮**，答案会作为下一轮的开场消息回来（不阻塞）
+      instruction:
+        '问题已经记下。现在**立刻结束本轮**，不要等待、不要重复提问；' +
+        '负责人回答后，答案会作为下一轮的开场消息发给你。',
+    }
+  },
+
+  /** 运行面板用：这个会话所有任务还没消费的返工欠账（按任务分组由前端做） */
+  runFeedback: (body) => {
+    if (!db) return { items: [] }
+    const gid = currentGroupId(body)
+    if (!gid) return { items: [] }
+    ensureFeedbackTable()
+    try {
+      const rows = db
+        .prepare(
+          "SELECT task_id AS taskId, kind, detail, created_at AS createdAt FROM task_feedback WHERE gid=?1 AND consumed_at='' ORDER BY created_at DESC LIMIT 200",
+        )
+        .all(gid) as Array<{ taskId: string; kind: string; detail: string; createdAt: string }>
+      return { items: rows }
+    } catch {
+      return { items: [] }
+    }
+  },
+
+  questionList: (body) => {
+    if (!db) return { items: [] }
+    const gid = currentGroupId(body)
+    ensureQuestionsTable()
+    const status = String(body.status ?? 'pending')
+    try {
+      const items = db
+        .prepare('SELECT * FROM pending_questions WHERE gid=?1 AND status=?2 ORDER BY created_at DESC LIMIT 100')
+        .all(gid, status) as QuestionRow[]
+      return { items }
+    } catch {
+      return { items: [] }
+    }
+  },
+
+  questionAnswer: (body) => {
+    if (!db) throw new Error('数据库不可用')
+    const gid = currentGroupId(body)
+    const id = String(body.questionId ?? '').trim()
+    const answer = String(body.answer ?? '').trim()
+    const by = String(body.by ?? '负责人').trim()
+    if (!id) throw new Error('缺少 questionId')
+    if (!answer) throw new Error('回答不能为空')
+    ensureQuestionsTable()
+    const row = db.prepare('SELECT * FROM pending_questions WHERE id=?1 AND gid=?2').get(id, gid) as
+      | QuestionRow
+      | undefined
+    if (!row) throw new Error('找不到这个问题')
+    db.prepare(
+      "UPDATE pending_questions SET status='answered', answer=?1, answered_by=?2, answered_at=?3 WHERE id=?4",
+    ).run(answer, by, new Date().toISOString(), id)
+    // 答案作为一封信投给提问的成员：下一轮开场它会读到（这就是"唤醒"）
+    try {
+      postMsg(db as never, gid, {
+        from: by,
+        to: row.asked_by,
+        subject: '回答你的问题',
+        body: `【问题】${row.question}\n\n【回答】${answer}`,
+      })
+    } catch {
+      /* 投递失败不影响已记录的回答 */
+    }
+    try {
+      appendRunEvent(db as never, row.run_id, gid, 'question_answered', row.task_id, `${by}：${answer.slice(0, 160)}`)
+    } catch {
+      /* ignore */
+    }
+    // ★ B 档第 2 条「重调起」：回答完不等人说「继续」，直接把那个任务重开并唤醒整轮。
+    //   成员下一轮开场会先读到这封信（答案），然后接着没做完的活干。
+    if (row.task_id && row.run_id) {
+      try {
+        db.prepare("UPDATE work_run_items SET done=0, output='' WHERE run_id=?1 AND task_id=?2").run(
+          row.run_id,
+          row.task_id,
+        )
+      } catch {
+        /* 重开失败不阻断回答 */
+      }
+      void handlers
+        .send({
+          groupId: gid,
+          text: '继续',
+          __trigger: true,
+          __triggerReason: `「${row.asked_by}」的问题已答，继续没做完的活（${row.task_id}）`,
+        })
+        .catch((e) => {
+          console.warn('[question] 重调起失败：', String((e as Error)?.message ?? e))
+        })
+    }
+    return { ok: true, id, askedBy: row.asked_by, taskId: row.task_id }
+  },
+
+  /** 决策闸门：创建 / 列表 / 回答（A 档第 5 条） */
+  // 决策闸门（gateCreate / gateList / gateResolve）：实现已搬到 rpc/run.ts
+  ...createRunRpc({
+    currentGroupId,
+    getDb: () => db as never,
+    ensureGatesTable,
+    findLatestRun,
+    workspaceFor,
+    pauseRun: (gid) => RUN_PAUSE.add(gid),
+    settleOpenRuns,
+    runTrace,
+    inprocAbort,
+    inprocDropSession,
+  }),
+
+
   runRetry: (body) => {
     const gid = currentGroupId(body)
     if (!db) throw new Error('数据库不可用')
@@ -8834,9 +9595,70 @@ const handlers: Record<string, Handler> = {
     if (st.status === 'running' && r.gid === gid && r.busy) throw new Error('这一轮还在跑，先停止再重试')
     const row = st.tasks.find((t) => t.id === taskId)
     if (!row) throw new Error('找不到这个任务')
+    // ★ A 档第 5/6 条：熔断 + 决策闸门
+    //   · 连续失败达到阈值 → 拒绝继续重试（照 Orca 的 circuit_broken），
+    //     除非显式 force（人工确认过）。
+    //   · 有未决闸门 → 先回答闸门，否则重试也没意义。
+    const streak = taskFailureStreak(runId, taskId)
+    const maxFailures = Math.max(1, Number(process.env.AT_TASK_MAX_FAILURES ?? 3) || 3)
+    if (streak >= maxFailures && body.force !== true) {
+      appendRunEvent(
+        db as never,
+        runId,
+        gid,
+        'task_circuit_broken',
+        taskId,
+        `连续失败 ${streak} 次（上限 ${maxFailures}），已熔断`,
+      )
+      throw new Error(
+        `这个任务已经连续失败 ${streak} 次（上限 ${maxFailures}），已熔断。` +
+          `先看证据改任务，或者显式强制重试。`,
+      )
+    }
+    const openGate = pendingGateOf(gid, taskId)
+    if (openGate) {
+      throw new Error(`这个任务在等一个决定：${openGate.question}（先回答，再重试）`)
+    }
+    // ★ A 档第 3 条（照 Orca 的 --retry-of）：重试要留血缘 ——
+    //   记下"上一次是哪次 dispatch 的结果产生了这次重试"，账本里能追溯。
+    //   取这个任务最近一条 task_end 里的 dispatch 编号。
+    let retryOf = ''
+    try {
+      const lastEnd = db
+        .prepare(
+          "SELECT payload FROM run_events WHERE run_id=?1 AND task_id=?2 AND type='task_end' ORDER BY id DESC LIMIT 1",
+        )
+        .get(runId, taskId) as { payload?: string } | undefined
+      const m = /dispatch=([^\s]+)/.exec(String(lastEnd?.payload ?? ''))
+      retryOf = m ? m[1] : ''
+    } catch {
+      /* 读不到就算了，不阻断重试 */
+    }
     db.prepare("UPDATE work_run_items SET done=0, output='' WHERE run_id=?1 AND task_id=?2").run(runId, taskId)
-    appendRunEvent(db as never, runId, gid, 'run_retry', taskId, 'manual retry from run panel')
-    return { ok: true, runId, taskId }
+    // ★ 人工重试也进统一返工通道：把上一次失败的结论带过去，
+    //   免得成员重跑时"完全不知道上次为什么没过"。
+    try {
+      const lastEnd = db
+        .prepare(
+          "SELECT payload FROM run_events WHERE run_id=?1 AND task_id=?2 AND type='task_end' ORDER BY id DESC LIMIT 1",
+        )
+        .get(runId, taskId) as { payload?: string } | undefined
+      const prev = String(lastEnd?.payload ?? '').trim()
+      if (prev) {
+        writeTaskFeedback(gid, runId, taskId, 'retry', `上一次执行结果：${prev.slice(0, 1200)}`)
+      }
+    } catch {
+      /* 读不到就不写 */
+    }
+    appendRunEvent(
+      db as never,
+      runId,
+      gid,
+      'run_retry',
+      taskId,
+      retryOf ? `manual retry from run panel retryOf=${retryOf}` : 'manual retry from run panel',
+    )
+    return { ok: true, runId, taskId, retryOf }
   },
 
   /** 统一人工确认：计划 / 合并 / blocked / 高危操作 */
@@ -9180,159 +10002,25 @@ const handlers: Record<string, Handler> = {
     }
   },
 
-  triggers: (body) => ({ gid: currentGroupId(body), items: triggerRows(currentGroupId(body)) }),
-
-  triggerAdd: (body) => {
-    if (!db) throw new Error('数据库不可用')
-    const gid = currentGroupId(body)
-    const rawKind = String(body.kind ?? 'interval')
-    const kind = rawKind === 'daily' ? 'daily' : rawKind === 'watch' ? 'watch' : 'interval'
-    const spec = String(body.spec ?? (kind === 'daily' ? '09:00' : '30')).trim()
-    const text = String(body.text ?? '').trim()
-    if (!text) throw new Error('触发时要发的话不能为空')
-    const id = addTrigger(db as never, gid, kind, spec, text)
-    auditLog('triggerAdd', `${gid} ${kind}:${spec}`)
-    return { ok: true, id, items: triggerRows(gid) }
-  },
-
-  triggerDel: (body) => {
-    if (!db) throw new Error('数据库不可用')
-    const id = String(body.id ?? '')
-    if (!id) throw new Error('id 为空')
-    removeTrigger(db as never, id)
-    return { ok: true, items: triggerRows(currentGroupId(body)) }
-  },
+  // 触发器 / 任务板 / 信箱：实现已搬到 rpc/board.ts（这里只展开）
+  ...createBoardRpc({
+    currentGroupId,
+    auditLog,
+    getDb: () => db as never,
+    triggerRows,
+    expandMailGroup,
+    withIdempotency,
+  }),
 
   /**
    * 我是谁 / 我是不是负责人（MCP 启动时问，用于按角色过滤工具）
    */
-  memberRole: (body) => {
-    const name = String(body.name ?? '').trim()
-    if (!db || !name) return { role: '', isHost: false }
-    const gid = currentGroupId(body)
-    if (!gid) return { role: '', isHost: false }
-    const host = db.prepare('SELECT host_agent_id AS host FROM groups WHERE id=?1').get(gid) as
-      | { host?: string | null }
-      | undefined
-    const row = db
-      .prepare(
-        `SELECT a.id AS id
-         FROM group_agents ga JOIN agents a ON a.id = ga.agent_id
-         WHERE ga.group_id = ?1 AND a.name = ?2
-         LIMIT 1`,
-      )
-      .get(gid, name) as { id?: string } | undefined
-    // group_agents.role 存的是**身份卡 id**，MCP 需要的是卡名（负责人 / 后端 / 测试…）
-    // 标签制（2026-11-09）：role 里存的就是标签本身，直接返回，MCP 用它做工具过滤
-    const tag = row?.id ? tagOf(gid, String(row.id)) : ''
-    return {
-      role: String(tag ?? ''),
-      isHost: Boolean(row?.id && host?.host && String(host.host) === String(row.id)),
-    }
-  },
 
   /**
    * 看板（2026-11-05 的功能，2026-11-07 重建）
    */
-  boardPublish: (body) => {
-    if (!db) throw new Error('数据库不可用')
-    const gid = currentGroupId(body)
-    if (!gid) throw new Error('还没有选中会话')
-    const title = String(body.title ?? '').trim()
-    if (!title) throw new Error('title 为空')
-    const t = publishTask(db as never, gid, {
-      title,
-      detail: String(body.detail ?? ''),
-      deliverable: Array.isArray(body.deliverable) ? body.deliverable.map(String) : [],
-      deps: Array.isArray(body.deps) ? body.deps.map(String) : [],
-      touchPaths: Array.isArray(body.touchPaths) ? body.touchPaths.map(String) : [],
-      createdBy: String(body.createdBy ?? ''),
-    })
-    return {
-      ok: Boolean(t),
-      task: t,
-      warnings: t ? touchConflicts(db as never, gid, t.touchPaths, t.id) : [],
-    }
-  },
+  // 触发器 / 任务板 / 信箱：实现已搬到 rpc/board.ts（上面已展开 createBoardRpc）
 
-  boardList: (body) => {
-    if (!db) return []
-    const gid = currentGroupId(body)
-    if (!gid) return []
-    const who = String(body.who ?? '')
-    const limit = Number(body.limit ?? 20)
-    const all = listBoard(db as never, gid, limit)
-    return {
-      open: all.filter((t) => t.status === 'open'),
-      mine: who ? tasksOf(db as never, gid, who) : [],
-    }
-  },
-
-  boardClaim: (body) => {
-    if (!db) throw new Error('数据库不可用')
-    const gid = currentGroupId(body)
-    if (!gid) throw new Error('还没有选中会话')
-    const expected = body.expectedRevision !== undefined ? Number(body.expectedRevision) : undefined
-    return claimTaskResult(
-      db as never,
-      gid,
-      String(body.taskId ?? ''),
-      String(body.who ?? ''),
-      Number.isFinite(expected as number) ? (expected as number) : undefined,
-    )
-  },
-
-  boardUpdate: (body) => {
-    if (!db) throw new Error('数据库不可用')
-    const gid = currentGroupId(body)
-    if (!gid) throw new Error('还没有选中会话')
-    return updateTaskResult(db as never, gid, String(body.taskId ?? ''), {
-      status: String(body.status ?? '') as never,
-      result: body.result !== undefined ? String(body.result) : undefined,
-      expectedRevision:
-        body.expectedRevision !== undefined && Number.isFinite(Number(body.expectedRevision))
-          ? Number(body.expectedRevision)
-          : undefined,
-      who: String(body.who ?? ''),
-    })
-  },
-
-  boardWait: async (body) => {
-    if (!db) throw new Error('数据库不可用')
-    const gid = currentGroupId(body)
-    if (!gid) throw new Error('还没有选中会话')
-    return waitBoardChange(
-      db as never,
-      gid,
-      Number(body.after ?? 0),
-      Number(body.timeoutMs ?? 20000),
-    )
-  },
-
-  /**
-   * 信箱（2026-11-05 的功能，2026-11-07 重建）
-   */
-  mailSend: (body) => {
-    if (!db) throw new Error('数据库不可用')
-    const gid = currentGroupId(body)
-    if (!gid) throw new Error('还没有选中会话')
-    const to = String(body.to ?? '').trim()
-    if (!to) throw new Error('收件人为空')
-    const m = postMsg(db as never, gid, {
-      from: String(body.who ?? body.from ?? ''),
-      to,
-      subject: String(body.subject ?? ''),
-      body: String(body.body ?? ''),
-    })
-    return { ok: true, msg: m }
-  },
-
-  mailInbox: (body) => {
-    if (!db) return []
-    const gid = currentGroupId(body)
-    if (!gid) return []
-    return newMsgs(db as never, gid, String(body.who ?? ''), Number(body.limit ?? 20))
-  },
 
   /**
    * 正在跑 / 跑过的进程（终端面板用，2026-11-06 的功能，2026-11-07 重建）
@@ -9558,65 +10246,7 @@ const handlers: Record<string, Handler> = {
    * 界面一直处在 busy 状态 → 发送按钮被换成停止键 → 用户"连发送都点不了"。
    * 这个命令无条件清掉 busy / 流式残留，给用户一条退路。
    */
-  resetRun: (body) => {
-    const gid = currentGroupId(body)
-    if (!gid) throw new Error('还没有选中会话')
-    const r = rt(gid)
-    r.busy = false
-    r.streams.clear()
-    r.steps = []
-    try {
-      settleOpenRuns(gid, '强制复位')
-    } catch {
-      /* ignore */
-    }
-    runTrace(`reset-run ${gid}`)
-    return { ok: true }
-  },
 
-  runStatus: () => {
-    const seen = new Set<string>()
-    const items: Array<{
-      pid: number
-      label: string
-      alive: boolean
-      log: string
-      size: number
-      tail: string
-      url?: string
-    }> = []
-    const push = (label: string, pid: number, logPath: string) => {
-      if (!label || seen.has(label)) return
-      seen.add(label)
-      let alive = false
-      if (pid > 0) {
-        try {
-          process.kill(pid, 0)
-          alive = true
-        } catch {
-          alive = false
-        }
-      }
-      let tail = ''
-      let size = 0
-      try {
-        const text = readFileSync(logPath, 'utf8')
-        size = text.length
-        tail = text.slice(-12000)
-      } catch {
-        tail = ''
-      }
-      items.push({ pid, label, alive, log: logPath ? logPath.split(/[\\/]/).pop() ?? '' : '', size, tail })
-    }
-    for (const p of runPids) push(p.label, p.pid, runLogs.get(p.label) ?? '')
-    // readRunLogs() 返回的是 [{label, log}] 对象数组（不是 [k,v] 元组），
-    // 之前按元组解构 → TypeError: .for is not iterable → runStatus 一直报错
-    for (const rec of readRunLogs()) {
-      const live = runPids.find((x) => x.label === rec.label)
-      push(rec.label, live?.pid ?? 0, rec.log)
-    }
-    return { ok: true, items }
-  },
 
   agents: () => {
     if (!db) return []
@@ -9641,98 +10271,12 @@ const handlers: Record<string, Handler> = {
     }))
   },
 
-  groups: (body) => {
-    if (!db) return { current: '', items: [] }
-    const rows = db
-      .prepare(
-        `SELECT g.id AS id, COALESCE(g.name,'') AS name, COALESCE(g.kind,'group') AS kind,
-                COALESCE(g.workspace_path,'') AS ws,
-                COALESCE(NULLIF((SELECT MAX(updated_at) FROM work_runs WHERE gid = g.id), ''), g.created_at) AS last_at,
-                (SELECT COUNT(*) FROM group_agents ga WHERE ga.group_id = g.id) AS members,
-                COALESCE(g.mode,'Parallel') AS mode, COALESCE(g.avatar,'') AS avatar,
-                (SELECT COUNT(*) FROM group_agents ga2 WHERE ga2.group_id=g.id AND COALESCE(ga2.role,'')<>'') AS identity_count,
-                COALESCE(g.template_id,'') AS template_id, COALESCE(g.host_agent_id,'') AS host_agent_id
-         FROM groups g WHERE COALESCE(g.archived,0) = 0 ORDER BY g.rowid`,
-      )
-      .all() as Array<Record<string, unknown>>
-
-    const memberStmt = db.prepare(
-      `SELECT a.id AS id, a.name AS name, COALESCE(a.avatar,'') AS avatar
-       FROM group_agents ga JOIN agents a ON a.id=ga.agent_id
-       WHERE ga.group_id=?1 ORDER BY a.name`,
-    )
-
-    const items = rows.map((r) => {
-      const id = String(r.id)
-      const hostId = String(r.host_agent_id ?? '')
-      const ws = String(r.ws ?? '')
-      const kind = String(r.kind ?? 'group')
-      const isWork = ws.trim() !== '' || kind === 'work'
-      const members = memberStmt.all(id) as Array<Record<string, unknown>>
-      const avatars = members.slice(0, 9).map((m) => {
-        const av = String(m.avatar ?? '')
-        return { name: m.name ?? '', avatar: av.length > 60000 ? '' : av }
-      })
-      const memberList = members.map((m) => ({
-        id: m.id,
-        name: m.name ?? '',
-        isHost: m.id === hostId,
-      }))
-      const memberNames = members.map((m) =>
-        m.id === hostId ? `${m.name ?? ''}（负责人）` : (m.name ?? ''),
-      )
-      const identityCount = Number(r.identity_count ?? 0)
-      return {
-        avatars,
-        id,
-        templateId: r.template_id ?? '',
-        host: hostId,
-        memberNames,
-        memberList,
-        name: r.name ?? '',
-        kind: isWork ? 'work' : kind,
-        members: Number(r.members ?? 0),
-        ws,
-        lastAt: String(r.last_at ?? ''),
-        mode: r.mode ?? 'Parallel',
-        avatar: r.avatar ?? '',
-        hasIdentity: identityCount > 0,
-        identityCount,
-        busy: false,
-      }
-    })
-    return { current: currentGroupId(body), items }
-  },
 
 
 
 
 
   /** 团队信息：mode / host / members（字段与 Rust team_info 一致） */
-  team: (body) => {
-    const gid = currentGroupId(body)
-    if (!gid) return { host: '', roles: {}, members: [] }
-    if (!db) return { host: '', roles: {}, members: [] }
-    const { mode, host } = groupMode(gid)
-    const rows = db
-      .prepare(
-        `SELECT a.id AS id, a.name AS name, COALESCE(ga.role,'') AS role, COALESCE(a.avatar_color,'') AS color
-         FROM group_agents ga JOIN agents a ON a.id = ga.agent_id
-         WHERE ga.group_id = ?1 ORDER BY a.name`,
-      )
-      .all(gid) as Array<{ id: string; name: string; role: string; color: string }>
-    return {
-      mode,
-      host: host ?? '',
-      members: rows.map((r) => ({
-        id: r.id,
-        name: r.name,
-        role: r.role,
-        isHost: host !== null && r.id === host,
-        color: r.color || '#6E8BFF',
-      })),
-    }
-  },
 
 
   // ── 身份卡 / 会话设置 / 通用 setting 写入 ──
@@ -9789,42 +10333,6 @@ const handlers: Record<string, Handler> = {
   },
 
   /** 会话设置（名称/描述/系统提示/类型/成员/模式/负责人/可选成员） */
-  groupSettings: (body) => {
-    const gid = currentGroupId(body)
-    if (!gid || !db) return { id: '', name: '', members: [] }
-    const g = db
-      .prepare(
-        `SELECT COALESCE(name,'') AS name, COALESCE(description,'') AS descr,
-                COALESCE(group_system_prompt,'') AS sp, COALESCE(kind,'') AS kind,
-                COALESCE(mode,'Parallel') AS mode, COALESCE(host_agent_id,'') AS host
-         FROM groups WHERE id=?1`,
-      )
-      .get(gid) as
-      | { name: string; descr: string; sp: string; kind: string; mode: string; host: string }
-      | undefined
-    if (!g) return { id: '', name: '', members: [] }
-    const members = db
-      .prepare(
-        `SELECT a.id AS id, a.name AS name FROM group_agents ga JOIN agents a ON a.id=ga.agent_id
-         WHERE ga.group_id=?1 ORDER BY a.name`,
-      )
-      .all(gid) as Array<{ id: string; name: string }>
-    const available = db.prepare('SELECT id, name FROM agents ORDER BY name').all() as Array<{
-      id: string
-      name: string
-    }>
-    return {
-      id: gid,
-      name: g.name,
-      description: g.descr,
-      systemPrompt: g.sp,
-      kind: g.kind,
-      members,
-      mode: g.mode,
-      host: g.host,
-      available,
-    }
-  },
 
   /** 通用设置写入：settings[key] = value */
   save: (body) => {
@@ -10319,33 +10827,6 @@ const handlers: Record<string, Handler> = {
 
 
   /** 停止生成：打断所有组的常驻 worker，并清掉忙碌标记 */
-  stop: (body) => {
-    const gid = currentGroupId(body)
-    if (!gid) return { ok: false, note: '当前没有在跑的引擎进程' }
-    // 停止语义是“所有任务全部停下”：除了当前组，还要覆盖其它仍在跑的组。
-    const gids = new Set<string>([gid, ...ACTIVE_RUNS.keys(), ...SESSIONS.keys()])
-    for (const g of gids) {
-      LAST_STOP.set(g, Date.now())
-      killActiveRuns(g)
-      const rr = rt(g)
-      rr.busy = false
-      try {
-        for (const sess of (SESSIONS.get(g) ?? new Map()).values()) {
-          inprocAbort(`ip-${sess.id}`)
-        }
-      } catch {
-        /* 引擎没起来就算了 */
-      }
-      settleOpenRuns(g, '已停止')
-      rr.streams.clear()
-    }
-    // 返回结构必须与 Rust 一致（不要多塞诊断字段，否则 parity 会飘）
-    return {
-      ok: true,
-      cancelled: true,
-      note: `已请求停止：覆盖 ${gids.size} 个组，正在生成的成员会在本次调用结束后退出，不再发起新的调用`,
-    }
-  },
 
   /** 切模型：只改内存覆盖值，不落库（与 Rust 一致） */
   setModel: (body) => {
@@ -10450,6 +10931,8 @@ const handlers: Record<string, Handler> = {
     if (!db) throw new Error('数据库不可用')
     const gid = currentGroupId(body)
     if (!gid) throw new Error('还没有选中会话')
+    // ★ B 档第 3 条：带 requestId 就幂等 —— 同一个请求重放不会开出第二张工单
+    const create = async () => {
     const agentName = String(body.agent ?? '').trim()
     const task = String(body.task ?? '').trim()
     if (!agentName || !task) throw new Error('agent 与 task 都不能为空')
@@ -10488,10 +10971,20 @@ const handlers: Record<string, Handler> = {
 
     const id = `del-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
     const now = new Date().toISOString()
+    // ★ A 档第 2 条（照 Orca 的 dispatch depth）：限制嵌套派活层数。
+    //   调用者如果是"被派的成员"，它的深度 = 它自己那次派活所处的层级 + 1。
+    //   默认上限 2（负责人 → 成员 → 成员）；可用 AT_DELEGATE_MAX_DEPTH 调。
+    const maxDepth = Math.max(1, Number(process.env.AT_DELEGATE_MAX_DEPTH ?? 2) || 2)
+    const callerDepth = parentName ? delegationDepthOf(gid, parentName) : 0
+    if (parentName && callerDepth >= maxDepth) {
+      throw new Error(
+        `嵌套派活超限：${parentName} 已经在第 ${callerDepth} 层，最多 ${maxDepth} 层。请自己做，或把结果交回上一层。`,
+      )
+    }
     ensureDelegationTable()
     db.prepare(
-      'INSERT INTO delegations (id,gid,parent,agent,task,status,result,progress,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,\'\',\'\',?7,?7)',
-    ).run(id, gid, parentName, agentName, task, 'running', now)
+      'INSERT INTO delegations (id,gid,parent,agent,task,status,result,progress,depth,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,\'\',\'\',?7,?8,?8)',
+    ).run(id, gid, parentName, agentName, task, 'running', callerDepth + 1, now)
 
     const ticketId = createDispatchTicket(
       gid,
@@ -10564,6 +11057,8 @@ const handlers: Record<string, Handler> = {
     })()
 
     return { task_id: id, agent: agentName, status: 'running' }
+    }
+    return await withIdempotency(gid, 'delegateCreate', body.requestId, create)
   },
 
   /** get_delegation_status：按 id 取状态，可选阻塞等待 */
@@ -10742,11 +11237,27 @@ const handlers: Record<string, Handler> = {
   },
 
   /** Markdown → HTML（用与聊天一致的那套渲染器） */
-  mdRender: (body) => ({ html: mdHtml(String(body.text ?? '')) }),
-
-  /** 无窗口模式没有系统对话框 */
-  dialogs: () => ({ items: [] }),
-  pickFolder: () => ({ ok: false, headless: true, error: '无窗口模式拿不到系统对话框' }),
+  // 文件浏览 / 读写 / 构建 / 运行 / LSP：实现已搬到 rpc/file.ts
+  ...createFileRpc({
+    workspacePath,
+    resolvePath,
+    readTextFile,
+    mdHtml,
+    // 第二批：构建与诊断
+    buildDirPath,
+    detectBuildCmd,
+    parseProblems,
+    // 第三批：运行中的项目进程
+    killRunProcesses,
+    getRunPids,
+    readRunLogs,
+    runTrace,
+    lspDispatch,
+    // 第四批：全局搜索（跨会话库 + 主库）
+    currentGroupId,
+    getDb: () => db as never,
+    convDb,
+  }),
 
 
 
@@ -10860,81 +11371,9 @@ const handlers: Record<string, Handler> = {
    *   · 成功 → {ok:true, output}
    *   · 失败 → {ok:false, error}
    */
-  exec: (body) => {
-    const command = String(body.command ?? '').trim()
-    if (!command) return { ok: false, error: 'command 为空' }
-    const dir = String(body.dir ?? '').trim()
-    const cwd = dir && existsSync(dir) ? dir : process.cwd()
-    const spawned = spawnSync('cmd', ['/C', command], {
-      cwd,
-      encoding: 'utf8',
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 10 * 60 * 1000,
-    })
-    if (spawned.error) {
-      return { ok: false, error: String(spawned.error.message ?? spawned.error) }
-    }
-    const output = `${spawned.stdout ?? ''}${spawned.stderr ?? ''}`
-    // Rust 版按退出码判成败：非 0 就是失败，输出照样带回去给用户看。
-    if (spawned.status !== 0) {
-      return { ok: false, error: output.trim() || `命令退出码 ${spawned.status}`, output }
-    }
-    return { ok: true, output }
-  },
 
   // ── 构建 / 运行 / 停止 / 问题列表（对应 Rust file_build / file_run / file_stop / problems） ──
-  fileBuild: (body) => {    const dir = buildDirPath(body)
-    const det = detectBuildCmd(dir)
-    if (!det) {
-      return { ok: false, error: '这个目录里没找到可构建的工程（Cargo.toml / *.csproj / *.sln / package.json）' }
-    }
-    const created = Date.now()
-    const spawned = spawnSync(det.prog, det.args, {
-      cwd: dir,
-      encoding: 'utf8',
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      shell: false,
-      timeout: 10 * 60 * 1000,
-    })
-    if (spawned.error) {
-      // Rust 的 resolve_tool 找不到程序时给的是 "program not found"，这里对齐文案
-      const msg = String((spawned.error as NodeJS.ErrnoException).code ?? '') === 'ENOENT'
-        ? 'program not found'
-        : String(spawned.error.message ?? spawned.error)
-      return { ok: false, error: `启动 ${det.prog} 失败：${msg}` }
-    }
-    const text = `${spawned.stdout ?? ''}${spawned.stderr ?? ''}`
-    const code = spawned.status ?? -1
-    void created
-    return {
-      ok: code === 0,
-      exit: code,
-      cmd: `${det.prog} ${det.args.join(' ')}`,
-      dir,
-      problems: parseProblems(text),
-      // 只保留最后 20000 个字符（Rust 同口径）
-      output: text.length > 20000 ? text.slice(-20000) : text,
-    }
-  },
 
-  problems: (body) => {
-    const dir = buildDirPath(body)
-    const det = detectBuildCmd(dir)
-    if (!det) {
-      return { problems: [], ok: false }
-    }
-    const spawned = spawnSync(det.prog, det.args, {
-      cwd: dir,
-      encoding: 'utf8',
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 10 * 60 * 1000,
-    })
-    const text = `${spawned.stdout ?? ''}${spawned.stderr ?? ''}`
-    return { problems: parseProblems(text), ok: (spawned.status ?? -1) === 0 }
-  },
 
   /**
    * 运行项目（2026-11-06 的多进程版，2026-11-07 重建）
@@ -10944,140 +11383,7 @@ const handlers: Record<string, Handler> = {
    * 命中的全部启动：前端一个进程、后端一个进程，各自写日志。
    * pid 与日志索引都落盘，App 重启后还能把孤儿进程收掉、还能翻历史输出。
    */
-  fileRun: async (body) => {
-    const dir = buildDirPath(body)
-    const specs: Array<{ cwd: string; prog: string; args: string[]; label: string }> = []
-    const fe = join(dir, 'frontend')
-    const be = join(dir, 'backend')
-    if (existsSync(join(be, 'pom.xml'))) {
-      specs.push({ cwd: be, prog: 'mvn', args: ['-q', '-DskipTests', 'spring-boot:run'], label: 'backend: mvn spring-boot:run' })
-    } else if (existsSync(join(be, 'package.json'))) {
-      specs.push({ cwd: be, prog: 'npm', args: ['run', 'dev'], label: 'backend: npm run dev' })
-    }
-    if (existsSync(join(fe, 'package.json'))) {
-      specs.push({ cwd: fe, prog: 'npm', args: ['run', 'dev'], label: 'frontend: npm run dev' })
-    } else if (existsSync(join(dir, 'package.json'))) {
-      specs.push({ cwd: dir, prog: 'npm', args: ['run', 'dev'], label: 'frontend: npm run dev' })
-    }
-    if (!specs.length && existsSync(join(dir, 'Cargo.toml'))) {
-      specs.push({ cwd: dir, prog: 'cargo', args: ['run'], label: 'cargo run' })
-    }
-    if (!specs.length) {
-      return { ok: false, error: '不知道这个目录该怎么跑（找 package.json / pom.xml / Cargo.toml）' }
-    }
 
-    // 先收掉上一轮（含 App 重启前遗留的孤儿）
-    killRunProcesses()
-    // ★ 再清掉"上一轮成员用 shell 起的、还在占端口"的进程（2026-11-09）
-    //   不清理的话：8080 被旧 java 占着 → 新服务换到 8081 →
-    //   用户以为没起来 → 成员也看不到成功 → 反复重试。
-    for (const sp of specs) killStaleProjectProcesses(sp.cwd)
-
-    const logDir = join(ROOT_DIR, 'Release', 'data')
-    try {
-      mkdirSync(logDir, { recursive: true })
-    } catch {
-      /* ignore */
-    }
-
-    const started: Array<{ pid: number; label: string }> = []
-
-    // ★ 先补依赖再启动（2026-11-08）
-    //   用户根本没有终端可以敲 npm install —— App 里点「运行」就必须自己装。
-    //   缺 node_modules 或 node_modules/.bin 里没有可执行文件，就先跑一次 npm install。
-    const needInstall = specs.filter((sp) => {
-      if (sp.prog !== 'npm') return false
-      const binDir = join(sp.cwd, 'node_modules', '.bin')
-      if (!existsSync(join(sp.cwd, 'node_modules'))) return true
-      try {
-        return readdirSync(binDir).length === 0
-      } catch {
-        return true
-      }
-    })
-    for (const sp of needInstall) {
-      const logPath = join(logDir, `install-${sp.label.replace(/[^\w]+/g, '_')}.log`)
-      runTrace(`install-start ${sp.label}`)
-      try {
-        const inst = spawn('npm', ['install', '--no-audit', '--no-fund'], {
-          cwd: sp.cwd,
-          windowsHide: true,
-          shell: process.platform === 'win32',
-          stdio: ['ignore', 'pipe', 'pipe'],
-        })
-        const w = (d: Buffer) => {
-          try {
-            appendFileSync(logPath, d.toString('utf8'), 'utf8')
-          } catch {
-            /* ignore */
-          }
-        }
-        inst.stdout?.on('data', w)
-        inst.stderr?.on('data', w)
-        await new Promise<void>((res) => inst.on('exit', () => res()))
-        runTrace(`install-done ${sp.label}`)
-      } catch (e) {
-        runTrace(`install-fail ${sp.label} ${String((e as Error)?.message ?? e).slice(0, 80)}`)
-      }
-    }
-
-    for (const sp of specs) {
-      const logPath = join(logDir, `run-${sp.label.replace(/[^\w]+/g, '_')}.log`)
-      try {
-        writeFileSync(logPath, '', 'utf8')
-      } catch {
-        /* ignore */
-      }
-      runLogs.set(sp.label, logPath)
-      try {
-        const child = spawn(sp.prog, sp.args, {
-          cwd: sp.cwd,
-          windowsHide: true,
-          // Windows 上 npm/mvn 是 .cmd，必须走 shell，否则 EINVAL
-          shell: process.platform === 'win32',
-          stdio: ['ignore', 'pipe', 'pipe'],
-        })
-        const onData = (d: Buffer) => {
-          const text = d.toString('utf8')
-          try {
-            appendFileSync(logPath, text, 'utf8')
-          } catch {
-            /* ignore */
-          }
-          // 抓 dev server 地址（Vite/Next/Spring 都会打印 localhost:端口）
-          try {
-            const m = text.match(/https?:\/\/(?:localhost|127\.0\.0\.1):\d+/i)
-            if (m && !runUrls.has(sp.label)) {
-              runUrls.set(sp.label, m[0])
-              runTrace(`run-url ${sp.label} ${m[0]}`)
-            }
-          } catch {
-            /* ignore */
-          }
-        }
-        child.stdout?.on('data', onData)
-        child.stderr?.on('data', onData)
-        if (child.pid) started.push({ pid: child.pid, label: sp.label })
-        child.on('exit', () => {
-          runPids = runPids.filter((x) => x.pid !== child.pid)
-          saveRunPids()
-        })
-      } catch (e) {
-        return { ok: false, error: `启动失败：${String((e as Error).message ?? e)}` }
-      }
-    }
-    if (!started.length) return { ok: false, error: '启动失败：没有拿到进程号' }
-    runPids = started
-    saveRunPids()
-    saveRunLogs()
-    return { ok: true, pid: started[0].pid, items: started }
-  },
-
-  fileStop: () => {
-    const n = killRunProcesses()
-    if (!n) return { ok: false, note: '没有正在运行的进程' }
-    return { ok: true, stopped: n }
-  },
 
 
   // ── MCP：工具列表 / 调用 / 调用记录（stdio + JSON-RPC，超时与 Rust 一致）──
@@ -11128,20 +11434,6 @@ const handlers: Record<string, Handler> = {
 
 
   /** 语言服务器：诊断 / 悬停 / 定义 / 补全（走 backend-ts/lsp.ts） */
-  lsp: async (body) => {
-    const action = String(body.action ?? 'diagnostics')
-    const file = String(body.file ?? '')
-    if (!file) return { ok: false, error: 'file 为空' }
-    const line = Number(body.line ?? 1)
-    const col = Number(body.column ?? 1)
-    const text = typeof body.text === 'string' ? body.text : readTextFile({ path: file }).text
-    try {
-      const result = await lspDispatch(action, file, text, line, col)
-      return { ok: true, action, result }
-    } catch (e) {
-      return { ok: false, error: String((e as Error).message ?? e) }
-    }
-  },
 
 
   // ── 收尾命令（语义照搬 Rust，明细见 tail-commands.ts）──
@@ -11400,164 +11692,20 @@ const handlers: Record<string, Handler> = {
   },
 
 
-  // ── 团队生命周期：ensureTeam / bindTeam / unbindTeam / deleteWorkspace ──
-  ensureTeam: (body) => {
-    if (!db) throw new Error('数据库不可用')
-    const src = String(body.groupId ?? '')
-    const ws = String(body.workspacePath ?? '')
-    if (!src) throw new Error('groupId 为空')
-    if (!ws.trim()) throw new Error('workspacePath 为空')
-    if (!(existsSync(ws) && statSync(ws).isDirectory())) {
-      try {
-        mkdirSync(ws, { recursive: true })
-      } catch {
-        /* 建不出来就让后面落库时暴露 */
-      }
-    }
-    const existing = db
-      .prepare("SELECT id FROM groups WHERE kind='work' AND workspace_path=?1 AND workspace_group_id=?2 LIMIT 1")
-      .get(ws, src) as { id?: string } | undefined
-    if (existing?.id) return { id: existing.id, created: false, kind: 'work' }
+  // ── 团队生命周期：ensureTeam / bindTeam / removeTeamFromWorkspace / deleteWorkspace ──
 
-    const meta = db
-      .prepare("SELECT COALESCE(name,'群聊') AS name, COALESCE(mode,'Parallel') AS mode FROM groups WHERE id=?1")
-      .get(src) as { name?: string; mode?: string } | undefined
-    if (!meta) throw new Error('找不到这个团队')
-    const wsName = ws.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || ws
-    const teamName = `${wsName} · ${meta.name ?? '群聊'}`
-    const id = newId()
-    db.prepare(
-      `INSERT INTO groups (id, name, description, group_system_prompt, created_at, mode, host_agent_id, kind, workspace_path, workspace_group_id)
-       VALUES (?1, ?2, '', '', ?3, ?4, NULL, 'work', ?5, ?6)`,
-    ).run(id, teamName, stampIso(), meta.mode ?? 'Parallel', ws, src)
-    db.prepare(
-      `INSERT OR REPLACE INTO group_agents (group_id, agent_id, muted, nickname, role)
-       SELECT ?1, agent_id, muted, nickname, role FROM group_agents WHERE group_id = ?2`,
-    ).run(id, src)
-    db.prepare(
-      "UPDATE groups SET group_system_prompt = COALESCE((SELECT group_system_prompt FROM groups WHERE id=?2),'') WHERE id=?1",
-    ).run(id, src)
-    return { id, created: true, kind: 'work', name: teamName }
-  },
 
-  bindTeam: (body) => {
-    if (!db) throw new Error('数据库不可用')
-    const gid = String(body.groupId ?? '')
-    const ws = String(body.workspacePath ?? '').trim()
-    if (!gid) throw new Error('groupId 为空')
-    if (!ws) throw new Error('workspacePath 为空')
-    if (!(existsSync(ws) && statSync(ws).isDirectory())) {
-      try {
-        mkdirSync(ws, { recursive: true })
-      } catch {
-        /* 同上 */
-      }
-    }
-    const row = db.prepare("SELECT COALESCE(workspace_path,'') AS ws FROM groups WHERE id=?1").get(gid) as
-      | { ws?: string }
-      | undefined
-    const bound = (row?.ws ?? '').trim()
-    if (bound !== '') {
-      if (bound.toLowerCase() === ws.toLowerCase()) {
-        // 已经绑在这个工作区：什么都不用做
-        return { ok: true, id: gid, workspacePath: ws, cloned: false }
-      }
-      // 绑在别的工作区：才需要克隆一个独立实例
-      const nid = cloneTeam(gid, ws)
-      db.prepare('UPDATE groups SET template_id = ?1 WHERE id = ?2').run(gid, nid)
-      auditLog('bindTeam', `template=${gid} → instance=${nid} ws=${ws} (clone)`)
-      return { ok: true, id: nid, templateId: gid, workspacePath: ws, cloned: true }
-    }
-    // 未绑定：就地绑定，绝不克隆（否则每次点一下就会多出一个同名团队）
-    db.prepare('UPDATE groups SET workspace_path = ?1, kind = \'work\' WHERE id = ?2').run(ws, gid)
-    auditLog('bindTeam', `team=${gid} ws=${ws} (in place)`)
-    return { ok: true, id: gid, workspacePath: ws, cloned: false }
-  },
+  /**
+   * ★ 2026-11-22：从工作区移除团队 = **解绑 + 清掉这个工作区的记忆**
+   *   用户要的语义：团队本身留着（「团队」列表里还在），
+   *   但它在这个工作区的聊天/账本/工单/计划/记忆全部清空，
+   *   以后重新加入就是一个干净的团队。
+   *
+   *   和另两个接口的区别：
+   *     · 旧的 unbindTeam 已删除 —— "移出工作区"现在一律走这个接口（解绑 + 清记忆）
+   *     · deleteGroup —— 连团队本身一起删（彻底删除）
+   */
 
-  unbindTeam: (body) => {
-    if (!db) throw new Error('数据库不可用')
-    const gid = String(body.groupId ?? '')
-    if (!gid) throw new Error('groupId 为空')
-    const nameRow = db.prepare("SELECT COALESCE(name,'') AS name FROM groups WHERE id=?1").get(gid) as
-      | { name?: string }
-      | undefined
-    if (!nameRow) throw new Error('找不到这个团队')
-    // 只解除工作区绑定；团队、会话、工单、运行账本和记忆全部保留，重新加入即可恢复。
-    const r = db
-      .prepare("UPDATE groups SET workspace_path = '', workspace_group_id = NULL WHERE id = ?1")
-      .run(gid)
-    if (Number(r.changes ?? 0) === 0) throw new Error('找不到这个团队')
-    clearCurrentGroup(gid)
-    auditLog('unbindTeam', `team=${gid} name=${nameRow.name ?? ''} kept=1`)
-    return { ok: true, id: gid, kept: true, purged: 0, cleared: true }
-  },
-
-  deleteWorkspace: (body) => {
-    if (!db) throw new Error('数据库不可用')
-    const ws = String(body.workspacePath ?? '').trim()
-    if (!ws) throw new Error('workspacePath 为空')
-    const teams = db
-      .prepare(
-        `SELECT g.id AS id, COALESCE(g.kind,'work') AS kind, COALESCE(g.workspace_path,'') AS path,
-                (SELECT agent_id FROM group_agents ga WHERE ga.group_id = g.id LIMIT 1) AS agent
-         FROM groups g WHERE g.kind='work' AND lower(COALESCE(g.workspace_path,'')) = lower(?1)`,
-      )
-      .all(ws) as Array<{ id: string; kind: string; path: string; agent?: string | null }>
-    const hard = body.hard === true
-    const names: string[] = []
-    if (!hard) {
-      for (const t of teams) {
-        // ★ 先清数据再解绑（顺序不能反：会话库路径依赖解绑前的 workspace_path）。
-        //   团队本身保留，但聊天/工单/看板/账本/记忆/项目全部清空 ——
-        //   重新绑工作区不会再把历史带回来（2026-11-14 用户要求）。
-        const purged = purgeTeamData(t.id)
-        db.prepare("UPDATE groups SET workspace_path = '', workspace_group_id = NULL WHERE id = ?1").run(t.id)
-        const n = db.prepare("SELECT COALESCE(name,'') AS name FROM groups WHERE id=?1").get(t.id) as
-          | { name?: string }
-          | undefined
-        if (n?.name) names.push(n.name)
-        runTrace(`deleteWorkspace detach ${t.id} purged=${purged}`)
-      }
-      for (const t of teams) clearCurrentGroup(t.id)
-      // 工作区级的身份/知识（persona / knowledge / skills）也一起清掉，
-      // 否则同一个目录重新加回来还会带出旧人格与知识库。
-      try {
-        db.prepare('DELETE FROM workspace_identities WHERE lower(workspace_path) = lower(?1)').run(ws)
-      } catch {
-        /* 老库没有这张表 */
-      }
-      auditLog('deleteWorkspace.detach', `path=${ws} teams=${names.join(',')}`)
-      return { ok: true, path: ws, detached: teams.length, teams: 0, files: 0, names, mode: 'detach' }
-    }
-    let deletedTeams = 0
-    let deletedFiles = 0
-    for (const t of teams) {
-      // 数据先全清，再删团队本身
-      purgeTeamData(t.id)
-      try {
-        db.prepare('DELETE FROM group_agents WHERE group_id = ?1').run(t.id)
-      } catch {
-        /* 已删 */
-      }
-      const n = db.prepare("SELECT COALESCE(name,'') AS name FROM groups WHERE id=?1").get(t.id) as
-        | { name?: string }
-        | undefined
-      if (n?.name) names.push(n.name)
-      try {
-        db.prepare('DELETE FROM groups WHERE id = ?1').run(t.id)
-      } catch {
-        /* 已删 */
-      }
-      deletedTeams += 1
-    }
-    try {
-      db.prepare('DELETE FROM workspace_identities WHERE lower(workspace_path) = lower(?1)').run(ws)
-    } catch {
-      /* 老库没有这张表 */
-    }
-    auditLog('deleteWorkspace.hard', `path=${ws} deleted=${names.join(',')}`)
-    return { ok: true, path: ws, teams: deletedTeams, files: deletedFiles, names }
-  },
 
   /** 从桌面 SKILL / 规则文档 同步到身份卡（对应 Rust syncFromDesktop） */
   syncFromDesktop: () => {
@@ -11803,6 +11951,13 @@ const handlers: Record<string, Handler> = {
       if (!s) return root
       return /^[A-Za-z]:[\\/]/.test(s) ? s : resolvePath(root, s)
     }
+    /** 文件区写操作的安全边界：只允许 root 之内（含 root 本身） */
+    const insideRoot = (p: string) => {
+      const r = resolvePath(root)
+      const q = resolvePath(p)
+      const prefix = r.endsWith(pathSep) ? r : r + pathSep
+      return q === r || q.toLowerCase().startsWith(prefix.toLowerCase())
+    }
     let text = ''
     try {
       switch (name) {
@@ -11887,6 +12042,66 @@ const handlers: Record<string, Handler> = {
           text = r.error ? `Error: ${String(r.error.message ?? r.error)}` : String(r.stdout ?? '')
           break
         }
+        // ── 2026-11-21：文件区右键菜单需要的四个写操作（对齐 VS Code 资源管理器）──
+        //   全部限制在 root 之内：越界直接报错，不做任何"顺手"处理。
+        case 'mkdir': {
+          const p = rel(input.path)
+          if (!insideRoot(p)) {
+            text = `Error: 越界路径 ${p}`
+            break
+          }
+          mkdirSync(p, { recursive: true })
+          text = `Created folder ${p}`
+          break
+        }
+        case 'rename':
+        case 'move': {
+          const from = rel(input.from ?? input.path ?? input.from_path)
+          const to = rel(input.to ?? input.newPath ?? input.to_path)
+          if (!insideRoot(from) || !insideRoot(to)) {
+            text = 'Error: 越界路径'
+            break
+          }
+          if (!existsSync(from)) {
+            text = `Error: 源不存在 ${from}`
+            break
+          }
+          mkdirSync(dirname(to), { recursive: true })
+          renameSync(from, to)
+          text = `Renamed ${from} -> ${to}`
+          break
+        }
+        case 'copy_path': {
+          const from = rel(input.from ?? input.path)
+          const to = rel(input.to)
+          if (!insideRoot(from) || !insideRoot(to)) {
+            text = 'Error: 越界路径'
+            break
+          }
+          if (!existsSync(from)) {
+            text = `Error: 源不存在 ${from}`
+            break
+          }
+          mkdirSync(dirname(to), { recursive: true })
+          cpSync(from, to, { recursive: true, force: false, errorOnExist: true })
+          text = `Copied ${from} -> ${to}`
+          break
+        }
+        case 'delete': {
+          const p = rel(input.path)
+          const rootAbs = resolvePath(root)
+          if (!insideRoot(p) || resolvePath(p) === rootAbs) {
+            text = `Error: 拒绝删除 ${p}（越界或是根目录本身）`
+            break
+          }
+          if (!existsSync(p)) {
+            text = `Error: 不存在 ${p}`
+            break
+          }
+          rmSync(p, { recursive: true, force: false })
+          text = `Deleted ${p}`
+          break
+        }
         default:
           text = `Error: 未实现的工具 ${name}`
       }
@@ -11942,12 +12157,6 @@ const handlers: Record<string, Handler> = {
    * 代码高亮（Rust 版走 claw 渲染器转 ANSI→HTML；TS 侧没有那套渲染栈，
    * 这里返回等价的 <pre><code> 转义结果，前端高亮库会在此基础上着色）。
    */
-  highlight: (body) => {
-    const code = String(body.code ?? '')
-    const lang = String(body.lang ?? '')
-    const esc = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    return { html: `<pre class="code-block"><code class="language-${lang}">${esc}</code></pre>` }
-  },
 
   /**
    * 压缩自检（Rust 版调用引擎内部压缩函数做一次演练）。
@@ -12021,48 +12230,10 @@ const handlers: Record<string, Handler> = {
    * 这是 AT 里唯一会"轮换会话"的入口 —— 长度不再按轮数自动换，
    * 交给引擎的 compaction（保留最近 16% 尾部 + 摘要旧段）。
    */
-  newSession: (body) => {
-    const gid = currentGroupId(body)
-    if (!gid) throw new Error('还没有选中会话')
-    // 多会话（2026-11-11）：新会话 = 会话表里加一条 + 切过去
-    const sid = newConvSession(gid)
-    if (!sid) throw new Error('新建会话失败')
-    let rotated = 0
-    for (const [key, st] of SESSIONS) {
-      if (!key.startsWith(`${gid}::`)) continue
-      SESSIONS.delete(key)
-      void st
-      rotated += 1
-    }
-    rt(gid).streams.clear()
-    runTrace(`new-session ${gid} id=${sid} rotated=${rotated}`)
-    return { ok: true, id: sid, rotatedSessions: rotated }
-  },
 
   /** 列出当前团队的会话（标题 + 时间 + 条数 + 是否当前） */
-  sessions: (body) => {
-    const gid = currentGroupId(body)
-    if (!gid) return { items: [], current: '' }
-    const cur = convSessionOf(gid)
-    const items = listConvSessions(gid).map((s) => ({ ...s, current: s.id === cur }))
-    return { items, current: cur, gid }
-  },
 
   /** 切到某条旧会话（成员引擎会按会话 id 重建；第一次发言会自动补灌最近历史） */
-  selectSession: (body) => {
-    const gid = currentGroupId(body)
-    if (!gid) throw new Error('还没有选中会话')
-    const sid = String(body.sessionId ?? '')
-    if (!sid) throw new Error('缺少 sessionId')
-    if (!setConvSession(gid, sid)) throw new Error('这条会话不属于当前团队')
-    // 让成员的引擎会话按新会话 id 重建（换会话 = 换上下文）
-    for (const key of [...SESSIONS.keys()]) {
-      if (key.startsWith(`${gid}::`)) SESSIONS.delete(key)
-    }
-    rt(gid).streams.clear()
-    runTrace(`select-session ${gid} id=${sid}`)
-    return { ok: true, id: sid }
-  },
 
 
   /**
@@ -12070,46 +12241,6 @@ const handlers: Record<string, Handler> = {
    * 顺带把该会话各成员的常驻会话换掉——否则 harness 侧的会话历史还在，
    * 清空后 AI 依然"记得"刚才聊过什么，看起来像没清干净。
    */
-  clearMessages: (body) => {
-    if (!db) throw new Error('数据库不可用')
-    const gid = currentGroupId(body)
-    if (!gid) throw new Error('还没有选中会话')
-    const src = convDb(gid) ?? db
-    let deleted = 0
-    try {
-      deleted = Number(src.prepare('DELETE FROM messages WHERE group_id = ?1').run(gid).changes ?? 0)
-    } catch {
-      deleted = 0
-    }
-    if (src !== db) {
-      try {
-        db.prepare('DELETE FROM messages WHERE group_id = ?1').run(gid)
-      } catch {
-        /* 主库没有残留就算了 */
-      }
-    }
-    // 多会话：清空 = 这个团队的所有会话也一起清掉（下次会重新建一条"初始会话"）
-    try {
-      src.prepare('DELETE FROM conv_sessions WHERE group_id = ?1').run(gid)
-    } catch {
-      /* 老库没有会话表 */
-    }
-    // 换掉常驻会话，确保 AI 那边也"失忆"（epoch 落盘，重启也不回退）
-    const ep = bumpSessionEpoch(gid)
-    let rotated = 0
-    for (const [key, st] of SESSIONS) {
-      if (!key.startsWith(`${gid}::`)) continue
-      const rest = key.slice(gid.length + 2)
-      // key 现在是 `gid::member::scope::wsTag`（2026-11-08 加了工作区维度）
-      const [member, scope, wsTag] = rest.split('::')
-      st.id = `${gid}-${member}-${scope || 'work'}-${wsTag || 'nows'}-${ep}`
-      st.turns = 0
-      rotated += 1
-    }
-    rt(gid).streams.clear()
-    rt(gid).steps = []
-    return { ok: true, deleted, rotatedSessions: rotated }
-  },
 
   // ── 斜杠命令：命令表用快照（backend-ts/data/），语义与 Rust commands crate 一致 ──
   slashList: () => {
@@ -12454,114 +12585,11 @@ const handlers: Record<string, Handler> = {
 
   // ── 文件（语义照搬 Rust：files / readFile / fileOpen / fileSave）──
   /** 目录列表：dir 优先、再按名字排序；最多 600 条 */
-  files: (body) => {
-    const ws = workspacePath(body)
-    const rootOverride =
-      typeof body.root === 'string' && body.root.trim() !== '' ? body.root : null
-    const target =
-      (typeof body.path === 'string' && body.path !== '' ? body.path : null) ?? rootOverride ?? ws
+  // files / readFile / fileOpen / fileSave 也搬进 rpc/file.ts（上面已展开 createFileRpc）
 
-    const entries: Array<{ name: string; path: string; dir: boolean; size: number }> = []
-    const exists = target !== '' && existsSync(target) && statSync(target).isDirectory()
-    if (exists) {
-      for (const name of readdirSync(target).slice(0, 600)) {
-        // harness 原子写留下的临时目录（.文件名.pid.uuid.tmpdir）：不该出现在文件树里
-        if (name.startsWith('.') && name.endsWith('.tmpdir')) continue
-        const p = resolvePath(target, name)
-        let dir = false
-        let size = 0
-        try {
-          const st = statSync(p)
-          dir = st.isDirectory()
-          size = st.size
-        } catch {
-          /* 权限/竞态：当作 0 字节文件 */
-        }
-        entries.push({ name, path: p, dir, size })
-      }
-    }
-    // Rust 用 str::cmp（按字节序），这里必须用码点序，不能用 localeCompare
-    entries.sort((a, b) => {
-      if (a.dir !== b.dir) return a.dir ? -1 : 1
-      return a.name < b.name ? -1 : a.name > b.name ? 1 : 0
-    })
-    return { root: rootOverride ?? ws, path: target, exists, entries }
-  },
-
-  /** 读文件：超过 512KB 不返回正文，只置 tooBig */
-  readFile: (body) => readTextFile(body),
-  fileOpen: (body) => readTextFile(body),
-
-  /** 写文件：与 Rust 一致，失败也返回 ok:false 而不是抛错 */
-  fileSave: (body) => {
-    const path = String(body.path ?? '')
-    const text = String(body.text ?? '')
-    if (!path) return { ok: false, error: '没有当前文件' }
-    try {
-      writeFileSync(path, text, 'utf8')
-      return { ok: true }
-    } catch (e) {
-      return { ok: false, error: String((e as Error).message ?? e) }
-    }
-  },
 
   // ── 组的增删改（语义照搬 Rust：create_group / save_group / delete_group / restoreGroup）──
-  createGroup: (body) => {
-    if (!db) throw new Error('数据库不可用')
-    const name = String(body.name ?? '').trim()
-    const ws = String(body.workspacePath ?? '')
-    const kindIn = String(body.kind ?? '')
-    const members = Array.isArray(body.members) ? (body.members as unknown[]).map(String) : []
-    const kind = ['work', 'direct', 'group'].includes(kindIn)
-      ? kindIn
-      : ws !== ''
-        ? 'work'
-        : members.length === 1
-          ? 'direct'
-          : 'group'
-    const id = newId()
-    const nm = name === '' ? '新群组' : name
-    db.prepare(
-      `INSERT INTO groups (id, name, description, group_system_prompt, created_at, mode, host_agent_id, kind, workspace_path, workspace_group_id)
-       VALUES (?1, ?2, '', '', ?3, 'Parallel', NULL, ?4, ?5, NULL)`,
-    ).run(id, nm, nowStamp(), kind, ws)
-    const ins = db.prepare(
-      "INSERT OR REPLACE INTO group_agents (group_id, agent_id, muted, nickname, role) VALUES (?1, ?2, 0, NULL, '')",
-    )
-    for (const m of members) ins.run(id, m)
-    return { ok: true, id }
-  },
 
-  saveGroup: (body) => {
-    if (!db) throw new Error('数据库不可用')
-    const gid = String(body.groupId ?? '') || currentGroupId(body)
-    if (!gid) throw new Error('还没有选中会话')
-
-    if (typeof body.name === 'string' && body.name !== '') {
-      db.prepare('UPDATE groups SET name = ?1 WHERE id = ?2').run(body.name, gid)
-    }
-    if (typeof body.description === 'string') {
-      db.prepare('UPDATE groups SET description = ?1 WHERE id = ?2').run(body.description, gid)
-    }
-    if (typeof body.systemPrompt === 'string') {
-      db.prepare('UPDATE groups SET group_system_prompt = ?1 WHERE id = ?2').run(body.systemPrompt, gid)
-    }
-    if (typeof body.hostAgentId === 'string') {
-      const hv = body.hostAgentId.trim() === '' ? null : body.hostAgentId.trim()
-      db.prepare('UPDATE groups SET host_agent_id = ?1 WHERE id = ?2').run(hv, gid)
-    }
-    if (typeof body.mode === 'string' && ['Parallel', 'Sequential', 'Host', 'Work', 'Team', 'Router'].includes(body.mode)) {
-      db.prepare('UPDATE groups SET mode = ?1 WHERE id = ?2').run(body.mode, gid)
-    }
-    if (Array.isArray(body.members)) {
-      db.prepare('DELETE FROM group_agents WHERE group_id = ?1').run(gid)
-      const ins = db.prepare(
-        "INSERT OR REPLACE INTO group_agents (group_id, agent_id, muted, nickname, role) VALUES (?1, ?2, 0, NULL, '')",
-      )
-      for (const m of body.members as unknown[]) ins.run(gid, String(m))
-    }
-    return { ok: true, id: gid }
-  },
 
   /** 真正删除一个会话/团队：关系、消息、工单、记忆、会话库文件全部清掉 */
   /**
@@ -12605,89 +12633,9 @@ const handlers: Record<string, Handler> = {
     return { items: items.sort((a, b) => a.name.localeCompare(b.name)), roots: skillRoots() }
   },
 
-  deleteGroup: (body) => {
-    if (!db) throw new Error('数据库不可用')
-    const gid = String(body.groupId ?? '')
-    if (!gid) throw new Error('groupId 为空')
 
-    // 收集：自己 + 所有子团队（template_id 指向自己的）
-    const ids = new Set<string>([gid])
-    try {
-      const kids = db.prepare('SELECT id FROM groups WHERE template_id = ?1').all(gid) as Array<{ id: string }>
-      for (const k of kids) ids.add(String(k.id))
-    } catch {
-      /* 老库没有 template_id 列 */
-    }
 
-    let purged = 0
-    const del = (sql: string, ...args: unknown[]) => {
-      try {
-        purged += Number(db!.prepare(sql).run(...(args as never[])).changes ?? 0)
-      } catch {
-        /* 表/列可能不存在 */
-      }
-    }
 
-    for (const id of ids) {
-      // 运行数据统一走 purgeTeamData（聊天/工单/看板/账本/记忆/项目/暂存…）
-      purged += purgeTeamData(id)
-      // 团队本身：成员绑定 + 组记录
-      del('DELETE FROM group_agents WHERE group_id = ?1', id)
-      del('DELETE FROM groups WHERE id = ?1', id)
-    }
-
-    // 删掉的正好是"当前会话"时，把当前会话指针也清掉（否则界面会挂在一个已删除的 id 上）
-    try {
-      const cur = String(setting('current_group') ?? '')
-      if (cur && ids.has(cur)) {
-        db.prepare("DELETE FROM settings WHERE key IN ('current_group','current.group')").run()
-      }
-    } catch {
-      /* ignore */
-    }
-    if (String(setting('current.group') ?? '') === gid) {
-      try {
-        db.prepare("DELETE FROM settings WHERE key='current.group'").run()
-      } catch {
-        /* ignore */
-      }
-    }
-    auditLog('deleteGroup', `gid=${gid} cascade=${ids.size} purged=${purged}`)
-    return { ok: true, id: gid, purged, cascade: ids.size }
-  },
-
-  restoreGroup: (body) => {
-    if (!db) throw new Error('数据库不可用')
-    const gid = String(body.groupId ?? '')
-    if (!gid) throw new Error('groupId 为空')
-    const info = db.prepare('UPDATE groups SET archived = 0 WHERE id = ?1').run(gid)
-    if (Number(info.changes ?? 0) === 0) throw new Error('找不到这个会话')
-    return { ok: true, restored: true }
-  },
-
-  setPermission: (body) => {
-    const gid = String(body.groupId ?? '') || currentGroupId(body)
-    const perm = String(body.permission ?? '')
-    if (!['read-only', 'workspace-write', 'danger-full-access'].includes(perm)) {
-      throw new Error(`不支持的权限模式：${perm}`)
-    }
-    setSetting(`perm.${gid}`, perm)
-    return { ok: true, permission: perm }
-  },
-
-  groupPerm: (body) => {
-    const gid = currentGroupId(body)
-    if (!gid) return { ok: false, mode: DEFAULT_PERM, error: '还没有选中会话' }
-    const key = `perm.${gid}`
-    const mode = body.mode
-    if (
-      typeof mode === 'string' &&
-      ['read-only', 'workspace-write', 'danger-full-access'].includes(mode)
-    ) {
-      setSetting(key, mode)
-    }
-    return { ok: true, mode: resolvedPerm(gid) }
-  },
 
   ticketStatus: (body) => {
     if (!db) throw new Error('数据库不可用')
@@ -12844,7 +12792,6 @@ async function judgeGoal(gid: string, goal: GoalState): Promise<{ done: boolean;
 }
 
 const RALPH_STOP = new Set<string>()
-const RUN_PAUSE = new Set<string>()
 
 /**
  * Ralph 式循环：每轮一个全新模型会话，只带不可变 objective + 上一轮报告。

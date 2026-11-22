@@ -1,0 +1,1704 @@
+/* plan.css —— 原 styles.css 第 22398~24099 行（搬家，不改规则） */
+
+.fp-menu {
+  position: fixed;
+  z-index: 200;
+  min-width: 120px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(15,23,42,.15);
+}
+.fp-menu button {
+  display: block;
+  width: 100%;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  font-size: 11px;
+  color: var(--text);
+  cursor: pointer;
+}
+.fp-menu button:hover { background: #f2f6fb; }
+/* ============================================================================
+   FILE-PANE-SEARCH (2026-11-21：文件面板内容搜索 + 右键菜单 + 命中列表)
+   ========================================================================== */
+.pane-files .fp-searchinput {
+  width: 110px;
+  height: 24px;
+  margin-left: 2px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  font-size: 10.5px;
+  color: var(--text);
+}
+.pane-files .fp-searchinput::placeholder { color: #b6c2d2; }
+.pane-files .fp-hits-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font-size: 9.5px;
+  color: #94a3b8;
+  letter-spacing: .05em;
+}
+.pane-files .fp-hits-clear {
+  margin-left: auto;
+  height: 18px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  color: var(--subtle);
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.pane-files .fp-hit {
+  display: block;
+  width: 100%;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  font-size: 10.5px;
+  color: #2f6bff;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.pane-files .fp-hit:hover { background: #f2f6fb; }
+.fp-menu {
+  position: fixed;
+  z-index: 300;
+  min-width: 120px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(15,23,42,.15);
+}
+.fp-menu button {
+  display: block;
+  width: 100%;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  font-size: 11px;
+  color: var(--text);
+  cursor: pointer;
+}
+.fp-menu button:hover { background: #f2f6fb; }
+/* ============================================================================
+   FILE-MENU v2 (2026-11-21：对齐 VS Code 资源管理器右键菜单)
+   分组分隔线 + 右侧快捷键提示 + 危险项标红 + 新建/重命名的输入弹窗。
+   ========================================================================== */
+.fp-menu {
+  position: fixed;
+  z-index: 300;
+  min-width: 210px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .16);
+}
+.fp-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.fp-menu button:hover:not(:disabled) { background: #f2f6fb; }
+.fp-menu button:disabled { opacity: .45; cursor: default; }
+.fp-menu button.danger { color: #b42318; }
+.fp-menu button.danger:hover { background: #fdecea; }
+.fp-key {
+  margin-left: auto;
+  color: #a8b3c4;
+  font-size: 9.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.fp-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: #eef2f7;
+}
+
+.fp-prompt-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 320;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, .18);
+}
+.fp-prompt {
+  width: 320px;
+  padding: 14px;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 18px 44px rgba(15, 23, 42, .22);
+}
+.fp-prompt-title { font-size: 11.5px; font-weight: 650; margin-bottom: 8px; }
+.fp-prompt input {
+  width: 100%;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 11px;
+  color: var(--text);
+}
+.fp-prompt-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+.fp-prompt-acts button {
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #fff;
+  font: inherit;
+  font-size: 11px;
+  color: var(--subtle);
+  cursor: pointer;
+}
+.fp-prompt-acts button.primary {
+  border-color: #2f6bff;
+  background: #2f6bff;
+  color: #fff;
+  font-weight: 650;
+}
+/* ============================================================================
+   FILE-MENU v3 (2026-11-21)：对齐 VS Code 资源管理器右键菜单的造型
+     · 项高 28、左右 12px 内边距、字号 12px
+     · 快捷键右对齐、等宽、更浅
+     · 分组之间留 6px 空白 + 细线
+     · 圆角 10、扩散阴影、hover 淡蓝
+   之前那版把选择器写成了 .pane-board .fp-menu，而文件区根本不在 .pane-board 里
+   → 样式全没命中，菜单退化成了浏览器默认按钮（你截图里那个方框菜单）。
+   ========================================================================== */
+.fp-menu {
+  position: fixed;
+  z-index: 400;
+  min-width: 232px;
+  max-width: 320px;
+  padding: 5px;
+  border: 1px solid #e3e9f2;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, .18), 0 2px 6px rgba(15, 23, 42, .08);
+}
+.fp-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #1f2937;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.fp-menu button:hover:not(:disabled) { background: #eaf1fd; }
+.fp-menu button:disabled { opacity: .42; cursor: default; }
+.fp-menu button.danger { color: #b42318; }
+.fp-menu button.danger:hover { background: #fdecea; }
+.fp-key {
+  margin-left: auto;
+  padding-left: 18px;
+  color: #9aa6b8;
+  font-size: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.fp-menu-sep {
+  height: 1px;
+  margin: 5px 8px;
+  background: #eef2f7;
+}
+
+/* 输入弹窗（新建 / 重命名）：对齐 VS Code 那种居中卡片 */
+.fp-prompt-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 410;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, .22);
+}
+.fp-prompt {
+  width: 340px;
+  padding: 16px;
+  border: 1px solid #e3e9f2;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, .24);
+}
+.fp-prompt-title {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: #111827;
+  margin-bottom: 10px;
+}
+.fp-prompt input {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid #d7e0ec;
+  border-radius: 7px;
+  outline: none;
+  font-size: 12px;
+  color: #111827;
+}
+.fp-prompt input:focus { border-color: #2f6bff; box-shadow: 0 0 0 3px rgba(47, 107, 255, .12); }
+.fp-prompt-acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+.fp-prompt-acts button {
+  height: 28px;
+  padding: 0 14px;
+  border: 1px solid #d7e0ec;
+  border-radius: 7px;
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+  color: #475569;
+  cursor: pointer;
+}
+.fp-prompt-acts button:hover { background: #f6f9fd; }
+.fp-prompt-acts button.primary {
+  border-color: #2f6bff;
+  background: #2f6bff;
+  color: #fff;
+  font-weight: 650;
+}
+.fp-prompt-acts button.primary:hover { background: #245ce6; }
+/* ============================================================================
+   FILE-MENU-PORTAL (2026-11-21)
+   菜单改成 createPortal 到 body 之后，选择器不再依赖 .pane-files 祖先，
+   这里补一组"保底"规则：不透明白底 + 最高层级，确保不会出现
+   "底层文件树的文字透过菜单显示"那种半透明叠加。
+   （旧版把菜单画在 .pane-files 里，祖先的 transform/overflow/z-index
+     让 position:fixed 退化，菜单和树叠在一起，看着就是半透明的。）
+   ========================================================================== */
+.fp-menu {
+  position: fixed !important;
+  z-index: 9999 !important;
+  background: #ffffff !important;
+  opacity: 1 !important;
+  backdrop-filter: none !important;
+  isolation: isolate;
+  color: #1f2937;
+}
+.fp-prompt-mask {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 10000 !important;
+  background: rgba(15, 23, 42, .22) !important;
+}
+.fp-prompt {
+  background: #ffffff !important;
+  opacity: 1 !important;
+}
+/* 菜单贴着被点的那一行：窄一点，让行的右侧留出来（能看到点的是哪个文件） */
+.fp-menu {
+  min-width: 208px !important;
+  max-width: 248px !important;
+}
+.fp-menu button {
+  min-height: 27px !important;
+  font-size: 11.5px !important;
+}
+/* ============================================================================
+   RUN-FEEDBACK (2026-11-21)：任务行上的"返工欠账"红点 + 展开清单
+   数据来自 task_feedback 表（构建失败 / 测试打回 / 人工重试），
+   和成员提示词里那段【返工须知】是同一份数据。
+   ========================================================================== */
+.pane-board .run-task-fb {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid #f3d6d3;
+  border-radius: 9px;
+  background: #fdecea;
+  color: #b42318;
+  font: inherit;
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pane-board .run-task-fb i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #dc2626;
+}
+.pane-board .run-task-fb.on,
+.pane-board .run-task-fb:hover { background: #fbd9d5; }
+
+.pane-board .run-feedback-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px 8px 12px;
+  border-left: 2px solid #f3d6d3;
+  margin: 0 0 4px 18px;
+}
+.pane-board .run-feedback-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #fff8f7;
+  font-size: 10px;
+  line-height: 1.45;
+}
+.pane-board .run-feedback-row b {
+  flex: none;
+  color: #b42318;
+  font-weight: 700;
+}
+.pane-board .run-feedback-row span {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: #334155;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  white-space: pre-wrap;
+}
+.pane-board .run-feedback-row em {
+  flex: none;
+  font-style: normal;
+  color: #94a3b8;
+  font-size: 9px;
+}
+.pane-board .run-feedback-row.test b { color: #a16207; }
+.pane-board .run-feedback-row.test { background: #fffbeb; }
+.pane-board .run-feedback-row.retry b { color: #2f6bff; }
+.pane-board .run-feedback-row.retry { background: #f7faff; }
+/* ============================================================================
+   TREE-ICON v2 (2026-11-21)
+   文件类型图标重做：md 改成文档线条（原来那个"蓝底白字 M↓"方块太土），
+   json 收紧成 {} + 中心点；文件名统一文字色，颜色只留给图标。
+   顺手修掉"PROGRESS.md 被硬截断成 PROGRESS.m"：给名称列和大小列定好 flex。
+   ========================================================================== */
+.tree-item { min-width: 0; }
+.tree-item > .tree-caret { flex: none; width: 10px; text-align: center; }
+.tree-item > .tree-folder,
+.tree-item > .ft-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; }
+.tree-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+.tree-item.dir .tree-name { color: var(--text); }
+.tree-size { flex: none; margin-left: 6px; }
+.tree-badge-wrap { flex: none; margin-left: 4px; }
+.tree-pending { flex: none; margin-left: 4px; }
+/* ============================================================================
+   PLAN-BANNER · LIQUID GLASS（2026-11-21 按用户要求重做）
+   配色：黑白灰（不再用蓝色）
+   材质：液体磨砂玻璃 —— backdrop-filter 磨砂 + 斜向反光高光 + 内白边 + 外阴影
+   做法参考 iOS 26 / macOS 26 的 Liquid Glass：
+     ① 半透明底 + backdrop blur（背后内容透上来，才有"玻璃"感）
+     ② 斜向 linear-gradient 反光层（玻璃的"液体"高光）
+     ③ inset 白色高光线（顶边）+ 极浅内阴影（底边），让边有厚度
+     ④ 1px 半透明白边 + 大扩散柔和阴影（浮起）
+   注意：backdrop-filter 需要背后有内容；overlay 关掉时就是普通白卡。
+   ========================================================================== */
+.plan-banner {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid rgba(255, 255, 255, .72);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .52);
+  -webkit-backdrop-filter: blur(22px) saturate(180%) brightness(1.04);
+  backdrop-filter: blur(22px) saturate(180%) brightness(1.04);
+  box-shadow:
+    0 10px 34px -12px rgba(15, 23, 42, .26),
+    0 2px 8px rgba(15, 23, 42, .06),
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    inset 0 -1px 0 rgba(15, 23, 42, .05);
+}
+/* 斜向反光：液体玻璃的那道高光 */
+.plan-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(
+    118deg,
+    rgba(255, 255, 255, .9) 0%,
+    rgba(255, 255, 255, 0) 36%,
+    rgba(255, 255, 255, .38) 58%,
+    rgba(255, 255, 255, 0) 82%
+  );
+  opacity: .5;
+  pointer-events: none;
+}
+/* 边缘厚度：内白边 + 轻微内发光 */
+.plan-banner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 18px rgba(255, 255, 255, .55);
+  pointer-events: none;
+}
+
+/* —— 黑白灰配色 —— */
+.plan-banner .plan-card-kicker {
+  background: #0f172a;
+  color: #fff;
+  padding: 3px 8px;
+  font-size: 10px;
+  letter-spacing: .04em;
+}
+.plan-banner-goal { color: #0b1220; font-weight: 700; }
+
+.plan-banner-approve {
+  height: 28px;
+  padding: 0 14px;
+  border-radius: 9px;
+  background: #0f172a;
+  color: #fff;
+  font-weight: 650;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, .22), inset 0 1px 0 rgba(255, 255, 255, .18);
+  transition: background 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+}
+.plan-banner-approve:hover {
+  background: #1e293b;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, .26), inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+.plan-banner-approve:active { transform: translateY(0); background: #0b1220; }
+
+.plan-banner-detail {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid rgba(15, 23, 42, .14);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .72);
+  color: #0b1220;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.plan-banner-detail:hover {
+  background: #fff;
+  border-color: rgba(15, 23, 42, .24);
+}
+
+/* 深色模式：同一套玻璃，只是底色反过来 */
+body[data-ds-dark-theme] .plan-banner {
+  background: rgba(20, 26, 36, .52);
+  border-color: rgba(255, 255, 255, .12);
+  box-shadow:
+    0 12px 36px -14px rgba(0, 0, 0, .85),
+    inset 0 1px 0 rgba(255, 255, 255, .14),
+    inset 0 -1px 0 rgba(0, 0, 0, .4);
+}
+body[data-ds-dark-theme] .plan-banner::before {
+  background: linear-gradient(
+    118deg,
+    rgba(255, 255, 255, .16) 0%,
+    rgba(255, 255, 255, 0) 38%,
+    rgba(255, 255, 255, .08) 60%,
+    rgba(255, 255, 255, 0) 84%
+  );
+  opacity: .8;
+}
+body[data-ds-dark-theme] .plan-banner::after { box-shadow: inset 0 0 18px rgba(255, 255, 255, .06); }
+body[data-ds-dark-theme] .plan-banner .plan-card-kicker { background: #f1f5f9; color: #0b1220; }
+body[data-ds-dark-theme] .plan-banner-goal { color: #eef2f7; }
+body[data-ds-dark-theme] .plan-banner-approve { background: #f1f5f9; color: #0b1220; }
+body[data-ds-dark-theme] .plan-banner-approve:hover { background: #fff; }
+body[data-ds-dark-theme] .plan-banner-detail {
+  background: rgba(255, 255, 255, .08);
+  border-color: rgba(255, 255, 255, .16);
+  color: #eef2f7;
+}
+body[data-ds-dark-theme] .plan-banner-detail:hover { background: rgba(255, 255, 255, .14); }
+/* ============================================================================
+   PLAN-CARD · LIQUID GLASS（2026-11-21 展开后的详情卡）
+   和横幅同一套：黑白灰 + 磨砂玻璃 + 斜向反光 + 内白边。
+   覆盖掉原来的蓝色系（边框 #dbe7ff / 底 #fbfdff→#f4f8ff / 按钮 #2f6bff）。
+   ========================================================================== */
+.plan-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, .72);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .55);
+  -webkit-backdrop-filter: blur(24px) saturate(170%) brightness(1.03);
+  backdrop-filter: blur(24px) saturate(170%) brightness(1.03);
+  box-shadow:
+    0 18px 48px -20px rgba(15, 23, 42, .28),
+    0 2px 10px rgba(15, 23, 42, .05),
+    inset 0 1px 0 rgba(255, 255, 255, .95),
+    inset 0 -1px 0 rgba(15, 23, 42, .05);
+}
+.plan-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(
+    118deg,
+    rgba(255, 255, 255, .85) 0%,
+    rgba(255, 255, 255, 0) 34%,
+    rgba(255, 255, 255, .34) 56%,
+    rgba(255, 255, 255, 0) 80%
+  );
+  opacity: .45;
+  pointer-events: none;
+}
+.plan-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 20px rgba(255, 255, 255, .5);
+  pointer-events: none;
+}
+
+.plan-card-head b { color: #0b1220; }
+.plan-card .plan-card-kicker {
+  background: #0f172a;
+  color: #fff;
+  padding: 3px 8px;
+  font-size: 10px;
+  letter-spacing: .04em;
+}
+.plan-card-line { color: #334155; }
+.plan-card-line em { color: #94a3b8; }
+.plan-card-chip {
+  background: rgba(255, 255, 255, .68);
+  border: 1px solid rgba(15, 23, 42, .12);
+  color: #334155;
+}
+/* 验收项不再用绿色 —— 黑白体系里靠"边框更实、字更黑"来区分 */
+.plan-card-chip.ok {
+  background: rgba(255, 255, 255, .82);
+  border-color: rgba(15, 23, 42, .2);
+  color: #0b1220;
+}
+.plan-card-tasks { border-top: 1px dashed rgba(15, 23, 42, .12); }
+.plan-card-task { color: #334155; }
+.plan-card-task b { color: #0b1220; }
+.plan-card-task span:nth-child(2) { color: #64748b; }
+.plan-card-foot { border-top: 1px solid rgba(15, 23, 42, .1); }
+.plan-card-foot > span { color: #94a3b8; }
+
+.plan-approve {
+  height: 30px;
+  padding: 0 15px;
+  border-radius: 9px;
+  background: #0f172a;
+  color: #fff;
+  font-weight: 650;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, .22), inset 0 1px 0 rgba(255, 255, 255, .18);
+  transition: background 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+}
+.plan-approve:hover {
+  background: #1e293b;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, .26), inset 0 1px 0 rgba(255, 255, 255, .22);
+}
+.plan-approve:active { transform: translateY(0); background: #0b1220; }
+
+.plan-card-foot .plan-edit-btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid rgba(15, 23, 42, .14);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .72);
+  color: #0b1220;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.plan-card-foot .plan-edit-btn:hover {
+  background: #fff;
+  border-color: rgba(15, 23, 42, .24);
+}
+
+/* 深色模式 */
+body[data-ds-dark-theme] .plan-card {
+  background: rgba(20, 26, 36, .55);
+  border-color: rgba(255, 255, 255, .12);
+  box-shadow:
+    0 20px 50px -22px rgba(0, 0, 0, .9),
+    inset 0 1px 0 rgba(255, 255, 255, .14),
+    inset 0 -1px 0 rgba(0, 0, 0, .4);
+}
+body[data-ds-dark-theme] .plan-card::before {
+  background: linear-gradient(
+    118deg,
+    rgba(255, 255, 255, .14) 0%,
+    rgba(255, 255, 255, 0) 36%,
+    rgba(255, 255, 255, .07) 58%,
+    rgba(255, 255, 255, 0) 82%
+  );
+  opacity: .85;
+}
+body[data-ds-dark-theme] .plan-card::after { box-shadow: inset 0 0 20px rgba(255, 255, 255, .05); }
+body[data-ds-dark-theme] .plan-card-head b { color: #eef2f7; }
+body[data-ds-dark-theme] .plan-card .plan-card-kicker { background: #f1f5f9; color: #0b1220; }
+body[data-ds-dark-theme] .plan-card-line,
+body[data-ds-dark-theme] .plan-card-task { color: #b7c3d6; }
+body[data-ds-dark-theme] .plan-card-task b { color: #eef2f7; }
+body[data-ds-dark-theme] .plan-card-chip {
+  background: rgba(255, 255, 255, .07);
+  border-color: rgba(255, 255, 255, .14);
+  color: #cbd5e1;
+}
+body[data-ds-dark-theme] .plan-card-chip.ok {
+  background: rgba(255, 255, 255, .12);
+  border-color: rgba(255, 255, 255, .22);
+  color: #eef2f7;
+}
+body[data-ds-dark-theme] .plan-card-tasks,
+body[data-ds-dark-theme] .plan-card-foot { border-top-color: rgba(255, 255, 255, .12); }
+body[data-ds-dark-theme] .plan-approve { background: #f1f5f9; color: #0b1220; }
+body[data-ds-dark-theme] .plan-approve:hover { background: #fff; }
+body[data-ds-dark-theme] .plan-card-foot .plan-edit-btn {
+  background: rgba(255, 255, 255, .08);
+  border-color: rgba(255, 255, 255, .16);
+  color: #eef2f7;
+}
+body[data-ds-dark-theme] .plan-card-foot .plan-edit-btn:hover { background: rgba(255, 255, 255, .14); }
+/* ============================================================================
+   LIQUID GLASS v2（2026-11-21 用户反馈：再液体一点，但太透了）
+     · 提高不透明度：.52 → .76（背后内容只留一层虚影，不再"透明塑料"）
+     · 加跟随鼠标的高光：--gx/--gy 由 onPointerMove 写入，::before 用 radial 跟光
+     · 叠加静态斜光，两层光一起才有"液体流动"的错觉
+     · 边缘四向内高光（上亮下暗左右弱），玻璃厚度更明显
+     · backdrop 再糊一档（blur 28）+ 饱和度拉高，磨砂更"糯"
+   ========================================================================== */
+.plan-banner {
+  --gx: 28%;
+  --gy: 0%;
+  background: rgba(255, 255, 255, .76);
+  -webkit-backdrop-filter: blur(28px) saturate(200%) brightness(1.05) contrast(1.02);
+  backdrop-filter: blur(28px) saturate(200%) brightness(1.05) contrast(1.02);
+  box-shadow:
+    0 12px 38px -14px rgba(15, 23, 42, .3),
+    0 2px 8px rgba(15, 23, 42, .06),
+    inset 0 1px 1px rgba(255, 255, 255, 1),
+    inset 0 -1px 1px rgba(255, 255, 255, .55),
+    inset 1px 0 1px rgba(255, 255, 255, .45),
+    inset -1px 0 1px rgba(255, 255, 255, .45);
+}
+.plan-banner::before {
+  background:
+    radial-gradient(150% 220% at var(--gx) var(--gy),
+      rgba(255, 255, 255, .95) 0%,
+      rgba(255, 255, 255, .35) 26%,
+      rgba(255, 255, 255, 0) 52%),
+    linear-gradient(118deg,
+      rgba(255, 255, 255, .7) 0%,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, .3) 58%,
+      rgba(255, 255, 255, 0) 82%);
+  opacity: .78;
+}
+
+.plan-card {
+  --gx: 30%;
+  --gy: 0%;
+  background: rgba(255, 255, 255, .78);
+  -webkit-backdrop-filter: blur(28px) saturate(190%) brightness(1.04) contrast(1.02);
+  backdrop-filter: blur(28px) saturate(190%) brightness(1.04) contrast(1.02);
+  box-shadow:
+    0 20px 52px -22px rgba(15, 23, 42, .32),
+    0 2px 10px rgba(15, 23, 42, .05),
+    inset 0 1px 1px rgba(255, 255, 255, 1),
+    inset 0 -1px 1px rgba(255, 255, 255, .5),
+    inset 1px 0 1px rgba(255, 255, 255, .4),
+    inset -1px 0 1px rgba(255, 255, 255, .4);
+}
+.plan-card::before {
+  background:
+    radial-gradient(120% 160% at var(--gx) var(--gy),
+      rgba(255, 255, 255, .9) 0%,
+      rgba(255, 255, 255, .3) 24%,
+      rgba(255, 255, 255, 0) 50%),
+    linear-gradient(118deg,
+      rgba(255, 255, 255, .6) 0%,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, .26) 56%,
+      rgba(255, 255, 255, 0) 80%);
+  opacity: .6;
+}
+
+/* 深色模式：同样提高不透明度，反光弱化 */
+body[data-ds-dark-theme] .plan-banner {
+  background: rgba(18, 24, 33, .78);
+  box-shadow:
+    0 14px 40px -16px rgba(0, 0, 0, .9),
+    inset 0 1px 1px rgba(255, 255, 255, .2),
+    inset 0 -1px 1px rgba(255, 255, 255, .06),
+    inset 1px 0 1px rgba(255, 255, 255, .08),
+    inset -1px 0 1px rgba(255, 255, 255, .08);
+}
+body[data-ds-dark-theme] .plan-banner::before {
+  background:
+    radial-gradient(150% 220% at var(--gx) var(--gy),
+      rgba(255, 255, 255, .22) 0%,
+      rgba(255, 255, 255, .06) 26%,
+      rgba(255, 255, 255, 0) 52%),
+    linear-gradient(118deg,
+      rgba(255, 255, 255, .12) 0%,
+      rgba(255, 255, 255, 0) 36%,
+      rgba(255, 255, 255, .06) 58%,
+      rgba(255, 255, 255, 0) 82%);
+  opacity: .9;
+}
+body[data-ds-dark-theme] .plan-card {
+  background: rgba(18, 24, 33, .8);
+  box-shadow:
+    0 22px 56px -24px rgba(0, 0, 0, .95),
+    inset 0 1px 1px rgba(255, 255, 255, .18),
+    inset 0 -1px 1px rgba(255, 255, 255, .05),
+    inset 1px 0 1px rgba(255, 255, 255, .07),
+    inset -1px 0 1px rgba(255, 255, 255, .07);
+}
+body[data-ds-dark-theme] .plan-card::before {
+  background:
+    radial-gradient(120% 160% at var(--gx) var(--gy),
+      rgba(255, 255, 255, .18) 0%,
+      rgba(255, 255, 255, .05) 24%,
+      rgba(255, 255, 255, 0) 50%),
+    linear-gradient(118deg,
+      rgba(255, 255, 255, .1) 0%,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, .05) 56%,
+      rgba(255, 255, 255, 0) 80%);
+  opacity: .85;
+}
+/* ============================================================================
+   LIQUID GLASS v3（2026-11-21 用户：「背后的文字要是模糊的、有发散」）
+   v2 的问题：不透明度 .76 太实，背后的内容被白底盖住 → 没有"隔着玻璃"的感觉。
+   v3 的做法：
+     · 不透明度降到 .46（内容能透上来）
+     · 但 blur 拉到 42px —— 透上来的是**糊掉的光斑**，认不出字，只有发散的色块
+     · 外加一圈白色辉光（0 0 44px），边缘往外发散
+     · 保留跟随鼠标的高光，液体的流动感
+   "看得见有东西，但看不清是什么" —— 这才是磨砂玻璃。
+   ========================================================================== */
+.plan-banner {
+  background: rgba(255, 255, 255, .46);
+  -webkit-backdrop-filter: blur(42px) saturate(190%) brightness(1.08);
+  backdrop-filter: blur(42px) saturate(190%) brightness(1.08);
+  box-shadow:
+    0 0 44px rgba(255, 255, 255, .55),
+    0 12px 38px -14px rgba(15, 23, 42, .28),
+    inset 0 1px 1px rgba(255, 255, 255, 1),
+    inset 0 -1px 1px rgba(255, 255, 255, .5),
+    inset 1px 0 1px rgba(255, 255, 255, .4),
+    inset -1px 0 1px rgba(255, 255, 255, .4);
+}
+.plan-card {
+  background: rgba(255, 255, 255, .5);
+  -webkit-backdrop-filter: blur(44px) saturate(180%) brightness(1.06);
+  backdrop-filter: blur(44px) saturate(180%) brightness(1.06);
+  box-shadow:
+    0 0 52px rgba(255, 255, 255, .5),
+    0 20px 52px -22px rgba(15, 23, 42, .3),
+    inset 0 1px 1px rgba(255, 255, 255, 1),
+    inset 0 -1px 1px rgba(255, 255, 255, .45),
+    inset 1px 0 1px rgba(255, 255, 255, .35),
+    inset -1px 0 1px rgba(255, 255, 255, .35);
+}
+
+/* 深色模式：底更暗、透过来的内容压成深色光晕 */
+body[data-ds-dark-theme] .plan-banner {
+  background: rgba(16, 21, 29, .5);
+  -webkit-backdrop-filter: blur(42px) saturate(160%) brightness(.92);
+  backdrop-filter: blur(42px) saturate(160%) brightness(.92);
+  box-shadow:
+    0 0 40px rgba(120, 150, 190, .16),
+    0 14px 40px -16px rgba(0, 0, 0, .85),
+    inset 0 1px 1px rgba(255, 255, 255, .2),
+    inset 0 -1px 1px rgba(255, 255, 255, .06);
+}
+body[data-ds-dark-theme] .plan-card {
+  background: rgba(16, 21, 29, .54);
+  -webkit-backdrop-filter: blur(44px) saturate(150%) brightness(.94);
+  backdrop-filter: blur(44px) saturate(150%) brightness(.94);
+  box-shadow:
+    0 0 48px rgba(120, 150, 190, .14),
+    0 22px 56px -24px rgba(0, 0, 0, .9),
+    inset 0 1px 1px rgba(255, 255, 255, .18),
+    inset 0 -1px 1px rgba(255, 255, 255, .05);
+}
+/* ============================================================================
+   LIQUID GLASS v4（2026-11-21 修 backdrop-filter 失效）
+   症状：v3 之后背后的文字**一点没糊**，玻璃像块半透明脏塑料。
+   根因：我给 .plan-banner/.plan-card 加了 isolation: isolate（为了让 ::before
+        的 z-index:-1 待在内容下面），而 isolation 会建立独立层叠上下文 ——
+        backdrop-filter 采样不到元素背后的内容，等于关闭了磨砂。
+   修法：
+     · 去掉 isolation 和 ::before/::after 两层伪元素
+     · 高光改成元素自身的 background-image 多层渐变（跟随变量 --gx/--gy）
+     · backdrop-filter 正常生效 → 背后文字被 blur(42px) 糊成发散光斑
+   现在：底 .46 透明度（透得出来）+ 42px 模糊（糊得认不出字）+ 外辉光（发散）。
+   ========================================================================== */
+.plan-banner,
+.plan-card {
+  isolation: auto;
+  background-color: rgba(255, 255, 255, .46);
+  background-image:
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .9) 0%,
+      rgba(255, 255, 255, .3) 26%,
+      rgba(255, 255, 255, 0) 52%),
+    linear-gradient(118deg,
+      rgba(255, 255, 255, .55) 0%,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, .22) 58%,
+      rgba(255, 255, 255, 0) 82%);
+  -webkit-backdrop-filter: blur(42px) saturate(190%) brightness(1.06);
+  backdrop-filter: blur(42px) saturate(190%) brightness(1.06);
+  box-shadow:
+    0 0 46px rgba(255, 255, 255, .5),
+    0 12px 38px -14px rgba(15, 23, 42, .26),
+    inset 0 1px 1px rgba(255, 255, 255, 1),
+    inset 0 -1px 1px rgba(255, 255, 255, .5),
+    inset 1px 0 1px rgba(255, 255, 255, .4),
+    inset -1px 0 1px rgba(255, 255, 255, .4);
+}
+.plan-card {
+  background-color: rgba(255, 255, 255, .5);
+  -webkit-backdrop-filter: blur(44px) saturate(180%) brightness(1.05);
+  backdrop-filter: blur(44px) saturate(180%) brightness(1.05);
+  box-shadow:
+    0 0 54px rgba(255, 255, 255, .46),
+    0 20px 52px -22px rgba(15, 23, 42, .28),
+    inset 0 1px 1px rgba(255, 255, 255, 1),
+    inset 0 -1px 1px rgba(255, 255, 255, .45),
+    inset 1px 0 1px rgba(255, 255, 255, .35),
+    inset -1px 0 1px rgba(255, 255, 255, .35);
+}
+/* 伪元素高光层全部退场（它们的 z-index 技巧正是逼我用 isolation 的元凶） */
+.plan-banner::before,
+.plan-banner::after,
+.plan-card::before,
+.plan-card::after { content: none; }
+
+/* 深色模式 */
+body[data-ds-dark-theme] .plan-banner,
+body[data-ds-dark-theme] .plan-card {
+  background-color: rgba(16, 21, 29, .5);
+  background-image:
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .18) 0%,
+      rgba(255, 255, 255, .05) 26%,
+      rgba(255, 255, 255, 0) 52%),
+    linear-gradient(118deg,
+      rgba(255, 255, 255, .1) 0%,
+      rgba(255, 255, 255, 0) 36%,
+      rgba(255, 255, 255, .05) 58%,
+      rgba(255, 255, 255, 0) 82%);
+  -webkit-backdrop-filter: blur(42px) saturate(160%) brightness(.94);
+  backdrop-filter: blur(42px) saturate(160%) brightness(.94);
+  box-shadow:
+    0 0 40px rgba(120, 150, 190, .14),
+    0 14px 40px -16px rgba(0, 0, 0, .85),
+    inset 0 1px 1px rgba(255, 255, 255, .18),
+    inset 0 -1px 1px rgba(255, 255, 255, .05),
+    inset 1px 0 1px rgba(255, 255, 255, .06),
+    inset -1px 0 1px rgba(255, 255, 255, .06);
+}
+/* ============================================================================
+   LIQUID GLASS v5（2026-11-21 修"背景没被糊出来"）
+   复现结论：这个 Electron 里 backdrop-filter 是好的（最小样例 blur(20px) 能把
+   背后文字整行糊没）。v4 看不到糊，是因为**白色盖太厚**：
+     background-color .46 + radial 白 .9 + linear 白 .55，叠起来接近不透明，
+     背后内容虽然被 blur 了，但被白底挡在外面 —— 等于白糊。
+   修法：底降到 .3、两层高光都调淡（radial .5 / linear .26），
+        背后文字就会以"深色糊影"的形式透上来 —— 认不出字，但看得出有东西。
+   ========================================================================== */
+.plan-banner,
+.plan-card {
+  background-color: rgba(255, 255, 255, .3);
+  background-image:
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .5) 0%,
+      rgba(255, 255, 255, .16) 28%,
+      rgba(255, 255, 255, 0) 54%),
+    linear-gradient(118deg,
+      rgba(255, 255, 255, .26) 0%,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, .14) 58%,
+      rgba(255, 255, 255, 0) 82%);
+}
+.plan-card { background-color: rgba(255, 255, 255, .34); }
+
+body[data-ds-dark-theme] .plan-banner,
+body[data-ds-dark-theme] .plan-card {
+  background-color: rgba(16, 21, 29, .42);
+  background-image:
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .12) 0%,
+      rgba(255, 255, 255, .04) 28%,
+      rgba(255, 255, 255, 0) 54%),
+    linear-gradient(118deg,
+      rgba(255, 255, 255, .07) 0%,
+      rgba(255, 255, 255, 0) 36%,
+      rgba(255, 255, 255, .04) 58%,
+      rgba(255, 255, 255, 0) 82%);
+}
+/* ============================================================================
+   LIQUID GLASS v6（2026-11-21 用户：太透了）
+   参考社区实现（rdev/liquid-glass-react、kevinbism/liquid-glass-effect、
+   nikdelvin/liquid-glass）的共同点：
+     · 不靠"越透明越像玻璃"，而是**中等不透明度 + 高亮度提亮**
+       —— 背后的深色文字被 brightness 冲淡成浅灰，就不会跟卡片文字打架
+     · blur 保持在 30~40 档：糊得认不出字，但保留"后面有东西"的朦胧
+     · 饱和度略降（saturate 140~160），不然透上来的颜色太艳
+   这里：卡片 .66 / 横幅 .62 透明度，blur 36，brightness 1.22（浅色）。
+   深色模式反过来：底色更实 .68，brightness .78 把背后的亮内容压暗。
+   ========================================================================== */
+.plan-banner {
+  background-color: rgba(255, 255, 255, .62);
+  -webkit-backdrop-filter: blur(36px) saturate(150%) brightness(1.22);
+  backdrop-filter: blur(36px) saturate(150%) brightness(1.22);
+}
+.plan-card {
+  background-color: rgba(255, 255, 255, .66);
+  -webkit-backdrop-filter: blur(36px) saturate(145%) brightness(1.2);
+  backdrop-filter: blur(36px) saturate(145%) brightness(1.2);
+}
+/* 高光层再压淡一档，避免叠加后又变回"白糊" */
+.plan-banner,
+.plan-card {
+  background-image:
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .34) 0%,
+      rgba(255, 255, 255, .1) 28%,
+      rgba(255, 255, 255, 0) 54%),
+    linear-gradient(118deg,
+      rgba(255, 255, 255, .16) 0%,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, .09) 58%,
+      rgba(255, 255, 255, 0) 82%);
+}
+
+body[data-ds-dark-theme] .plan-banner {
+  background-color: rgba(17, 23, 32, .66);
+  -webkit-backdrop-filter: blur(36px) saturate(140%) brightness(.8);
+  backdrop-filter: blur(36px) saturate(140%) brightness(.8);
+}
+body[data-ds-dark-theme] .plan-card {
+  background-color: rgba(17, 23, 32, .7);
+  -webkit-backdrop-filter: blur(36px) saturate(135%) brightness(.78);
+  backdrop-filter: blur(36px) saturate(135%) brightness(.78);
+}
+body[data-ds-dark-theme] .plan-banner,
+body[data-ds-dark-theme] .plan-card {
+  background-image:
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .09) 0%,
+      rgba(255, 255, 255, .03) 28%,
+      rgba(255, 255, 255, 0) 54%),
+    linear-gradient(118deg,
+      rgba(255, 255, 255, .05) 0%,
+      rgba(255, 255, 255, 0) 36%,
+      rgba(255, 255, 255, .03) 58%,
+      rgba(255, 255, 255, 0) 82%);
+}
+/* ============================================================================
+   LIQUID GLASS v7（2026-11-21 用户：还是有点透，背景要模糊）
+   诊断：v6 的 .66 + brightness(1.2) 把背后文字"提亮冲淡"了 —— 看着是**淡**，
+   不是**糊**。用户要的是"毛玻璃"：背后必须糊成一团团色块，不该看得出笔画。
+   这版：
+     · 不透明度 .66 → .80（更实，不"透"）
+     · blur 36 → 56px（把笔画彻底糊掉，只剩色块起伏）
+     · brightness 1.2 → 1.12（不要提太亮，否则糊痕更淡、又像透）
+     · 高光层再降
+   一句话：宁可"白雾一片"，也不要"淡淡的字迹"。
+   ========================================================================== */
+.plan-banner {
+  background-color: rgba(255, 255, 255, .78);
+  -webkit-backdrop-filter: blur(52px) saturate(140%) brightness(1.12);
+  backdrop-filter: blur(52px) saturate(140%) brightness(1.12);
+}
+.plan-card {
+  background-color: rgba(255, 255, 255, .8);
+  -webkit-backdrop-filter: blur(56px) saturate(135%) brightness(1.1);
+  backdrop-filter: blur(56px) saturate(135%) brightness(1.1);
+}
+.plan-banner,
+.plan-card {
+  background-image:
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .22) 0%,
+      rgba(255, 255, 255, .06) 28%,
+      rgba(255, 255, 255, 0) 54%),
+    linear-gradient(118deg,
+      rgba(255, 255, 255, .1) 0%,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, .06) 58%,
+      rgba(255, 255, 255, 0) 82%);
+}
+
+body[data-ds-dark-theme] .plan-banner {
+  background-color: rgba(17, 23, 32, .8);
+  -webkit-backdrop-filter: blur(52px) saturate(130%) brightness(.72);
+  backdrop-filter: blur(52px) saturate(130%) brightness(.72);
+}
+body[data-ds-dark-theme] .plan-card {
+  background-color: rgba(17, 23, 32, .82);
+  -webkit-backdrop-filter: blur(56px) saturate(125%) brightness(.7);
+  backdrop-filter: blur(56px) saturate(125%) brightness(.7);
+}
+/* ============================================================================
+   LIQUID GLASS v8（2026-11-21：要"看得见糊"，又要"不透"）
+   矛盾点：不透明度越高 → 越不透，但也越看不出"糊"。
+   解法：不在透明度上纠结，改用**噪点颗粒**造"毛玻璃的雾"：
+     · 底 .72（比 v7 的 .8 略透一点，背后糊团能看出来）
+     · blur 52px（字彻底糊掉，只剩起伏）
+     · 叠一层 SVG feTurbulence 噪点（opacity .06）—— 真实磨砂玻璃的颗粒感，
+       肉眼看到的是"雾面"，而不是"透明塑料"
+     · brightness 不再提亮（提亮会把糊痕冲淡，正是 v6/v7 越调越像"透"的原因）
+   ========================================================================== */
+.plan-banner {
+  background-color: rgba(255, 255, 255, .7);
+  -webkit-backdrop-filter: blur(48px) saturate(135%) brightness(1.04);
+  backdrop-filter: blur(48px) saturate(135%) brightness(1.04);
+}
+.plan-card {
+  background-color: rgba(255, 255, 255, .72);
+  -webkit-backdrop-filter: blur(52px) saturate(130%) brightness(1.03);
+  backdrop-filter: blur(52px) saturate(130%) brightness(1.03);
+}
+.plan-banner,
+.plan-card {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.055'/%3E%3C/svg%3E"),
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .2) 0%,
+      rgba(255, 255, 255, .05) 28%,
+      rgba(255, 255, 255, 0) 54%),
+    linear-gradient(118deg,
+      rgba(255, 255, 255, .1) 0%,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, .05) 58%,
+      rgba(255, 255, 255, 0) 82%);
+  background-repeat: repeat, no-repeat, no-repeat;
+}
+
+body[data-ds-dark-theme] .plan-banner {
+  background-color: rgba(17, 23, 32, .72);
+  -webkit-backdrop-filter: blur(48px) saturate(125%) brightness(.82);
+  backdrop-filter: blur(48px) saturate(125%) brightness(.82);
+}
+body[data-ds-dark-theme] .plan-card {
+  background-color: rgba(17, 23, 32, .74);
+  -webkit-backdrop-filter: blur(52px) saturate(120%) brightness(.8);
+  backdrop-filter: blur(52px) saturate(120%) brightness(.8);
+}
+body[data-ds-dark-theme] .plan-banner,
+body[data-ds-dark-theme] .plan-card {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.07'/%3E%3C/svg%3E"),
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .07) 0%,
+      rgba(255, 255, 255, .02) 28%,
+      rgba(255, 255, 255, 0) 54%),
+    linear-gradient(118deg,
+      rgba(255, 255, 255, .04) 0%,
+      rgba(255, 255, 255, 0) 36%,
+      rgba(255, 255, 255, .03) 58%,
+      rgba(255, 255, 255, 0) 82%);
+}
+/* v8.1：再把底加实一点（.72 → .78）并把颗粒提亮到能看见，避免又滑回"淡字迹" */
+.plan-banner { background-color: rgba(255, 255, 255, .76); }
+.plan-card { background-color: rgba(255, 255, 255, .78); }
+.plan-banner,
+.plan-card {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.075'/%3E%3C/svg%3E"),
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .18) 0%,
+      rgba(255, 255, 255, .04) 28%,
+      rgba(255, 255, 255, 0) 54%),
+    linear-gradient(118deg,
+      rgba(255, 255, 255, .09) 0%,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, .05) 58%,
+      rgba(255, 255, 255, 0) 82%);
+  background-repeat: repeat, no-repeat, no-repeat;
+}
+body[data-ds-dark-theme] .plan-banner { background-color: rgba(17, 23, 32, .78); }
+body[data-ds-dark-theme] .plan-card { background-color: rgba(17, 23, 32, .8); }
+/* ============================================================================
+   LIQUID GLASS v9 · 定稿（2026-11-21 用户选 B：要看到背后糊影）
+     · 底 .55 / 横幅 .52 —— 背后内容能透上来
+     · blur 60px —— 透上来的只有色块，笔画全糊掉
+     · 噪点颗粒 .07 —— 雾面质感（不是透明塑料）
+     · brightness 1.06 —— 轻微提亮，糊影变成"淡灰团"，不抢卡片文字
+   效果：隔着玻璃看得出后面有东西在动，但认不出任何字。
+   ========================================================================== */
+.plan-banner {
+  background-color: rgba(255, 255, 255, .52);
+  -webkit-backdrop-filter: blur(56px) saturate(140%) brightness(1.07);
+  backdrop-filter: blur(56px) saturate(140%) brightness(1.07);
+}
+.plan-card {
+  background-color: rgba(255, 255, 255, .55);
+  -webkit-backdrop-filter: blur(60px) saturate(135%) brightness(1.06);
+  backdrop-filter: blur(60px) saturate(135%) brightness(1.06);
+}
+.plan-banner,
+.plan-card {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.07'/%3E%3C/svg%3E"),
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .24) 0%,
+      rgba(255, 255, 255, .06) 28%,
+      rgba(255, 255, 255, 0) 54%),
+    linear-gradient(118deg,
+      rgba(255, 255, 255, .11) 0%,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, .06) 58%,
+      rgba(255, 255, 255, 0) 82%);
+  background-repeat: repeat, no-repeat, no-repeat;
+}
+
+body[data-ds-dark-theme] .plan-banner {
+  background-color: rgba(17, 23, 32, .56);
+  -webkit-backdrop-filter: blur(56px) saturate(125%) brightness(.86);
+  backdrop-filter: blur(56px) saturate(125%) brightness(.86);
+}
+body[data-ds-dark-theme] .plan-card {
+  background-color: rgba(17, 23, 32, .58);
+  -webkit-backdrop-filter: blur(60px) saturate(120%) brightness(.84);
+  backdrop-filter: blur(60px) saturate(120%) brightness(.84);
+}
+body[data-ds-dark-theme] .plan-banner,
+body[data-ds-dark-theme] .plan-card {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.09'/%3E%3C/svg%3E"),
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .08) 0%,
+      rgba(255, 255, 255, .02) 28%,
+      rgba(255, 255, 255, 0) 54%),
+    linear-gradient(118deg,
+      rgba(255, 255, 255, .05) 0%,
+      rgba(255, 255, 255, 0) 36%,
+      rgba(255, 255, 255, .03) 58%,
+      rgba(255, 255, 255, 0) 82%);
+}
+/* ============================================================================
+   LIQUID GLASS v10 · 加雾（2026-11-21 用户第三次反馈"背后还是很清楚"）
+   诊断结果（祖先链实测）：
+     .plan-card 的祖先 .layout 带 ackdrop-filter: blur(16px) saturate(1.35)。
+     Chromium 里带 backdrop-filter 的祖先会成为 Backdrop Root，
+     后代的 backdrop-filter 拿不到页面内容 → **磨砂在真实布局里根本没跑**
+     （我注入到 body 的测试能糊，一放进聊天流就失效，就是这个原因）。
+   所以不再依赖 backdrop-filter，改用"牛奶玻璃"配方，纯视觉造雾：
+     · 底 .84（背后文字基本被遮住）
+     · 再叠一层 96%→88% 的竖向白渐变（顶浓底淡，像雾气的浓淡）
+     · 噪点颗粒提到 .12（磨砂的颗粒感，肉眼能看出"毛面"）
+     · backdrop-filter 保留（在没有祖先干扰的场景仍会生效，且无副作用）
+   ========================================================================== */
+.plan-banner,
+.plan-card {
+  background-color: rgba(255, 255, 255, .84);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.12'/%3E%3C/svg%3E"),
+    linear-gradient(180deg,
+      rgba(255, 255, 255, .96) 0%,
+      rgba(255, 255, 255, .9) 45%,
+      rgba(255, 255, 255, .86) 100%),
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .3) 0%,
+      rgba(255, 255, 255, .07) 28%,
+      rgba(255, 255, 255, 0) 54%);
+  background-repeat: repeat, no-repeat, no-repeat;
+  background-blend-mode: normal;
+}
+.plan-card { background-color: rgba(255, 255, 255, .86); }
+
+body[data-ds-dark-theme] .plan-banner,
+body[data-ds-dark-theme] .plan-card {
+  background-color: rgba(19, 25, 34, .84);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.14'/%3E%3C/svg%3E"),
+    linear-gradient(180deg,
+      rgba(19, 25, 34, .92) 0%,
+      rgba(19, 25, 34, .86) 45%,
+      rgba(19, 25, 34, .82) 100%),
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .1) 0%,
+      rgba(255, 255, 255, .03) 28%,
+      rgba(255, 255, 255, 0) 54%);
+  background-repeat: repeat, no-repeat, no-repeat;
+}
+/* ============================================================================
+   BACKDROP-ROOT FIX（2026-11-21）
+   问题：.layout 上的 backdrop-filter 让整个 app 成为 Backdrop Root，
+        所有后代的 backdrop-filter（计划卡、横幅、各种玻璃面板）全部静默失效。
+   验证方式：去掉 .layout 的 backdrop-filter 后，子元素的磨砂立刻恢复。
+   代价：.layout 不再整窗磨砂，改回纯色卡片底（窗口背景本来就基本是纯色，
+        视觉差别很小）；换来的是**内部所有玻璃元素都能真正糊背景**。
+   ========================================================================== */
+.layout,
+.app {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* 恢复"能看见糊影"的玻璃参数（现在 backdrop-filter 真的会生效了） */
+.plan-banner {
+  background-color: rgba(255, 255, 255, .44);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E"),
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .5) 0%,
+      rgba(255, 255, 255, .12) 28%,
+      rgba(255, 255, 255, 0) 54%);
+  background-repeat: repeat, no-repeat;
+  -webkit-backdrop-filter: blur(44px) saturate(160%) brightness(1.1);
+  backdrop-filter: blur(44px) saturate(160%) brightness(1.1);
+}
+.plan-card {
+  background-color: rgba(255, 255, 255, .46);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E"),
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .56) 0%,
+      rgba(255, 255, 255, .14) 28%,
+      rgba(255, 255, 255, 0) 54%);
+  background-repeat: repeat, no-repeat;
+  -webkit-backdrop-filter: blur(48px) saturate(155%) brightness(1.08);
+  backdrop-filter: blur(48px) saturate(155%) brightness(1.08);
+}
+body[data-ds-dark-theme] .plan-banner {
+  background-color: rgba(17, 23, 32, .5);
+  -webkit-backdrop-filter: blur(44px) saturate(140%) brightness(.9);
+  backdrop-filter: blur(44px) saturate(140%) brightness(.9);
+}
+body[data-ds-dark-theme] .plan-card {
+  background-color: rgba(17, 23, 32, .52);
+  -webkit-backdrop-filter: blur(48px) saturate(135%) brightness(.88);
+  backdrop-filter: blur(48px) saturate(135%) brightness(.88);
+}
+/* v12：要让"糊影"看得见 —— blur 从 48 降到 22，底从 .46 降到 .36。
+   模糊半径太大 + 白底太厚，黑字会被糊成一片均匀的淡灰，等于看不见；
+   22px 左右，笔画边界还留着，才是"看得见糊影但认不出字"。 */
+.plan-banner {
+  background-color: rgba(255, 255, 255, .36);
+  -webkit-backdrop-filter: blur(20px) saturate(165%) brightness(1.12);
+  backdrop-filter: blur(20px) saturate(165%) brightness(1.12);
+}
+.plan-card {
+  background-color: rgba(255, 255, 255, .38);
+  -webkit-backdrop-filter: blur(22px) saturate(160%) brightness(1.1);
+  backdrop-filter: blur(22px) saturate(160%) brightness(1.1);
+}
+body[data-ds-dark-theme] .plan-banner {
+  background-color: rgba(17, 23, 32, .42);
+  -webkit-backdrop-filter: blur(20px) saturate(140%) brightness(.9);
+  backdrop-filter: blur(20px) saturate(140%) brightness(.9);
+}
+body[data-ds-dark-theme] .plan-card {
+  background-color: rgba(17, 23, 32, .44);
+  -webkit-backdrop-filter: blur(22px) saturate(135%) brightness(.88);
+  backdrop-filter: blur(22px) saturate(135%) brightness(.88);
+}
+/* v13：v10 留下的那层"竖向白渐变(.96→.86)"还在生效，把 v12 的 .38 底又盖白了。
+   这里显式重设 background-image：只留噪点（.04）+ 跟随高光，去掉白雾渐变。 */
+.plan-banner,
+.plan-card {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E"),
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .34) 0%,
+      rgba(255, 255, 255, .08) 28%,
+      rgba(255, 255, 255, 0) 54%);
+  background-repeat: repeat, no-repeat;
+}
+body[data-ds-dark-theme] .plan-banner,
+body[data-ds-dark-theme] .plan-card {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E"),
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .1) 0%,
+      rgba(255, 255, 255, .03) 28%,
+      rgba(255, 255, 255, 0) 54%);
+  background-repeat: repeat, no-repeat;
+}
+/* 计划卡 portal 到 body 后的定位：fixed，坐标由占位元素测量 */
+.plan-card-anchor { position: relative; width: 100%; }
+.plan-card.plan-card-float {
+  z-index: 900;
+  margin: 0;
+}
+/* ============================================================================
+   回滚（2026-11-21 用户："不对，先改回来"）
+   1) 撤销我对 .layout 的全局改动：恢复它原本的整窗磨砂
+   2) 计划卡回到"牛奶玻璃"那版（不透明 + 颗粒 + 白雾渐变），
+      不再出现背后文字穿透/叠字
+   注：portal 结构已从 main.jsx 撤掉，卡片回到 .chat-overlay 原位。
+   ========================================================================== */
+.layout {
+  backdrop-filter: var(--glass-blur) !important;
+  -webkit-backdrop-filter: var(--glass-blur) !important;
+}
+
+.plan-banner,
+.plan-card {
+  background-color: rgba(255, 255, 255, .86);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.09'/%3E%3C/svg%3E"),
+    linear-gradient(180deg,
+      rgba(255, 255, 255, .97) 0%,
+      rgba(255, 255, 255, .92) 45%,
+      rgba(255, 255, 255, .88) 100%),
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .3) 0%,
+      rgba(255, 255, 255, .07) 28%,
+      rgba(255, 255, 255, 0) 54%);
+  background-repeat: repeat, no-repeat, no-repeat;
+  -webkit-backdrop-filter: blur(40px) saturate(150%) brightness(1.05);
+  backdrop-filter: blur(40px) saturate(150%) brightness(1.05);
+}
+body[data-ds-dark-theme] .plan-banner,
+body[data-ds-dark-theme] .plan-card {
+  background-color: rgba(19, 25, 34, .86);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.11'/%3E%3C/svg%3E"),
+    linear-gradient(180deg,
+      rgba(19, 25, 34, .93) 0%,
+      rgba(19, 25, 34, .88) 45%,
+      rgba(19, 25, 34, .84) 100%),
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .1) 0%,
+      rgba(255, 255, 255, .03) 28%,
+      rgba(255, 255, 255, 0) 54%);
+  background-repeat: repeat, no-repeat, no-repeat;
+}
+/* ============================================================================
+   LIQUID GLASS · 不改结构版（2026-11-21 用户：继续做磨砂）
+   上一轮结论：卡片自己加 backdrop-filter 永远糊不到聊天内容 ——
+     它的层叠上下文是 .chat-overlay，而 overlay 内部没有背景内容可采样。
+   这一版换位置：**把磨砂加在 .chat-overlay 上**（overlay 背后就是聊天正文），
+     卡片自己只负责"半透明白 + 颗粒 + 高光"，叠加起来就是磨砂玻璃。
+     前置条件：必须摘掉 .layout 的 backdrop-filter，否则它作为 Backdrop Root
+     会把 overlay 的磨砂也一起废掉（这就是上一版怎么调都不糊的原因）。
+   ========================================================================== */
+.layout {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.chat-overlay {
+  border-radius: 16px;
+  -webkit-backdrop-filter: blur(22px) saturate(165%) brightness(1.1);
+  backdrop-filter: blur(22px) saturate(165%) brightness(1.1);
+}
+
+.plan-banner,
+.plan-card {
+  background-color: rgba(255, 255, 255, .4);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.05'/%3E%3C/svg%3E"),
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .4) 0%,
+      rgba(255, 255, 255, .1) 28%,
+      rgba(255, 255, 255, 0) 54%),
+    linear-gradient(118deg,
+      rgba(255, 255, 255, .14) 0%,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, .08) 58%,
+      rgba(255, 255, 255, 0) 82%);
+  background-repeat: repeat, no-repeat, no-repeat;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 1px solid rgba(255, 255, 255, .5);
+  box-shadow:
+    0 12px 36px -14px rgba(15, 23, 42, .24),
+    inset 0 1px 1px rgba(255, 255, 255, .95),
+    inset 0 -1px 1px rgba(255, 255, 255, .35);
+}
+.chat-overlay:has(.plan-card),
+.chat-overlay:has(.plan-banner) {
+  padding: 0;
+  background: transparent;
+}
+
+body[data-ds-dark-theme] .chat-overlay {
+  -webkit-backdrop-filter: blur(22px) saturate(140%) brightness(.86);
+  backdrop-filter: blur(22px) saturate(140%) brightness(.86);
+}
+body[data-ds-dark-theme] .plan-banner,
+body[data-ds-dark-theme] .plan-card {
+  background-color: rgba(17, 23, 32, .46);
+  border-color: rgba(255, 255, 255, .12);
+}
+/* ============================================================================
+   FIX（2026-11-21）：上一版把 .layout 的 backdrop-filter 摘掉后，
+   背景的涂鸦层（GenBackdrop）直接透上来了 —— 整个界面变成浅蓝线条乱窜。
+   .layout 的 backdrop-filter 不是装饰，它是**挡住背景、维持卡片面**的关键。
+   所以：
+     · 恢复 .layout 的整窗磨砂（界面立即恢复正常）
+     · 撤掉 .chat-overlay 的磨砂（它依赖 layout 没有 backdrop，两者不可兼得）
+     · 计划卡回到"不透明牛奶玻璃"（.86 + 颗粒），保证不出现背后文字穿透
+   结论记录：这个 app 里真磨砂做不出来 —— .layout 必须是 Backdrop Root。
+   ========================================================================== */
+.layout {
+  backdrop-filter: var(--glass-blur) !important;
+  -webkit-backdrop-filter: var(--glass-blur) !important;
+}
+.chat-overlay {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-radius: 0 !important;
+}
+
+.plan-banner,
+.plan-card {
+  background-color: rgba(255, 255, 255, .88);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.09'/%3E%3C/svg%3E"),
+    linear-gradient(180deg,
+      rgba(255, 255, 255, .98) 0%,
+      rgba(255, 255, 255, .94) 45%,
+      rgba(255, 255, 255, .9) 100%),
+    radial-gradient(150% 220% at var(--gx, 28%) var(--gy, 0%),
+      rgba(255, 255, 255, .3) 0%,
+      rgba(255, 255, 255, .07) 28%,
+      rgba(255, 255, 255, 0) 54%);
+  background-repeat: repeat, no-repeat, no-repeat;
+  border: 1px solid rgba(255, 255, 255, .62);
+}
+body[data-ds-dark-theme] .plan-banner,
+body[data-ds-dark-theme] .plan-card {
+  background-color: rgba(19, 25, 34, .88);
+  border-color: rgba(255, 255, 255, .1);
+}
+/* ============================================================================
+   RC 头像放大（2026-11-21 用户：协作/派活那行的头像太小，要直接看得出是谁）
+   原来 15px + 8px 字 → 屏幕上就是一团淡色小圆，字母糊成点。
+   改 22px + 11px 字，底色加深一档，和上方成员卡的头像观感一致。
+   ========================================================================== */
+.pane-board .run-collab .rc-node .avatar {
+  width: 22px !important;
+  height: 22px !important;
+  min-width: 22px;
+  font-size: 11px !important;
+  font-weight: 700;
+  line-height: 22px;
+  flex: none;
+  background: linear-gradient(135deg, #dbe7ff, #eef4ff) !important;
+  color: #1d4ed8 !important;
+  box-shadow: inset 0 0 0 1px #cbd9f7;
+}
+.pane-board .run-collab .rc-node {
+  min-height: 30px;
+  padding: 3px 12px 3px 4px;
+  font-size: 11.5px;
+  gap: 7px;
+}
+.pane-board .run-collab .rc-node.hub {
+  min-height: 26px;
+  padding: 2px 12px;
+  font-weight: 650;
+}
+/* 交接那一列也把两端名字放大一点，跟头像对齐 */
+.pane-board .rc-handoff { font-size: 11px; }
+.pane-board .rc-handoff b { font-weight: 650; }
+/* 运行面板里的模型 logo 头像：.avatar.img 走图片，需要圆形裁切 + 不放大成方块 */
+.pane-board .run-panel .avatar.img,
+.pane-board .run-collab .rc-node .avatar.img {
+  background: #fff !important;
+  padding: 0 !important;
+  overflow: hidden;
+  border-radius: 50% !important;
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .08);
+}
+.pane-board .run-panel .avatar.img img,
+.pane-board .run-collab .rc-node .avatar.img img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  border-radius: 50% !important;
+  padding: 2px;
+  background: #fff;
+}
+/* ============================================================================
+   协作区修两处（2026-11-21 用户：logo 大小不一致 + "负责人"那个按钮是什么）
+   ① 头像：不同厂商 logo 的留白差很多，contain + padding 会让视觉大小不齐。
+      改成 cover + 无 padding：图形填满圆，视觉直径统一（超出部分被圆裁掉）。
+   ② "负责人"胶囊：淡蓝底 + 蓝字让它在白底行间像个按钮，
+      改成和成员胶囊同款（白底 + 细边框），只保留字重区分。
+   ========================================================================== */
+.pane-board .run-panel .avatar.img img,
+.pane-board .run-collab .rc-node .avatar.img img {
+  object-fit: cover !important;
+  padding: 0 !important;
+}
+.pane-board .run-panel .avatar.img,
+.pane-board .run-collab .rc-node .avatar.img {
+  background: #fff !important;
+}
+
+.pane-board .run-collab .rc-node.hub {
+  background: #fff;
+  border: 1px solid rgba(23, 32, 58, .1);
+  color: #475569;
+  font-weight: 650;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+}
+/* ============================================================================
+   协作胶囊统一尺寸（2026-11-21 用户：几个 AI 成员的胶囊不一样大）
+   原因：.rc-node 宽度是内容撑的 —— "GLM"(3字符) / "Qwen"(4) / "kimi"(4)
+         宽度自然不同，右边"2 件 / 1 件"也就跟着参差。
+   修法：固定最小宽度 + 左对齐，短名字也撑到同一宽，件数自然对齐。
+   ========================================================================== */
+.pane-board .run-collab .rc-node {
+  min-width: 98px;
+  justify-content: flex-start;
+  box-sizing: border-box;
+}
+.pane-board .run-collab .rc-node > .rc-name,
+.pane-board .run-collab .rc-node { white-space: nowrap; }
+/* 名字太长时省略，不把行撑歪 */
+.pane-board .run-collab .rc-node {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 件数列做成固定宽，右边界对齐成一列 */
+.pane-board .run-collab .rc-count {
+  min-width: 34px;
+  text-align: left;
+}
+/* ============================================================================
+   去掉协作行那个"长方形框"（2026-11-21）
+   根因：全局有一条 utton:not(:disabled)::after —— 给**所有按钮**画一层
+         紫色霓虹光晕（box-shadow 0 0 18px rgba(139,92,246,.5)）。
+         协作行 .rc-link 就是个 button，所以整行被这层光晕罩成一个长方形。
+   处理：协作行不需要光晕（它不是"操作按钮"，是列表行），单独关掉。
+   ========================================================================== */
+.pane-board .rc-link::after,
+.pane-board .rc-link:hover::after {
+  content: none !important;
+}
+.pane-board .rc-link {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+/* ============================================================================
+   件数不再是灰方块（2026-11-21 用户：后面的件数怎么回事）
+   它继承了 .run-panel 里给"小标签"用的底色 + 边框（rgba(148,163,196,.1) + 1px 描边），
+   在协作行里显得像个按钮。
+   改成：无底无边、浅灰小字，只靠固定 min-width 对齐。
+   ========================================================================== */
+.pane-board .run-collab .rc-count {
+  background: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 0 0 2px !important;
+  color: #94a3b8 !important;
+  font-size: 10px !important;
+  font-weight: 600;
+  min-width: 30px;
+  text-align: left;
+}
+.pane-board .run-collab .rc-link:hover .rc-count { color: #64748b !important; }
+/* ============================================================================
+   工作流程看板 · 灰度化（2026-11-21 用户：主题色就是黑白，这里各种蓝/绿要改掉）
+   统一规则：
+     · 状态点 / 计数：深灰 = 进行中或待办，中灰 = 已完成，浅灰 = 空闲
+     · 选中态：黑底白字（不是蓝底白字）
+     · 所有彩色底：换成 rgba(15,23,42,.05~.08) 的灰
+   ========================================================================== */
+/* 顶部统计胶囊：进行中 / 待接取 / 待验收 / 异常 —— 全部灰 */
+.pane-board .fb-stat.run,
+.pane-board .fb-stat.wait,
+.pane-board .fb-stat.done,
+.pane-board .fb-stat.bad {
+  color: #475569 !important;
+  background: rgba(15, 23, 42, .05) !important;
+  border-color: rgba(15, 23, 42, .1) !important;
+}
+.pane-board .fb-stat.run i,
+.pane-board .fb-stat.wait i,
+.pane-board .fb-stat.done i,
+.pane-board .fb-stat.bad i {
+  background: #64748b !important;
+}
+/* 进行中稍微强调一点（深灰点 + 深字），其余保持中灰 */
+.pane-board .fb-stat.run { color: #334155 !important; }
+.pane-board .fb-stat.run i { background: #0f172a !important; }
+
+/* 协作筛选胶囊：全部 / 负责人→成员 */
+.pane-board .mb-edge {
+  background: rgba(15, 23, 42, .05) !important;
+  border-color: rgba(15, 23, 42, .1) !important;
+  color: #334155 !important;
+}
+.pane-board .mb-edge b { color: #0f172a !important; }
+.pane-board .mb-edge i { color: #64748b !important; }
+.pane-board .mb-edge em {
+  background: rgba(15, 23, 42, .08) !important;
+  color: #475569 !important;
+}
+.pane-board .mb-edge:hover { background: rgba(15, 23, 42, .09) !important; }

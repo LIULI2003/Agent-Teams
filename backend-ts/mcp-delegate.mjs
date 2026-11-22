@@ -43,6 +43,11 @@ const TOOLS = [
         agent: { type: 'string', description: '接活的成员名，例如 deepseek / Qwen / kimi / GLM' },
         task: { type: 'string', description: '完整、自包含的任务描述（对方看不到本对话）' },
         working_dir: { type: 'string', description: '可选：子任务的工作目录，默认继承当前会话的工作区' },
+        request_id: {
+          type: 'string',
+          description:
+            '可选：幂等键。同一个逻辑请求重试时传同一个值，服务端不会重复开单（B 档第 3 条）。',
+        },
       },
       required: ['agent', 'task'],
     },
@@ -216,16 +221,47 @@ const TOOLS = [
     name: 'mail_send',
     description:
       '给团队里的另一个成员发消息 —— 不必经过负责人转述。' +
-      "to 填成员名（例如 deepseek / Qwen / kimi / GLM）；to='*' 是给全组广播。" +
-      '典型用法：前端发现后端字段对不上，直接问后端，不用等用户手动转述。',
+      'to 填成员名（例如 deepseek / Qwen / kimi / GLM）；也支持组地址：' +
+      "@all（除自己外所有人）、@idle（当前空闲的人）、@running（正在跑的人）、@<成员名>。" +
+      "to='*' 也是广播。" +
+      '典型用法：前端发现后端字段对不上，直接问后端；要等一群人表态就发 @idle。',
     inputSchema: {
       type: 'object',
       properties: {
-        to: { type: 'string', description: "收件成员名；'*' 或留空表示广播给全组" },
+        to: {
+          type: 'string',
+          description:
+            "收件人：成员名 / '@all' / '@idle' / '@running' / '@<成员名>' / '*'（广播）",
+        },
         subject: { type: 'string', description: '一句话标题' },
         body: { type: 'string', description: '正文：说清楚你要什么、需要对方回什么' },
+        request_id: {
+          type: 'string',
+          description: '可选：幂等键。同一条消息重试时传同一个值，服务端不会重复投递。',
+        },
       },
       required: ['body'],
+    },
+  },
+  {
+    // ★ 2026-11-21 B 档第 2 条（照 Orca 的 ask）：问完就结束回合，等被唤醒。
+    //   以前成员遇到需要人拍板的事只能在工具里等 / 反复重试，动辄卡十几分钟。
+    name: 'ask_coordinator',
+    description:
+      '遇到需要负责人（或人）拍板的事，用它提问，然后**立刻结束本轮**。' +
+      '问题会被记录下来，答案会作为下一轮的开场消息发给你 —— 不要在同一轮里等待、也不要反复重问。' +
+      '适用：需求含糊、两个方案都可、要不要改公共代码、缺凭证之类。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        question: { type: 'string', description: '一句话把问题说清楚，最好带上下文' },
+        options: {
+          type: 'array',
+          items: { type: 'string' },
+          description: '可选：你建议的几个选项，负责人可以直接挑一个',
+        },
+      },
+      required: ['question'],
     },
   },
   {
@@ -239,6 +275,135 @@ const TOOLS = [
         limit: { type: 'number', description: '可选：最多取几条（默认 10）' },
       },
     },
+  },
+  {
+    // ★ 2026-11-20：测试任务专用。以前测试员自己拼"查端口 → 起服务 → Start-Sleep
+    //   轮询 → 打接口"，前台命令一挂就是十几分钟（实测 916 秒零产出）。
+    //   这个工具把整件事交给后端 runner：起服务 → 等端口(硬超时 60s) → 打探针 →
+    //   杀进程 → 写 tests/last-run.json，并且**有界**：不会无限等。
+    name: 'run_smoke',
+    description:
+      '对当前项目跑一次功能验收（起服务 → 等端口 → 按配方打接口探针 → 杀进程 → 写报告）。' +
+      '测试/冒烟任务**第一步就调它**，不要自己写 Start-Sleep 轮询或前台起服务。' +
+      '返回 { ok, started, port, steps[], probes[], reportPath }；ok=false 时看 probes 里哪条断言失败。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        port: { type: 'number', description: '可选：覆盖配方里的端口' },
+        skip_build: { type: 'boolean', description: '可选：跳过 build 步骤（已经构建过时用）' },
+      },
+    },
+  },
+
+  // ── 起服务（2026-11-22，绕开沙箱 EPERM）─────────────────────────────
+  //
+  // 为什么要这三个工具：成员在沙箱里 spawn 带 pipe 的长驻进程会 **EPERM**
+  // （DSH 沙箱禁止子进程开命名管道），而 `npm run dev` / `vite preview`
+  // 全是这种形态 —— 实测有个负责人反复试 pwsh / job_output 200 秒，
+  // 一直在"确认是否 EPERM"，既跑不起来也答不出来。
+  //
+  // 后端的 fileRun 是**在 Electron 派的 Node 进程里** spawn 的（detached +
+  // 日志落盘 + 不读 pipe），不受沙箱限制 —— 这是唯一能真正起服务的通道。
+  {
+    name: 'start_service',
+    description:
+      '起当前项目的服务（自动识别 frontend/ backend/ 或根目录的 package.json、pom.xml）。' +
+      '**这是唯一能把 dev server 跑起来的通道**：它在后端进程里 detached 启动，不受沙箱限制。' +
+      '不要用 pwsh/bash 起 npm run dev —— 那会 EPERM，试多少次都一样。' +
+      '返回 { ok, pid, items[{label,pid}] }；起完用 service_status 看日志确认端口。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        dir: { type: 'string', description: '可选：项目目录，默认当前工作区' },
+      },
+    },
+  },
+  {
+    name: 'service_status',
+    description:
+      '看服务/进程状态：每个进程的 label、pid、是否存活、日志文件、日志最后 12k 字符。' +
+      '起完服务用它确认「Local: http://localhost:xxxx」出现、服务真的在监听。',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'stop_service',
+    description: '停掉所有由 start_service 起的进程（含 App 重启前遗留的孤儿）。跑完或放弃都要调，避免端口被占。',
+    inputSchema: { type: 'object', properties: {} },
+  },
+
+  // ── 持久终端（2026-11-22，照 DSH 的 dsh-tool-terminal）────────────────
+  //   以前成员只能 read/write 猜文件，跑不了 `npm run dev`，
+  //   所以「把项目跑起来给我看」永远做不成。这六个工具补上这一环。
+  {
+    name: 'terminal_open',
+    description:
+      '开一个**持久**终端会话（shell 常驻，跨多次调用保持状态）。' +
+      '要跑 dev server / 构建 / 任何要等输出的命令，先用它开会话，再用 terminal_send 发命令。' +
+      '会话按成员隔离：只能看到、操作自己开的会话。用完记得 terminal_close。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: '可选：给会话起个名字（如 dev / build）' },
+        cwd: { type: 'string', description: '可选：工作目录，默认当前工作区' },
+      },
+    },
+  },
+  {
+    name: 'terminal_send',
+    description:
+      '往终端会话里发一行命令。默认会等到「输出静默」或超时才返回（最多 120s）。' +
+      '跑长驻服务（npm run dev / mvn spring-boot:run）时传 run_in_background=true：' +
+      '立刻返回，然后隔一会儿用 terminal_read 增量取输出（从里面找 http://localhost:xxxx）。' +
+      '返回 wait 字段说明是怎么结束等待的：silence=输出安静了 / timeout=到时间 / exit=进程退出了。' +
+      '**timeout 或 silence 都不代表命令真的执行完了**，要看输出判断。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        session_id: { type: 'string', description: 'terminal_open 返回的 sessionId' },
+        text: { type: 'string', description: '要执行的命令（单行）' },
+        run_in_background: { type: 'boolean', description: '长驻服务用 true：立刻返回，输出用 terminal_read 取' },
+        silence_ms: { type: 'number', description: '多久没新输出算告一段落，默认 1200' },
+        timeout_ms: { type: 'number', description: '最多等多久，默认 120000' },
+      },
+      required: ['session_id', 'text'],
+    },
+  },
+  {
+    name: 'terminal_read',
+    description:
+      '只读终端会话**自上次读取以来**的新输出（不写 stdin）。' +
+      '配合 run_in_background 使用：send 之后隔 3~5 秒 read 一次，直到看到 "Local: http://localhost:端口"。',
+    inputSchema: {
+      type: 'object',
+      properties: { session_id: { type: 'string', description: 'terminal_open 返回的 sessionId' } },
+      required: ['session_id'],
+    },
+  },
+  {
+    name: 'terminal_signal',
+    description: '给终端会话的前台进程发信号（SIGINT=Ctrl+C 中断，SIGTERM=要求退出）。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        session_id: { type: 'string', description: 'sessionId' },
+        signal: { type: 'string', enum: ['SIGINT', 'SIGTERM'], description: '默认 SIGINT' },
+      },
+      required: ['session_id'],
+    },
+  },
+  {
+    name: 'terminal_close',
+    description: '关闭终端会话并结束它的进程（跑完/中途放弃都要关，避免留下占端口的孤儿进程）。',
+    inputSchema: {
+      type: 'object',
+      properties: { session_id: { type: 'string', description: 'sessionId' } },
+      required: ['session_id'],
+    },
+  },
+  {
+    name: 'terminal_list',
+    description: '列出自己还开着的终端会话（sessionId / 状态 / 目录 / 存活时长）。',
+    inputSchema: { type: 'object', properties: {} },
   },
 ]
 
@@ -264,6 +429,18 @@ async function isDirectChat() {
 const TOOLS_BY_ROLE = {
   负责人: null, // null = 全部工具（它要分派、要发布、要收发）
   测试: [
+    'run_smoke',
+    // ★ 2026-11-22：起服务的唯一通道（沙箱里 spawn dev server 会 EPERM）
+    'start_service',
+    'service_status',
+    'stop_service',
+    'terminal_open',
+    'terminal_send',
+    'terminal_read',
+    'terminal_signal',
+    'terminal_close',
+    'terminal_list', // ★ 2026-11-20：测试角色的核心工具（起服务→等端口→打探针）
+    'ask_coordinator', // ★ 2026-11-21 B 档第 2 条：问完就结束回合，等唤醒
     'board_list',
     'board_update',
     'board_wait',
@@ -273,6 +450,19 @@ const TOOLS_BY_ROLE = {
     'task_complete',
   ],
   __dev: [
+    'run_smoke', // ★ 开发者也要能自测（起服务打接口），同样走有界 runner
+    // ★ 2026-11-22：起服务走 App 后端（不经沙箱），这是 dev server 唯一能起来的通道
+    'start_service',
+    'service_status',
+    'stop_service',
+    // ★ 2026-11-22：开发者必须有终端 —— 否则它跑不了 dev server，只能 read/write 猜文件
+    'terminal_open',
+    'terminal_send',
+    'terminal_read',
+    'terminal_signal',
+    'terminal_close',
+    'terminal_list',
+    'ask_coordinator', // ★ 2026-11-21 B 档第 2 条：问完就结束回合，等唤醒
     'board_list',
     'board_claim',
     'board_update',
@@ -305,7 +495,14 @@ async function backend(cmd, args = {}) {
   })
   const json = await res.json()
   if (json.error) throw new Error(String(json.error))
-  return json.data
+  // ★ 2026-11-22 修：后端 /cmd 的响应是 { rpcId, ok, value }，不是 { data }。
+  //   原来读 json.data → **永远 undefined** → 所有工具（board_list / mail_read /
+  //   terminal_read / task_complete …）返回给成员的都是字符串 "undefined"。
+  //   成员拿不到任何工具结果，只能凭猜 —— 这就是"他根本不知道如何干活"的直接原因之一。
+  //   兼容两种字段名，避免以后后端再改一次又静默失效。
+  if (json.value !== undefined) return json.value
+  if (json.data !== undefined) return json.data
+  return json.ok === true ? null : undefined
 }
 
 function textResult(text, isError = false) {
@@ -319,6 +516,8 @@ async function callTool(name, args) {
         agent: String(args.agent || ''),
         task: String(args.task || ''),
         workingDir: args.working_dir ? String(args.working_dir) : '',
+        // 幂等键（B 档第 3 条）：重试同一逻辑请求时传同一个值
+        requestId: args.request_id ? String(args.request_id) : undefined,
       })
       return textResult(JSON.stringify(d))
     }
@@ -408,6 +607,7 @@ async function callTool(name, args) {
         to: args.to ? String(args.to) : '*',
         subject: String(args.subject || ''),
         body: String(args.body || ''),
+        requestId: args.request_id ? String(args.request_id) : undefined,
       })
       return textResult(JSON.stringify(d))
     }
@@ -416,6 +616,139 @@ async function callTool(name, args) {
         who: ME,
         limit: typeof args.limit === 'number' ? args.limit : undefined,
       })
+      return textResult(JSON.stringify(d))
+    }
+    case 'ask_coordinator': {
+      // B 档第 2 条：记录问题即可，模型收到返回后立即结束本轮（不阻塞）
+      const d = await backend('askCoordinator', {
+        who: ME,
+        question: String(args.question || ''),
+        options: Array.isArray(args.options) ? args.options.map(String) : [],
+      })
+      const r = d?.data ?? d
+      return textResult(
+        JSON.stringify({
+          ok: true,
+          questionId: r?.questionId ?? '',
+          instruction:
+            r?.instruction ??
+            '问题已记录。立刻结束本轮，不要等待；答案会作为下一轮开场消息给你。',
+        }),
+      )
+    }
+    case 'run_smoke': {
+      // 后端有界执行：起服务 → 等端口 → 探针 → 杀进程 → 写 tests/last-run.json
+      const d = await backend('smokeRun', {
+        groupId: GID,
+        port: typeof args.port === 'number' ? args.port : undefined,
+        skipBuild: args.skip_build === true,
+      })
+      const r = d?.data ?? d
+      if (!r || typeof r !== 'object') return textResult(JSON.stringify(d))
+      // 给模型一份精简结论（完整结果在 tests/last-run.json）
+      const brief = {
+        ok: r.ok === true,
+        started: r.started === true,
+        port: r.port,
+        ms: r.ms,
+        error: r.error || '',
+        steps: (r.steps || []).map((s) => `${s.ok ? 'OK' : 'FAIL'} ${s.name} ${s.ms}ms`),
+        probes: (r.probes || []).map((p) => `${p.ok ? 'OK' : 'FAIL'} ${p.method} ${p.path} → ${p.status}（期望 ${p.expect}）${p.detail ? ' ' + String(p.detail).slice(0, 120) : ''}`),
+        reportPath: r.reportPath,
+        logPath: r.logPath,
+      }
+      return textResult(JSON.stringify(brief))
+    }
+
+    // ── 起服务（绕开沙箱 EPERM；底层走 App 的 fileRun）──────────────────
+    case 'start_service': {
+      const d = await backend('fileRun', {
+        groupId: GID,
+        path: args.dir ? String(args.dir) : '',
+      })
+      const r = d?.data ?? d
+      if (!r || typeof r !== 'object') return textResult(JSON.stringify(d))
+      const brief = {
+        ok: r.ok === true,
+        pid: r.pid ?? null,
+        items: (r.items || []).map((x) => `${x.label} (pid ${x.pid})`),
+        error: r.error || '',
+        next: r.ok
+          ? '服务已在后台起了。下一步用 service_status 看日志，确认出现 "Local: http://localhost:端口" 或端口监听，再告诉用户访问地址。'
+          : '起服务失败：看 error。常见原因是没有 package.json/pom.xml（用 dir 指定子目录）、或依赖没装（先 npm install）。',
+      }
+      return textResult(JSON.stringify(brief))
+    }
+    case 'service_status': {
+      const d = await backend('runStatus', { groupId: GID })
+      const r = d?.data ?? d
+      if (!r || typeof r !== 'object') return textResult(JSON.stringify(d))
+      const items = (r.items || []).map((x) => ({
+        label: x.label,
+        pid: x.pid,
+        alive: x.alive === true,
+        log: x.log,
+        size: x.size,
+        // 只回尾部 2000 字符，避免把整段日志塞进上下文
+        tail: String(x.tail || '').slice(-2000),
+      }))
+      return textResult(JSON.stringify({ ok: r.ok === true, count: items.length, items }))
+    }
+    case 'stop_service': {
+      const d = await backend('fileStop', { groupId: GID })
+      const r = d?.data ?? d
+      return textResult(JSON.stringify(r ?? d))
+    }
+
+    // ── 持久终端（照 DSH 的 dsh-tool-terminal）────────────────────────
+    case 'terminal_open': {
+      const d = await backend('terminalOpen', {
+        agent: ME,
+        groupId: GID,
+        name: args.name ? String(args.name) : '',
+        cwd: args.cwd ? String(args.cwd) : '',
+      })
+      return textResult(JSON.stringify(d))
+    }
+    case 'terminal_send': {
+      const d = await backend('terminalSend', {
+        agent: ME,
+        groupId: GID,
+        sessionId: String(args.session_id || ''),
+        text: String(args.text || ''),
+        runInBackground: args.run_in_background === true,
+        silenceMs: typeof args.silence_ms === 'number' ? args.silence_ms : undefined,
+        timeoutMs: typeof args.timeout_ms === 'number' ? args.timeout_ms : undefined,
+      })
+      return textResult(JSON.stringify(d))
+    }
+    case 'terminal_read': {
+      const d = await backend('terminalRead', {
+        agent: ME,
+        groupId: GID,
+        sessionId: String(args.session_id || ''),
+      })
+      return textResult(JSON.stringify(d))
+    }
+    case 'terminal_signal': {
+      const d = await backend('terminalSignal', {
+        agent: ME,
+        groupId: GID,
+        sessionId: String(args.session_id || ''),
+        signal: String(args.signal || 'SIGINT'),
+      })
+      return textResult(JSON.stringify(d))
+    }
+    case 'terminal_close': {
+      const d = await backend('terminalClose', {
+        agent: ME,
+        groupId: GID,
+        sessionId: String(args.session_id || ''),
+      })
+      return textResult(JSON.stringify(d))
+    }
+    case 'terminal_list': {
+      const d = await backend('terminalList', { agent: ME, groupId: GID })
       return textResult(JSON.stringify(d))
     }
 
