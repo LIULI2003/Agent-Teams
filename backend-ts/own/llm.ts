@@ -28,11 +28,34 @@ export interface LlmConfig {
   thinking?: ThinkingLevel | ''
   /** 首字节超时，默认 120s */
   firstByteTimeoutMs?: number
+  /** 可用的工具（OpenAI tools 格式）；不传就不带 tools 字段 */
+  tools?: ToolDef[]
+  /** 是否强制模型选择工具：'auto' | 'none' | 'required'（部分网关不支持，默认不传） */
+  toolChoice?: 'auto' | 'none' | 'required'
+}
+
+/** 一次工具调用（模型发起） */
+export interface ToolCall {
+  id: string
+  name: string
+  /** JSON 字符串（模型的原始输出，调用方自己 parse） */
+  arguments: string
+}
+
+/** 工具定义（发给模型） */
+export interface ToolDef {
+  name: string
+  description: string
+  /** JSON Schema */
+  parameters: Record<string, unknown>
 }
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool'
   content: string
+  /** assistant 发起工具调用时带这个 */
+  tool_calls?: ToolCall[]
+  /** role=tool 时必须带，指回哪次调用 */
   tool_call_id?: string
   name?: string
 }
@@ -51,6 +74,8 @@ export interface LlmResult {
   reasoning: string
   usage: LlmUsage
   finishReason: string
+  /** 模型这一轮发起的工具调用（空 = 没调工具，可以收尾） */
+  toolCalls: ToolCall[]
   error?: string
   retried?: boolean
   elapsedMs: number
@@ -96,6 +121,7 @@ export function buildBody(cfg: LlmConfig, messages: ChatMessage[], stream: boole
     model: cfg.model,
     messages: messages.map((m) => {
       const out: Record<string, unknown> = { role: m.role, content: m.content }
+      if (m.tool_calls?.length) out.tool_calls = m.tool_calls
       if (m.tool_call_id) out.tool_call_id = m.tool_call_id
       if (m.name) out.name = m.name
       return out
@@ -103,6 +129,16 @@ export function buildBody(cfg: LlmConfig, messages: ChatMessage[], stream: boole
     stream,
   }
   if (cfg.maxTokens && cfg.maxTokens > 0) body.max_tokens = cfg.maxTokens
+
+  // 工具（agent 循环的前提：模型要知道有哪些工具可调）
+  if (cfg.tools?.length) {
+    body.tools = cfg.tools.map((t) => ({
+      type: 'function',
+      function: { name: t.name, description: t.description, parameters: t.parameters },
+    }))
+    // 部分国产网关不认 tool_choice，只在显式要求时才发
+    if (cfg.toolChoice && cfg.toolChoice !== 'auto') body.tool_choice = cfg.toolChoice
+  }
 
   // 思考字段（各家写法不同，全部来自实测）
   if (lvl) {
@@ -218,6 +254,8 @@ export async function streamChat(
     let reasoning = ''
     let finishReason = ''
     let usage: LlmUsage = { input: 0, output: 0, reasoning: 0, estimated: true }
+    /** 流式 tool_calls 增量：按 index 合并（OpenAI 流式协议就是这么切的） */
+    const toolAcc = new Map<number, { id: string; name: string; args: string }>()
 
     const url = chatUrl(cfg.baseUrl)
     const body = JSON.stringify(buildBody(cfg, messages, true))
@@ -230,6 +268,7 @@ export async function streamChat(
         reasoning: '',
         usage: { ...usage, estimated: true },
         finishReason: '',
+        toolCalls: [],
         error: `HTTP ${res.status}: ${res.text.slice(0, 300)}`,
         elapsedMs: Date.now() - startedAt,
       }
@@ -245,10 +284,28 @@ export async function streamChat(
         reasoning = String(msg.reasoning_content ?? msg.reasoning ?? '')
         finishReason = String(choices[0]?.finish_reason ?? '')
         usage = extractUsage(j)
+        const calls = (msg.tool_calls ?? []) as Array<Record<string, unknown>>
+        const toolCalls: ToolCall[] = calls.map((c) => {
+          const fn = (c.function ?? {}) as Record<string, unknown>
+          return {
+            id: String(c.id ?? ''),
+            name: String(fn.name ?? ''),
+            arguments: String(fn.arguments ?? ''),
+          }
+        })
+        return { ok: true, text, reasoning, usage, finishReason, toolCalls, elapsedMs: Date.now() - startedAt }
       } catch {
-        return { ok: false, text: '', reasoning: '', usage, finishReason: '', error: '响应不是合法 JSON', elapsedMs: Date.now() - startedAt }
+        return {
+          ok: false,
+          text: '',
+          reasoning: '',
+          usage,
+          finishReason: '',
+          toolCalls: [],
+          error: '响应不是合法 JSON',
+          elapsedMs: Date.now() - startedAt,
+        }
       }
-      return { ok: true, text, reasoning, usage, finishReason, elapsedMs: Date.now() - startedAt }
     }
 
     // SSE 流式
@@ -267,6 +324,17 @@ export async function streamChat(
         reasoning += dr
         onDelta?.({ reasoning: dr })
       }
+      // 流式工具调用：按 index 增量拼接（id/name 只在第一块出现，arguments 分多块）
+      const dCalls = (delta.tool_calls ?? []) as Array<Record<string, unknown>>
+      for (const c of dCalls) {
+        const idx = Number(c.index ?? 0)
+        const fn = (c.function ?? {}) as Record<string, unknown>
+        const cur = toolAcc.get(idx) ?? { id: '', name: '', args: '' }
+        if (c.id) cur.id = String(c.id)
+        if (fn.name) cur.name = String(fn.name)
+        if (typeof fn.arguments === 'string') cur.args += fn.arguments
+        toolAcc.set(idx, cur)
+      }
       if (choices[0]?.finish_reason) finishReason = String(choices[0].finish_reason)
       if (ev.usage) usage = extractUsage(ev)
     }
@@ -277,7 +345,12 @@ export async function streamChat(
     if (!usage.estimated || usage.input === 0) {
       usage = { ...usage, estimated: usage.input === 0 }
     }
-    return { ok: true, text, reasoning, usage, finishReason, elapsedMs: Date.now() - startedAt }
+    // 收拢流式工具调用（按 index 排序，保证顺序稳定）
+    const toolCalls: ToolCall[] = [...toolAcc.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([, v]) => ({ id: v.id || `call_${Math.random().toString(36).slice(2, 10)}`, name: v.name, arguments: v.args }))
+      .filter((c) => c.name)
+    return { ok: true, text, reasoning, usage, finishReason, toolCalls, elapsedMs: Date.now() - startedAt }
   }
 
   let first = await runOnce()
