@@ -1,5 +1,5 @@
 import { executeToolFixture } from '../../test-support-tool-testkit/src/index.ts'
-import { mountWorkingDirectoryFixture } from '../../subagent/tests/working-directory-fixture.ts'
+import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 import { afterEach } from 'vitest'
 import { Context } from '../../cordis/src/index.ts'
 import { ToolCallId } from '../../llm-llm/src/index.ts'

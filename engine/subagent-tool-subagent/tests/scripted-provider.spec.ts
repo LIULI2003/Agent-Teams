@@ -1,4 +1,4 @@
-import { mountWorkingDirectoryFixture } from '../../subagent/tests/working-directory-fixture.ts'
+import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 import { describe, expect, it } from 'vitest'
 import { Context } from '../../cordis/src/index.ts'
 import { type Agent } from '../../core-agent/src/index.ts'

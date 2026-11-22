@@ -1,4 +1,4 @@
-import { mountWorkingDirectoryFixture } from '../../subagent/tests/working-directory-fixture.ts'
+import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 import { join } from 'node:path'
 import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/src/index.ts'
 import { Context } from '../../cordis/src/index.ts'

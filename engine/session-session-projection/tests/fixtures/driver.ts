@@ -1,5 +1,5 @@
 /** Test-only app booting the legacy plugin through a real Cordis Loader file. */
-import { boot } from '@deepseek-ai/dsh-app-boot'
+import { boot } from '../../../boot-app-boot/src/index.ts'
 import type {} from './legacy-plugin.ts'
 
 const configPath = process.argv[2]

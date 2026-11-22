@@ -1,4 +1,4 @@
-import { mountWorkingDirectoryFixture } from '../../subagent/tests/working-directory-fixture.ts'
+import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 import { startExternalActivation } from '../../subagent/tests/external-activation-helpers.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '../../cordis/src/index.ts'

@@ -1,6 +1,6 @@
 /** Default-off settings and per-session model-selection decisions. */
 import { executeToolFixture } from '../../test-support-tool-testkit/src/index.ts'
-import { mountWorkingDirectoryFixture } from '../../subagent/tests/working-directory-fixture.ts'
+import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '../../cordis/src/index.ts'

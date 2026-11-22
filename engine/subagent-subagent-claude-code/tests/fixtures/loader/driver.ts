@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Inspect the public Claude Code provider composition without invoking the product. */
 
-import { resolveConfigPath } from '@deepseek-ai/dsh-app-boot'
+import { resolveConfigPath } from '../../../../boot-app-boot/src/index.ts'
 import type {} from '../../../../subagent-subagent/src/index.ts'
 import type {} from '../../../../core-tools/src/index.ts'
 import { bootProductionProfile } from '../../../../../test-support/loader-smoke/tests/fixtures/production-profile.ts'

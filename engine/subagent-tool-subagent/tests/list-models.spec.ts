@@ -1,7 +1,7 @@
 import { executeToolFixture } from '../../test-support-tool-testkit/src/index.ts'
 import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
 import AgentRegistry from '../../core-agent/src/index.ts'
-import { mountWorkingDirectoryFixture } from '../../subagent/tests/working-directory-fixture.ts'
+import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '../../cordis/src/index.ts'
 import {

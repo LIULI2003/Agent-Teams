@@ -1,6 +1,6 @@
 import { ToolExecutionPipeline } from '../../core-tools/src/pipeline.ts'
 import { executeToolFixture } from '../../test-support-tool-testkit/src/index.ts'
-import { mountWorkingDirectoryFixture } from '../../subagent/tests/working-directory-fixture.ts'
+import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

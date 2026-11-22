@@ -11,7 +11,7 @@ import { SessionId } from '../../core-session/src/index.ts'
 import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
 import { createScope } from '../../core-scope/src/index.ts'
 import AgentPresets from '@deepseek-ai/dsh-agent-preset-registry'
-import { PluginPackages } from '@deepseek-ai/dsh-app-boot'
+import { PluginPackages } from '../../boot-app-boot/src/index.ts'
 import DeepSeekLlmApiExtensionRegistry from '../../llm-deepseek-llm-api-extensions/src/index.ts'
 import * as PluginInventory from '../src/index.ts'
 

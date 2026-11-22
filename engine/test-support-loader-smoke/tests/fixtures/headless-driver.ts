@@ -2,7 +2,7 @@
 /** Snapshot-only Loader driver: stream one fixture turn as canonical JSONL. */
 
 import type { Context, FiberState } from '../../../cordis/src/index.ts'
-import { installFailLoud, loadEnv, resolveConfigPath } from '@deepseek-ai/dsh-app-boot'
+import { installFailLoud, loadEnv, resolveConfigPath } from '../../../boot-app-boot/src/index.ts'
 import { runFixtureTurn } from '../../../test-support-loader-smoke/src/index.ts'
 import type { SessionEvent } from '../../../core-session/src/index.ts'
 import { bootProductionProfile } from './production-profile.ts'

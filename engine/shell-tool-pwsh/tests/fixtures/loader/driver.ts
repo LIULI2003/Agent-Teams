@@ -8,7 +8,7 @@ import { executeToolFixture } from '../../../../test-support-tool-testkit/src/in
  */
 
 import { writeFile } from 'node:fs/promises'
-import { boot, resolveConfigPath } from '@deepseek-ai/dsh-app-boot'
+import { boot, resolveConfigPath } from '../../../../boot-app-boot/src/index.ts'
 import { ToolCallId } from '../../../../llm-llm/src/index.ts'
 
 const configPath = process.argv[2]

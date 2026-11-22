@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Test driver that sends two turns through one Headless Loader composition. */
 
-import { resolveConfigPath } from '@deepseek-ai/dsh-app-boot'
+import { resolveConfigPath } from '../../../boot-app-boot/src/index.ts'
 import { runFixtureTurn } from '../../../test-support-loader-smoke/src/index.ts'
 import { bootProductionProfile } from '../../../../test-support/loader-smoke/tests/fixtures/production-profile.ts'
 

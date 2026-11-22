@@ -32,6 +32,8 @@ const GROUPS = {
   // test-support：测试基础设施（llm-replay 录制回放 / session-snapshot 快照断言 /
   // mock-server）—— 用户要求把验证覆盖率提到 100%，这是唯一可行的路径
   testing: ['test-support'],
+  // boot：profile 加载器（app-boot）—— 很多包的测试要它
+  boot: ['boot'],
   session: ['session', 'session-query', 'context', 'compaction'],
   tools: ['shell', 'fs', 'terminal', 'mcp', 'jobs', 'schedule', 'lsp'],
   orchestration: ['subagent', 'workflow', 'goal', 'todo', 'plan', 'skill'],

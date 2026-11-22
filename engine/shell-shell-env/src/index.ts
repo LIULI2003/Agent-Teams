@@ -15,7 +15,7 @@ import type { DshEnvironment, DshEnvironmentKey } from '../../shell-shell/src/in
 import { DSH_HOME_ENV, resolveDshHome } from '../../util-home-paths/src/index.ts'
 import type { ToolExecution } from '../../core-tools/src/index.ts'
 // Declares `Context.profileContext`, the launcher-provided profile the built-ins read.
-import type {} from '@deepseek-ai/dsh-app-boot'
+import type {} from '../../boot-app-boot/src/index.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {

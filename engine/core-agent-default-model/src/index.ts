@@ -11,7 +11,7 @@ import { Context, Service } from '../../cordis/src/index.ts'
 import z from '../../schemastery/src/index.ts'
 import type { ModelSelection } from '../../core-agent/src/index.ts'
 import { ReasoningEffortId } from '../../llm-llm/src/index.ts'
-import type {} from '@deepseek-ai/dsh-config-editor'
+import type {} from '../../boot-config-editor/src/index.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
