@@ -7444,20 +7444,23 @@ function stampIso(): string {
 }
 
 /**
- * 自有引擎是否启用（2026-11-22）
+ * 自有引擎是否启用（2026-11-22，已改为**默认开启**）
  *
  * 判断顺序：
- *   ① settings.own_engine = '1' / '0'  → 用户/设置页的显式选择说了算
- *   ② 未设置（空）                     → 看环境变量 AT_OWN_ENGINE（启动脚本 / 临时测试）
+ *   ① settings.own_engine = '1' / '0'  → 设置页的显式选择说了算
+ *   ② 未设置（空）                     → **默认用自有引擎**
+ *   ③ AT_OWN_ENGINE=0                  → 应急回退到 DSH 的 inproc 通道
  *
- * 为什么以 settings 优先：出问题不用改启动脚本、不用重启，界面上关掉就回退到
- * DSH 的 inproc 通道。反过来（env 优先）就变成了"必须改文件才能关"。
+ * 为什么默认切：目标是"去掉对 vendor 的运行时依赖"。能力和成本都做过对比回归
+ * （同一任务：耗时 47.9s vs 50.1s、token ~9.9k vs ~10.3k、产出一致），
+ * 所以默认走自己的引擎；出问题时设置页关掉，或用 AT_OWN_ENGINE=0 回退。
  */
 function ownEngineOn(): boolean {
   const stored = String(setting('own_engine') ?? '').trim()
   if (stored === '1') return true
   if (stored === '0') return false
-  return String(process.env.AT_OWN_ENGINE ?? '') === '1'
+  if (String(process.env.AT_OWN_ENGINE ?? '') === '0') return false
+  return true
 }
 
 /**
@@ -7779,10 +7782,18 @@ async function callMember(
       thinking: member.thinking,
       contextWindow: member.contextWindow,
     })
-    if (!inprocReady()) await ensureInprocOnce(maxTokens, workspace).catch(() => false)
-    if (inprocReady()) {
+    // ★ 2026-11-22：默认用自有引擎时**不 boot vendor 的 inproc**
+    //   （boot 一次要 2.5s + 常驻内存，而且它就是我们要去掉的那个依赖）。
+    //   只有用户显式关掉自有引擎（设置页 / AT_OWN_ENGINE=0）才预热 inproc。
+    if (ownEngineOn()) {
+      /* 自有引擎不需要 inproc */
+    } else if (!inprocReady()) {
+      await ensureInprocOnce(maxTokens, workspace).catch(() => false)
+    }
+    if (ownEngineOn() || inprocReady()) {
       // 工作区变了就换引擎根目录（成员就在这个目录里干活）
-      await ensureInproc(maxTokens, workspace).catch(() => false)
+      // ★ 只有走 inproc 才需要这一步 —— 自有引擎根本不碰 vendor 的引擎根目录
+      if (!ownEngineOn()) await ensureInproc(maxTokens, workspace).catch(() => false)
       beginRun(gid, member.name, 'inproc')
       // ★ 让「终止」能真的停掉同进程会话（2026-11-08）
       //   以前 inproc 轮次没有注册 kill 句柄 → 点终止只是打了标记，
@@ -13566,6 +13577,12 @@ async function handleCmd(req: IncomingMessage, res: ServerResponse): Promise<voi
 /** 启动预热：为所有 agent 建常驻 worker，第一轮消息就不用等 6 秒冷启动 */
 async function prewarmWorkers(): Promise<void> {
   if (!db) return
+  // ★ 默认用自有引擎时，不再预热 vendor 的引擎（boot 一次要 2.5~6 秒 + 常驻内存）。
+  //   只有用户明确关掉自有引擎（设置页 / AT_OWN_ENGINE=0）才预热 inproc。
+  if (ownEngineOn()) {
+    console.log('[prewarm] 跳过（使用自有引擎，不 boot vendor 的 DSH 引擎）')
+    return
+  }
   try {
     const agents = db
       .prepare("SELECT id, name, base_url, model, api_key FROM agents WHERE COALESCE(api_key,'') <> ''")
