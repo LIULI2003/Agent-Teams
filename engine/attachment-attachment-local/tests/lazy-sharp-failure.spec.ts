@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({ failure: new Error('sharp native binding unavailable') }))
 
-vi.mock('../src/sharp.ts', () => ({
+vi.mock('../lib/sharp.js', () => ({
   requireSharp: () => { throw state.failure },
 }))
 

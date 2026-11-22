@@ -460,11 +460,11 @@ describe('LocalSubprocessRuntime', () => {
     vi.resetModules()
     mockWin32ForIsolatedRuntime()
     mockNodePtyForIsolatedRuntime(() => terminal)
-    vi.doMock('../src/process-inspector.ts', async importOriginal => ({
+    vi.doMock('../lib/process-inspector.js', async importOriginal => ({
       ...await importOriginal<typeof import('../src/process-inspector.ts')>(),
       createProcessInspector: () => inspector,
     }))
-    vi.doMock('../src/linux-scope.ts', async importOriginal => ({
+    vi.doMock('../lib/linux-scope.js', async importOriginal => ({
       ...await importOriginal<typeof import('../src/linux-scope.ts')>(),
       probeLinuxNative: () => undefined,
     }))
@@ -516,7 +516,7 @@ describe('LocalSubprocessRuntime', () => {
     vi.resetModules()
     mockWin32ForIsolatedRuntime()
     mockNodePtyForIsolatedRuntime(nodePtySpawn)
-    vi.doMock('../src/process-inspector.ts', async importOriginal => ({
+    vi.doMock('../lib/process-inspector.js', async importOriginal => ({
       ...await importOriginal<typeof import('../src/process-inspector.ts')>(),
       createProcessInspector: () => inspector,
     }))
@@ -610,7 +610,7 @@ describe('LocalSubprocessRuntime', () => {
     vi.resetModules()
     mockWin32ForIsolatedRuntime()
     mockNodePtyForIsolatedRuntime(nodePtySpawn)
-    vi.doMock('../src/linux-scope.ts', () => ({
+    vi.doMock('../lib/linux-scope.js', () => ({
       confirmLinuxManager: vi.fn(() => true),
       LinuxScopeNotStartedError,
       linuxManagerListener: vi.fn(() => undefined),
@@ -714,7 +714,7 @@ describe('LocalSubprocessRuntime', () => {
     vi.resetModules()
     mockWin32ForIsolatedRuntime()
     mockNodePtyForIsolatedRuntime(nodePtySpawn)
-    vi.doMock('../src/linux-scope.ts', () => ({
+    vi.doMock('../lib/linux-scope.js', () => ({
       confirmLinuxManager: vi.fn(() => true),
       LinuxScopeNotStartedError,
       linuxManagerListener: vi.fn(() => undefined),
@@ -791,7 +791,7 @@ describe('LocalSubprocessRuntime', () => {
     vi.resetModules()
     mockWin32ForIsolatedRuntime()
     mockNodePtyForIsolatedRuntime(nodePtySpawn)
-    vi.doMock('../src/linux-scope.ts', () => ({
+    vi.doMock('../lib/linux-scope.js', () => ({
       confirmLinuxManager: vi.fn(() => true),
       LinuxScopeNotStartedError,
       linuxManagerListener: vi.fn(() => undefined),
@@ -1005,7 +1005,7 @@ describe('LocalSubprocessRuntime', () => {
 
     vi.resetModules()
     mockWin32ForIsolatedRuntime()
-    vi.doMock('../src/linux-scope.ts', () => ({
+    vi.doMock('../lib/linux-scope.js', () => ({
       confirmLinuxManager,
       LinuxScopeNotStartedError,
       linuxManagerListener: vi.fn(() => undefined),
@@ -1015,13 +1015,13 @@ describe('LocalSubprocessRuntime', () => {
       prepareLinuxTerminalScope: vi.fn(),
       probeLinuxNative,
     }))
-    vi.doMock('../src/windows-job.ts', () => ({ launchWindowsJob, probeWindowsJob }))
-    vi.doMock('../src/spawn.ts', async importOriginal => ({
+    vi.doMock('../lib/windows-job.js', () => ({ launchWindowsJob, probeWindowsJob }))
+    vi.doMock('../lib/spawn.js', async importOriginal => ({
       ...await importOriginal<typeof import('../src/spawn.ts')>(),
       bindManagedProcess,
       spawnSubprocess,
     }))
-    vi.doMock('../src/output.ts', async importOriginal => ({
+    vi.doMock('../lib/output.js', async importOriginal => ({
       ...await importOriginal<typeof import('../src/output.ts')>(), prepareManagedProcessBinding,
     }))
     const fibers: Array<{ dispose(): Promise<void> }> = []
@@ -1102,7 +1102,7 @@ describe('LocalSubprocessRuntime', () => {
 
     vi.resetModules()
     mockWin32ForIsolatedRuntime()
-    vi.doMock('../src/linux-scope.ts', () => ({
+    vi.doMock('../lib/linux-scope.js', () => ({
       confirmLinuxManager: vi.fn(() => true),
       LinuxScopeNotStartedError,
       linuxManagerListener: vi.fn(() => undefined),
@@ -1112,12 +1112,12 @@ describe('LocalSubprocessRuntime', () => {
       prepareLinuxTerminalScope: vi.fn(),
       probeLinuxNative,
     }))
-    vi.doMock('../src/spawn.ts', async importOriginal => ({
+    vi.doMock('../lib/spawn.js', async importOriginal => ({
       ...await importOriginal<typeof import('../src/spawn.ts')>(),
       bindManagedProcess,
       spawnSubprocess,
     }))
-    vi.doMock('../src/output.ts', async importOriginal => ({
+    vi.doMock('../lib/output.js', async importOriginal => ({
       ...await importOriginal<typeof import('../src/output.ts')>(),
       prepareManagedProcessBinding: vi.fn(() => ({ spillDir: '/tmp/dsh-test-spill' })),
     }))
@@ -1177,7 +1177,7 @@ describe('LocalSubprocessRuntime', () => {
 
     vi.resetModules()
     mockWin32ForIsolatedRuntime()
-    vi.doMock('../src/linux-scope.ts', () => ({
+    vi.doMock('../lib/linux-scope.js', () => ({
       confirmLinuxManager,
       LinuxScopeNotStartedError,
       linuxManagerListener,
@@ -1187,7 +1187,7 @@ describe('LocalSubprocessRuntime', () => {
       prepareLinuxTerminalScope: vi.fn(),
       probeLinuxNative,
     }))
-    vi.doMock('../src/windows-job.ts', () => ({ launchWindowsJob: vi.fn(), probeWindowsJob }))
+    vi.doMock('../lib/windows-job.js', () => ({ launchWindowsJob: vi.fn(), probeWindowsJob }))
     const fibers: Array<{ dispose(): Promise<void> }> = []
     try {
       const { default: IsolatedLocalSubprocessRuntime } = await import('../src/index.ts')
@@ -1271,7 +1271,7 @@ describe('LocalSubprocessRuntime', () => {
     }
     vi.resetModules()
     mockWin32ForIsolatedRuntime()
-    vi.doMock('../src/spawn.ts', async importOriginal => ({
+    vi.doMock('../lib/spawn.js', async importOriginal => ({
       ...await importOriginal<typeof import('../src/spawn.ts')>(),
       spawnSubprocess: vi.fn(() => handle),
     }))

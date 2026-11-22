@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const control = vi.hoisted(() => ({ mismatch: false }))
 
-vi.mock('../src/image.ts', async (importOriginal) => {
+vi.mock('../lib/image.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/image.ts')>()
   return {
     ...actual,

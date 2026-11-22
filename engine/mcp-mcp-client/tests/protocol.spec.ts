@@ -16,7 +16,7 @@ import { startConnection, resolveReconnectPolicy } from '../lib/connection.js'
 import type { Config } from '../lib/index.js'
 
 const { mockTransport } = vi.hoisted(() => ({ mockTransport: vi.fn<() => Transport>() }))
-vi.mock('../src/transport.ts', () => ({ createTransport: mockTransport }))
+vi.mock('../lib/transport.js', () => ({ createTransport: mockTransport }))
 
 const config: Config = {
   transport: 'stdio', serverName: 'fixture', command: 'fixture', args: [], env: {}, cwd: '',

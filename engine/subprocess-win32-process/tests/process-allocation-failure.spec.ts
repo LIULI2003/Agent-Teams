@@ -11,8 +11,8 @@ import { processInformationType } from '../lib/ffi.js'
 import * as koffiLoader from '../lib/koffi.js'
 import type { NativePtr, Win32ProcessBindings } from '../lib/ffi.js'
 
-vi.mock('../src/ffi.ts', { spy: true })
-vi.mock('../src/koffi.ts', { spy: true })
+vi.mock('../lib/ffi.js', { spy: true })
+vi.mock('../lib/koffi.js', { spy: true })
 
 const PVOID = koffi.pointer('void')
 

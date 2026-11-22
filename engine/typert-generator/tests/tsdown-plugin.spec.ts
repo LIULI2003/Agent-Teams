@@ -57,7 +57,7 @@ const workers = vi.hoisted(() => [] as FakeWorker[])
 
 vi.mock('node:worker_threads', () => ({ Worker: FakeWorker }))
 
-vi.mock('../src/workspace.ts', async importOriginal => ({
+vi.mock('../lib/workspace.js', async importOriginal => ({
   ...await importOriginal<typeof import('../src/workspace.ts')>(),
   WorkspaceTypertGenerator: class {
     constructor(root: string) { generatorRoots.push(root) }

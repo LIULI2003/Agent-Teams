@@ -25,7 +25,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
 })
 
-vi.mock('../src/atomic.ts', async (importOriginal) => {
+vi.mock('../lib/atomic.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/atomic.ts')>()
   return {
     ...actual,

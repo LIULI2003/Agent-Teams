@@ -4,7 +4,7 @@ import { logoutAccount } from '../lib/protocol.js'
 import { revokeAccount } from '../lib/logout.js'
 
 vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }))
-vi.mock('../src/protocol.ts', () => ({ logoutAccount: vi.fn() }))
+vi.mock('../lib/protocol.js', () => ({ logoutAccount: vi.fn() }))
 beforeEach(() => {
   vi.resetAllMocks()
   vi.mocked(setTimeout).mockResolvedValue(undefined)

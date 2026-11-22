@@ -41,7 +41,7 @@ interface HappyStubs {
 
 const state = vi.hoisted(() => ({ stubs: undefined as HappyStubs | undefined }))
 
-vi.mock('../src/ffi.ts', async (importOriginal) => {
+vi.mock('../lib/ffi.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/ffi.ts')>()
   return {
     ...actual,
