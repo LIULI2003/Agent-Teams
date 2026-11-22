@@ -26,3 +26,8 @@ electron/ui/
 *.db
 *.db-wal
 *.db-shm
+# 自有引擎（从 DSH 复制进我们仓库并独立验证；MIT 协议）
+# engine/ 必须入库；engine/cordis/node_modules 里放的是它自己的 cosmokit 依赖
+!engine/
+!engine/cordis/node_modules/
+!engine/cordis/node_modules/**
