@@ -14,7 +14,7 @@
  * 注意：harness 的 native 插件要求进程带 --expose-internals 启动（见 electron/main.js）。
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { clearStaleLocks, homeFor } from './dsh_home.ts'
@@ -715,7 +715,42 @@ export function writeProfileAndPatch(configs: AgentConfig[], maxTokens: number, 
   const patch = join(ROOT, 'Release', 'data', 'dsh-ts', `inproc-${process.pid}.yml`)
   mkdirSync(dirname(patch), { recursive: true })
   writeFileSync(patch, lines.join('\n'), 'utf8')
+  pruneOldPatches(dirname(patch), 8)
   return patch
+}
+
+/**
+ * 清掉旧的 profile patch 文件，只留最近 N 个。
+ *
+ * 为什么需要：文件名带 pid，**每次后端重启就多一个**，实测能积到几千个
+ * （2026-11-22 清过 5,994 个）。这个目录没有任何人读旧文件，
+ * 留着只是让 dsh-ts 无限膨胀、拖慢启动时的目录扫描。
+ */
+function pruneOldPatches(dir: string, keep: number): void {
+  try {
+    const files = readdirSync(dir)
+      .filter((f) => f.startsWith('inproc-') && f.endsWith('.yml'))
+      .map((f) => {
+        const p = join(dir, f)
+        let mtime = 0
+        try {
+          mtime = statSync(p).mtimeMs
+        } catch {
+          /* ignore */
+        }
+        return { f, p, mtime }
+      })
+      .sort((a, b) => b.mtime - a.mtime)
+    for (const x of files.slice(keep)) {
+      try {
+        rmSync(x.p, { force: true })
+      } catch {
+        /* ignore */
+      }
+    }
+  } catch {
+    /* 清理失败不影响主流程 */
+  }
 }
 
 /** boot 一次；配置没变就复用 */
