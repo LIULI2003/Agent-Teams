@@ -406,6 +406,10 @@ async function createWindow() {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
+      // ★ 2026-11-22：内置浏览器标签要能开 localhost 的页面（照 DSH 的做法：
+      //   Desktop 用 Electron <webview>，Web 用 iframe）。不开这个开关，
+      //   前端写 <webview src="http://localhost:5173"> 只会渲染成一个空占位。
+      webviewTag: true,
     },
   });
 
