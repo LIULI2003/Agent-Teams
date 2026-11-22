@@ -33,3 +33,7 @@ electron/ui/
 !engine/cordis/node_modules/**
 # Vite 每次重启 dev server 生成的临时配置残留（2026-11-22 清了 119 个）
 vite.config.js.timestamp-*
+# engine/*/lib 是 node engine/build.mjs 的产物，不入库（源码在 src/）
+# 例外：engine/cordis/node_modules（cosmokit 是它自己的依赖，运行时必须能找到）
+engine/*/lib/
+!engine/cordis/lib/
