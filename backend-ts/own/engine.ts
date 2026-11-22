@@ -132,10 +132,12 @@ function makeBashTool(workspace: string): AgentTool {
       //   这样 cwd / 环境变量 / 函数定义跨调用保留 —— 成员不必每条命令都 cd。
       //   命令挂住（等输入/死循环）时持久 shell 会杀掉自己并重建，不影响后续。
       const r = await shell.exec(command, timeoutMs)
+      // 注意：不要在这里读 shell 的 cwd —— PersistentShell 不维护这个状态，
+      // 硬拼 cwd 会调用到不存在的方法（2026-11-22 对比回归里就是这么炸的：
+      // "shell.cwdOf is not a function"，模型只好放弃执行验证）。
       const head =
         `exit=${r.exitCode ?? 'null'}` +
         `${r.timedOut ? '（超时，shell 已重置）' : ''}` +
-        `  cwd=${shell.cwdOf()}` +
         `  耗时=${r.elapsedMs}ms`
       return `${head}\n${r.output}`.slice(0, 30_000)
     },
