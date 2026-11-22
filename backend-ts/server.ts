@@ -39,6 +39,7 @@ import { workerFor } from './own/dshClient.ts'
 import { ownEngineEnabled, runOwnTurn } from './own/engine.ts'
 import { teamTools as teamToolSet } from './own/teamTools.ts'
 import { toChatMessages } from './own/history.ts'
+import { connectMcp } from './own/mcpClient.ts'
 import { dispatch as lspDispatch } from './capability/lsp.ts'
 import {
   beginRun,
@@ -7441,6 +7442,54 @@ function stampIso(): string {
   return `${head}.${frac}Z`
 }
 
+/**
+ * 自有引擎的 MCP 工具（2026-11-22）
+ *
+ * 读 settings.mcp_servers（就是设置页「MCP 服务器」那份配置），
+ * 连上去把远端工具包成 AgentTool。连接**缓存**起来，不要每轮 spawn 一个进程。
+ *
+ * 默认关（AT_OWN_MCP=1 才启用）：MCP server 的工具可能几十个，
+ * 全量注入会让提示词明显膨胀，先按需开启。
+ */
+const OWN_MCP = new Map<string, { tools: unknown[]; close: () => void }>()
+
+async function ownMcpTools(): Promise<unknown[]> {
+  if (String(process.env.AT_OWN_MCP ?? '') !== '1') return []
+  let items: Array<Record<string, unknown>> = []
+  try {
+    const parsed = JSON.parse(setting('mcp_servers') ?? '[]')
+    items = Array.isArray(parsed) ? (parsed as Array<Record<string, unknown>>) : []
+  } catch {
+    return []
+  }
+  const out: unknown[] = []
+  for (const srv of items) {
+    const name = String(srv.name ?? '').trim()
+    const command = String(srv.command ?? '').trim()
+    if (!name || !command) continue
+    const key = `${name}|${command}|${JSON.stringify(srv.args ?? [])}`
+    let hit = OWN_MCP.get(key)
+    if (!hit) {
+      try {
+        const conn = await connectMcp({
+          name,
+          command,
+          args: Array.isArray(srv.args) ? (srv.args as unknown[]).map(String) : [],
+          env: (srv.env ?? undefined) as Record<string, string> | undefined,
+        })
+        hit = { tools: conn.tools, close: conn.close }
+        OWN_MCP.set(key, hit)
+        runTrace(`own-mcp connected ${name} tools=${conn.tools.length}`)
+      } catch (e) {
+        runTrace(`own-mcp fail ${name} ${String((e as Error)?.message ?? e).slice(0, 160)}`)
+        continue
+      }
+    }
+    out.push(...hit.tools)
+  }
+  return out
+}
+
 function insertMessage(
   gid: string,
   role: number,
@@ -7690,6 +7739,26 @@ async function callMember(
       //   所以下面所有处理逻辑（流式、usage、错误分类）都不用改。
       let ip = ownEngineEnabled()
         ? await (async () => {
+            // MCP 外部工具（AT_OWN_MCP=1 才启用；连接有缓存）
+            const ownMcp = await ownMcpTools()
+            const teamToolsList = team
+              ? teamToolSet({
+                  port: PORT,
+                  gid,
+                  agent: member.name,
+                  host: (() => {
+                    try {
+                      const row = db?.prepare('SELECT host_agent_id FROM groups WHERE id=?1').get(gid) as { host_agent_id?: string } | undefined
+                      const hid = String(row?.host_agent_id ?? '')
+                      if (!hid) return ''
+                      const a = db?.prepare('SELECT name FROM agents WHERE id=?1').get(hid) as { name?: string } | undefined
+                      return String(a?.name ?? '')
+                    } catch {
+                      return ''
+                    }
+                  })(),
+                })
+              : []
             const own = await runOwnTurn({
               member: {
                 id: member.id,
@@ -7715,24 +7784,7 @@ async function callMember(
               // 团队协作工具（board / mail / delegate / task）：
               // engine 不依赖后端，这里注入；走本机 /cmd，复用现有 handler 的权限与落库。
               // 直聊（非团队）不需要这些工具，注入只会浪费上下文。
-              extraTools: team
-                ? teamToolSet({
-                    port: PORT,
-                    gid,
-                    agent: member.name,
-                    host: (() => {
-                      try {
-                        const row = db?.prepare('SELECT host_agent_id FROM groups WHERE id=?1').get(gid) as { host_agent_id?: string } | undefined
-                        const hid = String(row?.host_agent_id ?? '')
-                        if (!hid) return ''
-                        const a = db?.prepare('SELECT name FROM agents WHERE id=?1').get(hid) as { name?: string } | undefined
-                        return String(a?.name ?? '')
-                      } catch {
-                        return ''
-                      }
-                    })(),
-                  })
-                : undefined,
+              extraTools: [...teamToolsList, ...(ownMcp as never[])],
               onDelta: (d) => {
                 const piece = String(d.text ?? '')
                 if (!piece) return
