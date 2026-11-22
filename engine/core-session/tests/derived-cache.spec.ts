@@ -1,5 +1,5 @@
-import { createUserMessage, createMessage } from '../../llm-llm/src/index.ts'
-import type { MessageSource } from '../../llm-llm/src/index.ts'
+import { createUserMessage, createMessage } from '../../llm-llm/lib/index.js'
+import type { MessageSource } from '../../llm-llm/lib/index.js'
 /**
  * Derived-message cache contract against a scratch oracle: project new nodes
  * once, rebuild on surface replacements, return fresh arrays over shared
@@ -7,7 +7,7 @@ import type { MessageSource } from '../../llm-llm/src/index.ts'
  */
 
 import { describe, expect, it } from 'vitest'
-import { Session, SessionId } from '../../core-session/src/index.ts'
+import { Session, SessionId } from '../../core-session/lib/index.js'
 
 type CheckpointSource = Extract<MessageSource, { readonly kind: 'compact-checkpoint' }>
 

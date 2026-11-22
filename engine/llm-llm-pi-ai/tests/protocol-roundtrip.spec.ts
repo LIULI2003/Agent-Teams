@@ -1,10 +1,10 @@
 /** Cross-protocol requests must not overwrite the history needed by its original provider. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import LlmRuntime, { createToolResultMessage, createUserMessage } from '../../llm-llm/src/index.ts'
-import type { Message } from '../../llm-llm/src/index.ts'
-import * as LlmPiAi from '../../llm-llm-pi-ai/src/index.ts'
-import * as DeepSeek from '../../llm-llm-deepseek-api-key/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import LlmRuntime, { createToolResultMessage, createUserMessage } from '../../llm-llm/lib/index.js'
+import type { Message } from '../../llm-llm/lib/index.js'
+import * as LlmPiAi from '../../llm-llm-pi-ai/lib/index.js'
+import * as DeepSeek from '../../llm-llm-deepseek-api-key/lib/index.js'
 import { assemble } from './assemble.ts'
 import { anthropicFrame, closeMockServers, mockServer } from './mock-server.ts'
 

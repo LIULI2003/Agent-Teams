@@ -1,5 +1,5 @@
 /** Order child completion before the parent's next request in recorded snapshots. */
-import type { Context } from '../../../cordis/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
 
 export const name = 'subagent-settlement-barrier'
 export const inject = ['subagents', 'tools']

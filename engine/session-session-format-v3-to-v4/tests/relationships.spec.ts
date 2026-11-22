@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { Session, SessionId, SessionLogOffset, type SessionEvent, type SessionHeader } from '../../core-session/src/index.ts'
-import { sessionFormatCatalog } from '../../session-session-format-catalog/src/index.ts'
-import type { SessionFormatEvent } from '../../session-session-format/src/index.ts'
+import { Session, SessionId, SessionLogOffset, type SessionEvent, type SessionHeader } from '../../core-session/lib/index.js'
+import { sessionFormatCatalog } from '../../session-session-format-catalog/lib/index.js'
+import type { SessionFormatEvent } from '../../session-session-format/lib/index.js'
 
 type Row = { type: string; data: Record<string, unknown>; surfaceOp?: unknown; sourceEventSeqs?: number[]; ignorable?: true }
 const row = (type: string, data: Record<string, unknown>): Row => ({ type, data })

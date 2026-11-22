@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SessionFormatEventCollector } from '../../session-session-format/src/index.ts'
+import { SessionFormatEventCollector } from '../../session-session-format/lib/index.js'
 import type {
   SessionFormatArtifact,
   SessionFormatArtifactDecoder,
@@ -8,7 +8,7 @@ import type {
   SessionFormatJsonValue,
   SessionFormatMigrationContext,
   SessionFormatRecovery,
-} from '../../session-session-format/src/index.ts'
+} from '../../session-session-format/lib/index.js'
 import {
   releasedV0SessionFormatCodec,
   releasedV1SessionFormatCodec,

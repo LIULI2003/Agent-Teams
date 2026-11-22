@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { runInNewContext } from 'node:vm'
-import AgentRegistry from '../../core-agent/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
+import AgentRegistry from '../../core-agent/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
 
 function agent(id: string): Agent {
   return { id: SessionId(id) } as Agent

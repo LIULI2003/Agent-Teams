@@ -1,8 +1,8 @@
 /** Structural promotion preserves each historical request and distinguishes local from captured coordinates. */
 
 import { describe, expect, it } from 'vitest'
-import { SessionFormatEventCollector, SessionFormatUnsupportedMigrationError } from '../../session-session-format/src/index.ts'
-import type { SessionFormatArtifact, SessionFormatEvent, SessionFormatHeader, SessionFormatJsonObject } from '../../session-session-format/src/index.ts'
+import { SessionFormatEventCollector, SessionFormatUnsupportedMigrationError } from '../../session-session-format/lib/index.js'
+import type { SessionFormatArtifact, SessionFormatEvent, SessionFormatHeader, SessionFormatJsonObject } from '../../session-session-format/lib/index.js'
 import { releasedV3SessionFormatCodec, restoreReleasedV3Artifact, sessionFormatV2ToV3 } from '../src/index.ts'
 
 const header: SessionFormatHeader = {

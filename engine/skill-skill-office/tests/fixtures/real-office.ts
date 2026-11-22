@@ -1,6 +1,6 @@
 /** Shared model configuration and context assertions for real Office workflows. */
 import { expect } from 'vitest'
-import { Session, SessionId, type SessionEvent } from '../../../core-session/src/index.ts'
+import { Session, SessionId, type SessionEvent } from '../../../core-session/lib/index.js'
 
 /** @returns Model provider patches for the configured development or official API. */
 export function officeModelPatches() {

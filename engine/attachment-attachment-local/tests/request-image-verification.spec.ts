@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import sharp from 'sharp'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 

@@ -6,10 +6,10 @@ import { realpath } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
-import { Context } from '../../cordis/src/index.ts'
-import LocalFileSystem from '../../fs-fs-local/src/index.ts'
-import { deadline } from '../../util-timeout/src/index.ts'
-import { canonicalizeWorkspace, readHostSource } from '../../lsp-lsp-stdio/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import LocalFileSystem from '../../fs-fs-local/lib/index.js'
+import { deadline } from '../../util-timeout/lib/index.js'
+import { canonicalizeWorkspace, readHostSource } from '../../lsp-lsp-stdio/lib/index.js'
 
 const execFileAsync = promisify(execFile)
 

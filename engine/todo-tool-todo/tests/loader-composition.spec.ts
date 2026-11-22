@@ -1,25 +1,25 @@
-import { executeToolFixture } from '../../test-support-tool-testkit/src/index.ts'
+import { executeToolFixture } from '../../test-support-tool-testkit/lib/index.js'
 // Proves `allowParallelInProgress` is real configurability and not a constant:
 // the flag is set in a cordis.yml booted through the real Loader, and both faces
 // it controls — the model-facing description and the accepted input — follow it.
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
-import { ToolCallId } from '../../llm-llm/src/index.ts'
-import { Session, SessionId } from '../../core-session/src/index.ts'
-import AgentRegistry from '../../core-agent/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import ToolRuntime from '../../core-tools/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import * as ToolTodo from '../../todo-tool-todo/src/index.ts'
-import { unsupportedModel, unsupportedInbox } from '../../test-support-agent-loop-testkit/src/index.ts'
+import { ToolCallId } from '../../llm-llm/lib/index.js'
+import { Session, SessionId } from '../../core-session/lib/index.js'
+import AgentRegistry from '../../core-agent/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import ToolRuntime from '../../core-tools/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import * as ToolTodo from '../../todo-tool-todo/lib/index.js'
+import { unsupportedModel, unsupportedInbox } from '../../test-support-agent-loop-testkit/lib/index.js'
 
 let root: string | undefined
 let context: Context | undefined

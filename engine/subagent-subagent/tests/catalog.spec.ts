@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { Context } from '../../cordis/src/index.ts'
-import SessionStore from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import SessionStore from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import {
   SessionLogOffset,
   SessionSeq,
   SESSION_FORMAT_VERSION,
   SessionId,
-} from '../../core-session/src/index.ts'
-import type { SessionEvent, SessionHeader } from '../../core-session/src/index.ts'
+} from '../../core-session/lib/index.js'
+import type { SessionEvent, SessionHeader } from '../../core-session/lib/index.js'
 import {
   establishExternalCatalogChild,
   subagentCatalogProjectionDefinition,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createUserMessage } from '../../llm-llm/src/index.ts'
-import type { UserMessage } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
+import type { UserMessage } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
 import {
   deriveBrowserTimeZoneContext,
   renderBrowserTimeZoneContext,

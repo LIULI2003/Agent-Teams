@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import type { Context } from '../../../cordis/src/index.ts'
-import type { GenerateOptions } from '../../../llm-llm/src/index.ts'
-import type {} from '../../../core-system-prompt/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import type { GenerateOptions } from '../../../llm-llm/lib/index.js'
+import type {} from '../../../core-system-prompt/lib/index.js'
 import { apply as registerDynamicTools } from './dynamic-tool-updates.ts'
 
 export const name = 'snapshot-dynamic-tool-prompt-updates'

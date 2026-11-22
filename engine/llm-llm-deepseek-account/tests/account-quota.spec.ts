@@ -1,8 +1,8 @@
 /** Account-route quota classification stays separate from API-key and third-party quota. */
-import { Context } from '../../cordis/src/index.ts'
-import { BlockAssembler, LlmRuntime } from '../../llm-llm/src/index.ts'
-import type { DeepSeekAccount } from '../../credentials-deepseek-account/src/index.ts'
-import * as ApiKey from '../../llm-llm-deepseek-api-key/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { BlockAssembler, LlmRuntime } from '../../llm-llm/lib/index.js'
+import type { DeepSeekAccount } from '../../credentials-deepseek-account/lib/index.js'
+import * as ApiKey from '../../llm-llm-deepseek-api-key/lib/index.js'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as Account from '../src/index.ts'
 

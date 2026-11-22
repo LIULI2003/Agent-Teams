@@ -1,4 +1,4 @@
-import { createUserMessage } from '../../llm-llm/src/index.ts'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
 /**
  * Keyless real-Loader-path smoke for the combined SQLite session-query service.
  *
@@ -6,12 +6,12 @@ import { createUserMessage } from '../../llm-llm/src/index.ts'
  */
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
-import SessionStore, { SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/src/index.ts'
-import SqliteSessionQueryEngine, * as queryModule from '../../session-query-session-query-sqlite/src/index.ts'
+import SessionStore, { SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/lib/index.js'
+import SqliteSessionQueryEngine, * as queryModule from '../../session-query-session-query-sqlite/lib/index.js'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

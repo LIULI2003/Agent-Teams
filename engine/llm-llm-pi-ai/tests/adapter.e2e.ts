@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import LlmRuntime, { createToolResultMessage, createUserMessage, ToolCallId, ReasoningEffortId } from '../../llm-llm/src/index.ts'
-import type { Message, ToolSchema } from '../../llm-llm/src/index.ts'
-import * as LlmPiAi from '../../llm-llm-pi-ai/src/index.ts'
-import type { PiAiProviderProfile } from '../../llm-llm-pi-ai/src/index.ts'
-import * as LlmDeepSeek from '../../llm-llm-deepseek-api-key/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import LlmRuntime, { createToolResultMessage, createUserMessage, ToolCallId, ReasoningEffortId } from '../../llm-llm/lib/index.js'
+import type { Message, ToolSchema } from '../../llm-llm/lib/index.js'
+import * as LlmPiAi from '../../llm-llm-pi-ai/lib/index.js'
+import type { PiAiProviderProfile } from '../../llm-llm-pi-ai/lib/index.js'
+import * as LlmDeepSeek from '../../llm-llm-deepseek-api-key/lib/index.js'
 import { assemble, type AssembledResult } from './assemble.ts'
 
 /**

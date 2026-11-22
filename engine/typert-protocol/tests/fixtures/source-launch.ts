@@ -1,10 +1,10 @@
-import { Context } from '../../../cordis/src/index.ts'
+import { Context } from '../../../cordis/lib/index.js'
 import {
   TypertRemoteService,
   Remote,
   RemoteScope,
   remoteMethods,
-} from '../../../typert-protocol/src/index.ts'
+} from '../../../typert-protocol/lib/index.js'
 
 class Goals extends TypertRemoteService {
   constructor(ctx: Context) {

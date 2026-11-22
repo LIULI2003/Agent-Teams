@@ -1,4 +1,4 @@
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { describe, expect, it } from 'vitest'
 import AttachmentStore, {
   AttachmentError,

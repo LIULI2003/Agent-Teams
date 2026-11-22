@@ -4,8 +4,8 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { SESSION_FORMAT_VERSION, SessionId } from '../../core-session/src/index.ts'
-import type { SessionEvent } from '../../core-session/src/index.ts'
+import { SESSION_FORMAT_VERSION, SessionId } from '../../core-session/lib/index.js'
+import type { SessionEvent } from '../../core-session/lib/index.js'
 import {
   SessionAlreadyExistsError,
   SessionAlreadyOwnedError,

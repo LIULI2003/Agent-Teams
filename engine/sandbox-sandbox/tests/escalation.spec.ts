@@ -15,8 +15,8 @@ import {
   sandboxDenialMarker,
   sandboxPermissionsDescription,
   validateEscalationArgs,
-} from '../../sandbox-sandbox/src/index.ts'
-import type { EscalationApprover, EscalationOutcome } from '../../sandbox-sandbox/src/index.ts'
+} from '../../sandbox-sandbox/lib/index.js'
+import type { EscalationApprover, EscalationOutcome } from '../../sandbox-sandbox/lib/index.js'
 
 describe('the strictly-wider ladder', () => {
   it('read-only escalates to either wider mode; workspace-write only to full access', () => {

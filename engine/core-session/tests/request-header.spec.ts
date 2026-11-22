@@ -1,10 +1,10 @@
 /** Request-header canonicalization, equality, and snapshot folding. */
 
 import { describe, expect, it } from 'vitest'
-import { Session, SessionId, SessionSeq, canonicalHeader, foldRequestHeader, headerEquals } from '../../core-session/src/index.ts'
-import type { EpochHeader, SessionEvent } from '../../core-session/src/index.ts'
-import { createUserMessage, ReasoningEffortId } from '../../llm-llm/src/index.ts'
-import type { ToolSchema } from '../../llm-llm/src/index.ts'
+import { Session, SessionId, SessionSeq, canonicalHeader, foldRequestHeader, headerEquals } from '../../core-session/lib/index.js'
+import type { EpochHeader, SessionEvent } from '../../core-session/lib/index.js'
+import { createUserMessage, ReasoningEffortId } from '../../llm-llm/lib/index.js'
+import type { ToolSchema } from '../../llm-llm/lib/index.js'
 
 const CONFIG = { provider: 'mock', model: 'm' }
 

@@ -1,9 +1,9 @@
 /** Messages file-reference admission, bounded recovery and request-wide inline fallback. */
-import type { AnonymousUserId } from '../../identity-anonymous-user-id/src/index.ts'
+import type { AnonymousUserId } from '../../identity-anonymous-user-id/lib/index.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AttachmentId, ImageVariantId } from '../../attachment-attachment/src/index.ts'
-import type { ImageAttachmentRef, RequestImageAttachment } from '../../attachment-attachment/src/index.ts'
-import { createAssistantMessage, createToolResultMessage, LlmError, ToolCallId } from '../../llm-llm/src/index.ts'
+import { AttachmentId, ImageVariantId } from '../../attachment-attachment/lib/index.js'
+import type { ImageAttachmentRef, RequestImageAttachment } from '../../attachment-attachment/lib/index.js'
+import { createAssistantMessage, createToolResultMessage, LlmError, ToolCallId } from '../../llm-llm/lib/index.js'
 import { DeepSeekFileId } from '../src/file-id.ts'
 import { DeepSeekFileStore } from '../src/file-store.ts'
 import { resolveAdapterOptions } from '../src/config.ts'

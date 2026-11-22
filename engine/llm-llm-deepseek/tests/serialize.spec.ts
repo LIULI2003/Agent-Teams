@@ -1,9 +1,9 @@
 /** Request conversion and durable replay validation. */
 import { describe, expect, it, vi } from 'vitest'
-import { createDeveloperMessage, createUserMessage, createAssistantMessage, createMessage, createSystemMessage, createToolResultMessage, ReasoningEffortId, ToolCallId } from '../../llm-llm/src/index.ts'
-import type { ContentBlock, GenerateOptions, ImageBlock, Message, RequestMessage, RequestUserInput } from '../../llm-llm/src/index.ts'
-import { AttachmentId, ImageVariantId } from '../../attachment-attachment/src/index.ts'
-import type { ImageAttachmentRef, RequestImageAttachment } from '../../attachment-attachment/src/index.ts'
+import { createDeveloperMessage, createUserMessage, createAssistantMessage, createMessage, createSystemMessage, createToolResultMessage, ReasoningEffortId, ToolCallId } from '../../llm-llm/lib/index.js'
+import type { ContentBlock, GenerateOptions, ImageBlock, Message, RequestMessage, RequestUserInput } from '../../llm-llm/lib/index.js'
+import { AttachmentId, ImageVariantId } from '../../attachment-attachment/lib/index.js'
+import type { ImageAttachmentRef, RequestImageAttachment } from '../../attachment-attachment/lib/index.js'
 import { resolveAdapterOptions } from '../src/config.ts'
 import { modelInfo } from '../src/model-info.ts'
 import type { Options as Config } from '../src/config.ts'

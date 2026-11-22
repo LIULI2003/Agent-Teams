@@ -1,9 +1,9 @@
 /** Capability-independent tool history folded from committed headers and developer messages. */
 import { describe, expect, it } from 'vitest'
-import { createDeveloperMessage, projectToolUpdates } from '../../llm-llm/src/index.ts'
-import type { ContentBlock, ToolSchema } from '../../llm-llm/src/index.ts'
-import { Session, SessionId, SessionLogOffset, SessionSeq } from '../../core-session/src/index.ts'
-import type { SessionEvent } from '../../core-session/src/index.ts'
+import { createDeveloperMessage, projectToolUpdates } from '../../llm-llm/lib/index.js'
+import type { ContentBlock, ToolSchema } from '../../llm-llm/lib/index.js'
+import { Session, SessionId, SessionLogOffset, SessionSeq } from '../../core-session/lib/index.js'
+import type { SessionEvent } from '../../core-session/lib/index.js'
 import { ToolHistoryProjection } from '../src/tool-history.ts'
 
 const search: ToolSchema = { name: 'search', description: 'Search', parameters: {} }

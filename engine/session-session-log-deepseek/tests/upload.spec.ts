@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
-import { Context, LoggerLevel } from '../../cordis/src/index.ts'
+import { Context, LoggerLevel } from '../../cordis/lib/index.js'
 import SessionStore, {
   SESSION_FORMAT_VERSION,
   Session,
@@ -9,11 +9,11 @@ import SessionStore, {
   type CreateSessionOptions,
   type SessionEvent,
   type SessionHeader,
-} from '../../core-session/src/index.ts'
-import { createSessionFormatCatalogWithChildren } from '../../session-session-format-catalog/src/index.ts'
-import DeepSeekLlmApiExtensionRegistry from '../../llm-deepseek-llm-api-extensions/src/index.ts'
-import { createDeveloperMessage, createAssistantMessage, createSystemMessage, createUserMessage } from '../../llm-llm/src/index.ts'
-import type { JsonValue } from '../../util-values/src/index.ts'
+} from '../../core-session/lib/index.js'
+import { createSessionFormatCatalogWithChildren } from '../../session-session-format-catalog/lib/index.js'
+import DeepSeekLlmApiExtensionRegistry from '../../llm-deepseek-llm-api-extensions/lib/index.js'
+import { createDeveloperMessage, createAssistantMessage, createSystemMessage, createUserMessage } from '../../llm-llm/lib/index.js'
+import type { JsonValue } from '../../util-values/lib/index.js'
 import * as SessionLogDeepSeek from '../src/index.ts'
 import type { DeepSeekSessionLogExtension, DeepSeekSessionLogWireEvent, DeepSeekSessionLogWireSurfaceOp } from '../src/types.ts'
 

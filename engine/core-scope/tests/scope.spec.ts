@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { bindScopeParent, carrierKeyOf, createScope, isScopeCarrier, scopeChainOf, scopeOf, scopeParentOf, scopeTarget } from '../../core-scope/src/index.ts'
-import type { Scope, Scoped } from '../../core-scope/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { bindScopeParent, carrierKeyOf, createScope, isScopeCarrier, scopeChainOf, scopeOf, scopeParentOf, scopeTarget } from '../../core-scope/lib/index.js'
+import type { Scope, Scoped } from '../../core-scope/lib/index.js'
 
 declare module '@deepseek-ai/cordis' {
   interface Events {

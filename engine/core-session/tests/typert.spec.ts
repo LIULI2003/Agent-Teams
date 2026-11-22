@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import SessionStore, { SessionId } from '../../core-session/src/index.ts'
-import TypertRegistry from '../../typert-registry/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import SessionStore, { SessionId } from '../../core-session/lib/index.js'
+import TypertRegistry from '../../typert-registry/lib/index.js'
 
 describe('Session Typert provider', () => {
   it('contributes live Session lookup in either service load order', async () => {

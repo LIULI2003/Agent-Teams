@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import Lsp, {
   finalExtension,
   LspError,
@@ -7,7 +7,7 @@ import Lsp, {
   type LspProvider,
   type LspProviderQuery,
   type LspQueryResult,
-} from '../../lsp-lsp/src/index.ts'
+} from '../../lsp-lsp/lib/index.js'
 
 /** A scripted provider that records the queries it receives. */
 function makeProvider(

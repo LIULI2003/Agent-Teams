@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { WorkflowError } from '../../workflow-workflow/src/index.ts'
+import { WorkflowError } from '../../workflow-workflow/lib/index.js'
 import { validateMeta } from '../src/meta.ts'
 
 /** Assert a META_INVALID throw whose message matches every given fragment. */

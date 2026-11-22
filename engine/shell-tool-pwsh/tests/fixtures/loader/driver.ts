@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { executeToolFixture } from '../../../../test-support-tool-testkit/src/index.ts'
+import { executeToolFixture } from '../../../../test-support-tool-testkit/lib/index.js'
 /**
  * Test driver: boot the tool-pwsh Loader composition, execute one real
  * foreground and one real background pwsh command through the tool registry,
@@ -8,8 +8,8 @@ import { executeToolFixture } from '../../../../test-support-tool-testkit/src/in
  */
 
 import { writeFile } from 'node:fs/promises'
-import { boot, resolveConfigPath } from '../../../../boot-app-boot/src/index.ts'
-import { ToolCallId } from '../../../../llm-llm/src/index.ts'
+import { boot, resolveConfigPath } from '../../../../boot-app-boot/lib/index.js'
+import { ToolCallId } from '../../../../llm-llm/lib/index.js'
 
 const configPath = process.argv[2]
 if (configPath === undefined) throw new Error('tool-pwsh driver requires a config path')

@@ -1,9 +1,9 @@
 /** Capability-driven transcript updates through the real pi-ai serializers and shared runtime. */
 import { afterEach, describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import LlmRuntime, { createAssistantMessage, createDeveloperMessage, createMessage, createUserMessage, ReasoningEffortId } from '../../llm-llm/src/index.ts'
-import type { GenerateOptions, ToolSchema, ToolUpdate } from '../../llm-llm/src/index.ts'
-import * as LlmPiAi from '../../llm-llm-pi-ai/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import LlmRuntime, { createAssistantMessage, createDeveloperMessage, createMessage, createUserMessage, ReasoningEffortId } from '../../llm-llm/lib/index.js'
+import type { GenerateOptions, ToolSchema, ToolUpdate } from '../../llm-llm/lib/index.js'
+import * as LlmPiAi from '../../llm-llm-pi-ai/lib/index.js'
 import type { Api, Model } from '@earendil-works/pi-ai'
 import { resolveProfiles } from '../src/config.ts'
 import { memoryAuth } from './auth-double.ts'

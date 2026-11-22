@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { installProxyFromEnvironment } from '../../util-http-proxy/src/index.ts'
+import { installProxyFromEnvironment } from '../../util-http-proxy/lib/index.js'
 
 let seen: string[] = []
 let proxy: Server

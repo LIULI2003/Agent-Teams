@@ -2,9 +2,9 @@ import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 /** External execution ownership, result delivery, and process cleanup. */
 
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import SubagentRuntime from '../src/index.ts'
 import { TestSessionQuery } from './test-session-query.ts'
 import type { SubagentStartRequest, SubagentCapabilities, SubagentResult, SubagentRun } from '../src/types.ts'

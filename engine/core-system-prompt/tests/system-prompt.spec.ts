@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import SystemPrompt, {
   AssembleContext, PromptAssembly, renderContextSections, renderContextSnapshot, renderPrompt,
-} from '../../core-system-prompt/src/index.ts'
-import type { PromptContextOrderName, PromptSectionOrderName } from '../../core-system-prompt/src/index.ts'
+} from '../../core-system-prompt/lib/index.js'
+import type { PromptContextOrderName, PromptSectionOrderName } from '../../core-system-prompt/lib/index.js'
 
 /**
  * Every assembly carries the plugin's own built-ins — `harness:identity`

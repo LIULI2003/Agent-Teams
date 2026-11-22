@@ -1,11 +1,11 @@
-import { unsupportedModel } from '../../test-support-agent-loop-testkit/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import { unsupportedModel } from '../../test-support-agent-loop-testkit/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { Session, SessionId } from '../../core-session/src/index.ts'
-import AgentRegistry from '../../core-agent/src/index.ts'
-import type { Agent, AgentCancelCause, AgentStatus, CancelOptions } from '../../core-agent/src/index.ts'
-import type { SessionActivity } from '../../workspace-workspace/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { Session, SessionId } from '../../core-session/lib/index.js'
+import AgentRegistry from '../../core-agent/lib/index.js'
+import type { Agent, AgentCancelCause, AgentStatus, CancelOptions } from '../../core-agent/lib/index.js'
+import type { SessionActivity } from '../../workspace-workspace/lib/index.js'
 
 type CancelCall = [AgentCancelCause, CancelOptions | undefined]
 

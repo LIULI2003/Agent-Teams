@@ -1,11 +1,11 @@
 /** Recovery facts survive JSON checkpoints while positional prices are rebuilt independently. */
-import { Context } from '../../cordis/src/index.ts'
-import { createAssistantMessage, createUserMessage } from '../../llm-llm/src/index.ts'
-import SessionStore, { Session, SessionId, SessionLogOffset } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import type { SessionEvent } from '../../core-session/src/index.ts'
-import type { ProjectionCheckpoint } from '../../session-session-projection/src/index.ts'
-import TokenMeter from '../../llm-token-meter/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createAssistantMessage, createUserMessage } from '../../llm-llm/lib/index.js'
+import SessionStore, { Session, SessionId, SessionLogOffset } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import type { SessionEvent } from '../../core-session/lib/index.js'
+import type { ProjectionCheckpoint } from '../../session-session-projection/lib/index.js'
+import TokenMeter from '../../llm-token-meter/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { measurementProjectionDefinition } from '../src/measurement-projection.ts'
 

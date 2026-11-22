@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ToolCallId, type ContentBlock } from '../../llm-llm/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
+import { ToolCallId, type ContentBlock } from '../../llm-llm/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
 import { createSettlementMessage } from '../src/continuation-messages.ts'
 
 const childId = SessionId('settled-child')

@@ -1,13 +1,13 @@
-import AgentRegistry from '../../core-agent/src/index.ts'
-import { createUserMessage } from '../../llm-llm/src/index.ts'
+import AgentRegistry from '../../core-agent/lib/index.js'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import LlmRuntime from '../../llm-llm/src/index.ts'
-import * as LlmDeepSeek from '../../llm-llm-deepseek-api-key/src/index.ts'
-import SessionStore, { SessionId } from '../../core-session/src/index.ts'
-import SessionTitleService from '../../session-session-title/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import * as FirstMessageTitleProvider from '../../session-session-title-first-prompt-llm/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import LlmRuntime from '../../llm-llm/lib/index.js'
+import * as LlmDeepSeek from '../../llm-llm-deepseek-api-key/lib/index.js'
+import SessionStore, { SessionId } from '../../core-session/lib/index.js'
+import SessionTitleService from '../../session-session-title/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import * as FirstMessageTitleProvider from '../../session-session-title-first-prompt-llm/lib/index.js'
 
 const contexts: Context[] = []
 

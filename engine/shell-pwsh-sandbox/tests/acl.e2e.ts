@@ -12,14 +12,14 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import type { SandboxExecutionPolicy } from '../../sandbox-sandbox/src/index.ts'
-import { resolvePwshPath } from '../../shell-pwsh-local/src/index.ts'
-import { LocalSandboxProvider } from '../../sandbox-sandbox-local/src/index.ts'
-import { SandboxPolicyService } from '../../sandbox-sandbox-policy/src/index.ts'
-import LocalSubprocessRuntime from '../../subprocess-subprocess-local/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import type { SandboxExecutionPolicy } from '../../sandbox-sandbox/lib/index.js'
+import { resolvePwshPath } from '../../shell-pwsh-local/lib/index.js'
+import { LocalSandboxProvider } from '../../sandbox-sandbox-local/lib/index.js'
+import { SandboxPolicyService } from '../../sandbox-sandbox-policy/lib/index.js'
+import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
 import { SandboxPwshExecutor } from '../src/index.ts'
-import type { ShellExecSpec, ShellExecution, ShellRunResult } from '../../shell-shell/src/index.ts'
+import type { ShellExecSpec, ShellExecution, ShellRunResult } from '../../shell-shell/lib/index.js'
 
 /** Historical foreground shorthand over the unified execute() seam. */
 async function run(x: { execute(spec: ShellExecSpec): Promise<ShellExecution> }, spec: ShellExecSpec): Promise<ShellRunResult> {

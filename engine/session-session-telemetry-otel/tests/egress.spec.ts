@@ -5,10 +5,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { installProxyFromEnvironment } from '../../util-http-proxy/src/index.ts'
+import { installProxyFromEnvironment } from '../../util-http-proxy/lib/index.js'
 import { recordFeedback } from '@deepseek-ai/dsh-command-feedback'
-import { Context } from '../../cordis/src/index.ts'
-import SessionStore, { SessionId } from '../../core-session/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import SessionStore, { SessionId } from '../../core-session/lib/index.js'
 import OpenTelemetrySessionBackend, { SessionTelemetryMode } from '../src/index.ts'
 
 const seen: string[] = []

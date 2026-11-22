@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { credentialKey } from '../../credentials-credentials/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { credentialKey } from '../../credentials-credentials/lib/index.js'
 import AuthorizationService, {
   AuthorizationDeclinedError,
   type AuthorizationFlow,
   type AuthorizationInteraction,
   type AuthorizationSession,
-} from '../../credentials-authorization/src/index.ts'
+} from '../../credentials-authorization/lib/index.js'
 import { MemoryCredentials } from './memory.ts'
 
 const KEY = credentialKey('llm-pi-ai', 'openai-codex')

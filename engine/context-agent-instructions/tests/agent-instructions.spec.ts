@@ -1,22 +1,22 @@
-import { FsError } from '../../fs-fs/src/index.ts'
-import { executeToolFixture } from '../../test-support-tool-testkit/src/index.ts'
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
+import { FsError } from '../../fs-fs/lib/index.js'
+import { executeToolFixture } from '../../test-support-tool-testkit/lib/index.js'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
 import { chmod, mkdtemp, mkdir, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
-import { provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/src/index.ts'
+import { provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/lib/index.js'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
-import type { Config as AgentInstructionsConfig } from '../../context-agent-instructions/src/index.ts'
-import * as AgentInstructions from '../../context-agent-instructions/src/index.ts'
-import LlmRuntime, { createUserMessage, ToolCallId, type Message, type MessageSource, type StreamChunk } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
-import SessionStore, { SessionId, SessionSeq, type SessionEvent, type SurfaceIntent, type UserMessage } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import AgentRegistry, { agentEvents, type Agent } from '../../core-agent/src/index.ts'
-import AgentLoop from '../../core-agent-loop/src/index.ts'
-import { FileSystem, FsTargetKey, FsVersion } from '../../fs-fs/src/index.ts'
+import type { Config as AgentInstructionsConfig } from '../../context-agent-instructions/lib/index.js'
+import * as AgentInstructions from '../../context-agent-instructions/lib/index.js'
+import LlmRuntime, { createUserMessage, ToolCallId, type Message, type MessageSource, type StreamChunk } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
+import SessionStore, { SessionId, SessionSeq, type SessionEvent, type SurfaceIntent, type UserMessage } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import AgentRegistry, { agentEvents, type Agent } from '../../core-agent/lib/index.js'
+import AgentLoop from '../../core-agent-loop/lib/index.js'
+import { FileSystem, FsTargetKey, FsVersion } from '../../fs-fs/lib/index.js'
 import type {
   FsDirEntry,
   FsEditOutcome,
@@ -26,21 +26,21 @@ import type {
   FsTarget,
   FsWriteIntent,
   FsWriteOutcome,
-} from '../../fs-fs/src/index.ts'
-import LocalFileSystem from '../../fs-fs-local/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import ToolRuntime from '../../core-tools/src/index.ts'
-import { defineContentToolFixture } from '../../test-support-tool-testkit/src/index.ts'
+} from '../../fs-fs/lib/index.js'
+import LocalFileSystem from '../../fs-fs-local/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import ToolRuntime from '../../core-tools/lib/index.js'
+import { defineContentToolFixture } from '../../test-support-tool-testkit/lib/index.js'
 import type {
   ToolExecution,
   ToolExecutionToken,
-} from '../../core-tools/src/index.ts'
-import * as ToolFs from '../../fs-tool-fs/src/index.ts'
+} from '../../core-tools/lib/index.js'
+import * as ToolFs from '../../fs-tool-fs/lib/index.js'
 import {
   discoverBaselineInstructionFiles,
   loadBaselineInstructions,
   renderAgentInstructions,
-} from '../../context-agent-instructions/src/index.ts'
+} from '../../context-agent-instructions/lib/index.js'
 import {
   applyInstructionVersionUpdates,
   baselineInstructionState,
@@ -61,7 +61,7 @@ import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent
 import {
   mountAgentLoopTestDependencies,
   mountAgentLoopTestHarness,
-} from '../../test-support-agent-loop-testkit/src/index.ts'
+} from '../../test-support-agent-loop-testkit/lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

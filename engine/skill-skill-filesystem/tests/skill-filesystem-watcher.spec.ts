@@ -4,8 +4,8 @@ import { mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import SkillRegistry from '../../skill-skill/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import SkillRegistry from '../../skill-skill/lib/index.js'
 
 interface FakeWatcherControl {
   emitter: EventEmitter & { close(): Promise<void> }

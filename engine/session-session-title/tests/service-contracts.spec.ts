@@ -1,16 +1,16 @@
-import { createUserMessage } from '../../llm-llm/src/index.ts'
-import { Context, type Fiber } from '../../cordis/src/index.ts'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
+import { Context, type Fiber } from '../../cordis/lib/index.js'
 import { describe, expect, it, vi } from 'vitest'
-import SessionStore, { Session, SessionId, SessionSeq } from '../../core-session/src/index.ts'
-import AgentRegistry from '../../core-agent/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import SessionStore, { Session, SessionId, SessionSeq } from '../../core-session/lib/index.js'
+import AgentRegistry from '../../core-agent/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import SessionTitleService, {
   SessionTitleProviderId,
   type Config,
   type SessionTitleProvider,
   type SessionTitleProviderRequest,
   type SessionTitleProviderResult,
-} from '../../session-session-title/src/index.ts'
+} from '../../session-session-title/lib/index.js'
 
 const CONFIG = {
   fallbackMaxWords: 5,

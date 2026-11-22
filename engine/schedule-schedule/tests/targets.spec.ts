@@ -4,12 +4,12 @@
  * of each Session that a delivery creates.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { Agent } from '../../core-agent/src/index.ts'
-import { createUserMessage, MessageId, type UserMessage } from '../../llm-llm/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
-import { SessionAlreadyOwnedError, SessionPersistenceNotFoundError } from '../../session-session-persistence/src/index.ts'
-import SessionTitleService from '../../session-session-title/src/index.ts'
-import { RemoteError } from '../../typert-protocol/src/index.ts'
+import type { Agent } from '../../core-agent/lib/index.js'
+import { createUserMessage, MessageId, type UserMessage } from '../../llm-llm/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
+import { SessionAlreadyOwnedError, SessionPersistenceNotFoundError } from '../../session-session-persistence/lib/index.js'
+import SessionTitleService from '../../session-session-title/lib/index.js'
+import { RemoteError } from '../../typert-protocol/lib/index.js'
 import { ScheduleId } from '../src/domain.ts'
 import { createRRuleScheduleRecord } from '../src/domain.ts'
 import { ScheduleRuntime, type ScheduleRuntimeLimits } from '../src/runtime.ts'

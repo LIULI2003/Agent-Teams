@@ -3,13 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
-import type { Agent } from '../../core-agent/src/index.ts'
-import CommandRuntime from '../../interaction-commands/src/index.ts'
-import SessionStore, { SessionId } from '../../core-session/src/index.ts'
-import * as SessionLogDownload from '../../session-query-session-log-export/src/index.ts'
+import type { Agent } from '../../core-agent/lib/index.js'
+import CommandRuntime from '../../interaction-commands/lib/index.js'
+import SessionStore, { SessionId } from '../../core-session/lib/index.js'
+import * as SessionLogDownload from '../../session-query-session-log-export/lib/index.js'
 
 let root: string | undefined
 let context: Context | undefined

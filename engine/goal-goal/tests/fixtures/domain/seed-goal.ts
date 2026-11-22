@@ -1,7 +1,7 @@
 /** Test-only Loader plugin that creates a disarmed goal at the first real step edge. */
 
-import type { Context } from '../../../../cordis/src/index.ts'
-import type {} from '../../../../goal-goal/src/index.ts'
+import type { Context } from '../../../../cordis/lib/index.js'
+import type {} from '../../../../goal-goal/lib/index.js'
 
 export const name = 'seed-goal'
 export const inject = ['goals']

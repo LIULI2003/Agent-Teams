@@ -1,6 +1,6 @@
 /** Host Schedule refuses to arm delivery for a Session a delegated child owns. */
-import type { Context } from '../../cordis/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
+import type { Context } from '../../cordis/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createAfterScheduleRecord, ScheduleId } from '../src/domain.ts'
 import type { ScheduleTask } from '../src/storage.ts'

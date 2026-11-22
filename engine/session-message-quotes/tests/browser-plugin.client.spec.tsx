@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /** Quote registrations follow their plugin and Slot declaration lifetimes. */
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import type { SessionSnapshot } from '@deepseek-ai/dsh-api-session-controller/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import { TestSessions } from '../../test-support-client-runtime/src/index.ts'
+import { TestSessions } from '../../test-support-client-runtime/lib/index.js'
 import { UiConversation } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import { SessionId } from '../../core-session/src/types.ts'
+import { SessionId } from '../../core-session/lib/types.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as plugin from '../src/client/index.ts'
 

@@ -1,10 +1,10 @@
 import { writeFile } from 'node:fs/promises'
-import { Context } from '../../../cordis/src/index.ts'
-import AgentLoop from '../../../core-agent-loop/src/index.ts'
-import { mountAgentLoopTestDependencies } from '../../../test-support-agent-loop-testkit/src/index.ts'
-import { createUserMessage, ToolCallId, type GenerateOptions, LlmAdapter, type StreamChunk  } from '../../../llm-llm/src/index.ts'
-import { SessionId } from '../../../core-session/src/index.ts'
-import * as JsonlSessionPersistence from '../../../session-session-persistence-jsonl/src/index.ts'
+import { Context } from '../../../cordis/lib/index.js'
+import AgentLoop from '../../../core-agent-loop/lib/index.js'
+import { mountAgentLoopTestDependencies } from '../../../test-support-agent-loop-testkit/lib/index.js'
+import { createUserMessage, ToolCallId, type GenerateOptions, LlmAdapter, type StreamChunk  } from '../../../llm-llm/lib/index.js'
+import { SessionId } from '../../../core-session/lib/index.js'
+import * as JsonlSessionPersistence from '../../../session-session-persistence-jsonl/lib/index.js'
 import * as checkpointPolicy from '../../src/index.ts'
 
 function waitForCrash(): Promise<never> {

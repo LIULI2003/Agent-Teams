@@ -1,7 +1,7 @@
 /** Tool documentation containing literal template syntax for recorded PTC replay. */
 
-import type { Context } from '../../../cordis/src/index.ts'
-import { defineTool } from '../../../core-tools/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import { defineTool } from '../../../core-tools/lib/index.js'
 
 export const name = 'literal-sdk'
 export const inject = ['tools']

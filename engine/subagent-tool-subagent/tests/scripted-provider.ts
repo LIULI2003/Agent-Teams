@@ -1,8 +1,8 @@
 /** Package-local scripted child boundary for deterministic tool-subagent tests. */
 
-import type { Context } from '../../cordis/src/index.ts'
-import type { ContentBlock } from '../../llm-llm/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
+import type { Context } from '../../cordis/lib/index.js'
+import type { ContentBlock } from '../../llm-llm/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
 import type {
   SubagentCapabilities,
   SubagentProvider,
@@ -10,7 +10,7 @@ import type {
   SubagentRun,
   SubagentStartRequest,
   SubagentStopReason,
-} from '../../subagent-subagent/src/index.ts'
+} from '../../subagent-subagent/lib/index.js'
 
 const DEFAULT_CAPABILITIES: SubagentCapabilities = {
   agentOptions: true,

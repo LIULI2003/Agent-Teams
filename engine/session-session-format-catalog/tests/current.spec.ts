@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { SESSION_FORMAT_VERSION } from '../../core-session/src/index.ts'
-import type { SessionFormatArtifact, SessionFormatHeader } from '../../session-session-format/src/index.ts'
+import { SESSION_FORMAT_VERSION } from '../../core-session/lib/index.js'
+import type { SessionFormatArtifact, SessionFormatHeader } from '../../session-session-format/lib/index.js'
 import {
   validateInstalledCurrentSessionArtifact,
   validateInstalledCurrentSessionHeader,

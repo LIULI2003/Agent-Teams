@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PassThrough } from 'node:stream'
 import { LocalPtySession } from '@deepseek-ai/dsh-terminal-bash/src/session.ts'
 import type { ResolvedConfig } from '@deepseek-ai/dsh-terminal-bash/src/config.ts'
-import type { TerminalSendOperation, TerminalSessionStatus, TerminalSignal } from '../../terminal-terminal/src/index.ts'
+import type { TerminalSendOperation, TerminalSessionStatus, TerminalSignal } from '../../terminal-terminal/lib/index.js'
 import type {
   SubprocessOutcome,
   SubprocessTerminalHandle,
   SubprocessTerminalSignal,
-} from '../../subprocess-subprocess/src/index.ts'
-import { TerminalError } from '../../terminal-terminal/src/index.ts'
+} from '../../subprocess-subprocess/lib/index.js'
+import { TerminalError } from '../../terminal-terminal/lib/index.js'
 import type {
   ProcessIdentity,
   ProcessInspector,

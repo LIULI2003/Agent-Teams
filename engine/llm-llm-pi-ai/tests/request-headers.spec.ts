@@ -1,9 +1,9 @@
 /** Request header contributions reach the provider without crossing call lifetimes. */
 
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import LlmRuntime, { userAgent } from '../../llm-llm/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import LlmRuntime, { userAgent } from '../../llm-llm/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
 import * as PiAi from '../src/index.ts'
 import { assemble } from './assemble.ts'
 import { closeMockServers, mockServer, textEvents } from './mock-server.ts'

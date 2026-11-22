@@ -1,8 +1,8 @@
-import { provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/src/index.ts'
+import { provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/lib/index.js'
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { installProxyFromEnvironment } from '../../util-http-proxy/src/index.ts'
-import SubagentRuntime from '../../subagent-subagent/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { installProxyFromEnvironment } from '../../util-http-proxy/lib/index.js'
+import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import PtcWorkflowEngine from '../src/index.ts'
 import { fakeParent, mountPtcRuntime } from './setup.ts'
 

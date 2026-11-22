@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import ScheduleService from '../../schedule-schedule/src/index.ts'
+import ScheduleService from '../../schedule-schedule/lib/index.js'
 import {
   assertManifestComplete,
   assertToolsHarvested,

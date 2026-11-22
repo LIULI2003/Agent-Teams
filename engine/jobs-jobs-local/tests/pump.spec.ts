@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { JobAppendOptions, JobOutputSource } from '../../jobs-jobs/src/index.ts'
+import type { JobAppendOptions, JobOutputSource } from '../../jobs-jobs/lib/index.js'
 import { startPump } from '../src/pump.ts'
 import type { PumpSink } from '../src/pump.ts'
 

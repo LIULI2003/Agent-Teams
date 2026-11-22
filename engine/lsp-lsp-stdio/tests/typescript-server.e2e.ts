@@ -9,11 +9,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { mkdtemp, mkdir, rm, writeFile, realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Context } from '../../cordis/src/index.ts'
-import LocalSubprocessRuntime from '../../subprocess-subprocess-local/src/index.ts'
-import LocalFileSystem from '../../fs-fs-local/src/index.ts'
-import Lsp, { type LspQueryRequest, type LspQueryResult } from '../../lsp-lsp/src/index.ts'
-import * as LspLocal from '../../lsp-lsp-stdio/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
+import LocalFileSystem from '../../fs-fs-local/lib/index.js'
+import Lsp, { type LspQueryRequest, type LspQueryResult } from '../../lsp-lsp/lib/index.js'
+import * as LspLocal from '../../lsp-lsp-stdio/lib/index.js'
 
 // The server binary is a dev dependency of this package; resolve its pnpm-hoisted .bin path.
 const serverBin = join(

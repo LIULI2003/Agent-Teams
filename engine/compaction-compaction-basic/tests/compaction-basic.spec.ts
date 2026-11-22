@@ -1,20 +1,20 @@
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { AttachmentId } from '../../attachment-attachment/src/index.ts'
-import BasicCompactionEngine from '../../compaction-compaction-basic/src/index.ts'
-import type { BasicCompactionConfig } from '../../compaction-compaction-basic/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { AttachmentId } from '../../attachment-attachment/lib/index.js'
+import BasicCompactionEngine from '../../compaction-compaction-basic/lib/index.js'
+import type { BasicCompactionConfig } from '../../compaction-compaction-basic/lib/index.js'
 import { selectCompactableRange } from '@deepseek-ai/dsh-compaction-basic/src/region.ts'
 import { frameSummary } from '@deepseek-ai/dsh-compaction-basic/src/summarizer.ts'
 import type { SummarizationInput, SummaryResult } from '@deepseek-ai/dsh-compaction-basic/src/summarizer.ts'
-import { CompactionId, toolPairingBalancedAfter, toolPairingBalancedBefore } from '../../compaction-compaction/src/index.ts'
+import { CompactionId, toolPairingBalancedAfter, toolPairingBalancedBefore } from '../../compaction-compaction/lib/index.js'
 import {
   resolveCompactSpec,
   resolveConfig,
   resolveTargetPolicy,
 } from '@deepseek-ai/dsh-compaction-basic/src/config.ts'
-import type { CompactionResult } from '../../compaction-compaction/src/index.ts'
-import LlmRuntime, { createUserMessage, ToolCallId, CONTEXT_WINDOW_EXCEEDED_CODE, createSystemMessage, createToolResultMessage, LlmAdapter , createMessage } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
+import type { CompactionResult } from '../../compaction-compaction/lib/index.js'
+import LlmRuntime, { createUserMessage, ToolCallId, CONTEXT_WINDOW_EXCEEDED_CODE, createSystemMessage, createToolResultMessage, LlmAdapter , createMessage } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
 import type {
   ContentBlock,
   GenerateOptions,
@@ -24,12 +24,12 @@ import type {
   Message,
   StreamChunk,
   TokenUsage,
-} from '../../llm-llm/src/index.ts'
-import SessionStore, { Session, SessionId, SessionSeq } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import TokenMeter from '../../llm-token-meter/src/index.ts'
-import { agentEvents, type Agent, type RequestErrorAction } from '../../core-agent/src/index.ts'
-import ToolResultPruner from '../../compaction-compaction-tool-result-pruner/src/index.ts'
+} from '../../llm-llm/lib/index.js'
+import SessionStore, { Session, SessionId, SessionSeq } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import TokenMeter from '../../llm-token-meter/lib/index.js'
+import { agentEvents, type Agent, type RequestErrorAction } from '../../core-agent/lib/index.js'
+import ToolResultPruner from '../../compaction-compaction-tool-result-pruner/lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

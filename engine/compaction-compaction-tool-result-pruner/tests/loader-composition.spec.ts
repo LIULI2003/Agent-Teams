@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import TokenMeter from '../../llm-token-meter/src/index.ts'
-import ToolResultPruner from '../../compaction-compaction-tool-result-pruner/src/index.ts'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import TokenMeter from '../../llm-token-meter/lib/index.js'
+import ToolResultPruner from '../../compaction-compaction-tool-result-pruner/lib/index.js'
 
 let root: string | undefined
 let context: Context | undefined

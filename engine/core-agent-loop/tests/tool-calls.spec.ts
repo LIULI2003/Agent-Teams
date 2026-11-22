@@ -2,25 +2,25 @@
  * Exercises scheduler ordering and cancellation with deterministic gated tools.
  * ACP expected outputs own transcript-facing coverage.
  */
-import type { ToolExecutionPipeline } from '../../core-tools/src/pipeline.ts'
+import type { ToolExecutionPipeline } from '../../core-tools/lib/pipeline.js'
 
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
-import * as PtcToolExecutor from '../../core-tool-executor-ptc/src/index.ts'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
+import * as PtcToolExecutor from '../../core-tool-executor-ptc/lib/index.js'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { createUserMessage, ToolCallId, StreamChunk  } from '../../llm-llm/src/index.ts'
-import SessionStore, { SessionEvent, SessionId, TOOL_NOT_STARTED, TOOL_OUTCOME_UNKNOWN } from '../../core-session/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import LlmRuntime from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
-import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH, type PostToolDecision, type PreToolDecision } from '../../core-tools/src/index.ts'
-import { defineContentToolFixture } from '../../test-support-tool-testkit/src/index.ts'
-import AgentRegistry, { type Agent } from '../../core-agent/src/index.ts'
-import AgentLoop from '../../core-agent-loop/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createUserMessage, ToolCallId, StreamChunk  } from '../../llm-llm/lib/index.js'
+import SessionStore, { SessionEvent, SessionId, TOOL_NOT_STARTED, TOOL_OUTCOME_UNKNOWN } from '../../core-session/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import LlmRuntime from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
+import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH, type PostToolDecision, type PreToolDecision } from '../../core-tools/lib/index.js'
+import { defineContentToolFixture } from '../../test-support-tool-testkit/lib/index.js'
+import AgentRegistry, { type Agent } from '../../core-agent/lib/index.js'
+import AgentLoop from '../../core-agent-loop/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { MockAdapter, textResponse } from './mock-adapter.ts'
-import { PtcRuntime } from '../../ptc-runtime-ptc-runtime/src/index.ts'
-import type { PtcRunRequest, PtcRunResult } from '../../ptc-runtime-ptc-runtime/src/index.ts'
+import { PtcRuntime } from '../../ptc-runtime-ptc-runtime/lib/index.js'
+import type { PtcRunRequest, PtcRunResult } from '../../ptc-runtime-ptc-runtime/lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

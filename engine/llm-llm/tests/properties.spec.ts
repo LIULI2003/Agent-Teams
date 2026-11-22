@@ -9,9 +9,9 @@
 
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { BlockAssembler } from '../../llm-llm/src/index.ts'
-import type { StreamChunk } from '../../llm-llm/src/index.ts'
-import { ToolCallId } from '../../llm-llm/src/index.ts'
+import { BlockAssembler } from '../../llm-llm/lib/index.js'
+import type { StreamChunk } from '../../llm-llm/lib/index.js'
+import { ToolCallId } from '../../llm-llm/lib/index.js'
 
 // A small pool of indices so collisions (duplicate-index bugs) are common.
 const indexArb = fc.integer({ min: 0, max: 4 })

@@ -10,7 +10,7 @@ import {
   createUserMessage,
   freezeMessage,
   MessageId,
-} from '../../llm-llm/src/index.ts'
+} from '../../llm-llm/lib/index.js'
 
 describe('message construction', () => {
   it('detaches and freezes developer tool names without copying their definitions', () => {

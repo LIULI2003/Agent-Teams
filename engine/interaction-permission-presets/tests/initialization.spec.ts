@@ -1,10 +1,10 @@
 /** Permission admission must finish before Agent creation completes. */
-import { Context } from '../../cordis/src/index.ts'
-import AgentLoop from '../../core-agent-loop/src/index.ts'
-import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/src/index.ts'
-import PermissionPresetService, { AUTO_PRESET } from '../../interaction-permission-presets/src/index.ts'
-import { Session, SessionId } from '../../core-session/src/index.ts'
-import ApprovalService from '../../interaction-user-approval/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import AgentLoop from '../../core-agent-loop/lib/index.js'
+import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/lib/index.js'
+import PermissionPresetService, { AUTO_PRESET } from '../../interaction-permission-presets/lib/index.js'
+import { Session, SessionId } from '../../core-session/lib/index.js'
+import ApprovalService from '../../interaction-user-approval/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 async function setup() {

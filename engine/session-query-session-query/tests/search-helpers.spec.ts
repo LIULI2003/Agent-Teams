@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { createUserMessage, ToolCallId , createMessage, createToolResultMessage } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createUserMessage, ToolCallId , createMessage, createToolResultMessage } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
 import SessionStore, {
   SESSION_FORMAT_VERSION,
   SessionId,
   SessionSeq,
-} from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import type { SessionEvent, SessionHeader } from '../../core-session/src/index.ts'
+} from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import type { SessionEvent, SessionHeader } from '../../core-session/lib/index.js'
 import {
   buildSessionEventRecords,
   buildSessionEventSearchDocuments,
@@ -19,7 +19,7 @@ import {
   materializeSessionEventResultFilters,
   materializeSessionResultFilters,
   type SessionQueryErrorCode,
-} from '../../session-query-session-query/src/index.ts'
+} from '../../session-query-session-query/lib/index.js'
 import { TestSessionQueryEngine } from './test-service.ts'
 
 declare module '@deepseek-ai/dsh-llm' {

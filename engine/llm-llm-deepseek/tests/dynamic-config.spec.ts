@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context, Service } from '../../cordis/src/index.ts'
+import { Context, Service } from '../../cordis/lib/index.js'
 import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import LlmRuntime, { createUserMessage, INVALID_CREDENTIAL_CODE } from '../../llm-llm/src/index.ts'
-import AttachmentStore, { AttachmentId, ImageVariantId } from '../../attachment-attachment/src/index.ts'
+import LlmRuntime, { createUserMessage, INVALID_CREDENTIAL_CODE } from '../../llm-llm/lib/index.js'
+import AttachmentStore, { AttachmentId, ImageVariantId } from '../../attachment-attachment/lib/index.js'
 import type {
   ImageAttachmentLimits,
   ImageAttachmentRef,
@@ -12,12 +12,12 @@ import type {
   RequestImageAttachment,
   SaveImageAttachment,
   StoredImageAttachment,
-} from '../../attachment-attachment/src/index.ts'
-import { credentialRef } from '../../credentials-credentials/src/index.ts'
-import { LocalCredentialProvider } from '../../credentials-credentials-local/src/index.ts'
+} from '../../attachment-attachment/lib/index.js'
+import { credentialRef } from '../../credentials-credentials/lib/index.js'
+import { LocalCredentialProvider } from '../../credentials-credentials-local/lib/index.js'
 import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
-import * as LlmDeepSeek from '../../llm-llm-deepseek-api-key/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
+import * as LlmDeepSeek from '../../llm-llm-deepseek-api-key/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
 import { assemble } from './assemble.ts'
 import { closeMockServers, mockServer, textEvents } from './mock-server.ts'
 

@@ -1,10 +1,10 @@
 /** Snapshot provider whose asynchronous refusal records every attempted underlying spawn. */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Context } from '../../../cordis/src/index.ts'
-import { SandboxProvider, SandboxUnavailableError } from '../../../sandbox-sandbox/src/index.ts'
-import type { ConfinedArgv, SandboxPolicy } from '../../../sandbox-sandbox/src/index.ts'
-import LocalSubprocessRuntime from '../../../subprocess-subprocess-local/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import { SandboxProvider, SandboxUnavailableError } from '../../../sandbox-sandbox/lib/index.js'
+import type { ConfinedArgv, SandboxPolicy } from '../../../sandbox-sandbox/lib/index.js'
+import LocalSubprocessRuntime from '../../../subprocess-subprocess-local/lib/index.js'
 
 export const name = 'snapshot-async-confinement-failure'
 

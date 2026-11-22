@@ -1,8 +1,8 @@
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import type { Fiber } from '../../cordis/src/index.ts'
-import LlmRuntime, { createUserMessage, ToolCallId, EMPTY_RESPONSE_CODE, LlmAdapter, LlmError, expandAssistantStream, resolveRetryPolicy  } from '../../llm-llm/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import type { Fiber } from '../../cordis/lib/index.js'
+import LlmRuntime, { createUserMessage, ToolCallId, EMPTY_RESPONSE_CODE, LlmAdapter, LlmError, expandAssistantStream, resolveRetryPolicy  } from '../../llm-llm/lib/index.js'
 import type {
   AlwaysRetryPolicyConfig,
   BackoffConfig,
@@ -11,17 +11,17 @@ import type {
   ResolvedRetryPolicy,
   RetryPolicyConfig,
   StreamChunk,
-} from '../../llm-llm/src/index.ts'
-import SessionStore, { SessionId } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import type { SessionEvent, SessionEventMap } from '../../core-session/src/index.ts'
-import type { LlmRetryEventData } from '../../llm-llm-retry/src/types.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import ToolRuntime from '../../core-tools/src/index.ts'
-import { defineContentToolFixture } from '../../test-support-tool-testkit/src/index.ts'
-import AgentRegistry from '../../core-agent/src/index.ts'
-import type { Agent, RequestErrorAction } from '../../core-agent/src/index.ts'
-import AgentLoop from '../../core-agent-loop/src/index.ts'
+} from '../../llm-llm/lib/index.js'
+import SessionStore, { SessionId } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import type { SessionEvent, SessionEventMap } from '../../core-session/lib/index.js'
+import type { LlmRetryEventData } from '../../llm-llm-retry/lib/types.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import ToolRuntime from '../../core-tools/lib/index.js'
+import { defineContentToolFixture } from '../../test-support-tool-testkit/lib/index.js'
+import AgentRegistry from '../../core-agent/lib/index.js'
+import type { Agent, RequestErrorAction } from '../../core-agent/lib/index.js'
+import AgentLoop from '../../core-agent-loop/lib/index.js'
 import type { Config as retryConfig, RetryInternals as retryRetryInternals } from '../src/index.ts'
 import * as retry from '../src/index.ts'
 

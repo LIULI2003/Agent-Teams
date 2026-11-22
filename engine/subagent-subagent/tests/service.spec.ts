@@ -1,12 +1,12 @@
 import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { type Agent } from '../../core-agent/src/index.ts'
-import AgentLoop from '../../core-agent-loop/src/index.ts'
-import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { type Agent } from '../../core-agent/lib/index.js'
+import AgentLoop from '../../core-agent-loop/lib/index.js'
+import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/lib/index.js'
 
-import { HarnessError, ReasoningEffortId } from '../../llm-llm/src/index.ts'
-import { carrierKeyOf } from '../../core-scope/src/index.ts'
+import { HarnessError, ReasoningEffortId } from '../../llm-llm/lib/index.js'
+import { carrierKeyOf } from '../../core-scope/lib/index.js'
 import SubagentRuntime, {
   foldSubagentDescriptor,
   snapshotSubagentDescriptor,
@@ -21,9 +21,9 @@ import SubagentRuntime, {
   type SubagentRun,
   type SubagentRunEndInfo,
   type SubagentStartRequest,
-} from '../../subagent-subagent/src/index.ts'
-import { Session, SessionId, type SessionEvent } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+} from '../../subagent-subagent/lib/index.js'
+import { Session, SessionId, type SessionEvent } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 
 function fakeParent(id = 'parent-1'): Agent {
   return { id: SessionId(id) } as unknown as Agent

@@ -1,4 +1,4 @@
-import { Service } from '../../../../../../../cordis/src/index.ts'
+import { Service } from '../../../../../../../cordis/lib/index.js'
 import type HostDefault from '@fixture/host'
 import type * as Host from '@fixture/host'
 import type { AgentPhase } from '@fixture/host'

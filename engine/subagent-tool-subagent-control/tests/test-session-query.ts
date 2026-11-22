@@ -1,6 +1,6 @@
 /** Minimal concrete Session query for continuation and catalog integration tests. */
 
-import SessionQueryEngine from '../../session-query-session-query/src/index.ts'
+import SessionQueryEngine from '../../session-query-session-query/lib/index.js'
 
 /** Session query implementation whose search faces are outside these tests. */
 export class TestSessionQuery extends SessionQueryEngine {

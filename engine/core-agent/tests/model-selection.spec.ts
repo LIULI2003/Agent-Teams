@@ -1,15 +1,15 @@
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import {
   agentEvents,
   installModelSelection,
   type Agent,
   type AgentOptions,
   type ModelSelection,
-} from '../../core-agent/src/index.ts'
-import { createUserMessage, ReasoningEffortId, type UserMessage } from '../../llm-llm/src/index.ts'
-import SessionStore, { Session, SessionId, type EpochHeader } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+} from '../../core-agent/lib/index.js'
+import { createUserMessage, ReasoningEffortId, type UserMessage } from '../../llm-llm/lib/index.js'
+import SessionStore, { Session, SessionId, type EpochHeader } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { AgentModel, modelSelectionProjectionDefinition } from '../src/model-selection.ts'
 
 const INITIAL = { provider: 'alpha', model: 'a0' }

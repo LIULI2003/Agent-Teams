@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { deepFreeze } from '../../util-values/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { deepFreeze } from '../../util-values/lib/index.js'
 import SessionStore, {
   appendPluginRecord,
   Session,
   SessionId,
   SessionLogOffset,
   SessionSeq,
-} from '../../core-session/src/index.ts'
-import type { SessionEvent } from '../../core-session/src/index.ts'
+} from '../../core-session/lib/index.js'
+import type { SessionEvent } from '../../core-session/lib/index.js'
 
 declare module '@deepseek-ai/dsh-session/types' {
   interface PluginRecordMap {

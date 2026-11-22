@@ -9,7 +9,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import type { JsonValue } from '../../util-values/src/index.ts'
+import type { JsonValue } from '../../util-values/lib/index.js'
 import {
   globSearchMeta,
   grepSearchMeta,

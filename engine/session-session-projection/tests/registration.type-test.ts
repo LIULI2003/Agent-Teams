@@ -1,8 +1,8 @@
 /** Compile-time registration checks for local state inference and client view declarations. */
 import { expectTypeOf } from 'vitest'
 import { z } from 'zod'
-import type { Session } from '../../core-session/src/index.ts'
-import type { ProjectionDefinition, ProjectionHandle, SessionProjectionRegistry } from '../../session-session-projection/src/index.ts'
+import type { Session } from '../../core-session/lib/index.js'
+import type { ProjectionDefinition, ProjectionHandle, SessionProjectionRegistry } from '../../session-session-projection/lib/index.js'
 
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionMap {

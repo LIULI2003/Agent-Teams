@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { createUserMessage } from '../../llm-llm/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
 import SessionStore, {
   appendPluginRecord,
   buildForkSeed,
@@ -9,8 +9,8 @@ import SessionStore, {
   SessionId,
   SessionLogOffset,
   SessionSeq,
-} from '../../core-session/src/index.ts'
-import type { SessionEvent } from '../../core-session/src/index.ts'
+} from '../../core-session/lib/index.js'
+import type { SessionEvent } from '../../core-session/lib/index.js'
 import type { PluginRequestFixture } from './plugin-records.type-test.ts'
 
 /** One user turn opening, so a record lands between model-visible events. */

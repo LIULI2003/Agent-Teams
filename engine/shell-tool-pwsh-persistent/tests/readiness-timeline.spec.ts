@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SubprocessOutcome, SubprocessTerminalForeground, SubprocessTerminalHandle } from '../../subprocess-subprocess/src/index.ts'
-import type { TerminalSendOperation, TerminalSendResult } from '../../terminal-terminal/src/index.ts'
+import type { SubprocessOutcome, SubprocessTerminalForeground, SubprocessTerminalHandle } from '../../subprocess-subprocess/lib/index.js'
+import type { TerminalSendOperation, TerminalSendResult } from '../../terminal-terminal/lib/index.js'
 import { CONTROLLED_PROMPT, TerminalSanitizer } from '@deepseek-ai/dsh-terminal-bash/src/sanitize.ts'
 import { ReadinessTimeline, TIMELINE_HEADER, replayPromptEvidence } from './readiness-timeline.ts'
 

@@ -5,21 +5,21 @@
  * happened to register in. Registration order is a concurrent loading artifact
  * and must not leak downstream.
  */
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
-import { createUserMessage } from '../../llm-llm/src/index.ts'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
 
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import LlmRuntime from '../../llm-llm/src/index.ts'
-import SessionStore, { SessionId, foldRequestHeader } from '../../core-session/src/index.ts'
-import SystemPrompt, { TOOL_ORDER_REST } from '../../core-system-prompt/src/index.ts'
-import type { Config as SystemPromptConfig } from '../../core-system-prompt/src/index.ts'
-import ToolRuntime from '../../core-tools/src/index.ts'
-import { defineContentToolFixture } from '../../test-support-tool-testkit/src/index.ts'
-import AgentRegistry, { type Agent } from '../../core-agent/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import LlmRuntime from '../../llm-llm/lib/index.js'
+import SessionStore, { SessionId, foldRequestHeader } from '../../core-session/lib/index.js'
+import SystemPrompt, { TOOL_ORDER_REST } from '../../core-system-prompt/lib/index.js'
+import type { Config as SystemPromptConfig } from '../../core-system-prompt/lib/index.js'
+import ToolRuntime from '../../core-tools/lib/index.js'
+import { defineContentToolFixture } from '../../test-support-tool-testkit/lib/index.js'
+import AgentRegistry, { type Agent } from '../../core-agent/lib/index.js'
 
-import AgentLoop from '../../core-agent-loop/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import AgentLoop from '../../core-agent-loop/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { MockAdapter, textResponse } from './mock-adapter.ts'
 
 async function harness(adapter: MockAdapter, toolOrder?: SystemPromptConfig['toolOrder']) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { SESSION_FORMAT_VERSION } from '../../core-session/src/index.ts'
-import { prepareSessionSnapshotFixtureForComparison } from '../../test-support-llm-replay/src/index.ts'
+import { SESSION_FORMAT_VERSION } from '../../core-session/lib/index.js'
+import { prepareSessionSnapshotFixtureForComparison } from '../../test-support-llm-replay/lib/index.js'
 import {
   type NormalizeContext,
   extractSnapshotSpillPaths,

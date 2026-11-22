@@ -12,14 +12,14 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { LAUNCHER_FAILURE_EXIT } from '@deepseek-ai/node-addon-system/landlock-run'
-import { SANDBOX_UNAVAILABLE, SandboxUnavailableError } from '../../sandbox-sandbox/src/index.ts'
-import type { SandboxPolicy } from '../../sandbox-sandbox/src/index.ts'
+import { SANDBOX_UNAVAILABLE, SandboxUnavailableError } from '../../sandbox-sandbox/lib/index.js'
+import type { SandboxPolicy } from '../../sandbox-sandbox/lib/index.js'
 import {
   LocalSandboxProvider,
-} from '../../sandbox-sandbox-local/src/index.ts'
-import type { Config } from '../../sandbox-sandbox-local/src/index.ts'
+} from '../../sandbox-sandbox-local/lib/index.js'
+import type { Config } from '../../sandbox-sandbox-local/lib/index.js'
 import { bwrapProfileArgs, landlockProfileArgs, seatbeltProfileArgs } from '../src/profiles.ts'
 
 const RO: SandboxPolicy = { mode: 'read-only', workspaceRoot: '/ws' }

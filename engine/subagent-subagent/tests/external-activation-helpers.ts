@@ -1,13 +1,13 @@
 /** Registered parent fixtures for external backend activation tests. */
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 
 import { randomUUID } from 'node:crypto'
 import { onTestFinished } from 'vitest'
-import type { Context } from '../../cordis/src/index.ts'
-import AgentRegistry from '../../core-agent/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import SessionStore, { SessionId } from '../../core-session/src/index.ts'
-import { unsupportedModel, createInboxStub } from '../../test-support-agent-loop-testkit/src/index.ts'
+import type { Context } from '../../cordis/lib/index.js'
+import AgentRegistry from '../../core-agent/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
+import SessionStore, { SessionId } from '../../core-session/lib/index.js'
+import { unsupportedModel, createInboxStub } from '../../test-support-agent-loop-testkit/lib/index.js'
 import type { SubagentActivation, SubagentStartRequest } from '../src/types.ts'
 
 const parents = new WeakMap<Context, Promise<WeakMap<Agent, Agent>>>()

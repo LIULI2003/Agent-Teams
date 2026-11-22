@@ -1,8 +1,8 @@
 /** Whole-patch admission rejects all writes while preserving prior observation state. */
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { FsError, FsVersion } from '../../../fs-fs/src/index.ts'
-import type { FsErrorCode } from '../../../fs-fs/src/index.ts'
+import { FsError, FsVersion } from '../../../fs-fs/lib/index.js'
+import type { FsErrorCode } from '../../../fs-fs/lib/index.js'
 import { expect, it, vi } from 'vitest'
 import { add, move, patch, remove, setup, update } from './harness.ts'
 

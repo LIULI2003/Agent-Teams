@@ -1,5 +1,5 @@
 import { rm } from 'node:fs/promises'
-import type { Context } from '../../cordis/src/index.ts'
+import type { Context } from '../../cordis/lib/index.js'
 import type { ResponsesFixture } from './responses-fixture.ts'
 
 interface RealProductResources {

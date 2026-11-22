@@ -1,4 +1,4 @@
-import SessionQueryEngine from '../../session-query-session-query/src/index.ts'
+import SessionQueryEngine from '../../session-query-session-query/lib/index.js'
 import type {
   SessionEventSearchPage,
   SessionEventSearchRequest,
@@ -6,7 +6,7 @@ import type {
   SessionSearchHit,
   SessionSearchPage,
   SessionSearchRequest,
-} from '../../session-query-session-query/src/index.ts'
+} from '../../session-query-session-query/lib/index.js'
 
 /** Test-only concrete query service for backend-independent behavior. */
 export class TestSessionQueryEngine extends SessionQueryEngine {

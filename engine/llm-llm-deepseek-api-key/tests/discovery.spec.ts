@@ -1,6 +1,6 @@
 /** Model discovery requires the API-key route's own credential. */
-import { Context } from '../../cordis/src/index.ts'
-import LlmRuntime from '../../llm-llm/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import LlmRuntime from '../../llm-llm/lib/index.js'
 import { expect, it, vi } from 'vitest'
 import * as ApiKey from '../src/index.ts'
 

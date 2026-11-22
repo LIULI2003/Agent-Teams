@@ -12,9 +12,9 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '../../core-session/src/index.ts'
-import type { SessionEvent, SessionHeader } from '../../core-session/src/index.ts'
-import { MessageId, freezeMessage } from '../../llm-llm/src/index.ts'
+import { SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '../../core-session/lib/index.js'
+import type { SessionEvent, SessionHeader } from '../../core-session/lib/index.js'
+import { MessageId, freezeMessage } from '../../llm-llm/lib/index.js'
 import {
   SessionAlreadyExistsError,
   SessionAlreadyOwnedError,

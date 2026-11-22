@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SessionFormatUnsupportedMigrationError } from '../../session-session-format/src/index.ts'
+import { SessionFormatUnsupportedMigrationError } from '../../session-session-format/lib/index.js'
 import {
   assertReleasedArtifactRelationships,
 } from '../src/index.ts'

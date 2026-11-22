@@ -14,15 +14,15 @@
  * red, revert.
  */
 
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
-import { provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/src/index.ts'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
+import { provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/lib/index.js'
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import ToolRuntime from '../../core-tools/src/index.ts'
-import LocalSubprocessRuntime from '../../subprocess-subprocess-local/src/index.ts'
-import * as toolFsSearch from '../../fs-tool-fs-search/src/index.ts'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import ToolRuntime from '../../core-tools/lib/index.js'
+import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
+import * as toolFsSearch from '../../fs-tool-fs-search/lib/index.js'
 
 describe('dsh-tool-fs-search real-load-path guard', () => {
   it('has no default export and keeps name/inject/Config through unwrapExports', () => {

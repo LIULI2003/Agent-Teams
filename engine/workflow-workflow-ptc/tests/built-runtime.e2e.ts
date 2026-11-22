@@ -28,8 +28,8 @@ describe.skipIf(!built)('built workflow PTC runtime', () => {
       await writeFile(outside, 'unchanged')
       const driver = join(driverRoot, 'driver.mjs')
       await writeFile(driver, `
-import { Context } from '../../cordis/src/index.ts'
-import PtcWorkflowEngine from '../../workflow-workflow-ptc/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import PtcWorkflowEngine from '../../workflow-workflow-ptc/lib/index.js'
 const ctx = new Context()
 try {
   for (const name of ['session', 'session-projection', 'agent', 'system-prompt', 'fs-local', 'working-directory', 'subprocess-local', 'sandbox-local']) {

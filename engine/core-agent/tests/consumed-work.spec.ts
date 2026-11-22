@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createUserMessage } from '../../llm-llm/src/index.ts'
-import { Session, SessionId } from '../../core-session/src/index.ts'
-import type { TurnEndReason } from '../../core-session/src/index.ts'
-import { foldConsumedWork } from '../../core-agent/src/index.ts'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
+import { Session, SessionId } from '../../core-session/lib/index.js'
+import type { TurnEndReason } from '../../core-session/lib/index.js'
+import { foldConsumedWork } from '../../core-agent/lib/index.js'
 
 /** One pending message, as the inbox records it. */
 function message(text: string) {

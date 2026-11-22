@@ -8,7 +8,7 @@ import {
   type ParameterSchemaSpec,
   type ValueSchemaSpec,
 } from '../src/index.ts'
-import type { JsonValue } from '../../util-values/src/index.ts'
+import type { JsonValue } from '../../util-values/lib/index.js'
 
 describe('the unified author schema DSL', () => {
   it('compiles every value root and the author-only json node', () => {

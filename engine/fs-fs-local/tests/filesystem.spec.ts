@@ -12,10 +12,10 @@ import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, unlink, utimes, 
 import { tmpdir } from 'node:os'
 import { join, parse, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { Context } from '../../cordis/src/index.ts'
-import { LocalFileSystem } from '../../fs-fs-local/src/index.ts'
-import { FsVersion } from '../../fs-fs/src/index.ts'
-import type { FsTarget } from '../../fs-fs/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { LocalFileSystem } from '../../fs-fs-local/lib/index.js'
+import { FsVersion } from '../../fs-fs/lib/index.js'
+import type { FsTarget } from '../../fs-fs/lib/index.js'
 
 let dir: string
 let ctx: Context

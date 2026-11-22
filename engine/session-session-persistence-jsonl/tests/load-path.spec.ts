@@ -1,7 +1,7 @@
 /** JSONL plugin metadata must survive the Loader's module normalization. */
 import { expect, it } from 'vitest'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
-import * as JsonlPersistence from '../../session-session-persistence-jsonl/src/index.ts'
+import * as JsonlPersistence from '../../session-session-persistence-jsonl/lib/index.js'
 
 it('retains the JSONL namespace and configuration through the Loader', () => {
   expect('default' in JsonlPersistence).toBe(false)

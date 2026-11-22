@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { contextMenuHook } from '../../test-support-client-runtime/src/index.ts'
+import { contextMenuHook } from '../../test-support-client-runtime/lib/index.js'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useSyncExternalStore } from 'react'

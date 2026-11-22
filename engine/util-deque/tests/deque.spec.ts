@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Deque } from '../../util-deque/src/index.ts'
+import { Deque } from '../../util-deque/lib/index.js'
 
 function backingStorage<T>(deque: Deque<T>): readonly (T | undefined)[] {
   // Storage retention is the behavior under test and has no public query API.

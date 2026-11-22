@@ -5,9 +5,9 @@
  * one-shot convenience method.
  */
 
-import { BlockAssembler } from '../../llm-llm/src/index.ts'
-import type { Context } from '../../cordis/src/index.ts'
-import type { FinishReason, GenerateOptions, Message, TokenUsage } from '../../llm-llm/src/index.ts'
+import { BlockAssembler } from '../../llm-llm/lib/index.js'
+import type { Context } from '../../cordis/lib/index.js'
+import type { FinishReason, GenerateOptions, Message, TokenUsage } from '../../llm-llm/lib/index.js'
 
 export interface AssembledResult {
   message: Message

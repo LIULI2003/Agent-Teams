@@ -3,12 +3,12 @@
 // edit, byte for byte, while everything the recognizer cannot prove flat
 // keeps the loud rejection local.spec exercises.
 import { afterEach, describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { credentialRef } from '../../credentials-credentials/src/index.ts'
-import { withFileLock, writeFileAtomic } from '../../util-atomic-write/src/index.ts'
+import { credentialRef } from '../../credentials-credentials/lib/index.js'
+import { withFileLock, writeFileAtomic } from '../../util-atomic-write/lib/index.js'
 import { LocalCredentialProvider, renderFlatLayoutMigration } from '../src/index.ts'
 
 /** Credential documents are seeded owner-only, exactly as the provider creates them. */

@@ -1,4 +1,4 @@
-import { Service } from '../../../../../../../cordis/src/index.ts'
+import { Service } from '../../../../../../../cordis/lib/index.js'
 
 /** Service whose public annotations are intentionally absent. */
 export class WritableService extends Service {

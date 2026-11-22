@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { bindScopeParent, createScope, scopeOf } from '../../core-scope/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { bindScopeParent, createScope, scopeOf } from '../../core-scope/lib/index.js'
 import SkillRegistry, {
   isModelInvocable,
   isUserInvocable,
@@ -11,7 +11,7 @@ import SkillRegistry, {
   type SkillLookupOptions,
   type SkillProvider,
   type SkillProviderObservation,
-} from '../../skill-skill/src/index.ts'
+} from '../../skill-skill/lib/index.js'
 
 function memorySkill(name: string, description: string, rank: number, body = `${name} body.`): SkillCandidate {
   return {

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
-import { LspConnection } from '../../lsp-lsp-stdio/src/index.ts'
+import { LspConnection } from '../../lsp-lsp-stdio/lib/index.js'
 import type { ConnectionWriter } from '@deepseek-ai/dsh-lsp-stdio/src/connection.ts'
-import { scrubbedParentEnv } from '../../subprocess-subprocess/src/index.ts'
+import { scrubbedParentEnv } from '../../subprocess-subprocess/lib/index.js'
 import { spawnSubprocess } from '@deepseek-ai/dsh-subprocess-local/src/spawn.ts'
 
 const fixtureServer = fileURLToPath(new URL('./fixture-server.ts', import.meta.url))

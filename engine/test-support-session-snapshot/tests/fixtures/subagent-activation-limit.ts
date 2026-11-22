@@ -1,5 +1,5 @@
 /** Hold child execution until the parent's capacity probe has been recorded. */
-import type { Context } from '../../../cordis/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
 
 export const name = 'subagent-activation-limit'
 export const inject = ['agents', 'loader', 'subagents']

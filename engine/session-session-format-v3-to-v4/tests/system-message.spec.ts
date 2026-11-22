@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { SessionFormatEventCollector, type SessionFormatEvent } from '../../session-session-format/src/index.ts'
-import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '../../session-session-format-catalog/src/index.ts'
+import { SessionFormatEventCollector, type SessionFormatEvent } from '../../session-session-format/lib/index.js'
+import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '../../session-session-format-catalog/lib/index.js'
 import { releasedV4SessionFormatCodec } from '../src/codec.ts'
 
 const header = { type: 'session', version: 4, id: 'system-fields', createdAt: 1, delegationDepth: 0, isSeeded: false }

@@ -4,15 +4,15 @@
  * cap, the stability-window budget reset, and disposal stopping reconnection.
  * Isolated file so vi.mock of the MCP SDK doesn't pollute other test suites.
  */
-import { executeToolFixture } from '../../test-support-tool-testkit/src/index.ts'
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
+import { executeToolFixture } from '../../test-support-tool-testkit/lib/index.js'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import ToolRuntime from '../../core-tools/src/index.ts'
-import McpResources from '../../mcp-mcp-resources/src/index.ts'
-import { ToolCallId } from '../../llm-llm/src/index.ts'
-import type { Config } from '../../mcp-mcp-client/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import ToolRuntime from '../../core-tools/lib/index.js'
+import McpResources from '../../mcp-mcp-resources/lib/index.js'
+import { ToolCallId } from '../../llm-llm/lib/index.js'
+import type { Config } from '../../mcp-mcp-client/lib/index.js'
 
 // ---- Mock MCP SDK ----
 

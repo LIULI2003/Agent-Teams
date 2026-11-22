@@ -10,15 +10,15 @@
  */
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { createAssistantMessage, createUserMessage } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
-import SessionStore, { SessionId, SessionLogOffset, SessionSeq } from '../../core-session/src/index.ts'
-import type { Session, SessionEvent } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import * as SessionTurnOutlinePlugin from '../../session-session-turn-outline/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createAssistantMessage, createUserMessage } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
+import SessionStore, { SessionId, SessionLogOffset, SessionSeq } from '../../core-session/lib/index.js'
+import type { Session, SessionEvent } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import * as SessionTurnOutlinePlugin from '../../session-session-turn-outline/lib/index.js'
 import { turnOutlineProjectionDefinition } from '@deepseek-ai/dsh-session-turn-outline/src/projection.ts'
-import type { TurnOutlineEntry, TurnOutlineState } from '../../session-session-turn-outline/src/types.ts'
+import type { TurnOutlineEntry, TurnOutlineState } from '../../session-session-turn-outline/lib/types.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

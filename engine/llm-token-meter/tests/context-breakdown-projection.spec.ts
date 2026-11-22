@@ -2,16 +2,16 @@
 // plus the shared estimator's pricing branches.
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { createMessage, createSystemMessage, createUserMessage } from '../../llm-llm/src/index.ts'
-import type { ContentBlock, ToolSchema } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
-import SessionStore, { SessionLogOffset, SessionSeq } from '../../core-session/src/index.ts'
-import type { Session, SessionEvent, SessionSeq as SessionSeqType } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import TokenMeter from '../../llm-token-meter/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createMessage, createSystemMessage, createUserMessage } from '../../llm-llm/lib/index.js'
+import type { ContentBlock, ToolSchema } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
+import SessionStore, { SessionLogOffset, SessionSeq } from '../../core-session/lib/index.js'
+import type { Session, SessionEvent, SessionSeq as SessionSeqType } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import TokenMeter from '../../llm-token-meter/lib/index.js'
 import type { ContextBreakdownProjection } from '@deepseek-ai/dsh-token-meter/client'
-import { CompactionId } from '../../compaction-compaction/src/index.ts'
+import { CompactionId } from '../../compaction-compaction/lib/index.js'
 import { contextBreakdownProjectionDefinition } from '../src/breakdown-projection.ts'
 import {
   estimateContent,

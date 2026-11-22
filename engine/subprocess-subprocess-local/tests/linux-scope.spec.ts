@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SubprocessSpawnSpec } from '../../subprocess-subprocess/src/index.ts'
+import type { SubprocessSpawnSpec } from '../../subprocess-subprocess/lib/index.js'
 import {
   confirmLinuxManager,
   LinuxScopeNotStartedError,

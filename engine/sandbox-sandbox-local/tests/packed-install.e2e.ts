@@ -108,9 +108,9 @@ describe.skipIf(!packable)('sandbox-local: packed-tarball distribution (publish-
     writeFileSync(join(consumerDir, 'consumer.mjs'), `
       import { spawnSync } from 'node:child_process'
       import { existsSync } from 'node:fs'
-      import { Context } from '../../cordis/src/index.ts'
+      import { Context } from '../../cordis/lib/index.js'
       import { launcherPath } from '@deepseek-ai/node-addon-system/landlock-run'
-      import { LocalSandboxProvider } from '../../sandbox-sandbox-local/src/index.ts'
+      import { LocalSandboxProvider } from '../../sandbox-sandbox-local/lib/index.js'
       const ctx = new Context()
       await ctx.plugin(LocalSandboxProvider, {})
       const sandbox = ctx.sandbox

@@ -2,11 +2,11 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { SESSION_FORMAT_VERSION, SessionSeq } from '../../core-session/src/index.ts'
-import type { SessionEvent } from '../../core-session/src/index.ts'
-import { CompactionId } from '../../compaction-compaction/src/index.ts'
-import DeepSeekLlmApiExtensionRegistry from '../../llm-deepseek-llm-api-extensions/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { SESSION_FORMAT_VERSION, SessionSeq } from '../../core-session/lib/index.js'
+import type { SessionEvent } from '../../core-session/lib/index.js'
+import { CompactionId } from '../../compaction-compaction/lib/index.js'
+import DeepSeekLlmApiExtensionRegistry from '../../llm-deepseek-llm-api-extensions/lib/index.js'
 import LlmRuntime, {
   AssistantStreamAccumulator,
   BlockAssembler,
@@ -18,7 +18,7 @@ import LlmRuntime, {
   LlmAdapter,
   StreamChunk,
   type ToolResultMessage,
-} from '../../llm-llm/src/index.ts'
+} from '../../llm-llm/lib/index.js'
 import {
   type Config,
   type ReplayEntry,

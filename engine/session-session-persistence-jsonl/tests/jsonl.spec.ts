@@ -1,14 +1,14 @@
-import { MessageId, createMessage } from '../../llm-llm/src/index.ts'
+import { MessageId, createMessage } from '../../llm-llm/lib/index.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { appendFile, mkdtemp, mkdir, rm, readFile, writeFile, readdir, stat, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { scheduler } from 'node:timers/promises'
-import { SESSION_FORMAT_VERSION, SessionLogOffset, SessionSeq, SessionId } from '../../core-session/src/index.ts'
-import type { SessionEvent, SessionHeader } from '../../core-session/src/index.ts'
-import type { SessionPersistence } from '../../session-session-persistence/src/index.ts'
-import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/src/index.ts'
+import { SESSION_FORMAT_VERSION, SessionLogOffset, SessionSeq, SessionId } from '../../core-session/lib/index.js'
+import type { SessionEvent, SessionHeader } from '../../core-session/lib/index.js'
+import type { SessionPersistence } from '../../session-session-persistence/lib/index.js'
+import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/lib/index.js'
 import {
   assertNoRetiredHeaderFields, encodeSegment, eventLines, generationLogFilename, generationLogPath,
   logPath, parseGenerationLogFilename, projectDir, projectKey, scanLog, sessionDir, SessionLogScanner,
@@ -17,10 +17,10 @@ import {
 import {
   runPersistenceContract, meta, oneTurnLog, releasedV1OneTurnLog,
 } from '../../session-persistence/tests/contract.ts'
-import { runLiveWritePathContract } from '../../session-persistence/tests/live-write-contract.ts'
+import { runLiveWritePathContract } from '../../session-session-persistence/tests/live-write-contract.ts'
 import { LIVE_WRITE_BATCH_MAX_DELAY_MS, type JsonlSessionHandle, type JsonlHandleStorage } from '../src/storage.ts'
 import { JsonlGenerationSourceChangedError } from '../src/generation.ts'
-import SessionStore from '../../core-session/src/index.ts'
+import SessionStore from '../../core-session/lib/index.js'
 
 const statRace = vi.hoisted(() => ({
   path: undefined as string | undefined,

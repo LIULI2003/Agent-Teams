@@ -8,7 +8,7 @@
  */
 
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { z } from 'zod'
 import SessionStore, {
   SESSION_FORMAT_VERSION,
@@ -16,10 +16,10 @@ import SessionStore, {
   SessionId,
   SessionLogOffset,
   SessionSeq,
-} from '../../core-session/src/index.ts'
-import type { SessionEvent, SessionHeader } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import type { ProjectionDefinition } from '../../session-session-projection/src/index.ts'
+} from '../../core-session/lib/index.js'
+import type { SessionEvent, SessionHeader } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import type { ProjectionDefinition } from '../../session-session-projection/lib/index.js'
 
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionMap {

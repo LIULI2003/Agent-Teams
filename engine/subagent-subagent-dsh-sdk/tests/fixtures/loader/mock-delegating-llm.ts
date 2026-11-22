@@ -1,7 +1,7 @@
-import type { Context } from '../../../../cordis/src/index.ts'
+import type { Context } from '../../../../cordis/lib/index.js'
 import { appendFileSync } from 'node:fs'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '../../../../llm-llm/src/index.ts'
-import { ToolCallId, LlmAdapter, ReasoningEffortId } from '../../../../llm-llm/src/index.ts'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '../../../../llm-llm/lib/index.js'
+import { ToolCallId, LlmAdapter, ReasoningEffortId } from '../../../../llm-llm/lib/index.js'
 
 /** Script one delegation, then acknowledge the receipt and the completion notice. */
 class MockDelegatingAdapter extends LlmAdapter {

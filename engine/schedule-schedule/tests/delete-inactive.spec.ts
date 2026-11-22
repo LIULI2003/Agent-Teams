@@ -1,11 +1,11 @@
 /** Host-wide removal of every ended task shares per-row deletion's durability rules. */
-import { SessionId } from '../../core-session/src/index.ts'
-import { MessageId } from '../../llm-llm/src/brand.ts'
+import { SessionId } from '../../core-session/lib/index.js'
+import { MessageId } from '../../llm-llm/lib/brand.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createAfterScheduleRecord, createEveryScheduleRecord, ScheduleId } from '../src/domain.ts'
-import type { DomainFacility } from '../../storage-storage-domain/src/index.ts'
+import type { DomainFacility } from '../../storage-storage-domain/lib/index.js'
 import { scheduleDomain, scheduleTaskSchema, type ScheduleTask } from '../src/storage.ts'
-import { StorageError } from '../../storage-storage/src/index.ts'
+import { StorageError } from '../../storage-storage/lib/index.js'
 import { MemoryMediaPool } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { agentFor, gatedScheduleBackend, harness } from './harness.ts'
 

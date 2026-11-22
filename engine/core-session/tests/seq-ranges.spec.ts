@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeSeqRanges, encodeSeqRanges, SessionSeq } from '../../core-session/src/index.ts'
+import { decodeSeqRanges, encodeSeqRanges, SessionSeq } from '../../core-session/lib/index.js'
 
 const seqs = (values: readonly number[]) => values.map(SessionSeq)
 

@@ -17,7 +17,7 @@ import {
   expandHomePath,
   resolveAgentsHome,
   resolveDshHome,
-} from '../../util-home-paths/src/index.ts'
+} from '../../util-home-paths/lib/index.js'
 
 afterEach(() => {
   vi.unstubAllEnvs()

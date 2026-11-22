@@ -1,22 +1,22 @@
-import { createUserMessage, createMessage } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
+import { createUserMessage, createMessage } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import SessionStore, { SessionLogOffset, SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import type { Session, SessionEvent, SessionHeader, SessionId as SessionIdType } from '../../core-session/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import SessionStore, { SessionLogOffset, SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import type { Session, SessionEvent, SessionHeader, SessionId as SessionIdType } from '../../core-session/lib/index.js'
 import SessionPersistence, {
   SessionPersistenceNotFoundError,
   SessionPersistenceRevision,
   SessionReadOnlyError,
-} from '../../session-session-persistence/src/index.ts'
+} from '../../session-session-persistence/lib/index.js'
 import type {
   SessionAccess,
   SessionHandle,
   SessionHandleReadResult,
   SessionPersistenceSnapshot,
-} from '../../session-session-persistence/src/index.ts'
-import { type SessionQueryErrorCode } from '../../session-query-session-query/src/index.ts'
+} from '../../session-session-persistence/lib/index.js'
+import { type SessionQueryErrorCode } from '../../session-query-session-query/lib/index.js'
 import { TestSessionQueryEngine } from './test-service.ts'
 
 declare module '@deepseek-ai/dsh-llm' {

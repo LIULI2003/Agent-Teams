@@ -2,8 +2,8 @@
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
-import { APP_IDENTITY } from '../../llm-llm/src/index.ts'
-import { deadline } from '../../util-timeout/src/index.ts'
+import { APP_IDENTITY } from '../../llm-llm/lib/index.js'
+import { deadline } from '../../util-timeout/lib/index.js'
 import { LISTING_TIMEOUT, MAX_BADGE_TEXT_LENGTH, parseModelListing, requestModelListing } from '../src/listing.ts'
 import type { ListedCapabilities } from '../src/listing.ts'
 

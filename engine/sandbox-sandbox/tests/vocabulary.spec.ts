@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { SANDBOX_UNAVAILABLE, SandboxUnavailableError, SandboxUnsupportedPolicyError } from '../../sandbox-sandbox/src/index.ts'
+import { SANDBOX_UNAVAILABLE, SandboxUnavailableError, SandboxUnsupportedPolicyError } from '../../sandbox-sandbox/lib/index.js'
 
 describe('SandboxUnsupportedPolicyError', () => {
   it('distinguishes an unsupported policy from an unavailable backend', () => {

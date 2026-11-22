@@ -1,17 +1,17 @@
-import AgentRegistry from '../../core-agent/src/index.ts'
-import { Context } from '../../cordis/src/index.ts'
+import AgentRegistry from '../../core-agent/lib/index.js'
+import { Context } from '../../cordis/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import LlmRuntime, { createUserMessage, markAgentLoopRequest } from '../../llm-llm/src/index.ts'
-import { deepFreeze } from '../../util-values/src/index.ts'
-import SessionStore, { SessionId, SessionSeq } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import LlmRuntime, { createUserMessage, markAgentLoopRequest } from '../../llm-llm/lib/index.js'
+import { deepFreeze } from '../../util-values/lib/index.js'
+import SessionStore, { SessionId, SessionSeq } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import SessionTitleService, {
   SessionTitleProviderId,
   type SessionTitleProvider,
   type SessionTitleProviderRequest,
   type SessionTitleProviderResult,
   type SessionTitleSnapshot,
-} from '../../session-session-title/src/index.ts'
+} from '../../session-session-title/lib/index.js'
 
 const CONFIG = {
   fallbackMaxWords: 5,

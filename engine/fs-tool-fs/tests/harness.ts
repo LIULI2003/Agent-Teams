@@ -1,12 +1,12 @@
-import { Context } from '../../cordis/src/index.ts'
-import WorkingDirectory from '../../session-working-directory/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import AgentLoop from '../../core-agent-loop/src/index.ts'
-import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/src/index.ts'
-import LocalFileSystem from '../../fs-fs-local/src/index.ts'
-import * as FsPolicy from '../../fs-fs-observation-policy/src/index.ts'
-import * as ToolFs from '../../fs-tool-fs/src/index.ts'
-import * as LlmDeepSeek from '../../llm-llm-deepseek-api-key/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import WorkingDirectory from '../../session-working-directory/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
+import AgentLoop from '../../core-agent-loop/lib/index.js'
+import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/lib/index.js'
+import LocalFileSystem from '../../fs-fs-local/lib/index.js'
+import * as FsPolicy from '../../fs-fs-observation-policy/lib/index.js'
+import * as ToolFs from '../../fs-tool-fs/lib/index.js'
+import * as LlmDeepSeek from '../../llm-llm-deepseek-api-key/lib/index.js'
 
 /**
  * Build the real fs-tool stack for with-key e2e tests. Agents have no session

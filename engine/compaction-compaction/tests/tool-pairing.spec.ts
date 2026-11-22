@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { createUserMessage, ToolCallId , createMessage, createToolResultMessage } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
-import { CompactionId, compactCheckpointSource, toolPairingBalancedAfter, toolPairingBalancedBefore } from '../../compaction-compaction/src/index.ts'
-import { Session, SessionId, SessionSeq } from '../../core-session/src/index.ts'
-import type { SessionEvent, SessionSeq as SessionSeqType } from '../../core-session/src/index.ts'
+import { createUserMessage, ToolCallId , createMessage, createToolResultMessage } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
+import { CompactionId, compactCheckpointSource, toolPairingBalancedAfter, toolPairingBalancedBefore } from '../../compaction-compaction/lib/index.js'
+import { Session, SessionId, SessionSeq } from '../../core-session/lib/index.js'
+import type { SessionEvent, SessionSeq as SessionSeqType } from '../../core-session/lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

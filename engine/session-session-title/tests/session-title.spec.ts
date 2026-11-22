@@ -1,17 +1,17 @@
-import { createUserMessage } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
-import { Context } from '../../cordis/src/index.ts'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
+import { Context } from '../../cordis/lib/index.js'
 import { describe, expect, it } from 'vitest'
-import SessionStore, { Session, SessionId, SessionSeq } from '../../core-session/src/index.ts'
-import AgentRegistry from '../../core-agent/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import SessionStore, { Session, SessionId, SessionSeq } from '../../core-session/lib/index.js'
+import AgentRegistry from '../../core-agent/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import SessionTitleService, {
   SessionTitleProviderId,
   fallbackSessionTitle,
   foldSessionTitle,
   normalizeSessionTitle,
   truncateTitleUtf8,
-} from '../../session-session-title/src/index.ts'
+} from '../../session-session-title/lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

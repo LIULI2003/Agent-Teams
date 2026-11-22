@@ -1,8 +1,8 @@
 /** Loader fixture selecting a directory after initial prompt assembly. */
 import assert from 'node:assert/strict'
-import type { Context } from '../../../cordis/src/index.ts'
-import type {} from '../../../core-agent/src/index.ts'
-import type {} from '../../../session-working-directory/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import type {} from '../../../core-agent/lib/index.js'
+import type {} from '../../../session-working-directory/lib/index.js'
 
 /** Loader identity for the admission timing scene. */
 export const name = 'working-directory-admission'

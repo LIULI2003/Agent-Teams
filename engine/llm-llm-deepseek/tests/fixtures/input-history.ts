@@ -1,8 +1,8 @@
 /** Replay persisted user input carrying assistant-only content through Messages. */
 import assert from 'node:assert/strict'
-import type { Context } from '../../../cordis/src/index.ts'
-import type {} from '../../../core-agent/src/index.ts'
-import { createUserMessage, ToolCallId } from '../../../llm-llm/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import type {} from '../../../core-agent/lib/index.js'
+import { createUserMessage, ToolCallId } from '../../../llm-llm/lib/index.js'
 import { resolveAdapterOptions } from '../../src/config.ts'
 import { serialize } from '../../src/serialize.ts'
 

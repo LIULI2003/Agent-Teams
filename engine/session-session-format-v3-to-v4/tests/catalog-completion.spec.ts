@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { isSessionFormatJsonObject } from '../../session-session-format/src/index.ts'
+import { isSessionFormatJsonObject } from '../../session-session-format/lib/index.js'
 import { catalogFact, childCatalogFact, childCatalogSubject } from '../src/facts.ts'
-import type { SessionFormatEvent, SessionFormatJsonValue } from '../../session-session-format/src/index.ts'
+import type { SessionFormatEvent, SessionFormatJsonValue } from '../../session-session-format/lib/index.js'
 import { createSessionFormatV3ToV4, historicalChildCatalogSource, sessionFormatV3ToV4 } from '../src/index.ts'
 
 const header = { version: 3, id: 'parent', createdAt: 1, isSeeded: false, delegationDepth: 0 }

@@ -1,7 +1,7 @@
 /** Compile-time calls to the public plugin-record writer; excluded from production declarations. */
-import { appendPluginRecord, pluginRecordOf } from '../../core-session/src/index.ts'
-import type { Session, SessionEvent } from '../../core-session/src/index.ts'
-import type { LlmCallConfig, RequestUserInput } from '../../llm-llm/src/index.ts'
+import { appendPluginRecord, pluginRecordOf } from '../../core-session/lib/index.js'
+import type { Session, SessionEvent } from '../../core-session/lib/index.js'
+import type { LlmCallConfig, RequestUserInput } from '../../llm-llm/lib/index.js'
 
 /** An independent request with domain interfaces and immutable message arrays. */
 export interface PluginRequestFixture {

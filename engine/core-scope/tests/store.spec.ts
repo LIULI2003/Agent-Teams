@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import {
   AnonymousEntries,
   createScope,
@@ -8,7 +8,7 @@ import {
   type Scope,
   type ScopeKey,
   type ScopeLayer,
-} from '../../core-scope/src/index.ts'
+} from '../../core-scope/lib/index.js'
 
 class TestLayer implements ScopeLayer {
   readonly named: NamedEntries<number>

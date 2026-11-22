@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import SystemPrompt, { PromptAssembly, TOOL_ORDER_REST } from '../../core-system-prompt/src/index.ts'
-import type { ToolSchema } from '../../llm-llm/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import SystemPrompt, { PromptAssembly, TOOL_ORDER_REST } from '../../core-system-prompt/lib/index.js'
+import type { ToolSchema } from '../../llm-llm/lib/index.js'
 
 function tool(name: string, description = name): ToolSchema {
   return { name, description, parameters: { type: 'object', properties: {} } }

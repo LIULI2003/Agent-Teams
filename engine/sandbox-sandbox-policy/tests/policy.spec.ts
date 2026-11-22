@@ -8,12 +8,12 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '../../core-session/src/index.ts'
-import SandboxPolicyService, { SANDBOX_MODES, setSandboxMode } from '../../sandbox-sandbox-policy/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import SystemPrompt, { renderContextSnapshot, renderPrompt } from '../../core-system-prompt/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '../../core-session/lib/index.js'
+import SandboxPolicyService, { SANDBOX_MODES, setSandboxMode } from '../../sandbox-sandbox-policy/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import SystemPrompt, { renderContextSnapshot, renderPrompt } from '../../core-system-prompt/lib/index.js'
 
 async function mounted(config: { mode?: 'read-only' | 'workspace-write' | 'danger-full-access'; workspaceRoot?: string; additionalWritableRoots?: string[] } = {}) {
   const ctx = new Context()

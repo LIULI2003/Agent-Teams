@@ -1,7 +1,7 @@
-import { Context, Service } from '../../cordis/src/index.ts'
+import { Context, Service } from '../../cordis/lib/index.js'
 import { resolve } from 'node:path'
-import type { Agent } from '../../core-agent/src/index.ts'
-import type { Session } from '../../core-session/src/index.ts'
+import type { Agent } from '../../core-agent/lib/index.js'
+import type { Session } from '../../core-session/lib/index.js'
 
 /** Directory selection for orchestration fixtures whose paths are symbolic and whose logs exclude context providers. */
 class FixtureWorkingDirectory extends Service {

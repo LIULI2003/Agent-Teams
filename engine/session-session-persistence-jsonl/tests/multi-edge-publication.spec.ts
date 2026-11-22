@@ -1,16 +1,16 @@
 /** Durable composition of historical chunk collapse and V3 system/reference migration. */
 
-import { Context } from '../../cordis/src/index.ts'
-import { SESSION_FORMAT_VERSION, Session, SessionId, SessionLogOffset, SessionSeq } from '../../core-session/src/index.ts'
-import type { SessionEvent, SessionHeader } from '../../core-session/src/index.ts'
-import { createSessionFormatCatalog } from '../../session-session-format/src/index.ts'
-import { releasedV0SessionFormatCodec, releasedV1SessionFormatCodec, sessionFormatV0ToV1 } from '../../session-session-format-v0-to-v1/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { SESSION_FORMAT_VERSION, Session, SessionId, SessionLogOffset, SessionSeq } from '../../core-session/lib/index.js'
+import type { SessionEvent, SessionHeader } from '../../core-session/lib/index.js'
+import { createSessionFormatCatalog } from '../../session-session-format/lib/index.js'
+import { releasedV0SessionFormatCodec, releasedV1SessionFormatCodec, sessionFormatV0ToV1 } from '../../session-session-format-v0-to-v1/lib/index.js'
 import {
   assertReleasedV2Header, RELEASED_V2_EVENT_TYPES, releasedV2SessionFormatCodec,
   restoreReleasedV2Artifact, sessionFormatV1ToV2,
-} from '../../session-session-format-v1-to-v2/src/index.ts'
-import { SessionFormatUnsupportedError } from '../../session-session-persistence/src/index.ts'
-import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/src/index.ts'
+} from '../../session-session-format-v1-to-v2/lib/index.js'
+import { SessionFormatUnsupportedError } from '../../session-session-persistence/lib/index.js'
+import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/lib/index.js'
 import { appendFile, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'

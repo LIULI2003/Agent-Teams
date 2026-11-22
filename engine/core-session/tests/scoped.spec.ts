@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { createScope, scopeOf } from '../../core-scope/src/index.ts'
-import type { Scope, ScopeKey } from '../../core-scope/src/index.ts'
-import SessionStore from '../../core-session/src/index.ts'
-import type { Session } from '../../core-session/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createScope, scopeOf } from '../../core-scope/lib/index.js'
+import type { Scope, ScopeKey } from '../../core-scope/lib/index.js'
+import SessionStore from '../../core-session/lib/index.js'
+import type { Session } from '../../core-session/lib/index.js'
 
 async function mount(): Promise<Context> {
   const ctx = new Context()

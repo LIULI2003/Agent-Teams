@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { Context, Service } from '../../cordis/src/index.ts'
+import { Context, Service } from '../../cordis/lib/index.js'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import {
   bindTypertRemote,
@@ -15,7 +15,7 @@ import {
   type TypertResource,
   type TypertLookup,
   type TypertRemoteEvent,
-} from '../../typert-protocol/src/index.ts'
+} from '../../typert-protocol/lib/index.js'
 
 const REMOTE_METHOD_DESCRIPTOR_KEY = '@deepseek-ai/dsh-typert-protocol/remote-methods'
 

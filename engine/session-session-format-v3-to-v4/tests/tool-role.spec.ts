@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionFormatEvent, SessionFormatHeader, SessionFormatJsonObject } from '../../session-session-format/src/index.ts'
-import { SessionFormatEventCollector, SessionFormatUnsupportedMigrationError } from '../../session-session-format/src/index.ts'
-import { createToolResultMessage, ToolCallId } from '../../llm-llm/src/index.ts'
+import type { SessionFormatEvent, SessionFormatHeader, SessionFormatJsonObject } from '../../session-session-format/lib/index.js'
+import { SessionFormatEventCollector, SessionFormatUnsupportedMigrationError } from '../../session-session-format/lib/index.js'
+import { createToolResultMessage, ToolCallId } from '../../llm-llm/lib/index.js'
 import { createSessionFormatV3ToV4, releasedV4SessionFormatCodec, restoreReleasedV4Artifact, sessionFormatV3ToV4 } from '../src/index.ts'
 import { assertV4ToolResultMessage, liftToolResult } from '../src/tool-role.ts'
 

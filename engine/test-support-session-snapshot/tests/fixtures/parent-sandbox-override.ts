@@ -1,6 +1,6 @@
-import type { Context } from '../../../cordis/src/index.ts'
-import { setSandboxMode } from '../../../sandbox-sandbox-policy/src/index.ts'
-import type {} from '../../../core-agent/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import { setSandboxMode } from '../../../sandbox-sandbox-policy/lib/index.js'
+import type {} from '../../../core-agent/lib/index.js'
 
 export const name = 'parent-sandbox-override'
 

@@ -1,11 +1,11 @@
-import { createUserMessage } from '../../llm-llm/src/index.ts'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Context } from '../../cordis/src/index.ts'
+import type { Context } from '../../cordis/lib/index.js'
 import { spawnHarness, waitForIdle } from './harness.ts'
-import { SessionId } from '../../core-session/src/index.ts'
+import { SessionId } from '../../core-session/lib/index.js'
 
 /** Key-gated smoke for a real parent delegating filesystem work to a real child. */
 

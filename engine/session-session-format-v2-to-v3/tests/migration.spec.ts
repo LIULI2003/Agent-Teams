@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createSessionFormatCatalog, SessionFormatEventCollector } from '../../session-session-format/src/index.ts'
-import type { SessionFormatArtifact, SessionFormatEvent, SessionFormatHeader, SessionFormatJsonObject } from '../../session-session-format/src/index.ts'
-import { releasedV0SessionFormatCodec, releasedV1SessionFormatCodec, sessionFormatV0ToV1 } from '../../session-session-format-v0-to-v1/src/index.ts'
-import { sessionFormatV1ToV2 } from '../../session-session-format-v1-to-v2/src/index.ts'
+import { createSessionFormatCatalog, SessionFormatEventCollector } from '../../session-session-format/lib/index.js'
+import type { SessionFormatArtifact, SessionFormatEvent, SessionFormatHeader, SessionFormatJsonObject } from '../../session-session-format/lib/index.js'
+import { releasedV0SessionFormatCodec, releasedV1SessionFormatCodec, sessionFormatV0ToV1 } from '../../session-session-format-v0-to-v1/lib/index.js'
+import { sessionFormatV1ToV2 } from '../../session-session-format-v1-to-v2/lib/index.js'
 import { assertReleasedV3Header, releasedV2SessionFormatCodec, releasedV3SessionFormatCodec, restoreReleasedV3Artifact, sessionFormatV2ToV3 } from '../src/index.ts'
 
 function deepFreeze<T>(value: T): T {

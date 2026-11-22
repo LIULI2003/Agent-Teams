@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Context } from '../../../cordis/src/index.ts'
-import type {} from '../../../core-agent/src/index.ts'
-import type {} from '../../../fs-fs/src/index.ts'
-import type {} from '../../../core-tools/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import type {} from '../../../core-agent/lib/index.js'
+import type {} from '../../../fs-fs/lib/index.js'
+import type {} from '../../../core-tools/lib/index.js'
 
 export const name = 'workspace-context-global-failure'
 export const inject = ['fs']

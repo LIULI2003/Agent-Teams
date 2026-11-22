@@ -1,6 +1,6 @@
 /** Fixed POSIX directory context for synthetic compaction pressure recordings. */
-import type { Context } from '../../../cordis/src/index.ts'
-import type {} from '../../../core-agent/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import type {} from '../../../core-agent/lib/index.js'
 
 /** Stable Loader identity. */
 export const name = 'compaction-working-directory'

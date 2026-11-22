@@ -15,8 +15,8 @@
  * @module
  */
 
-import { StorageError } from '../../../storage-storage/src/index.ts'
-import type { KvFacet, KvUnit, KvUnitDescriptor, StorageBackend } from '../../../storage-storage/src/index.ts'
+import { StorageError } from '../../../storage-storage/lib/index.js'
+import type { KvFacet, KvUnit, KvUnitDescriptor, StorageBackend } from '../../../storage-storage/lib/index.js'
 
 /** One unit's medium: tables of records plus the global slot (`null` = never written). */
 export interface MemoryMedium {

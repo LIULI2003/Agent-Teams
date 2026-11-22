@@ -7,13 +7,13 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { ToolCallId } from '../../llm-llm/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import { SESSION_FORMAT_VERSION } from '../../core-session/src/index.ts'
-import type { ToolExecution } from '../../core-tools/src/index.ts'
-import { ShellEnvRegistry } from '../../shell-shell-env/src/index.ts'
-import * as BashEnvPlugin from '../../shell-shell-env/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { ToolCallId } from '../../llm-llm/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
+import { SESSION_FORMAT_VERSION } from '../../core-session/lib/index.js'
+import type { ToolExecution } from '../../core-tools/lib/index.js'
+import { ShellEnvRegistry } from '../../shell-shell-env/lib/index.js'
+import * as BashEnvPlugin from '../../shell-shell-env/lib/index.js'
 
 const testToolSignal = new AbortController().signal
 

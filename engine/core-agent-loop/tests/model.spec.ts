@@ -1,12 +1,12 @@
 /** Per-Agent model instances share the loop's projection registration and teardown. */
-import { Context } from '../../cordis/src/index.ts'
-import AgentRegistry, { AgentModel, modelSelectionProjectionDefinition } from '../../core-agent/src/index.ts'
-import AgentLoop from '../../core-agent-loop/src/index.ts'
-import LlmRuntime from '../../llm-llm/src/index.ts'
-import SessionStore, { SessionId } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import ToolRuntime from '../../core-tools/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import AgentRegistry, { AgentModel, modelSelectionProjectionDefinition } from '../../core-agent/lib/index.js'
+import AgentLoop from '../../core-agent-loop/lib/index.js'
+import LlmRuntime from '../../llm-llm/lib/index.js'
+import SessionStore, { SessionId } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import ToolRuntime from '../../core-tools/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 async function dependencies() {

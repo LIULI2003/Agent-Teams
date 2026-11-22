@@ -1,8 +1,8 @@
 /** Deterministic projected source shared by reference snapshot and Loader tests. */
 
-import type { Context } from '../../../cordis/src/index.ts'
-import { createMessage, createUserMessage } from '../../../llm-llm/src/index.ts'
-import { Session, SessionId } from '../../../core-session/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import { createMessage, createUserMessage } from '../../../llm-llm/lib/index.js'
+import { Session, SessionId } from '../../../core-session/lib/index.js'
 
 export const name = 'session-reference-source-fixture'
 export const inject = ['sessions']

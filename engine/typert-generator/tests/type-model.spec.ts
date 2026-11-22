@@ -1530,7 +1530,7 @@ function configureDualRuntimeClient(root: string, splitProjects: boolean): void 
   }
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
   writeFileSync(join(packageRoot, 'src/client.ts'), [
-    "import { Service } from '../../cordis/src/index.ts'",
+    "import { Service } from '../../cordis/lib/index.js'",
     'export interface ClientOnlyMarker { readonly client: true }',
     'export class BrowserBridge extends Service {}',
     "declare module '@deepseek-ai/cordis' { interface Context { browserBridge: BrowserBridge } }",
@@ -1644,7 +1644,7 @@ function addExplicitServicePackage(root: string, annotation: string, withProtoco
     ].join('\n'))
   }
   writeFileSync(join(packageRoot, 'src/index.ts'), [
-    "import { Service } from '../../cordis/src/index.ts'",
+    "import { Service } from '../../cordis/lib/index.js'",
     ...(withProtocol ? ["export type { DetachedProtocol } from './types.ts'"] : []),
     '/**',
     ' * Service implementation discovered independently of its protocol package.',

@@ -1,4 +1,4 @@
-import type { Context } from '../../cordis/src/index.ts'
+import type { Context } from '../../cordis/lib/index.js'
 import { CredentialProvider } from '../src/index.ts'
 import type {
   CredentialInfo,

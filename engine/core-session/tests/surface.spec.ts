@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionEvent, SurfaceEvent, SurfaceEventType } from '../../core-session/src/index.ts'
+import type { SessionEvent, SurfaceEvent, SurfaceEventType } from '../../core-session/lib/index.js'
 import {
   Session,
   SessionId,
@@ -11,8 +11,8 @@ import {
   isReplacementSurfaceEvent,
   isSurfaceEligibleType,
   isSurfaceEvent,
-} from '../../core-session/src/index.ts'
-import { SurfaceManager } from '../../core-session/src/surface.ts'
+} from '../../core-session/lib/index.js'
+import { SurfaceManager } from '../../core-session/lib/surface.js'
 import {
   MessageId,
   ToolCallId,
@@ -22,8 +22,8 @@ import {
   createToolResultMessage,
   createUserMessage,
   freezeMessage,
-} from '../../llm-llm/src/index.ts'
-import type { ContextFormed, MessageSource } from '../../llm-llm/src/index.ts'
+} from '../../llm-llm/lib/index.js'
+import type { ContextFormed, MessageSource } from '../../llm-llm/lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

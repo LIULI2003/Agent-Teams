@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context, LoggerLevel } from '../../cordis/src/index.ts'
+import { Context, LoggerLevel } from '../../cordis/lib/index.js'
 import DeepSeekLlmApiExtensionRegistry from '../src/index.ts'
 
 declare module '@deepseek-ai/dsh-deepseek-llm-api-extensions/types' {

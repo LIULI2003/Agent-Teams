@@ -1,10 +1,10 @@
 /** Tool additions bind to one historical request header across Session lifecycle paths. */
 import { describe, expect, it } from 'vitest'
-import { createDeveloperMessage } from '../../llm-llm/src/index.ts'
-import type { ToolSchema } from '../../llm-llm/src/index.ts'
-import { Session, SessionId, SessionLogOffset, SessionSeq } from '../../core-session/src/index.ts'
-import type { SessionEvent } from '../../core-session/src/index.ts'
-import { buildForkSeed } from '../../core-session/src/fork.ts'
+import { createDeveloperMessage } from '../../llm-llm/lib/index.js'
+import type { ToolSchema } from '../../llm-llm/lib/index.js'
+import { Session, SessionId, SessionLogOffset, SessionSeq } from '../../core-session/lib/index.js'
+import type { SessionEvent } from '../../core-session/lib/index.js'
+import { buildForkSeed } from '../../core-session/lib/fork.js'
 import { foldSurface } from '../src/surface.ts'
 
 const first: ToolSchema = { name: 'search', description: 'First', parameters: { type: 'object' } }

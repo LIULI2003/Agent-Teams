@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { createSystemMessage, createUserMessage } from '../../llm-llm/src/index.ts'
-import SessionStore, { SessionId, SessionSeq } from '../../core-session/src/index.ts'
-import type { Session, SurfaceIntent } from '../../core-session/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createSystemMessage, createUserMessage } from '../../llm-llm/lib/index.js'
+import SessionStore, { SessionId, SessionSeq } from '../../core-session/lib/index.js'
+import type { Session, SurfaceIntent } from '../../core-session/lib/index.js'
 import { SystemPromptProjection } from '../src/runtime-context.ts'
 import type { SystemPromptCommit, SystemPromptDecisionInput } from '../src/runtime-context.ts'
 

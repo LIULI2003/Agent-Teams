@@ -1,9 +1,9 @@
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 import type { BrowserAuth } from '@deepseek-ai/dsh-client-connection/src/browser-auth.ts'
-import { SESSION_FORMAT_VERSION } from '../../core-session/src/index.ts'
-import type { SessionHeader, SessionId } from '../../core-session/src/index.ts'
-import type { SessionHandle } from '../../session-session-persistence/src/index.ts'
+import { SESSION_FORMAT_VERSION } from '../../core-session/lib/index.js'
+import type { SessionHeader, SessionId } from '../../core-session/lib/index.js'
+import type { SessionHandle } from '../../session-session-persistence/lib/index.js'
 import { strFromU8, unzipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
 import {

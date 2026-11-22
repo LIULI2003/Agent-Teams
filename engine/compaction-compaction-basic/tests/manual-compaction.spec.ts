@@ -1,17 +1,17 @@
-import { imageOffloadProjection } from '../../compaction-compaction-image-offload/src/projection.ts'
+import { imageOffloadProjection } from '../../compaction-compaction-image-offload/lib/projection.js'
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import AgentLoop from '../../core-agent-loop/src/index.ts'
-import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/src/index.ts'
-import { CommandId } from '../../interaction-commands/src/brand.ts'
-import { BasicCompactionEngine } from '../../compaction-compaction-basic/src/index.ts'
-import { CompactionId, isCompactCheckpointSource, ManualCompactionError } from '../../compaction-compaction/src/index.ts'
-import type { CompactionResult } from '../../compaction-compaction/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import AgentLoop from '../../core-agent-loop/lib/index.js'
+import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/lib/index.js'
+import { CommandId } from '../../interaction-commands/lib/brand.js'
+import { BasicCompactionEngine } from '../../compaction-compaction-basic/lib/index.js'
+import { CompactionId, isCompactCheckpointSource, ManualCompactionError } from '../../compaction-compaction/lib/index.js'
+import type { CompactionResult } from '../../compaction-compaction/lib/index.js'
 import {
   createAssistantMessage,
   createUserMessage,
   LlmAdapter,
-} from '../../llm-llm/src/index.ts'
+} from '../../llm-llm/lib/index.js'
 import type {
   ContentBlock,
   LlmResolvedModelInfo,
@@ -19,13 +19,13 @@ import type {
   RequestMessage,
   StreamChunk,
   TokenUsage,
-} from '../../llm-llm/src/index.ts'
-import SessionStore, { buildForkSeed, Session, SessionId, type SessionEvent } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import LlmRuntime from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
-import TokenMeter from '../../llm-token-meter/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
+} from '../../llm-llm/lib/index.js'
+import SessionStore, { buildForkSeed, Session, SessionId, type SessionEvent } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import LlmRuntime from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
+import TokenMeter from '../../llm-token-meter/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
 import type {
   SummarizationInput,
   SummaryResult,

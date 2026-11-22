@@ -9,7 +9,7 @@ import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { canonicalPath, workspaceWritableRoots, writableRoots } from '../../sandbox-sandbox/src/index.ts'
+import { canonicalPath, workspaceWritableRoots, writableRoots } from '../../sandbox-sandbox/lib/index.js'
 
 /** Every temp root created by this file, removed after each test. */
 const roots: string[] = []

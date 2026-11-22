@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { SessionFormatEventCollector } from '../../session-session-format/src/index.ts'
+import { SessionFormatEventCollector } from '../../session-session-format/lib/index.js'
 import type {
   SessionFormatArtifact,
   SessionFormatArtifactDecoder,
   SessionFormatEvent,
   SessionFormatJsonObject,
   SessionFormatRecovery,
-} from '../../session-session-format/src/index.ts'
-import { decodeSeqRanges as decodeCurrentSeqRanges } from '../../core-session/src/index.ts'
-import { releasedV2SessionFormatCodec } from '../../session-session-format-v1-to-v2/src/index.ts'
+} from '../../session-session-format/lib/index.js'
+import { decodeSeqRanges as decodeCurrentSeqRanges } from '../../core-session/lib/index.js'
+import { releasedV2SessionFormatCodec } from '../../session-session-format-v1-to-v2/lib/index.js'
 
 const minimalPhysicalHeader = {
   type: 'session', version: 2, id: 'codec', createdAt: 1, isSeeded: false, delegationDepth: 0,

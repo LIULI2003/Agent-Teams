@@ -1,22 +1,22 @@
-import AgentRegistry from '../../core-agent/src/index.ts'
+import AgentRegistry from '../../core-agent/lib/index.js'
 /**
  * Consumer API tests over a fake provider and the real policy collaborator: schemas,
  * validation, formatting, typed errors, intent dispatch, and observation-driven authorization.
  */
-import { ToolExecutionPipeline } from '../../core-tools/src/pipeline.ts'
-import { executeToolFixture } from '../../test-support-tool-testkit/src/index.ts'
+import { ToolExecutionPipeline } from '../../core-tools/lib/pipeline.js'
+import { executeToolFixture } from '../../test-support-tool-testkit/lib/index.js'
 
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
-import * as PtcToolExecutor from '../../core-tool-executor-ptc/src/index.ts'
-import { provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/src/index.ts'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
+import * as PtcToolExecutor from '../../core-tool-executor-ptc/lib/index.js'
+import { provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/lib/index.js'
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { PtcRuntime } from '../../ptc-runtime-ptc-runtime/src/index.ts'
-import { createScope, type Scope } from '../../core-scope/src/index.ts'
-import { ToolCallId } from '../../llm-llm/src/index.ts'
-import SystemPrompt, { renderPrompt } from '../../core-system-prompt/src/index.ts'
-import ToolRuntime, { type ToolResult } from '../../core-tools/src/index.ts'
-import { FileSystem, FsError, FsTargetKey, FsVersion } from '../../fs-fs/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { PtcRuntime } from '../../ptc-runtime-ptc-runtime/lib/index.js'
+import { createScope, type Scope } from '../../core-scope/lib/index.js'
+import { ToolCallId } from '../../llm-llm/lib/index.js'
+import SystemPrompt, { renderPrompt } from '../../core-system-prompt/lib/index.js'
+import ToolRuntime, { type ToolResult } from '../../core-tools/lib/index.js'
+import { FileSystem, FsError, FsTargetKey, FsVersion } from '../../fs-fs/lib/index.js'
 import type {
   FsDirEntry,
   FsEditOutcome,
@@ -26,18 +26,18 @@ import type {
   FsTarget,
   FsWriteIntent,
   FsWriteOutcome,
-} from '../../fs-fs/src/index.ts'
-import * as FsPolicy from '../../fs-fs-observation-policy/src/index.ts'
-import * as ToolFs from '../../fs-tool-fs/src/index.ts'
+} from '../../fs-fs/lib/index.js'
+import * as FsPolicy from '../../fs-fs-observation-policy/lib/index.js'
+import * as ToolFs from '../../fs-tool-fs/lib/index.js'
 import { STREAM_MIN_SIZE } from '../src/read.ts'
 import { formatReadOutput } from '../src/read-render.ts'
 import type { FileReadOutcome } from '../src/read-render.ts'
 import { sessionResolveOptions } from '../src/session-cwd.ts'
-import ApprovalService from '../../interaction-user-approval/src/index.ts'
-import type { SandboxExecutionPolicy, SandboxMode } from '../../sandbox-sandbox/src/index.ts'
-import SandboxPolicyService from '../../sandbox-sandbox-policy/src/index.ts'
-import { SessionId, SessionLogOffset, SessionSeq } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import ApprovalService from '../../interaction-user-approval/lib/index.js'
+import type { SandboxExecutionPolicy, SandboxMode } from '../../sandbox-sandbox/lib/index.js'
+import SandboxPolicyService from '../../sandbox-sandbox-policy/lib/index.js'
+import { SessionId, SessionLogOffset, SessionSeq } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 
 const testToolSignal = new AbortController().signal
 

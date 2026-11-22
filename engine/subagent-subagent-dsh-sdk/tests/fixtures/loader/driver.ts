@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /** Test driver: one delegation turn through a headless Loader composition. */
 
-import { resolveConfigPath } from '../../../../boot-app-boot/src/index.ts'
-import { runFixtureTurn } from '../../../../test-support-loader-smoke/src/index.ts'
+import { resolveConfigPath } from '../../../../boot-app-boot/lib/index.js'
+import { runFixtureTurn } from '../../../../test-support-loader-smoke/lib/index.js'
 import { bootProductionProfile } from '../../../../../test-support/loader-smoke/tests/fixtures/production-profile.ts'
 
 const configPath = process.argv[2]

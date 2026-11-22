@@ -1,6 +1,6 @@
 /** Watch initialization and asynchronous release at the Chokidar adapter. */
-import { Context } from '../../cordis/src/index.ts'
-import { FsTargetKey, FsVersion } from '../../fs-fs/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { FsTargetKey, FsVersion } from '../../fs-fs/lib/index.js'
 import { dirname, join, resolve } from 'node:path'
 import * as chokidar from 'chokidar'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'

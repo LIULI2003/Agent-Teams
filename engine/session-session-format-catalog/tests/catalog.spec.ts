@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionFormatEvent } from '../../session-session-format/src/index.ts'
+import type { SessionFormatEvent } from '../../session-session-format/lib/index.js'
 import { createSessionFormatCatalogWithChildren, historicalSessionFormatCatalog, sessionFormatCatalog } from '../src/index.ts'
 import { currentSessionMessageProjections } from '../src/message-projections.ts'
 import { MESSAGE_PROJECTION_EVENT_TYPES } from '@deepseek-ai/dsh-session/src/known-event-types.ts'
 import { validateInstalledCurrentSessionArtifact } from '../src/current.ts'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '../../core-session/src/index.ts'
-import { createUserMessage } from '../../llm-llm/src/index.ts'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '../../core-session/lib/index.js'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
 
 function deepFreeze<T>(value: T): T {
   if (value !== null && typeof value === 'object') {

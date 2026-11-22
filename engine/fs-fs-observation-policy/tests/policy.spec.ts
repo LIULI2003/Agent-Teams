@@ -1,11 +1,11 @@
 /** Event-level policy tests; no filesystem provider is needed because the plugin performs no I/O. */
 
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { FsTargetKey, FsVersion } from '../../fs-fs/src/index.ts'
-import type { FsObservation, FsTarget, FsWriteIntent } from '../../fs-fs/src/index.ts'
-import * as FsPolicy from '../../fs-fs-observation-policy/src/index.ts'
-import type { FsObservationActor } from '../../fs-fs-observation-policy/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { FsTargetKey, FsVersion } from '../../fs-fs/lib/index.js'
+import type { FsObservation, FsTarget, FsWriteIntent } from '../../fs-fs/lib/index.js'
+import * as FsPolicy from '../../fs-fs-observation-policy/lib/index.js'
+import type { FsObservationActor } from '../../fs-fs-observation-policy/lib/index.js'
 
 function target(path: string): FsTarget {
   return { targetKey: FsTargetKey(path), displayPath: path }

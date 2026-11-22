@@ -1,7 +1,7 @@
 /** Saved delivery queries use task storage, never Session history or Agent activation. */
-import type { Context } from '../../cordis/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
-import { MessageId } from '../../llm-llm/src/brand.ts'
+import type { Context } from '../../cordis/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
+import { MessageId } from '../../llm-llm/lib/brand.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ScheduleId, ScheduleInputError, createAfterScheduleRecord } from '../src/domain.ts'
 import { scheduleDomain, type ScheduleTask } from '../src/storage.ts'

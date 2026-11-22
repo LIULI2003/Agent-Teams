@@ -4,18 +4,18 @@
  * cursor), lifecycle-suffix replay, deep-copy isolation, turn-latency and
  * dispose-ordering pins, failure containment, and the `agent/error` relay.
  */
-import { createAssistantMessage, createToolResultMessage, createUserMessage, ToolCallId } from '../../llm-llm/src/index.ts'
+import { createAssistantMessage, createToolResultMessage, createUserMessage, ToolCallId } from '../../llm-llm/lib/index.js'
 
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import SessionStore, {
   SESSION_FORMAT_VERSION,
   Session,
   SessionId,
   SessionLogOffset,
   type SessionEvent,
-} from '../../core-session/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
+} from '../../core-session/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
 import {
   SessionTelemetryCoordinator,
   type SessionTelemetrySink,

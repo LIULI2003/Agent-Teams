@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { afterEach, describe, expect, it } from 'vitest'
-import { AttachmentId } from '../../attachment-attachment/src/index.ts'
-import type { FileAttachmentRef } from '../../attachment-attachment/src/index.ts'
+import { AttachmentId } from '../../attachment-attachment/lib/index.js'
+import type { FileAttachmentRef } from '../../attachment-attachment/lib/index.js'
 import {
   fileLeafName, readFileStreamVerbatim, saveFileStreamVerbatim, saveFileVerbatim, storedFilePath,
 } from '../src/file-store.ts'

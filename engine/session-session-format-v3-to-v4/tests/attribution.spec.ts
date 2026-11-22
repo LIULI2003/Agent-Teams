@@ -1,9 +1,9 @@
 /** Unknown producer attribution survives the native codec and detached Session reader. */
 import { describe, expect, it } from 'vitest'
-import { Session, SessionId, SessionLogOffset } from '../../core-session/src/index.ts'
-import type { SessionEvent, SessionHeader } from '../../core-session/src/index.ts'
-import { SessionFormatEventCollector } from '../../session-session-format/src/index.ts'
-import type { SessionFormatEvent } from '../../session-session-format/src/index.ts'
+import { Session, SessionId, SessionLogOffset } from '../../core-session/lib/index.js'
+import type { SessionEvent, SessionHeader } from '../../core-session/lib/index.js'
+import { SessionFormatEventCollector } from '../../session-session-format/lib/index.js'
+import type { SessionFormatEvent } from '../../session-session-format/lib/index.js'
 import { releasedV4SessionFormatCodec as codec, restoreReleasedV4Artifact } from '../src/index.ts'
 
 const header = { version: 4, id: 'unknown-attribution', createdAt: 1, isSeeded: false, delegationDepth: 0 }

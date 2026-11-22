@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { SessionFormatEventCollector } from '../../session-session-format/src/index.ts'
-import type { SessionFormatEvent, SessionFormatJsonObject, SessionFormatJsonValue } from '../../session-session-format/src/index.ts'
+import { SessionFormatEventCollector } from '../../session-session-format/lib/index.js'
+import type { SessionFormatEvent, SessionFormatJsonObject, SessionFormatJsonValue } from '../../session-session-format/lib/index.js'
 import { migrateV3Content, migrateV3EventContent } from '../src/content.ts'
 import { createSessionFormatV3ToV4, releasedV4SessionFormatCodec } from '../src/index.ts'
 import { assertV4MessageSources } from '../src/message-sources.ts'

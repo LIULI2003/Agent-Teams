@@ -8,21 +8,21 @@
  * suite runs on every platform without a system `rg` install; the
  * fake-service suite (tools.spec.ts) carries the coverage gate.
  */
-import { executeModelToolFixture, executeToolFixture } from '../../test-support-tool-testkit/src/index.ts'
+import { executeModelToolFixture, executeToolFixture } from '../../test-support-tool-testkit/lib/index.js'
 
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
-import { provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/src/index.ts'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
+import { provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/lib/index.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
-import { Context } from '../../cordis/src/index.ts'
-import { ToolCallId } from '../../llm-llm/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '../../core-tools/src/index.ts'
-import LocalSubprocessRuntime from '../../subprocess-subprocess-local/src/index.ts'
-import * as ToolFsSearch from '../../fs-tool-fs-search/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { ToolCallId } from '../../llm-llm/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '../../core-tools/lib/index.js'
+import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
+import * as ToolFsSearch from '../../fs-tool-fs-search/lib/index.js'
 
 const testToolSignal = new AbortController().signal
 

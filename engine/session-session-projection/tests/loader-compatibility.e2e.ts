@@ -1,7 +1,7 @@
 /** Published/source Loader composition preserves old projection plugins and bounded diagnostics. */
 import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
-import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '../../test-support-loader-smoke/src/index.ts'
+import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '../../test-support-loader-smoke/lib/index.js'
 
 it('loads a legacy projection plugin, reads Session state, and warns once for its deprecated keyed read', async () => {
   const driver = fileURLToPath(new URL('./fixtures/driver.ts', import.meta.url))

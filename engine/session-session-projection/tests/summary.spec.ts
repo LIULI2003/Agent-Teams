@@ -7,15 +7,15 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { z } from 'zod'
-import SessionStore, { SessionId, SessionSeq } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import SessionStore, { SessionId, SessionSeq } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import type {
   ProjectionCheckpoint,
   ProjectionDefinition,
-} from '../../session-session-projection/src/index.ts'
-import type { SessionProjectionSummaryExcluded } from '../../session-session-projection/src/types.ts'
+} from '../../session-session-projection/lib/index.js'
+import type { SessionProjectionSummaryExcluded } from '../../session-session-projection/lib/types.js'
 
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionMap {

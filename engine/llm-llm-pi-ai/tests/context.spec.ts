@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
-import { AttachmentId, ImageVariantId } from '../../attachment-attachment/src/index.ts'
+import { AttachmentId, ImageVariantId } from '../../attachment-attachment/lib/index.js'
 import type {
   AttachmentStore,
   ImageAttachmentRef,
   ImageRequestTarget,
   RequestImageAttachment,
-} from '../../attachment-attachment/src/index.ts'
-import { createDeveloperMessage, ToolCallId, createAssistantMessage, createMessage, createToolResultMessage, createUserMessage, offloadedImageText } from '../../llm-llm/src/index.ts'
-import type { ContentBlock, GenerateOptions, Message, RequestUserInput } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
+} from '../../attachment-attachment/lib/index.js'
+import { createDeveloperMessage, ToolCallId, createAssistantMessage, createMessage, createToolResultMessage, createUserMessage, offloadedImageText } from '../../llm-llm/lib/index.js'
+import type { ContentBlock, GenerateOptions, Message, RequestUserInput } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
 import { toPiContext } from '../src/context.ts'
 import type { PiImageRequestContext } from '../src/context.ts'
 import { toPiAssistant } from '../src/replay.ts'

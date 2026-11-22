@@ -1,6 +1,6 @@
-import type { Context } from '../../../cordis/src/index.ts'
-import { SessionId } from '../../../core-session/src/index.ts'
-import type { SubagentPromptRequestId } from '../../../subagent-subagent/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import { SessionId } from '../../../core-session/lib/index.js'
+import type { SubagentPromptRequestId } from '../../../subagent-subagent/lib/index.js'
 
 export const name = 'subagent-durability-failure'
 export const inject = ['agents', 'sessionPersistence', 'subagents']

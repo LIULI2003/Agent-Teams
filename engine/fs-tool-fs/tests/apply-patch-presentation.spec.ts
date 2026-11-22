@@ -1,6 +1,6 @@
 /** Exact Host projections and stopped output without invented file effects. */
 import { expect, it, vi } from 'vitest'
-import * as Patch from '../../fs-fs-patch/src/index.ts'
+import * as Patch from '../../fs-fs-patch/lib/index.js'
 import { presentPatchCall, presentPatchResult } from '../src/apply-patch-presentation.ts'
 import { renderPatch, patchPresentationMeta, type PatchToolValue } from '../src/apply-patch-output.ts'
 import { stoppedFromMeta } from '../src/diff.ts'

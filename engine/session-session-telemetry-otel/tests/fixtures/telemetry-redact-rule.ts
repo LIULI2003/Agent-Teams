@@ -1,4 +1,4 @@
-import type { Context } from '../../../cordis/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
 
 /**
  * Deployment-style redaction rule for the telemetry e2e: scrubs the fixture

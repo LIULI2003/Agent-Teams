@@ -1,6 +1,6 @@
-import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
+import { mountWorkingDirectoryFixture } from 'subagent-subagent/tests/working-directory-fixture.ts'
 import { randomUUID } from 'node:crypto'
-import { startExternalActivation, externalTestParent } from '../../subagent/tests/external-activation-helpers.ts'
+import { startExternalActivation, externalTestParent } from '../../subagent-subagent/tests/external-activation-helpers.ts'
 import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { PassThrough } from 'node:stream'
@@ -13,7 +13,7 @@ import type {
   SDKResultMessage,
   SpawnOptions,
 } from '@anthropic-ai/claude-agent-sdk'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import * as yaml from 'js-yaml'
 import {
@@ -25,17 +25,17 @@ import {
   type Mock,
   vi,
 } from 'vitest'
-import type { Agent } from '../../core-agent/src/index.ts'
-import type { ContentBlock } from '../../llm-llm/src/index.ts'
-import SubagentRuntime from '../../subagent-subagent/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import type { Agent } from '../../core-agent/lib/index.js'
+import type { ContentBlock } from '../../llm-llm/lib/index.js'
+import SubagentRuntime from '../../subagent-subagent/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import type {
   SubprocessHandle,
   SubprocessOutcome,
   SubprocessSpawnSpec,
-} from '../../subprocess-subprocess/src/index.ts'
-import LocalSubprocessRuntime from '../../subprocess-subprocess-local/src/index.ts'
-import { MAX_TIMER_DELAY_MS } from '../../util-timeout/src/index.ts'
+} from '../../subprocess-subprocess/lib/index.js'
+import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
+import { MAX_TIMER_DELAY_MS } from '../../util-timeout/lib/index.js'
 import * as claudeCode from '../src/index.ts'
 import {
   claudeSpawnSpec,

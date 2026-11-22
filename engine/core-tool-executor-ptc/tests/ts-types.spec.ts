@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { jsonSchemaToTs, renderToolsSdk } from '@deepseek-ai/dsh-tool-executor-ptc/src/ts-types.ts'
 import type { ToolSdkSchema } from '@deepseek-ai/dsh-tool-executor-ptc/src/ts-types.ts'
 import type { JsonSchemaNode } from '@deepseek-ai/dsh-tools/src/json-schema.ts'
-import { parameterSchemaSpecToJsonSchema } from '../../core-tools/src/index.ts'
+import { parameterSchemaSpecToJsonSchema } from '../../core-tools/lib/index.js'
 
 describe('jsonSchemaToTs', () => {
   it('maps every unified schema construct', () => {

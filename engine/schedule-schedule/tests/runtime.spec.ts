@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Agent } from '../../core-agent/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
-import { MessageId } from '../../llm-llm/src/brand.ts'
-import { RemoteError } from '../../typert-protocol/src/index.ts'
+import type { Agent } from '../../core-agent/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
+import { MessageId } from '../../llm-llm/lib/brand.js'
+import { RemoteError } from '../../typert-protocol/lib/index.js'
 import { ScheduleRuntime, MAX_TIMER_DELAY_MS } from '../src/runtime.ts'
 import {
   createAfterScheduleRecord, createAtScheduleRecord, createDailyScheduleRecord, createEveryScheduleRecord, ScheduleId,

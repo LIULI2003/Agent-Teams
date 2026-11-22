@@ -1,8 +1,8 @@
 /** Released preset references change after strict source admission without rewriting opaque ids. */
 
 import { describe, expect, it } from 'vitest'
-import { SessionFormatError, SessionFormatEventCollector, SessionFormatUnsupportedMigrationError } from '../../session-session-format/src/index.ts'
-import type { SessionFormatEvent, SessionFormatJsonValue } from '../../session-session-format/src/index.ts'
+import { SessionFormatError, SessionFormatEventCollector, SessionFormatUnsupportedMigrationError } from '../../session-session-format/lib/index.js'
+import type { SessionFormatEvent, SessionFormatJsonValue } from '../../session-session-format/lib/index.js'
 import { sessionFormatV2ToV3 } from '../src/index.ts'
 
 const header = Object.freeze({

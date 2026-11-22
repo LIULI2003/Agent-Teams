@@ -1,9 +1,9 @@
 /** Mount the SDK delegation tool in each fixture Agent's scope. */
 
-import type { Context } from '../../../../cordis/src/index.ts'
-import type { Agent } from '../../../../core-agent/src/index.ts'
-import * as ToolSubagent from '../../../../subagent-tool-subagent/src/index.ts'
-import type { Config } from '../../../../subagent-tool-subagent/src/index.ts'
+import type { Context } from '../../../../cordis/lib/index.js'
+import type { Agent } from '../../../../core-agent/lib/index.js'
+import * as ToolSubagent from '../../../../subagent-tool-subagent/lib/index.js'
+import type { Config } from '../../../../subagent-tool-subagent/lib/index.js'
 
 export const name = 'scoped-tool-subagent'
 export const inject = ['agents', 'subagentModelSelection']

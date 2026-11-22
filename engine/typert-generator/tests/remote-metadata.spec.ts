@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import ts from 'typescript'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { assertSupportedJsonSchema, validateJsonSchemaValue } from '../../core-tools/src/index.ts'
+import { assertSupportedJsonSchema, validateJsonSchemaValue } from '../../core-tools/lib/index.js'
 import { WorkspaceTypertGenerator } from '../src/workspace.ts'
 import { executableRemoteModule } from './remote-module.ts'
 
@@ -382,7 +382,7 @@ declare module '@fixture/remote/types' {
 
   it('typechecks ordinary declarations for named invocation, Context exclusion, uplink, and decoded bytes', () => {
     const root = fixture()
-    editFile(root, 'packages/remote/src/index.ts', source => `import type { RemoteStream } from '../../typert-protocol/src/index.ts'\n${source.replace('  constructor() {', `  @Remote
+    editFile(root, 'packages/remote/src/index.ts', source => `import type { RemoteStream } from '../../typert-protocol/lib/index.js'\n${source.replace('  constructor() {', `  @Remote
   bytes(): Uint8Array { return new Uint8Array([255]) }
 
   @Remote({ mode: 'stream' })
@@ -391,7 +391,7 @@ declare module '@fixture/remote/types' {
   constructor() {`)}`)
     const [artifact] = new WorkspaceTypertGenerator(root).generate()
     assertConsumerTypechecks(root, artifact!.remote!.dts, `import { TYPERT_REMOTE } from '@fixture/remote/remote'
-import type { InvocationDescriptor, TypertClientRemote, TypertRemoteInfo, TypertRemoteInputOptions, TypertRemoteMethod, TypertRemoteValue, RemoteResult, RemoteStreamHandle, TypertRemoteScopeMap } from '../../typert-protocol/src/index.ts'
+import type { InvocationDescriptor, TypertClientRemote, TypertRemoteInfo, TypertRemoteInputOptions, TypertRemoteMethod, TypertRemoteValue, RemoteResult, RemoteStreamHandle, TypertRemoteScopeMap } from '../../typert-protocol/lib/index.js'
 import type { CreateGoalRequest, CreateGoalResult } from '@fixture/remote/types'
 declare const remote: TypertClientRemote
 const info: TypertRemoteInfo = TYPERT_REMOTE
@@ -529,7 +529,7 @@ void [strictParsed, normalInput, wrongInput, output, value, wrongResult, wrongOu
 
   it('supplies Zod to parameterless Host and Remote artifacts without exported schemas', async () => {
     const root = fixture()
-    editFile(root, 'packages/remote/src/index.ts', () => `import { TypertRemoteService, Remote } from '../../typert-protocol/src/index.ts'
+    editFile(root, 'packages/remote/src/index.ts', () => `import { TypertRemoteService, Remote } from '../../typert-protocol/lib/index.js'
 export class GoalService extends TypertRemoteService {
   constructor() { super(undefined, 'goals') }
   @Remote
@@ -592,7 +592,7 @@ export class GoalService extends TypertRemoteService {
     await labelled.invoke({ goals: { labelled: callLabelled } }, { id: 'goal' })
     expect(callLabelled).toHaveBeenCalledWith('goal', undefined)
     assertConsumerTypechecks(root, artifact!.remote!.dts, `import { TYPERT_REMOTE } from '@fixture/remote/remote'
-import type { TypertClientRemote, RemoteResult } from '../../typert-protocol/src/index.ts'
+import type { TypertClientRemote, RemoteResult } from '../../typert-protocol/lib/index.js'
 declare const remote: TypertClientRemote
 const ready: Promise<RemoteResult<boolean>> = TYPERT_REMOTE.methods['goals/ready'].invoke(remote, {})
 TYPERT_REMOTE.methods['goals/labelled'].invoke(remote, { id: 'goal' })
@@ -659,7 +659,7 @@ void ready
       config.compilerOptions.paths['@deepseek-ai/dsh-util-values'] = ['./packages/json-values-fixture/src/index.ts']
       return JSON.stringify(config)
     })
-    editFile(root, 'packages/remote/src/types.ts', source => "import type { JsonValue } from '../../util-values/src/index.ts'\n" + source
+    editFile(root, 'packages/remote/src/types.ts', source => "import type { JsonValue } from '../../util-values/lib/index.js'\n" + source
       .replace('readonly title: string', 'readonly title: string\n  readonly payload: JsonValue\n  readonly labels?: Record<string, JsonValue>'))
     const [artifact] = new WorkspaceTypertGenerator(root).generate()
     const generated = await executable(artifact!.remote!.js)
@@ -899,7 +899,7 @@ void ready
       config.compilerOptions.paths['@deepseek-ai/dsh-brand'] = ['./packages/util/brand/src/index.ts']
       return JSON.stringify(config)
     })
-    editFile(root, 'packages/domain/src/types.ts', () => `import type { Branded } from '../../util-brand/src/index.ts'
+    editFile(root, 'packages/domain/src/types.ts', () => `import type { Branded } from '../../util-brand/lib/index.js'
 /** Stable nominal Agent identity. */
 export type AgentId = Branded<'AgentId'>
 `)

@@ -1,6 +1,6 @@
 import { join } from 'node:path'
-import type { ConfinedArgv, SandboxPolicy } from '../../../sandbox-sandbox/src/index.ts'
-import { SandboxProvider } from '../../../sandbox-sandbox/src/index.ts'
+import type { ConfinedArgv, SandboxPolicy } from '../../../sandbox-sandbox/lib/index.js'
+import { SandboxProvider } from '../../../sandbox-sandbox/lib/index.js'
 
 const NOTICE = 'landlock-run: partial enforcement (older Landlock ABI)'
 const MISSING_RUNNER_ENV = 'DSH_SNAPSHOT_MISSING_SANDBOX_RUNNER'

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { SessionFormatEventCollector, type SessionFormatEvent } from '../../session-session-format/src/index.ts'
-import { sessionFormatCatalog } from '../../session-session-format-catalog/src/index.ts'
+import { SessionFormatEventCollector, type SessionFormatEvent } from '../../session-session-format/lib/index.js'
+import { sessionFormatCatalog } from '../../session-session-format-catalog/lib/index.js'
 import { releasedV4SessionFormatCodec, restoreReleasedV4Artifact } from '../src/index.ts'
 
 const header = { version: 4, id: 'native-syntax', createdAt: 1, delegationDepth: 0, isSeeded: false }

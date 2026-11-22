@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { createScope, scopeOf } from '../../core-scope/src/index.ts'
-import type { Scope, ScopeKey } from '../../core-scope/src/index.ts'
-import SystemPrompt, { TOOL_ORDER_REST, renderContextSnapshot, renderPrompt } from '../../core-system-prompt/src/index.ts'
-import type { Config, PromptAssembly } from '../../core-system-prompt/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createScope, scopeOf } from '../../core-scope/lib/index.js'
+import type { Scope, ScopeKey } from '../../core-scope/lib/index.js'
+import SystemPrompt, { TOOL_ORDER_REST, renderContextSnapshot, renderPrompt } from '../../core-system-prompt/lib/index.js'
+import type { Config, PromptAssembly } from '../../core-system-prompt/lib/index.js'
 
 async function mount(config: Config = {}): Promise<Context> {
   const ctx = new Context()

@@ -1,19 +1,19 @@
-import { createAssistantMessage, createUserMessage } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
+import { createAssistantMessage, createUserMessage } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context, type Fiber } from '../../cordis/src/index.ts'
+import { Context, type Fiber } from '../../cordis/lib/index.js'
 import { DatabaseSync } from 'node:sqlite'
 import { chmod, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import SessionStore, { SessionLogOffset, SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import type { SessionEvent, SessionHeader, SessionId as SessionIdType } from '../../core-session/src/index.ts'
+import SessionStore, { SessionLogOffset, SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import type { SessionEvent, SessionHeader, SessionId as SessionIdType } from '../../core-session/lib/index.js'
 import SessionPersistence, {
   SessionPersistenceNotFoundError,
   SessionPersistenceRevision,
   SessionReadOnlyError,
-} from '../../session-session-persistence/src/index.ts'
+} from '../../session-session-persistence/lib/index.js'
 import type {
   SessionAccess,
   SessionHandle,
@@ -21,11 +21,11 @@ import type {
   SessionHandleReadResult,
   SessionPersistenceListOptions,
   SessionPersistenceSnapshot,
-} from '../../session-session-persistence/src/index.ts'
-import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/src/index.ts'
+} from '../../session-session-persistence/lib/index.js'
+import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/lib/index.js'
 import SqliteSessionQueryEngine, {
   SESSION_QUERY_SQLITE_SCHEMA_VERSION,
-} from '../../session-query-session-query-sqlite/src/index.ts'
+} from '../../session-query-session-query-sqlite/lib/index.js'
 import {
   SESSION_QUERY_DEFAULT_PERSISTED_INSPECT_CONCURRENCY,
   SessionQueryError,
@@ -33,7 +33,7 @@ import {
   type SessionAvailability,
   type SessionQueryErrorCode,
   type SessionSearchRequest,
-} from '../../session-query-session-query/src/index.ts'
+} from '../../session-query-session-query/lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

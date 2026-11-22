@@ -1,22 +1,22 @@
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import LlmRuntime, { createUserMessage, isAgentLoopRequest, LlmAdapter, ReasoningEffortId, ToolCallId } from '../../llm-llm/src/index.ts'
+import LlmRuntime, { createUserMessage, isAgentLoopRequest, LlmAdapter, ReasoningEffortId, ToolCallId } from '../../llm-llm/lib/index.js'
 import type {
   FinishReason,
   GenerateOptions,
   LlmResolvedModelInfo,
   StreamChunk,
-} from '../../llm-llm/src/index.ts'
-import SessionStore, { SessionId } from '../../core-session/src/index.ts'
-import { SessionTitleProviderId } from '../../session-session-title/src/index.ts'
-import type { SessionTitleProviderRequest } from '../../session-session-title/src/index.ts'
-import { MAX_TIMER_DELAY_MS } from '../../util-timeout/src/index.ts'
+} from '../../llm-llm/lib/index.js'
+import SessionStore, { SessionId } from '../../core-session/lib/index.js'
+import { SessionTitleProviderId } from '../../session-session-title/lib/index.js'
+import type { SessionTitleProviderRequest } from '../../session-session-title/lib/index.js'
+import { MAX_TIMER_DELAY_MS } from '../../util-timeout/lib/index.js'
 import {
   executeSessionTitleLlm,
   resolveSessionTitleLlmConfig,
   SESSION_TITLE_TIMEOUT_CODE,
-} from '../../session-session-title-llm/src/index.ts'
-import type { SessionTitleLlmConfig, SessionTitleLlmPreparedRequest } from '../../session-session-title-llm/src/index.ts'
+} from '../../session-session-title-llm/lib/index.js'
+import type { SessionTitleLlmConfig, SessionTitleLlmPreparedRequest } from '../../session-session-title-llm/lib/index.js'
 
 class RecordingAdapter extends LlmAdapter {
   readonly requests: GenerateOptions[] = []

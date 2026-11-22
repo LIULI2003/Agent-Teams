@@ -1,11 +1,11 @@
 /** Provider recovery overlapping retry projection registration. */
-import { Context } from '../../cordis/src/index.ts'
-import AgentLoop from '../../core-agent-loop/src/index.ts'
-import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/src/index.ts'
-import { createUserMessage, resolveRetryPolicy } from '../../llm-llm/src/index.ts'
-import type { ResolvedRetryPolicy } from '../../llm-llm/src/index.ts'
-import * as retry from '../../llm-llm-retry/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import AgentLoop from '../../core-agent-loop/lib/index.js'
+import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/lib/index.js'
+import { createUserMessage, resolveRetryPolicy } from '../../llm-llm/lib/index.js'
+import type { ResolvedRetryPolicy } from '../../llm-llm/lib/index.js'
+import * as retry from '../../llm-llm-retry/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 

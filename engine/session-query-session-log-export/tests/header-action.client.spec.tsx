@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { contextMenuHook } from '../../test-support-client-runtime/src/index.ts'
+import { contextMenuHook } from '../../test-support-client-runtime/lib/index.js'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useSyncExternalStore } from 'react'
-import type { SessionId } from '../../core-session/src/types.ts'
+import type { SessionId } from '../../core-session/lib/types.js'
 import type { GlobalStandardProps, SessionStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
 import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { SessionLogDownloadController } from '../src/client/controller.ts'

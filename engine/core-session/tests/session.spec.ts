@@ -1,8 +1,8 @@
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { createDeveloperMessage, createSystemMessage, createUserMessage, ToolCallId, createMessage, createToolResultMessage, MessageId, ReasoningEffortId } from '../../llm-llm/src/index.ts'
-import type { ContentBlock } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createDeveloperMessage, createSystemMessage, createUserMessage, ToolCallId, createMessage, createToolResultMessage, MessageId, ReasoningEffortId } from '../../llm-llm/lib/index.js'
+import type { ContentBlock } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
 import SessionStore, {
   adoptSessionEvent,
   SESSION_FORMAT_VERSION,
@@ -12,8 +12,8 @@ import SessionStore, {
   SessionLogOffset,
   SessionSeq,
   snapshotSessionEvent,
-} from '../../core-session/src/index.ts'
-import type { CreateSessionOptions, SessionEventType, SessionHeader, SessionSurface } from '../../core-session/src/index.ts'
+} from '../../core-session/lib/index.js'
+import type { CreateSessionOptions, SessionEventType, SessionHeader, SessionSurface } from '../../core-session/lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

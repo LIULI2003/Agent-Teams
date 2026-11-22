@@ -1,7 +1,7 @@
 /** Package-private manager state used to place deterministic lifecycle races. */
 
-import type { Context } from '../../cordis/src/index.ts'
-import type { SessionId } from '../../core-session/src/index.ts'
+import type { Context } from '../../cordis/lib/index.js'
+import type { SessionId } from '../../core-session/lib/index.js'
 import type SubagentManager from '../src/manager.ts'
 
 /** Return the service's bound subagent manager. */

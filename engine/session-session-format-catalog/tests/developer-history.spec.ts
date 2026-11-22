@@ -1,14 +1,14 @@
 /** Initial and incremental tool definitions survive current-format restoration and forks. */
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { createDeveloperMessage } from '../../llm-llm/src/index.ts'
-import type { ToolAdditionBlock, ToolSchema } from '../../llm-llm/src/index.ts'
-import { Session, SessionId, SessionLogOffset } from '../../core-session/src/index.ts'
-import type { SessionEvent, SessionHeader } from '../../core-session/src/index.ts'
-import { buildForkSeed } from '../../core-session/src/fork.ts'
-import { createSessionFormatCatalog } from '../../session-session-format/src/index.ts'
-import { restoreReleasedV4Artifact } from '../../session-session-format-v3-to-v4/src/index.ts'
+import { createDeveloperMessage } from '../../llm-llm/lib/index.js'
+import type { ToolAdditionBlock, ToolSchema } from '../../llm-llm/lib/index.js'
+import { Session, SessionId, SessionLogOffset } from '../../core-session/lib/index.js'
+import type { SessionEvent, SessionHeader } from '../../core-session/lib/index.js'
+import { buildForkSeed } from '../../core-session/lib/fork.js'
+import { createSessionFormatCatalog } from '../../session-session-format/lib/index.js'
+import { restoreReleasedV4Artifact } from '../../session-session-format-v3-to-v4/lib/index.js'
 import { sessionFormatCatalogOptions } from '../src/generated.ts'
-import type { SessionFormatEvent } from '../../session-session-format/src/index.ts'
+import type { SessionFormatEvent } from '../../session-session-format/lib/index.js'
 import { sessionFormatCatalog } from '../src/index.ts'
 
 function restore(session: Session): Session {

@@ -1,5 +1,5 @@
-import { Context } from '../../cordis/src/index.ts'
-import { AttachmentId } from '../../attachment-attachment/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { AttachmentId } from '../../attachment-attachment/lib/index.js'
 import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

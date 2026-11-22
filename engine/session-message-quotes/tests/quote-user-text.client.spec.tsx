@@ -2,7 +2,7 @@
 /** Quote display consumes decoded text without evaluating its contents. */
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { formatQuoteText } from '@deepseek-ai/dsh-client-ui-primitives'
 import { UserTextRegistry } from '@deepseek-ai/dsh-client-ui-conversation/src/client/conversation/user-text-registry.ts'
 import type { UserTextFacts } from '@deepseek-ai/dsh-client-ui-conversation/client'

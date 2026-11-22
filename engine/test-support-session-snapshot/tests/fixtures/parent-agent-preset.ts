@@ -1,8 +1,8 @@
 /** Compose a blank headless Session through the scenario's preset selections. */
 
-import type { Context } from '../../../cordis/src/index.ts'
-import type {} from '../../../core-agent/src/index.ts'
-import type {} from '../../../preset-agent-preset-registry/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import type {} from '../../../core-agent/lib/index.js'
+import type {} from '../../../preset-agent-preset-registry/lib/index.js'
 
 export const name = 'parent-agent-preset'
 export const inject = ['agentPresets']

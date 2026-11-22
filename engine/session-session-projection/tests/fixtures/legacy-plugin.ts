@@ -1,8 +1,8 @@
 /** Third-party-style projection plugin using synchronous registration and keyed reads. */
 /* oxlint-disable typescript/no-deprecated -- this fixture intentionally keeps the legacy plugin API. */
-import type { Context } from '../../../cordis/src/index.ts'
-import type { Session } from '../../../core-session/src/index.ts'
-import type { ProjectionDefinition } from '../../../session-session-projection/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import type { Session } from '../../../core-session/lib/index.js'
+import type { ProjectionDefinition } from '../../../session-session-projection/lib/index.js'
 import { z } from 'zod'
 
 declare module '@deepseek-ai/dsh-session-projection/types' {

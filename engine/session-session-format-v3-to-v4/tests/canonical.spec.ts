@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '../../session-session-format-catalog/src/index.ts'
-import { SessionFormatEventCollector } from '../../session-session-format/src/index.ts'
-import type { SessionFormatArtifact, SessionFormatEvent } from '../../session-session-format/src/index.ts'
+import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '../../session-session-format-catalog/lib/index.js'
+import { SessionFormatEventCollector } from '../../session-session-format/lib/index.js'
+import type { SessionFormatArtifact, SessionFormatEvent } from '../../session-session-format/lib/index.js'
 import { releasedV4SessionFormatCodec, restoreReleasedV4Artifact } from '../src/index.ts'
 
 const header = { type: 'session', version: 2, id: 'canonical-v4', createdAt: 1, isSeeded: true, parentSession: 'parent', delegationDepth: 0 }

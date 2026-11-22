@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import AgentRegistry, { agentEvents, type Agent } from '../../core-agent/src/index.ts'
-import { CompactionId, compactCheckpointSource } from '../../compaction-compaction/src/index.ts'
-import LlmRuntime, { createDeveloperMessage, createMessage, createSystemMessage, createToolResultMessage, createUserMessage, LlmError, ToolCallId } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
-import SessionStore, { Session, SessionId, SessionSeq } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import SessionQueryEngine from '../../session-query-session-query/src/index.ts'
-import SessionTitleService from '../../session-session-title/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import AgentRegistry, { agentEvents, type Agent } from '../../core-agent/lib/index.js'
+import { CompactionId, compactCheckpointSource } from '../../compaction-compaction/lib/index.js'
+import LlmRuntime, { createDeveloperMessage, createMessage, createSystemMessage, createToolResultMessage, createUserMessage, LlmError, ToolCallId } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
+import SessionStore, { Session, SessionId, SessionSeq } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import SessionQueryEngine from '../../session-query-session-query/lib/index.js'
+import SessionTitleService from '../../session-session-title/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
 import SessionReferenceResolver, {
   decodeSessionReferenceUri,
   encodeSessionReferenceUri,
@@ -16,9 +16,9 @@ import SessionReferenceResolver, {
   parseSessionReferenceText,
   type Config,
   type SessionReferenceErrorCode,
-} from '../../context-session-reference/src/index.ts'
+} from '../../context-session-reference/lib/index.js'
 import { stringifyTagSafeJson } from '../src/serialization.ts'
-import { SpillLocator, SpillStore, type SaveTextSpill, type SpillRef } from '../../spill-spill/src/index.ts'
+import { SpillLocator, SpillStore, type SaveTextSpill, type SpillRef } from '../../spill-spill/lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

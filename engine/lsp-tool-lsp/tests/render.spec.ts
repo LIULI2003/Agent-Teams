@@ -10,8 +10,8 @@ import {
   parseLspArgs,
   presentLspCall,
   renderUri,
-} from '../../lsp-tool-lsp/src/index.ts'
-import type { LspLocation } from '../../lsp-lsp/src/index.ts'
+} from '../../lsp-tool-lsp/lib/index.js'
+import type { LspLocation } from '../../lsp-lsp/lib/index.js'
 
 const WS = resolve('/home/u/proj')
 const WS_URI = pathToFileURL(WS).href

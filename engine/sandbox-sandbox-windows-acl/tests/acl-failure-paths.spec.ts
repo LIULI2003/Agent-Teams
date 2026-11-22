@@ -9,7 +9,7 @@
  */
 
 import { tmpdir } from 'node:os'
-import { Win32Error } from '../../subprocess-win32-process/src/index.ts'
+import { Win32Error } from '../../subprocess-win32-process/lib/index.js'
 import { describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 import koffi from 'koffi'

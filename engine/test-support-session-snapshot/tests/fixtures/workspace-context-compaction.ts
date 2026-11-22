@@ -1,8 +1,8 @@
-import type { Context } from '../../../cordis/src/index.ts'
-import type {} from '../../../core-agent/src/index.ts'
-import { CompactionId, compactCheckpointSource } from '../../../compaction-compaction/src/index.ts'
-import { createUserMessage } from '../../../llm-llm/src/index.ts'
-import type {} from '../../../core-tools/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import type {} from '../../../core-agent/lib/index.js'
+import { CompactionId, compactCheckpointSource } from '../../../compaction-compaction/lib/index.js'
+import { createUserMessage } from '../../../llm-llm/lib/index.js'
+import type {} from '../../../core-tools/lib/index.js'
 
 export const name = 'workspace-context-compaction'
 

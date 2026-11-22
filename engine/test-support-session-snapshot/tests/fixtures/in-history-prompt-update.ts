@@ -1,6 +1,6 @@
-import type { Context } from '../../../cordis/src/index.ts'
-import type {} from '../../../core-system-prompt/src/index.ts'
-import type {} from '../../../core-tools/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import type {} from '../../../core-system-prompt/lib/index.js'
+import type {} from '../../../core-tools/lib/index.js'
 
 export const name = 'in-history-prompt-update'
 export const inject = ['systemPrompt']

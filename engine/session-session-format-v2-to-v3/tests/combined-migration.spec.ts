@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { v3Catalog as sessionFormatCatalog } from './catalog.ts'
-import { SessionFormatEventCollector, SessionFormatUnsupportedMigrationError } from '../../session-session-format/src/index.ts'
-import type { SessionFormatEvent, SessionFormatJsonObject } from '../../session-session-format/src/index.ts'
+import { SessionFormatEventCollector, SessionFormatUnsupportedMigrationError } from '../../session-session-format/lib/index.js'
+import type { SessionFormatEvent, SessionFormatJsonObject } from '../../session-session-format/lib/index.js'
 import { releasedV3SessionFormatCodec, restoreReleasedV3Artifact } from '../src/index.ts'
 
 const header = { type: 'session', version: 2, id: 'combined', createdAt: 1, isSeeded: false, delegationDepth: 0 }

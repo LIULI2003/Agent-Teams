@@ -16,7 +16,7 @@ import {
   type TypertResource,
   type TypertResourceReader,
   type TypertLookup,
-} from '../../typert-protocol/src/index.ts'
+} from '../../typert-protocol/lib/index.js'
 
 type WireSessionId = string & { readonly __wire: 'protocol-access-session' }
 

@@ -1,21 +1,21 @@
-import { Service } from '../../cordis/src/index.ts'
+import { Service } from '../../cordis/lib/index.js'
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import AgentRegistry, { agentEvents } from '../../core-agent/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import { createUserMessage, HarnessError } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
-import SessionStore, { Session, SessionId, type UserMessage } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import AgentRegistry, { agentEvents } from '../../core-agent/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
+import { createUserMessage, HarnessError } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
+import SessionStore, { Session, SessionId, type UserMessage } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import GoalService, {
   GoalError,
   GoalId,
   decodeGoalChange,
   foldGoal,
-} from '../../goal-goal/src/index.ts'
-import type { GoalChangeMeta, GoalRef, GoalSnapshotChangeMeta } from '../../goal-goal/src/index.ts'
-import { unsupportedModel, createInboxStub } from '../../test-support-agent-loop-testkit/src/index.ts'
-import { remoteMethods } from '../../typert-protocol/src/index.ts'
+} from '../../goal-goal/lib/index.js'
+import type { GoalChangeMeta, GoalRef, GoalSnapshotChangeMeta } from '../../goal-goal/lib/index.js'
+import { unsupportedModel, createInboxStub } from '../../test-support-agent-loop-testkit/lib/index.js'
+import { remoteMethods } from '../../typert-protocol/lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

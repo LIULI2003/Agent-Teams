@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { Context, Service } from '../../cordis/src/index.ts'
-import { AttachmentId, AttachmentStore, ImageVariantId } from '../../attachment-attachment/src/index.ts'
+import { Context, Service } from '../../cordis/lib/index.js'
+import { AttachmentId, AttachmentStore, ImageVariantId } from '../../attachment-attachment/lib/index.js'
 import type {
   ImageAttachmentLimits,
   ImageAttachmentRef,
@@ -8,11 +8,11 @@ import type {
   RequestImageAttachment,
   SaveImageAttachment,
   StoredImageAttachment,
-} from '../../attachment-attachment/src/index.ts'
-import LlmRuntime, { createToolResultMessage, createUserMessage, CONTEXT_WINDOW_EXCEEDED_CODE, LlmError, ReasoningEffortId, userAgent } from '../../llm-llm/src/index.ts'
-import * as LlmPiAi from '../../llm-llm-pi-ai/src/index.ts'
-import { PiAiAdapter } from '../../llm-llm-pi-ai/src/index.ts'
-import { MAX_TIMER_DELAY_MS } from '../../util-timeout/src/index.ts'
+} from '../../attachment-attachment/lib/index.js'
+import LlmRuntime, { createToolResultMessage, createUserMessage, CONTEXT_WINDOW_EXCEEDED_CODE, LlmError, ReasoningEffortId, userAgent } from '../../llm-llm/lib/index.js'
+import * as LlmPiAi from '../../llm-llm-pi-ai/lib/index.js'
+import { PiAiAdapter } from '../../llm-llm-pi-ai/lib/index.js'
+import { MAX_TIMER_DELAY_MS } from '../../util-timeout/lib/index.js'
 import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all'
 import { DEFAULT_MAX_REQUEST_IMAGE_BYTES, resolveProfiles } from '../src/config.ts'
 import { memoryAuth } from './auth-double.ts'

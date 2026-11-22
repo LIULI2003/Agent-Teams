@@ -1,15 +1,15 @@
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '../../test-support-agent-loop-testkit/src/index.ts'
-import { Context } from '../../cordis/src/index.ts'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '../../test-support-agent-loop-testkit/lib/index.js'
+import { Context } from '../../cordis/lib/index.js'
 import SessionStore, {
   Session,
   SessionId,
-} from '../../core-session/src/index.ts'
-import type { SandboxMode } from '../../sandbox-sandbox/src/index.ts'
-import type { ApprovalPolicy } from '../../interaction-user-approval/src/index.ts'
+} from '../../core-session/lib/index.js'
+import type { SandboxMode } from '../../sandbox-sandbox/lib/index.js'
+import type { ApprovalPolicy } from '../../interaction-user-approval/lib/index.js'
 import PermissionPresetService, {
   AUTO_PRESET, CUSTOM_PRESET,
-} from '../../interaction-permission-presets/src/index.ts'
+} from '../../interaction-permission-presets/lib/index.js'
 import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
 
 const configurations = new WeakMap<Context, Awaited<ReturnType<typeof liveConfig>>>()

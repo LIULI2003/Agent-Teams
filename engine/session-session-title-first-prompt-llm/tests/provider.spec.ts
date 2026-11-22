@@ -1,12 +1,12 @@
-import AgentRegistry from '../../core-agent/src/index.ts'
-import { Context } from '../../cordis/src/index.ts'
+import AgentRegistry from '../../core-agent/lib/index.js'
+import { Context } from '../../cordis/lib/index.js'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import LlmRuntime, { createUserMessage, LlmAdapter, ReasoningEffortId, ToolCallId } from '../../llm-llm/src/index.ts'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '../../llm-llm/src/index.ts'
-import SessionStore, { Session, SessionId } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import SessionTitleService, { type SessionTitleProvider } from '../../session-session-title/src/index.ts'
-import * as providerPlugin from '../../session-session-title-first-prompt-llm/src/index.ts'
+import LlmRuntime, { createUserMessage, LlmAdapter, ReasoningEffortId, ToolCallId } from '../../llm-llm/lib/index.js'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '../../llm-llm/lib/index.js'
+import SessionStore, { Session, SessionId } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import SessionTitleService, { type SessionTitleProvider } from '../../session-session-title/lib/index.js'
+import * as providerPlugin from '../../session-session-title-first-prompt-llm/lib/index.js'
 
 class RecordingAdapter extends LlmAdapter {
   readonly requests: GenerateOptions[] = []

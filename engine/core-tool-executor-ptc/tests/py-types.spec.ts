@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { jsonSchemaToPy, renderToolsSdkPy } from '@deepseek-ai/dsh-tool-executor-ptc/src/py-types.ts'
-import { parameterSchemaSpecToJsonSchema } from '../../core-tools/src/index.ts'
+import { parameterSchemaSpecToJsonSchema } from '../../core-tools/lib/index.js'
 import type { ToolSdkSchema } from '@deepseek-ai/dsh-tool-executor-ptc/src/ts-types.ts'
 
 describe('jsonSchemaToPy', () => {

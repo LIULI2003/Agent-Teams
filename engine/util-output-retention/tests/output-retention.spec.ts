@@ -7,7 +7,7 @@ import {
   type RetentionNotice,
   TextRetainer,
   truncateWithoutSplittingSurrogatePair,
-} from '../../util-output-retention/src/index.ts'
+} from '../../util-output-retention/lib/index.js'
 
 /** Decode a RetainedText via a round-trip helper for readable UTF-8 assertions. */
 const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s)

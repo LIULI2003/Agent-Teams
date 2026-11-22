@@ -1,13 +1,13 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { AssistantStreamAccumulator, createAssistantMessage, createUserMessage, createSystemMessage, ToolCallId, createMessage } from '../../llm-llm/src/index.ts'
-import type { ContentBlock, Message, TokenUsage } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
-import SessionStore, { Session, SessionId, SessionSeq, canonicalHeader } from '../../core-session/src/index.ts'
-import type { EpochHeader, SessionEvent, SessionSeq as SessionSeqType } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import TokenMeter from '../../llm-token-meter/src/index.ts'
-import type { TokenMeasurement, TokenMeterConfig } from '../../llm-token-meter/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { AssistantStreamAccumulator, createAssistantMessage, createUserMessage, createSystemMessage, ToolCallId, createMessage } from '../../llm-llm/lib/index.js'
+import type { ContentBlock, Message, TokenUsage } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
+import SessionStore, { Session, SessionId, SessionSeq, canonicalHeader } from '../../core-session/lib/index.js'
+import type { EpochHeader, SessionEvent, SessionSeq as SessionSeqType } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import TokenMeter from '../../llm-token-meter/lib/index.js'
+import type { TokenMeasurement, TokenMeterConfig } from '../../llm-token-meter/lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

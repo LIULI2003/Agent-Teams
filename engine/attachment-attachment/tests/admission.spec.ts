@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import AttachmentStore, { admitEncodedFile, admitEncodedImages } from '../../attachment-attachment/src/index.ts'
+import AttachmentStore, { admitEncodedFile, admitEncodedImages } from '../../attachment-attachment/lib/index.js'
 import type {
   FileAttachmentRef, ImageAttachmentRef, SaveImageAttachment,
-} from '../../attachment-attachment/src/types.ts'
+} from '../../attachment-attachment/lib/types.js'
 
 const PNG = 'AAAA' // canonical base64, 3 bytes
 const FILE_REF: FileAttachmentRef = {

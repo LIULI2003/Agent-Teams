@@ -1,6 +1,6 @@
 /** Minimal concrete Session query for tests that exercise only corpus and point reads. */
 
-import SessionQueryEngine from '../../session-query-session-query/src/index.ts'
+import SessionQueryEngine from '../../session-query-session-query/lib/index.js'
 
 /** Session query implementation whose search faces are intentionally unavailable. */
 export class TestSessionQuery extends SessionQueryEngine {

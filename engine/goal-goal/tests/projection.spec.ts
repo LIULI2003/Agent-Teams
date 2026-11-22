@@ -9,17 +9,17 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import AgentRegistry, { agentEvents } from '../../core-agent/src/index.ts'
-import type { Agent, AgentStatus } from '../../core-agent/src/index.ts'
-import { createUserMessage } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
-import SessionStore from '../../core-session/src/index.ts'
-import type { Session } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import GoalService, { GoalId, applyGoalProjection, foldGoal, goalProjectionDefinition } from '../../goal-goal/src/index.ts'
-import type { GoalProjection, GoalProjectionState, GoalRef } from '../../goal-goal/src/index.ts'
-import { unsupportedModel, unsupportedInbox } from '../../test-support-agent-loop-testkit/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import AgentRegistry, { agentEvents } from '../../core-agent/lib/index.js'
+import type { Agent, AgentStatus } from '../../core-agent/lib/index.js'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
+import SessionStore from '../../core-session/lib/index.js'
+import type { Session } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import GoalService, { GoalId, applyGoalProjection, foldGoal, goalProjectionDefinition } from '../../goal-goal/lib/index.js'
+import type { GoalProjection, GoalProjectionState, GoalRef } from '../../goal-goal/lib/index.js'
+import { unsupportedModel, unsupportedInbox } from '../../test-support-agent-loop-testkit/lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

@@ -1,10 +1,10 @@
 /** Legacy projection calls keep their effect ownership while new callers await retained readers. */
 /* oxlint-disable typescript/no-deprecated -- exercise the public compatibility API. */
 import { setImmediate } from 'node:timers/promises'
-import { Context, FiberState } from '../../cordis/src/index.ts'
-import SessionStore from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import type { ProjectionDefinition } from '../../session-session-projection/src/index.ts'
+import { Context, FiberState } from '../../cordis/lib/index.js'
+import SessionStore from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import type { ProjectionDefinition } from '../../session-session-projection/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 

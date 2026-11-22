@@ -10,9 +10,9 @@ import { writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { gunzipSync } from 'node:zlib'
-import { resolveConfigPath } from '../../../boot-app-boot/src/index.ts'
+import { resolveConfigPath } from '../../../boot-app-boot/lib/index.js'
 import { recordFeedback } from '@deepseek-ai/dsh-command-feedback'
-import { runFixtureTurn } from '../../../test-support-loader-smoke/src/index.ts'
+import { runFixtureTurn } from '../../../test-support-loader-smoke/lib/index.js'
 import { bootProductionProfile } from '../../../../test-support/loader-smoke/tests/fixtures/production-profile.ts'
 
 const configPath = process.argv[2]

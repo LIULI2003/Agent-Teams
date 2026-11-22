@@ -1,8 +1,8 @@
 /** A failed creation of a reserved Session keeps its task due, and the next drive request creates that same Session. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { Agent } from '../../core-agent/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
-import { RemoteError } from '../../typert-protocol/src/index.ts'
+import type { Agent } from '../../core-agent/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
+import { RemoteError } from '../../typert-protocol/lib/index.js'
 import { ScheduleId } from '../src/domain.ts'
 import { createRRuleScheduleRecord } from '../src/domain.ts'
 import { ScheduleRuntime } from '../src/runtime.ts'

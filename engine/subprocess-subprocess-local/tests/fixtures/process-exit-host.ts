@@ -1,8 +1,8 @@
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Context } from '../../../cordis/src/index.ts'
-import LocalSubprocessRuntime from '../../../subprocess-subprocess-local/src/index.ts'
+import { Context } from '../../../cordis/lib/index.js'
+import LocalSubprocessRuntime from '../../../subprocess-subprocess-local/lib/index.js'
 
 const [kind, trigger, root] = process.argv.slice(2)
 if ((kind !== 'ordinary' && kind !== 'terminal')

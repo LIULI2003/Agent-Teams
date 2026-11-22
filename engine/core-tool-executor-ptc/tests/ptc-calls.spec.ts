@@ -1,7 +1,7 @@
-import { Context } from '../../cordis/src/index.ts'
-import Sessions, { SessionId } from '../../core-session/src/index.ts'
-import SandboxPolicy, { setSandboxMode } from '../../sandbox-sandbox-policy/src/index.ts'
-import SessionProjections from '../../session-session-projection/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import Sessions, { SessionId } from '../../core-session/lib/index.js'
+import SandboxPolicy, { setSandboxMode } from '../../sandbox-sandbox-policy/lib/index.js'
+import SessionProjections from '../../session-session-projection/lib/index.js'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { PtcCalls } from '../src/ptc-calls.ts'
 

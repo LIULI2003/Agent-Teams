@@ -459,8 +459,8 @@ export type {`,
     const root = copyFixture()
     editFile(root, 'packages/remote/src/index.ts', source => source
       .replace(
-        "import { TypertRemoteService, Remote, RemoteScope } from '../../typert-protocol/src/index.ts'",
-        "import { TypertRemoteService, Remote, RemoteScope, type RemoteStream } from '../../typert-protocol/src/index.ts'",
+        "import { TypertRemoteService, Remote, RemoteScope } from '../../typert-protocol/lib/index.js'",
+        "import { TypertRemoteService, Remote, RemoteScope, type RemoteStream } from '../../typert-protocol/lib/index.js'",
       )
       .replace(
         "  @Remote({ mode: 'stream' })\n  async *watch",
@@ -505,7 +505,7 @@ export type {`,
 
     const [artifact] = new WorkspaceTypertGenerator(root).generate()
     expect(artifact?.remote?.dts).toContain(
-      "  RemoteStreamHandle,\n  TypertRemoteInfo,\n  TypertRemoteMethod,\n} from '../../typert-protocol/src/index.ts'",
+      "  RemoteStreamHandle,\n  TypertRemoteInfo,\n  TypertRemoteMethod,\n} from '../../typert-protocol/lib/index.js'",
     )
     expect(artifact?.remote?.dts).toContain("declare module '@deepseek-ai/dsh-typert-protocol' {")
     expect(artifact?.remote?.dts).toContain(
@@ -1061,7 +1061,7 @@ import type {
   TypertRemoteScopeMap,
   TypertRemoteMap,
   TypertRemoteNamespaceMap,
-} from '../../typert-protocol/src/index.ts'
+} from '../../typert-protocol/lib/index.js'
 import type { CreateGoalResult, RenameGoalResult } from '@fixture/remote/types'
 
 const contribution: TypertRemoteContribution = remote
@@ -1155,7 +1155,7 @@ ${extraConsumer}
 function assertRemoteConsumerWithoutImportHasNoNamespace(consumerRoot: string): void {
   const consumerPath = join(consumerRoot, 'consumer-without-remote.ts')
   writeFileSync(consumerPath, `
-import type { TypertRemoteNamespaceMap } from '../../typert-protocol/src/index.ts'
+import type { TypertRemoteNamespaceMap } from '../../typert-protocol/lib/index.js'
 declare const ctx: { remote: TypertRemoteNamespaceMap }
 ctx.remote.goals.create('agent-1', { title: 'must not compile' })
 `)

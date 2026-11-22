@@ -7,9 +7,9 @@
 
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { isJsonValue } from '../../util-values/src/index.ts'
-import { parameterSchemaSpecToJsonSchema, validateArgs } from '../../core-tools/src/index.ts'
-import type { ParameterPropertySpec, ParameterSchemaSpec, ValueSchemaSpec } from '../../core-tools/src/index.ts'
+import { isJsonValue } from '../../util-values/lib/index.js'
+import { parameterSchemaSpecToJsonSchema, validateArgs } from '../../core-tools/lib/index.js'
+import type { ParameterPropertySpec, ParameterSchemaSpec, ValueSchemaSpec } from '../../core-tools/lib/index.js'
 
 /** Remove parameter-only requiredness before nesting a schema as an array item. */
 function asValueSchema(prop: ParameterPropertySpec): ValueSchemaSpec {

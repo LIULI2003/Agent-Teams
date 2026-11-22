@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { createScope } from '../../core-scope/src/index.ts'
-import type { Scope } from '../../core-scope/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import SessionStore, { SessionId } from '../../core-session/src/index.ts'
-import CommandRuntime, { CommandDefinitionId, parseCommand, type CommandDefinition } from '../../interaction-commands/src/index.ts'
-import { AttachmentStore } from '../../attachment-attachment/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createScope } from '../../core-scope/lib/index.js'
+import type { Scope } from '../../core-scope/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
+import SessionStore, { SessionId } from '../../core-session/lib/index.js'
+import CommandRuntime, { CommandDefinitionId, parseCommand, type CommandDefinition } from '../../interaction-commands/lib/index.js'
+import { AttachmentStore } from '../../attachment-attachment/lib/index.js'
 
 function command(name: string, text = `ran:${name}`): CommandDefinition {
   return {

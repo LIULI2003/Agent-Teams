@@ -1,6 +1,6 @@
 /** Structured result delivery after a parent correction reaches the child. */
-import type { Context } from '../../../cordis/src/index.ts'
-import { defineContentToolFixture } from '../../../test-support-tool-testkit/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import { defineContentToolFixture } from '../../../test-support-tool-testkit/lib/index.js'
 
 export const name = 'subagent-structured-parent'
 export const inject = ['subagents', 'tools']

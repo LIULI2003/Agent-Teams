@@ -4,27 +4,27 @@
  * policy-service dependency. Assertions read files back byte-for-byte rather than trusting tool
  * messages.
  */
-import { executeToolFixture, executeModelToolFixture } from '../../test-support-tool-testkit/src/index.ts'
+import { executeToolFixture, executeModelToolFixture } from '../../test-support-tool-testkit/lib/index.js'
 
-import * as PtcToolExecutor from '../../core-tool-executor-ptc/src/index.ts'
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
-import { mountAgentLoopTestDependencies, provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/src/index.ts'
+import * as PtcToolExecutor from '../../core-tool-executor-ptc/lib/index.js'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
+import { mountAgentLoopTestDependencies, provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/lib/index.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Context } from '../../cordis/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
-import AgentLoop from '../../core-agent-loop/src/index.ts'
-import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '../../ptc-runtime-ptc-runtime/src/index.ts'
-import SandboxPolicyService from '../../sandbox-sandbox-policy/src/index.ts'
-import { ToolCallId } from '../../llm-llm/src/index.ts'
-import type { FsVersion } from '../../fs-fs/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '../../core-tools/src/index.ts'
-import { LocalFileSystem } from '../../fs-fs-local/src/index.ts'
-import * as FsPolicy from '../../fs-fs-observation-policy/src/index.ts'
-import * as ToolFs from '../../fs-tool-fs/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
+import AgentLoop from '../../core-agent-loop/lib/index.js'
+import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '../../ptc-runtime-ptc-runtime/lib/index.js'
+import SandboxPolicyService from '../../sandbox-sandbox-policy/lib/index.js'
+import { ToolCallId } from '../../llm-llm/lib/index.js'
+import type { FsVersion } from '../../fs-fs/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '../../core-tools/lib/index.js'
+import { LocalFileSystem } from '../../fs-fs-local/lib/index.js'
+import * as FsPolicy from '../../fs-fs-observation-policy/lib/index.js'
+import * as ToolFs from '../../fs-tool-fs/lib/index.js'
 
 const testToolSignal = new AbortController().signal
 

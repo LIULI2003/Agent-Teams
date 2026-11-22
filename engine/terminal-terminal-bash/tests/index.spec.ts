@@ -1,29 +1,29 @@
 import { describe, expect, it, vi } from 'vitest'
-import { unsupportedModel, provideWorkingDirectoryFixture, unsupportedInbox } from '../../test-support-agent-loop-testkit/src/index.ts'
+import { unsupportedModel, provideWorkingDirectoryFixture, unsupportedInbox } from '../../test-support-agent-loop-testkit/lib/index.js'
 import { PassThrough } from 'node:stream'
 import { resolve } from 'node:path'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
-import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId } from '../../core-session/src/index.ts'
-import AgentRegistry, { type Agent } from '../../core-agent/src/index.ts'
-import SandboxProvider from '../../sandbox-sandbox/src/index.ts'
-import type { ConfinedArgv, SandboxPolicy } from '../../sandbox-sandbox/src/index.ts'
-import SandboxPolicyService, { setSandboxMode } from '../../sandbox-sandbox-policy/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import TerminalSessionService, { TerminalBackendCleanupError, TerminalSessionId } from '../../terminal-terminal/src/index.ts'
-import type { TerminalSendRequest, TerminalWaitReason } from '../../terminal-terminal/src/index.ts'
-import { BashTerminalBackend, PWSH_PROMPT_SETUP } from '../../terminal-terminal-bash/src/index.ts'
-import { ENCODING_PREAMBLE } from '../../shell-pwsh-local/src/index.ts'
-import * as ptyLocal from '../../terminal-terminal-bash/src/index.ts'
+import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId } from '../../core-session/lib/index.js'
+import AgentRegistry, { type Agent } from '../../core-agent/lib/index.js'
+import SandboxProvider from '../../sandbox-sandbox/lib/index.js'
+import type { ConfinedArgv, SandboxPolicy } from '../../sandbox-sandbox/lib/index.js'
+import SandboxPolicyService, { setSandboxMode } from '../../sandbox-sandbox-policy/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import TerminalSessionService, { TerminalBackendCleanupError, TerminalSessionId } from '../../terminal-terminal/lib/index.js'
+import type { TerminalSendRequest, TerminalWaitReason } from '../../terminal-terminal/lib/index.js'
+import { BashTerminalBackend, PWSH_PROMPT_SETUP } from '../../terminal-terminal-bash/lib/index.js'
+import { ENCODING_PREAMBLE } from '../../shell-pwsh-local/lib/index.js'
+import * as ptyLocal from '../../terminal-terminal-bash/lib/index.js'
 import type { ResolvedConfig } from '@deepseek-ai/dsh-terminal-bash/src/config.ts'
 import type { LocalPtySession } from '@deepseek-ai/dsh-terminal-bash/src/session.ts'
-import { SubprocessRuntime } from '../../subprocess-subprocess/src/index.ts'
+import { SubprocessRuntime } from '../../subprocess-subprocess/lib/index.js'
 import type {
   SubprocessHandle,
   SubprocessSpawnSpec,
   SubprocessTerminalHandle,
   SubprocessTerminalSpawnSpec,
-} from '../../subprocess-subprocess/src/index.ts'
+} from '../../subprocess-subprocess/lib/index.js'
 
 class EmptySandbox extends SandboxProvider {
   async confine(_argv: readonly string[], _policy: SandboxPolicy): Promise<ConfinedArgv> {

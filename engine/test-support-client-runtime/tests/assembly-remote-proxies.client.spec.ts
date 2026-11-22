@@ -1,5 +1,5 @@
 /** Remote proxies: namespace discovery from roster injects and mock rules, and per-call routing over the Connection to the mock. */
-import { RemoteMock, frames, ok, openStream } from '../../test-support-remote-mock/src/index.ts'
+import { RemoteMock, frames, ok, openStream } from '../../test-support-remote-mock/lib/index.js'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import type { ClientPluginModule } from '../src/assembly/index.ts'
 import { TestClient, remoteDefaultResponses, webApp } from '../src/assembly/index.ts'

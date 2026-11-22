@@ -1,18 +1,18 @@
-import { createUserMessage } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import {
   CompactionId,
   CompactionEngine,
   compactCheckpointSource,
   isCompactCheckpointSource,
-} from '../../compaction-compaction/src/index.ts'
-import type { CompactionResult, CompactionTrigger } from '../../compaction-compaction/src/index.ts'
-import { Session, SessionId } from '../../core-session/src/index.ts'
-import type { SessionSeq } from '../../core-session/src/index.ts'
-import type { CompactionAgentContext } from '../../compaction-compaction/src/index.ts'
-import type { ManualCompactAgentContext } from '../../compaction-compaction/src/index.ts'
+} from '../../compaction-compaction/lib/index.js'
+import type { CompactionResult, CompactionTrigger } from '../../compaction-compaction/lib/index.js'
+import { Session, SessionId } from '../../core-session/lib/index.js'
+import type { SessionSeq } from '../../core-session/lib/index.js'
+import type { CompactionAgentContext } from '../../compaction-compaction/lib/index.js'
+import type { ManualCompactAgentContext } from '../../compaction-compaction/lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

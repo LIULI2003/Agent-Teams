@@ -1,5 +1,5 @@
-import type { Context } from '../../../cordis/src/index.ts'
-import { LlmAdapter, type StreamChunk } from '../../../llm-llm/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import { LlmAdapter, type StreamChunk } from '../../../llm-llm/lib/index.js'
 
 /** Deterministic one-step adapter for the time-context Loader fixture. */
 class TimeContextMockAdapter extends LlmAdapter {

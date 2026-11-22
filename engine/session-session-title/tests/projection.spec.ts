@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { createUserMessage } from '../../llm-llm/src/index.ts'
-import SessionStore, { SessionId, SessionLogOffset, SessionSeq } from '../../core-session/src/index.ts'
-import type { Session, SessionSeq as SessionSeqType } from '../../core-session/src/index.ts'
-import AgentRegistry from '../../core-agent/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import SessionTitleService from '../../session-session-title/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
+import SessionStore, { SessionId, SessionLogOffset, SessionSeq } from '../../core-session/lib/index.js'
+import type { Session, SessionSeq as SessionSeqType } from '../../core-session/lib/index.js'
+import AgentRegistry from '../../core-agent/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import SessionTitleService from '../../session-session-title/lib/index.js'
 
 const CONFIG = { fallbackMaxWords: 8, fallbackMaxBytes: 64, maxTitleBytes: 256 }
 

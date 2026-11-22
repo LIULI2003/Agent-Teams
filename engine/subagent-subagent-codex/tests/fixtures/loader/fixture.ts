@@ -1,8 +1,8 @@
 /** Parent adapter that fails if the composition-only Loader test starts a turn. */
 
-import type { Context } from '../../../../cordis/src/index.ts'
-import type { GenerateOptions, StreamChunk } from '../../../../llm-llm/src/index.ts'
-import { LlmAdapter } from '../../../../llm-llm/src/index.ts'
+import type { Context } from '../../../../cordis/lib/index.js'
+import type { GenerateOptions, StreamChunk } from '../../../../llm-llm/lib/index.js'
+import { LlmAdapter } from '../../../../llm-llm/lib/index.js'
 
 class CompositionOnlyAdapter extends LlmAdapter {
   async * stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {

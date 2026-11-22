@@ -10,16 +10,16 @@
  */
 
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '../../test-support-agent-loop-testkit/src/index.ts'
-import { Context } from '../../cordis/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
-import type { Session } from '../../core-session/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import { createScope } from '../../core-scope/src/index.ts'
-import CommandRuntime from '../../interaction-commands/src/index.ts'
-import PermissionPresetService from '../../interaction-permission-presets/src/index.ts'
-import { AUTO_PRESET } from '../../interaction-permission-presets/src/index.ts'
-import ApprovalService from '../../interaction-user-approval/src/index.ts'
+import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '../../test-support-agent-loop-testkit/lib/index.js'
+import { Context } from '../../cordis/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
+import type { Session } from '../../core-session/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
+import { createScope } from '../../core-scope/lib/index.js'
+import CommandRuntime from '../../interaction-commands/lib/index.js'
+import PermissionPresetService from '../../interaction-permission-presets/lib/index.js'
+import { AUTO_PRESET } from '../../interaction-permission-presets/lib/index.js'
+import ApprovalService from '../../interaction-user-approval/lib/index.js'
 import { omitsGeneratedPage } from '../../../settings/settings/tests/live-config.ts'
 
 async function harness(options: {

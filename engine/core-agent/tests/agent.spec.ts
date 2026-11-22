@@ -1,10 +1,10 @@
-import { unsupportedModel } from '../../test-support-agent-loop-testkit/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import { unsupportedModel } from '../../test-support-agent-loop-testkit/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { describe, expect, expectTypeOf, it, onTestFinished } from 'vitest'
-import { Context, Service, symbols } from '../../cordis/src/index.ts'
-import { Session, SessionId } from '../../core-session/src/index.ts'
-import AgentRegistry, { agentEvents } from '../../core-agent/src/index.ts'
-import TypertRegistry from '../../typert-registry/src/index.ts'
+import { Context, Service, symbols } from '../../cordis/lib/index.js'
+import { Session, SessionId } from '../../core-session/lib/index.js'
+import AgentRegistry, { agentEvents } from '../../core-agent/lib/index.js'
+import TypertRegistry from '../../typert-registry/lib/index.js'
 
 import type {
   Agent,
@@ -13,7 +13,7 @@ import type {
   AgentStatus,
   CreateAgentOptions,
   ResumeAgentOptions,
-} from '../../core-agent/src/index.ts'
+} from '../../core-agent/lib/index.js'
 
 function stubAgent(rawId: string, overrides: Partial<Agent> = {}): Agent {
   const id = SessionId(rawId)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import type { CommandDefinition, CommandInvocation } from '../../interaction-commands/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import type { CommandDefinition, CommandInvocation } from '../../interaction-commands/lib/index.js'
 import * as SessionLogDownload from '../src/index.ts'
 
 describe('/export Web download command', () => {

@@ -1,28 +1,28 @@
-import { ToolExecutionPipeline } from '../../core-tools/src/pipeline.ts'
-import { executeToolFixture } from '../../test-support-tool-testkit/src/index.ts'
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
+import { ToolExecutionPipeline } from '../../core-tools/lib/pipeline.js'
+import { executeToolFixture } from '../../test-support-tool-testkit/lib/index.js'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
 import { afterAll, afterEach, describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
-import AgentRegistry, { agentEvents } from '../../core-agent/src/index.ts'
-import type { Agent, AgentStatus, Inbox } from '../../core-agent/src/index.ts'
-import GoalService, { GoalId } from '../../goal-goal/src/index.ts'
-import type { GoalRef } from '../../goal-goal/src/index.ts'
-import { createUserMessage, ToolCallId } from '../../llm-llm/src/index.ts'
-import type { MessageSource } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
+import AgentRegistry, { agentEvents } from '../../core-agent/lib/index.js'
+import type { Agent, AgentStatus, Inbox } from '../../core-agent/lib/index.js'
+import GoalService, { GoalId } from '../../goal-goal/lib/index.js'
+import type { GoalRef } from '../../goal-goal/lib/index.js'
+import { createUserMessage, ToolCallId } from '../../llm-llm/lib/index.js'
+import type { MessageSource } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
 import SessionStore, {
   SESSION_FORMAT_VERSION,
   Session,
   SessionId,
   SessionLogOffset,
-} from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import ToolRuntime from '../../core-tools/src/index.ts'
-import type { ToolExecutionResult } from '../../core-tools/src/index.ts'
-import * as toolGoal from '../../goal-tool-goal/src/index.ts'
-import { unsupportedModel, createInboxStub } from '../../test-support-agent-loop-testkit/src/index.ts'
+} from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import ToolRuntime from '../../core-tools/lib/index.js'
+import type { ToolExecutionResult } from '../../core-tools/lib/index.js'
+import * as toolGoal from '../../goal-tool-goal/lib/index.js'
+import { unsupportedModel, createInboxStub } from '../../test-support-agent-loop-testkit/lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

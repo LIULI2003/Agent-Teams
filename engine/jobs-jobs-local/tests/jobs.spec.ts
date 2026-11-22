@@ -1,20 +1,20 @@
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { Session, SessionId } from '../../core-session/src/index.ts'
-import { ToolCallId } from '../../llm-llm/src/brand.ts'
-import { createUserMessage } from '../../llm-llm/src/index.ts'
-import AgentRegistry from '../../core-agent/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import { bindScopeParent, createScope, scopeOf } from '../../core-scope/src/index.ts'
-import type { ScopeKey } from '../../core-scope/src/index.ts'
-import { JobId } from '../../jobs-jobs/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { Session, SessionId } from '../../core-session/lib/index.js'
+import { ToolCallId } from '../../llm-llm/lib/brand.js'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
+import AgentRegistry from '../../core-agent/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
+import { bindScopeParent, createScope, scopeOf } from '../../core-scope/lib/index.js'
+import type { ScopeKey } from '../../core-scope/lib/index.js'
+import { JobId } from '../../jobs-jobs/lib/index.js'
 import type {
   JobEvent, JobEventFilter, JobHandle, JobHooks, JobKind, JobOutcome, JobOutputSource, JobSpec, JobView,
-} from '../../jobs-jobs/src/index.ts'
-import LocalJobRegistry, { type Config as JobsConfig } from '../../jobs-jobs-local/src/index.ts'
-import { unsupportedModel, unsupportedInbox } from '../../test-support-agent-loop-testkit/src/index.ts'
+} from '../../jobs-jobs/lib/index.js'
+import LocalJobRegistry, { type Config as JobsConfig } from '../../jobs-jobs-local/lib/index.js'
+import { unsupportedModel, unsupportedInbox } from '../../test-support-agent-loop-testkit/lib/index.js'
 
 vi.mock('node:crypto', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:crypto')>()

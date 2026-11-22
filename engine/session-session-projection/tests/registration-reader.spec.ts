@@ -1,8 +1,8 @@
 /** Retained readers follow Session events independently of registry participation. */
-import { Context } from '../../cordis/src/index.ts'
-import SessionStore from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import type { ProjectionDefinition } from '../../session-session-projection/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import SessionStore from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import type { ProjectionDefinition } from '../../session-session-projection/lib/index.js'
 import { describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 

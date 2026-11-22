@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
-import * as toolLsp from '../../lsp-tool-lsp/src/index.ts'
+import * as toolLsp from '../../lsp-tool-lsp/lib/index.js'
 
 describe('dsh-tool-lsp Loader export-shape guard', () => {
   it('has no default export and keeps name/inject/Config through unwrapExports', () => {

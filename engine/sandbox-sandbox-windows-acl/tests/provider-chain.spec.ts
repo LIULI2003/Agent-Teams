@@ -9,9 +9,9 @@
 
 import { tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import type { SandboxPolicy } from '../../sandbox-sandbox/src/index.ts'
-import { LocalSandboxProvider } from '../../sandbox-sandbox-local/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import type { SandboxPolicy } from '../../sandbox-sandbox/lib/index.js'
+import { LocalSandboxProvider } from '../../sandbox-sandbox-local/lib/index.js'
 
 const RO: SandboxPolicy = { mode: 'read-only', workspaceRoot: '/ws' }
 const WW: SandboxPolicy = { mode: 'workspace-write', workspaceRoot: '/ws' }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { createAssistantMessage, createToolResultMessage, createUserMessage, ToolCallId } from '../../llm-llm/src/index.ts'
-import type { ContentBlock, ImageBlock } from '../../llm-llm/src/index.ts'
-import { deriveEventMessage, foldSurface, Session, SessionId, SessionLogOffset, SessionSeq } from '../../core-session/src/index.ts'
-import type { SessionEvent, SessionEventMap } from '../../core-session/src/index.ts'
+import { createAssistantMessage, createToolResultMessage, createUserMessage, ToolCallId } from '../../llm-llm/lib/index.js'
+import type { ContentBlock, ImageBlock } from '../../llm-llm/lib/index.js'
+import { deriveEventMessage, foldSurface, Session, SessionId, SessionLogOffset, SessionSeq } from '../../core-session/lib/index.js'
+import type { SessionEvent, SessionEventMap } from '../../core-session/lib/index.js'
 import { imageOffloadProjection } from '../src/projection.ts'
 
 function createSession(...args: Parameters<typeof Session.create>): Session {

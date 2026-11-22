@@ -1,12 +1,12 @@
-import * as Protocol from '../../llm-llm-deepseek/src/index.ts'
+import * as Protocol from '../../llm-llm-deepseek/lib/index.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Context } from '../../cordis/src/index.ts'
-import { AttachmentId, ImageVariantId } from '../../attachment-attachment/src/index.ts'
-import type { AttachmentStore, ImageAttachmentRef, RequestImageAttachment } from '../../attachment-attachment/src/index.ts'
-import { createLaunchEnvironmentSnapshot } from '../../util-launch-environment/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { AttachmentId, ImageVariantId } from '../../attachment-attachment/lib/index.js'
+import type { AttachmentStore, ImageAttachmentRef, RequestImageAttachment } from '../../attachment-attachment/lib/index.js'
+import { createLaunchEnvironmentSnapshot } from '../../util-launch-environment/lib/index.js'
 import LlmRuntime, { ToolCallId, createUserMessage,
   CONTEXT_WINDOW_EXCEEDED_CODE,
   createToolResultMessage,
@@ -16,15 +16,15 @@ import LlmRuntime, { ToolCallId, createUserMessage,
   QUOTA_EXCEEDED_CODE,
   ReasoningEffortId,
   userAgent,
-} from '../../llm-llm/src/index.ts'
-import { MAX_TIMER_DELAY_MS } from '../../util-timeout/src/index.ts'
-import { getOrCreateAnonymousUserId, type AnonymousUserId } from '../../identity-anonymous-user-id/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
-import DeepSeekLlmApiExtensionRegistry from '../../llm-deepseek-llm-api-extensions/src/index.ts'
-import type { PreparedDeepSeekLlmApiExtensions } from '../../llm-deepseek-llm-api-extensions/src/index.ts'
-import * as LlmDeepSeek from '../../llm-llm-deepseek-api-key/src/index.ts'
-import { DeepSeekAdapter, resolveAdapterOptions } from '../../llm-llm-deepseek/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
+} from '../../llm-llm/lib/index.js'
+import { MAX_TIMER_DELAY_MS } from '../../util-timeout/lib/index.js'
+import { getOrCreateAnonymousUserId, type AnonymousUserId } from '../../identity-anonymous-user-id/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
+import DeepSeekLlmApiExtensionRegistry from '../../llm-deepseek-llm-api-extensions/lib/index.js'
+import type { PreparedDeepSeekLlmApiExtensions } from '../../llm-deepseek-llm-api-extensions/lib/index.js'
+import * as LlmDeepSeek from '../../llm-llm-deepseek-api-key/lib/index.js'
+import { DeepSeekAdapter, resolveAdapterOptions } from '../../llm-llm-deepseek/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
 import { providerError } from '../src/transport.ts'
 import { resolveRequestImageTarget } from '../src/request-pricing.ts'
 import { assemble } from './assemble.ts'

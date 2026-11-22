@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assertUsableApiKey, INVALID_CREDENTIAL_CODE, normalizeApiKey } from '../../llm-llm/src/index.ts'
+import { assertUsableApiKey, INVALID_CREDENTIAL_CODE, normalizeApiKey } from '../../llm-llm/lib/index.js'
 
 describe('normalizeApiKey', () => {
   it('accepts a printable-ASCII key unchanged', () => {

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { browserUrl, logoutAccount, requestAccount, requestBonusNotified, requestPlatform, requestUnnotifiedBonuses } from '../src/protocol.ts'
-import type { AccountBonusOrderId } from '../../credentials-deepseek-account/src/types.ts'
+import type { AccountBonusOrderId } from '../../credentials-deepseek-account/lib/types.js'
 import { readAccountDetail, readUnnotifiedBonuses } from '../src/details.ts'
 
 it.each(['/dsh/authorize', '/dsh/authorized'])('maps %s to the configured development origin and preserves query bytes', (path) => {

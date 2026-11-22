@@ -1,8 +1,8 @@
 /** Sequential commits retain known effects and distinguish unchanged from uncertain failures. */
 import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { FsError } from '../../../fs-fs/src/index.ts'
-import { LocalFileSystem } from '../../../fs-fs-local/src/index.ts'
+import { FsError } from '../../../fs-fs/lib/index.js'
+import { LocalFileSystem } from '../../../fs-fs-local/lib/index.js'
 import { expect, it, vi } from 'vitest'
 import { add, move, patch, remove, setup, update } from './harness.ts'
 

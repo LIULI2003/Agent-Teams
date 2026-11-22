@@ -1,13 +1,13 @@
 import { describe, expectTypeOf, it } from 'vitest'
-import type { Context } from '../../cordis/src/index.ts'
-import { ToolCallId } from '../../llm-llm/src/index.ts'
-import { defineTool } from '../../core-tools/src/index.ts'
+import type { Context } from '../../cordis/lib/index.js'
+import { ToolCallId } from '../../llm-llm/lib/index.js'
+import { defineTool } from '../../core-tools/lib/index.js'
 import type {
   ToolDispatchExecution,
   ToolExecution,
   ToolExecutionInput,
   ToolRunContext,
-} from '../../core-tools/src/index.ts'
+} from '../../core-tools/lib/index.js'
 
 function inputAndExecutionContracts(
   input: ToolExecutionInput,

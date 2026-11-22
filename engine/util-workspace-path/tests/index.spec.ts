@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   abbreviateHomePath, fileAddressFor, isAbsoluteWorkspacePath, parseFileAddress, pathPartsOf, relativizeToCwd,
   resolveWorkspacePath, workspaceTitleOf,
-} from '../../util-workspace-path/src/index.ts'
+} from '../../util-workspace-path/lib/index.js'
 
 describe('Workspace path helpers', () => {
   it('addresses every path by session and keeps absolute paths outside the workspace', () => {

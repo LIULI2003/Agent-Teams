@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { installProxyFromEnvironment } from '../../util-http-proxy/src/index.ts'
+import { installProxyFromEnvironment } from '../../util-http-proxy/lib/index.js'
 
 let seen: string[] = []
 let proxy: Server
@@ -32,8 +32,8 @@ async function observe(run: () => Promise<unknown>): Promise<string[]> {
   return seen
 }
 import { vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import LlmRuntime from '../../llm-llm/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import LlmRuntime from '../../llm-llm/lib/index.js'
 import * as LlmPiAi from '../src/index.ts'
 import { discoverModels } from '../src/discovery.ts'
 

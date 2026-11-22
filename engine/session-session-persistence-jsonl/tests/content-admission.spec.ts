@@ -1,10 +1,10 @@
 /** V2 content admission refuses entire generations without publishing a valid prefix. */
 
-import { Context } from '../../cordis/src/index.ts'
-import { SESSION_FORMAT_VERSION, SessionId } from '../../core-session/src/index.ts'
-import type { SessionFormatJsonObject } from '../../session-session-format/src/index.ts'
-import { SessionFormatUnsupportedError } from '../../session-session-persistence/src/index.ts'
-import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { SESSION_FORMAT_VERSION, SessionId } from '../../core-session/lib/index.js'
+import type { SessionFormatJsonObject } from '../../session-session-format/lib/index.js'
+import { SessionFormatUnsupportedError } from '../../session-session-persistence/lib/index.js'
+import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/lib/index.js'
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'

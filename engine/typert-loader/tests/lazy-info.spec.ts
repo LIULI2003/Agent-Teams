@@ -2,7 +2,7 @@
 
 import { expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { createTypertRemoteInfo } from '../../typert-protocol/src/remote-info.ts'
+import { createTypertRemoteInfo } from '../../typert-protocol/lib/remote-info.js'
 import { validateTypertManifest } from '../src/index.ts'
 
 it('validates invocation facts without selecting input policy or materializing schemas', () => {

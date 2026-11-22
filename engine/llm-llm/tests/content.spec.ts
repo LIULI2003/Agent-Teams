@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { AttachmentId, ImageVariantId } from '../../attachment-attachment/src/index.ts'
-import type { AttachmentStore, ImageMediaType } from '../../attachment-attachment/src/index.ts'
+import { AttachmentId, ImageVariantId } from '../../attachment-attachment/lib/index.js'
+import type { AttachmentStore, ImageMediaType } from '../../attachment-attachment/lib/index.js'
 import {
   ToolCallId,
   contentHasFile,

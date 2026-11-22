@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BlockAssembler, ToolCallId, type StreamChunk } from '../../llm-llm/src/index.ts'
+import { BlockAssembler, ToolCallId, type StreamChunk } from '../../llm-llm/lib/index.js'
 
 describe('BlockAssembler', () => {
   it('assembles interleaved text, reasoning, and tool-call deltas', () => {

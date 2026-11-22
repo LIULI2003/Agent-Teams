@@ -1,11 +1,11 @@
-import { createUserMessage } from '../../llm-llm/src/index.ts'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { SessionId, type SessionEvent } from '../../core-session/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import AgentLoop from '../../core-agent-loop/src/index.ts'
-import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/src/index.ts'
-import * as ToolTodo from '../../todo-tool-todo/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { SessionId, type SessionEvent } from '../../core-session/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
+import AgentLoop from '../../core-agent-loop/lib/index.js'
+import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/lib/index.js'
+import * as ToolTodo from '../../todo-tool-todo/lib/index.js'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 
 /**

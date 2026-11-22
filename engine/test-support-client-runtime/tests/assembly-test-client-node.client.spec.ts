@@ -1,6 +1,6 @@
 /** TestClient without a DOM: the api roster boots and connects; mount is refused; flush degrades to a microtask flush. */
 import type { ClientTransportHooks } from '@deepseek-ai/dsh-client-connection/client'
-import { RemoteMock } from '../../test-support-remote-mock/src/index.ts'
+import { RemoteMock } from '../../test-support-remote-mock/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { TestClient, remoteDefaultResponses, webApp } from '../src/assembly/index.ts'
 

@@ -11,9 +11,9 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import type { Context } from '../../cordis/src/index.ts'
-import { appendPluginRecord, pluginRecordOf, SessionId } from '../../core-session/src/index.ts'
-import type { SessionEvent } from '../../core-session/src/index.ts'
+import type { Context } from '../../cordis/lib/index.js'
+import { appendPluginRecord, pluginRecordOf, SessionId } from '../../core-session/lib/index.js'
+import type { SessionEvent } from '../../core-session/lib/index.js'
 import type { SessionPersistence } from '../src/index.ts'
 
 declare module '@deepseek-ai/dsh-session/types' {

@@ -1,4 +1,4 @@
-import { Service } from '../../../../../../../cordis/src/index.ts'
+import { Service } from '../../../../../../../cordis/lib/index.js'
 import type { ZodType } from 'zod'
 import type { AgentPhase, Box, Entity, Flags, Payload, Present, SyntaxZoo } from './models.ts'
 

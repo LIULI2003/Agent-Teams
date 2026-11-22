@@ -5,17 +5,17 @@
  * inherited executor.
  */
 
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { createScope } from '../../core-scope/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import { PtcRuntime } from '../../ptc-runtime-ptc-runtime/src/index.ts'
-import type { PtcRunRequest, PtcRunResult } from '../../ptc-runtime-ptc-runtime/src/index.ts'
-import ToolRuntime, { RUN_CODE_NAME, defineTool } from '../../core-tools/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
-import { apply, Config, inject, name } from '../../core-agent-tool-presentation/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createScope } from '../../core-scope/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import { PtcRuntime } from '../../ptc-runtime-ptc-runtime/lib/index.js'
+import type { PtcRunRequest, PtcRunResult } from '../../ptc-runtime-ptc-runtime/lib/index.js'
+import ToolRuntime, { RUN_CODE_NAME, defineTool } from '../../core-tools/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
+import { apply, Config, inject, name } from '../../core-agent-tool-presentation/lib/index.js'
 
 /** A runtime that never runs anything: presentation never dispatches. */
 class StubRuntime extends PtcRuntime {

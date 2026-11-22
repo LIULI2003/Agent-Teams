@@ -4,7 +4,7 @@
  * static namespace, and the resulting module system serves the vendored Loader
  * without ever loading a bundle.
  */
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import * as modulesClient from '@deepseek-ai/dsh-client-modules/client'
 import { parseBootManifest } from '@deepseek-ai/dsh-client-modules/client'

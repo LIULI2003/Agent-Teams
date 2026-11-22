@@ -1,29 +1,29 @@
-import { createUserMessage, createMessage } from '../../llm-llm/src/index.ts'
-import type { ContextFormed, MessageSource } from '../../llm-llm/src/index.ts'
+import { createUserMessage, createMessage } from '../../llm-llm/lib/index.js'
+import type { ContextFormed, MessageSource } from '../../llm-llm/lib/index.js'
 import { describe, expect, it, vi } from 'vitest'
-import { Context, type Fiber } from '../../cordis/src/index.ts'
-import SessionStore, { SessionLogOffset, SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import type { SessionEvent, SessionHeader, SessionId as SessionIdType } from '../../core-session/src/index.ts'
+import { Context, type Fiber } from '../../cordis/lib/index.js'
+import SessionStore, { SessionLogOffset, SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import type { SessionEvent, SessionHeader, SessionId as SessionIdType } from '../../core-session/lib/index.js'
 import SessionPersistence, {
   SessionPersistenceCorruptionError,
   SessionPersistenceNotFoundError,
   SessionPersistenceRevision,
   SessionReadOnlyError,
-} from '../../session-session-persistence/src/index.ts'
+} from '../../session-session-persistence/lib/index.js'
 import type {
   SessionAccess,
   SessionHandle,
   SessionHandleReadOptions,
   SessionHandleReadResult,
   SessionPersistenceSnapshot,
-} from '../../session-session-persistence/src/index.ts'
+} from '../../session-session-persistence/lib/index.js'
 import SessionQueryEngine, {
   SESSION_QUERY_DEFAULT_PERSISTED_INSPECT_CONCURRENCY,
   type SessionEventSurface,
   type SessionQueryErrorCode,
-} from '../../session-query-session-query/src/index.ts'
-import { SessionTitleProviderId, SessionTitleService } from '../../session-session-title/src/index.ts'
+} from '../../session-query-session-query/lib/index.js'
+import { SessionTitleProviderId, SessionTitleService } from '../../session-session-title/lib/index.js'
 import { TestSessionQueryEngine } from './test-service.ts'
 
 declare module '@deepseek-ai/dsh-llm' {

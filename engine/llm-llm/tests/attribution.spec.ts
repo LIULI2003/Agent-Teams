@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
-import { APP_IDENTITY, attributionHeaders, userAgent } from '../../llm-llm/src/index.ts'
-import type { AppIdentity } from '../../llm-llm/src/index.ts'
+import { APP_IDENTITY, attributionHeaders, userAgent } from '../../llm-llm/lib/index.js'
+import type { AppIdentity } from '../../llm-llm/lib/index.js'
 
 const manifest = createRequire(import.meta.url)('../package.json') as { version: string }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionFormatArtifact, SessionFormatEvent } from '../../session-session-format/src/index.ts'
+import type { SessionFormatArtifact, SessionFormatEvent } from '../../session-session-format/lib/index.js'
 import { restoreReleasedV4Artifact } from '../src/index.ts'
 
 const header = { version: 4, id: 'open-vocabulary', createdAt: 1, delegationDepth: 0, isSeeded: false }

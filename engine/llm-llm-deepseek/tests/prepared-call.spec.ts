@@ -1,9 +1,9 @@
 /** Prepared calls retain their endpoint and credential generation. */
 import { afterEach, expect, it } from 'vitest'
-import type { AnonymousUserId } from '../../identity-anonymous-user-id/src/index.ts'
+import type { AnonymousUserId } from '../../identity-anonymous-user-id/lib/index.js'
 import { DeepSeekAdapter } from '../src/index.ts'
-import { Config, plainOptions, resolveAdapterOptions } from '../../llm-llm-deepseek-api-key/src/index.ts'
-import type { ResolvedDeepSeekOptions as DeepSeekConnectionOptions } from '../../llm-llm-deepseek-api-key/src/index.ts'
+import { Config, plainOptions, resolveAdapterOptions } from '../../llm-llm-deepseek-api-key/lib/index.js'
+import type { ResolvedDeepSeekOptions as DeepSeekConnectionOptions } from '../../llm-llm-deepseek-api-key/lib/index.js'
 import { assemble, chunks, MODEL, options, server } from './helpers.ts'
 
 const close: (() => Promise<void>)[] = []

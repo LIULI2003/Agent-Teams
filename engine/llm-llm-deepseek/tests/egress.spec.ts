@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { installProxyFromEnvironment } from '../../util-http-proxy/src/index.ts'
+import { installProxyFromEnvironment } from '../../util-http-proxy/lib/index.js'
 
 let seen: string[] = []
 let proxy: Server
@@ -35,10 +35,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import LlmRuntime from '../../llm-llm/src/index.ts'
-import DeepSeekLlmApiExtensionRegistry from '../../llm-deepseek-llm-api-extensions/src/index.ts'
-import * as LlmDeepSeek from '../../llm-llm-deepseek-api-key/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import LlmRuntime from '../../llm-llm/lib/index.js'
+import DeepSeekLlmApiExtensionRegistry from '../../llm-deepseek-llm-api-extensions/lib/index.js'
+import * as LlmDeepSeek from '../../llm-llm-deepseek-api-key/lib/index.js'
 
 let home: string
 beforeAll(() => {

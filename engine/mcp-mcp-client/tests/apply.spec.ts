@@ -2,14 +2,14 @@
  * Tests for the mcp-client plugin's `apply` lifecycle entry point.
  * Isolated file so vi.mock of the MCP SDK doesn't pollute other test suites.
  */
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
 import assert from 'node:assert/strict'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import SystemPrompt, { renderPrompt } from '../../core-system-prompt/src/index.ts'
-import ToolRuntime from '../../core-tools/src/index.ts'
-import { createScope } from '../../core-scope/src/index.ts'
-import type { Config } from '../../mcp-mcp-client/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import SystemPrompt, { renderPrompt } from '../../core-system-prompt/lib/index.js'
+import ToolRuntime from '../../core-tools/lib/index.js'
+import { createScope } from '../../core-scope/lib/index.js'
+import type { Config } from '../../mcp-mcp-client/lib/index.js'
 
 // ---- Mock MCP SDK ----
 

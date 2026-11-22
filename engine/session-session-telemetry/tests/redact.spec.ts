@@ -1,4 +1,4 @@
-import { createUserMessage } from '../../llm-llm/src/index.ts'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
 /**
  * The `session-telemetry/record` waterfall contract: pass-through when no listener is
  * mounted, listener stacking and replacement, ops-record coverage, the
@@ -6,8 +6,8 @@ import { createUserMessage } from '../../llm-llm/src/index.ts'
  */
 
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import SessionStore, { SessionId } from '../../core-session/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import SessionStore, { SessionId } from '../../core-session/lib/index.js'
 import {
   SessionTelemetryCoordinator,
   type SessionTelemetrySink,

@@ -2,8 +2,8 @@ import { readFile, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { type SessionEvent } from '../../core-session/src/index.ts'
-import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '../../test-support-loader-smoke/src/index.ts'
+import { type SessionEvent } from '../../core-session/lib/index.js'
+import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '../../test-support-loader-smoke/lib/index.js'
 
 // Keep the Loader config under examples so both modes exercise the same deployable
 // topology: local fixture source plus bare plugins owned by the examples workspace.

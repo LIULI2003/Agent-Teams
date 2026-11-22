@@ -2,9 +2,9 @@
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Context } from '../../cordis/src/index.ts'
-import { RemoteError } from '../../typert-protocol/src/index.ts'
-import { JsonStorageBackend } from '../../storage-storage-json/src/index.ts'
+import type { Context } from '../../cordis/lib/index.js'
+import { RemoteError } from '../../typert-protocol/lib/index.js'
+import { JsonStorageBackend } from '../../storage-storage-json/lib/index.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   ScheduleId, createAfterScheduleRecord, createAtScheduleRecord, createEveryScheduleRecord,

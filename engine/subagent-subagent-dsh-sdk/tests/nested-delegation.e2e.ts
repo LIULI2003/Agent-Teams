@@ -1,16 +1,16 @@
 /** A full child profile must finish its nested fork before its external task settles. */
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { existsSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { resolveExampleLaunch } from '../../test-support-loader-smoke/src/index.ts'
+import { resolveExampleLaunch } from '../../test-support-loader-smoke/lib/index.js'
 import { createProcessDeepSeekHarness } from '../../../sdk/client/src/api.ts'
 import { spawnSubprocess } from '../../../subprocess/subprocess-local/src/spawn.ts'
 import { startAcpRun } from '../../subagent-acp/src/run.ts'
-import { externalTestParent } from '../../subagent/tests/external-activation-helpers.ts'
+import { externalTestParent } from '../../subagent-subagent/tests/external-activation-helpers.ts'
 import { internals, startSdkRun } from '../src/run.ts'
 
 const sourceBin = fileURLToPath(new URL('../../../../apps/cli/src/bin.ts', import.meta.url))

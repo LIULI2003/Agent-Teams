@@ -1,8 +1,8 @@
-import type { Context } from '../../../../cordis/src/index.ts'
+import type { Context } from '../../../../cordis/lib/index.js'
 import { existsSync, writeFileSync } from 'node:fs'
 import { setTimeout } from 'node:timers/promises'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '../../../../llm-llm/src/index.ts'
-import { LlmAdapter, ReasoningEffortId } from '../../../../llm-llm/src/index.ts'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '../../../../llm-llm/lib/index.js'
+import { LlmAdapter, ReasoningEffortId } from '../../../../llm-llm/lib/index.js'
 
 /**
  * Scripted model for the CHILD runtime: validates either the routed success

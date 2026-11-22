@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { encodeMessage, MessageDecoder } from '../../lsp-lsp-stdio/src/index.ts'
+import { encodeMessage, MessageDecoder } from '../../lsp-lsp-stdio/lib/index.js'
 
 /** Frame a message the way a server would, for decoder round-trips. */
 function frame(body: string): Buffer {

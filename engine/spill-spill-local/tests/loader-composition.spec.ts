@@ -9,10 +9,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
-import LocalSpillStore, { sessionDir } from '../../spill-spill-local/src/index.ts'
+import LocalSpillStore, { sessionDir } from '../../spill-spill-local/lib/index.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 

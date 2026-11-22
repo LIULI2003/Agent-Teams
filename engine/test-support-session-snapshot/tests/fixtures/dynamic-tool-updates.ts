@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import type { Context } from '../../../cordis/src/index.ts'
-import { projectToolUpdates } from '../../../llm-llm/src/index.ts'
-import { defineContentToolFixture } from '../../../test-support-tool-testkit/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import { projectToolUpdates } from '../../../llm-llm/lib/index.js'
+import { defineContentToolFixture } from '../../../test-support-tool-testkit/lib/index.js'
 
 export const name = 'snapshot-dynamic-tool-updates'
 export const inject = ['tools']

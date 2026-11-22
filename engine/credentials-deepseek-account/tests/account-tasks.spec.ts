@@ -1,6 +1,6 @@
 /** Account cancellation follows logged routes and the owning plugin lifetime. */
-import { Context } from '../../cordis/src/index.ts'
-import { LlmError } from '../../llm-llm/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { LlmError } from '../../llm-llm/lib/index.js'
 import { expect, it, vi } from 'vitest'
 import { installAccountTaskCancellation } from '../src/account-tasks.ts'
 

@@ -1,4 +1,4 @@
-import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
+import { mountWorkingDirectoryFixture } from 'subagent-subagent/tests/working-directory-fixture.ts'
 /**
  * Keyless integration tests for the SDK subagent backend. Each spawns a REAL
  * subprocess — the SDK client package's scripted fake runtime — and drives it
@@ -7,25 +7,25 @@ import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
  * quiescent disposal are all exercised end to end. No model, no key.
  */
 
-import { startExternalActivation } from '../../subagent/tests/external-activation-helpers.ts'
+import { startExternalActivation } from '../../subagent-subagent/tests/external-activation-helpers.ts'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import SubagentRuntime from '../../subagent-subagent/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import type { Agent, AgentOptions } from '../../core-agent/src/index.ts'
+import SubagentRuntime from '../../subagent-subagent/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import type { Agent, AgentOptions } from '../../core-agent/lib/index.js'
 import {
   DeepSeekHarness,
   HarnessClient,
   SdkProtocolError,
-} from '../../sdk-client/src/index.ts'
+} from '../../sdk-client/lib/index.js'
 import { createProcessDeepSeekHarness } from '../../../sdk/client/src/api.ts'
 import type { RuntimeProcessOptions } from '../../../sdk/client/src/launch.ts'
-import type { DeepSeekHarnessOptions } from '../../sdk-client/src/index.ts'
-import { ReasoningEffortId } from '../../llm-llm/src/index.ts'
+import type { DeepSeekHarnessOptions } from '../../sdk-client/lib/index.js'
+import { ReasoningEffortId } from '../../llm-llm/lib/index.js'
 import * as sdk from '../src/index.ts'
 import {
   DEFAULT_DISPOSE_EOF_GRACE_MS,

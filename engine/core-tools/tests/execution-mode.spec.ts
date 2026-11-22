@@ -1,13 +1,13 @@
 /** Covers fail-closed per-call classification and model-schema isolation. */
-import { ToolExecutionPipeline } from '../../core-tools/src/pipeline.ts'
+import { ToolExecutionPipeline } from '../../core-tools/lib/pipeline.js'
 
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { ToolCallId } from '../../llm-llm/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import ToolRuntime, { type ToolDefinition, type ToolExecutionInput, type ToolExecutionMode } from '../../core-tools/src/index.ts'
-import { defineContentToolFixture } from '../../test-support-tool-testkit/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { ToolCallId } from '../../llm-llm/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import ToolRuntime, { type ToolDefinition, type ToolExecutionInput, type ToolExecutionMode } from '../../core-tools/lib/index.js'
+import { defineContentToolFixture } from '../../test-support-tool-testkit/lib/index.js'
 
 const testToolSignal = new AbortController().signal
 

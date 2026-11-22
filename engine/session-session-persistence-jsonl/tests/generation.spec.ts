@@ -1,4 +1,4 @@
-import { SESSION_FORMAT_VERSION } from '../../core-session/src/index.ts'
+import { SESSION_FORMAT_VERSION } from '../../core-session/lib/index.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createHash } from 'node:crypto'
 import {
@@ -31,13 +31,13 @@ import {
 import { createJsonlGenerationTestRuntime } from '../src/testing/generation.ts'
 import { compressZstdFrame, decompressZstdFrame, scanZstdFrames } from '../src/zstd.ts'
 import type { JsonlCompression } from '../src/format.ts'
-import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '../../session-session-format-catalog/src/index.ts'
+import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '../../session-session-format-catalog/lib/index.js'
 import type {
   SessionFormatArtifact,
   SessionFormatEvent,
   SessionFormatJsonValue,
   SessionFormatRestore,
-} from '../../session-session-format/src/index.ts'
+} from '../../session-session-format/lib/index.js'
 
 const roots: string[] = []
 

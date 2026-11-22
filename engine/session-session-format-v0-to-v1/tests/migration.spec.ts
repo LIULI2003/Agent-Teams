@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { SessionFormatEventCollector } from '../../session-session-format/src/index.ts'
+import { SessionFormatEventCollector } from '../../session-session-format/lib/index.js'
 import type {
   SessionFormatEvent,
   SessionFormatEventRun,
-} from '../../session-session-format/src/index.ts'
+} from '../../session-session-format/lib/index.js'
 import {
   RELEASED_V0_EVENT_TYPES,
   releasedV1SessionFormatCodec,

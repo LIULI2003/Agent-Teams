@@ -4,10 +4,10 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import type { SandboxPolicy } from '../../sandbox-sandbox/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import type { SandboxPolicy } from '../../sandbox-sandbox/lib/index.js'
 import { launcherPath } from '@deepseek-ai/node-addon-system/landlock-run'
-import { LocalSandboxProvider } from '../../sandbox-sandbox-local/src/index.ts'
+import { LocalSandboxProvider } from '../../sandbox-sandbox-local/lib/index.js'
 import { checkExtraWrites, checkRedirectedRoot } from './extra-roots.ts'
 
 /**

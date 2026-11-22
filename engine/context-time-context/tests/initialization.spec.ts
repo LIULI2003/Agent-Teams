@@ -1,10 +1,10 @@
 /** Real Agent requests overlapping time-context projection registration. */
-import { Context } from '../../cordis/src/index.ts'
-import AgentLoop from '../../core-agent-loop/src/index.ts'
-import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/src/index.ts'
-import { createUserMessage } from '../../llm-llm/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
-import * as timeContext from '../../context-time-context/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import AgentLoop from '../../core-agent-loop/lib/index.js'
+import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/lib/index.js'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
+import * as timeContext from '../../context-time-context/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 

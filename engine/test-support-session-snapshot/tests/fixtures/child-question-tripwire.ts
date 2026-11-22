@@ -1,4 +1,4 @@
-import type { Context } from '../../../cordis/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
 import '@deepseek-ai/dsh-user-questions'
 
 /** Snapshot-only answerer whose invocation means the child guard failed. */

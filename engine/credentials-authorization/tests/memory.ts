@@ -1,4 +1,4 @@
-import { CredentialProvider } from '../../credentials-credentials/src/index.ts'
+import { CredentialProvider } from '../../credentials-credentials/lib/index.js'
 import type {
   CredentialInfo,
   CredentialKey,
@@ -7,7 +7,7 @@ import type {
   CredentialRecordInfo,
   CredentialRef,
   ResolvedCredential,
-} from '../../credentials-credentials/src/index.ts'
+} from '../../credentials-credentials/lib/index.js'
 
 /**
  * In-memory credentials provider for the authorization suite. Only the record

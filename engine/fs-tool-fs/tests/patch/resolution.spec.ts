@@ -1,5 +1,5 @@
 /** Resolution failures preserve operation order and use raw spelling only for unresolved paths. */
-import { FsError } from '../../../fs-fs/src/index.ts'
+import { FsError } from '../../../fs-fs/lib/index.js'
 import { expect, it, vi } from 'vitest'
 import { add, move, patch, setup, update } from './harness.ts'
 

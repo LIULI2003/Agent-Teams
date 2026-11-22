@@ -12,8 +12,8 @@ import {
   taskkillProcessTree,
   validateSubprocessSpec,
 } from '../src/spawn.ts'
-import type { SubprocessHandle, SubprocessOutputReader } from '../../subprocess-subprocess/src/index.ts'
-import { MAX_TIMER_DELAY_MS } from '../../util-timeout/src/index.ts'
+import type { SubprocessHandle, SubprocessOutputReader } from '../../subprocess-subprocess/lib/index.js'
+import { MAX_TIMER_DELAY_MS } from '../../util-timeout/lib/index.js'
 import { waitWithAbort } from '../src/managed-owner.ts'
 
 vi.mock('node:child_process', async (importOriginal) => {

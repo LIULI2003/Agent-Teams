@@ -5,12 +5,12 @@ import type {
   SessionFormatHeader,
   SessionFormatJsonObject,
   SessionFormatJsonValue,
-} from '../../session-session-format/src/index.ts'
+} from '../../session-session-format/lib/index.js'
 import {
   RELEASED_V2_EVENT_TYPES,
   assertReleasedV2Header,
   restoreReleasedV2Artifact,
-} from '../../session-session-format-v1-to-v2/src/index.ts'
+} from '../../session-session-format-v1-to-v2/lib/index.js'
 import { assertReleasedV2Artifact } from '../src/testing/validation.ts'
 
 const textBlock = { type: 'text', text: 'hello' } as const

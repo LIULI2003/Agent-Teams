@@ -8,25 +8,25 @@
  * PowerShell); the fake-executor suite (tools.spec.ts) carries the coverage
  * gate.
  */
-import { executeToolFixture } from '../../test-support-tool-testkit/src/index.ts'
+import { executeToolFixture } from '../../test-support-tool-testkit/lib/index.js'
 
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
-import { provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/src/index.ts'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
+import { provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/lib/index.js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { Context } from '../../cordis/src/index.ts'
-import { ToolCallId } from '../../llm-llm/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import ToolRuntime, { TOOL_ABORTED } from '../../core-tools/src/index.ts'
-import LocalJobRegistry from '../../jobs-jobs-local/src/index.ts'
-import * as ToolJobs from '../../jobs-tool-jobs/src/index.ts'
-import LocalSubprocessRuntime from '../../subprocess-subprocess-local/src/index.ts'
-import { PwshLocalExecutor, resolvePwshPath } from '../../shell-pwsh-local/src/index.ts'
-import * as ToolPwsh from '../../shell-tool-pwsh/src/index.ts'
-import * as BashEnvPlugin from '../../shell-shell-env/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { ToolCallId } from '../../llm-llm/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import ToolRuntime, { TOOL_ABORTED } from '../../core-tools/lib/index.js'
+import LocalJobRegistry from '../../jobs-jobs-local/lib/index.js'
+import * as ToolJobs from '../../jobs-tool-jobs/lib/index.js'
+import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
+import { PwshLocalExecutor, resolvePwshPath } from '../../shell-pwsh-local/lib/index.js'
+import * as ToolPwsh from '../../shell-tool-pwsh/lib/index.js'
+import * as BashEnvPlugin from '../../shell-shell-env/lib/index.js'
 
 const testToolSignal = new AbortController().signal
 

@@ -14,11 +14,11 @@ import {
 import { tmpdir } from 'node:os'
 import { join, posix, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Win32Error } from '../../subprocess-win32-process/src/index.ts'
+import { Win32Error } from '../../subprocess-win32-process/lib/index.js'
 import type {
   CurrentTokenProcessBindings,
   NativePtr,
-} from '../../subprocess-win32-process/src/index.ts'
+} from '../../subprocess-win32-process/lib/index.js'
 import {
   cleanupLinuxLaunchFiles,
   consumeLinuxLaunchRequest,

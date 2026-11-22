@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execa } from 'execa'
 import { expect, it } from 'vitest'
-import { runLoaderSmoke } from '../../test-support-loader-smoke/src/index.ts'
-import { parseSessionLog } from '../../test-support-llm-replay/src/index.ts'
-import type {} from '../../core-tool-executor-ptc/src/types.ts'
+import { runLoaderSmoke } from '../../test-support-loader-smoke/lib/index.js'
+import { parseSessionLog } from '../../test-support-llm-replay/lib/index.js'
+import type {} from '../../core-tool-executor-ptc/lib/types.js'
 import { expectNoRenderContext, officeModelPatches } from './fixtures/real-office.ts'
 
 const repo = fileURLToPath(new URL('../../../../', import.meta.url))

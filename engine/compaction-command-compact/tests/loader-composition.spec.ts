@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import Loader from '@deepseek-ai/cordis-plugin-loader'
 import Include from '@deepseek-ai/cordis-plugin-include'
-import type { Agent } from '../../core-agent/src/index.ts'
-import CommandRuntime from '../../interaction-commands/src/index.ts'
+import type { Agent } from '../../core-agent/lib/index.js'
+import CommandRuntime from '../../interaction-commands/lib/index.js'
 import {
   CompactionId,
   CompactionEngine,
@@ -15,9 +15,9 @@ import {
   type CompactionResult,
   type CompactionTrigger,
   type ManualCompactAgentContext,
-} from '../../compaction-compaction/src/index.ts'
-import * as commandCompact from '../../compaction-command-compact/src/index.ts'
-import { Session, SessionId, SessionSeq } from '../../core-session/src/index.ts'
+} from '../../compaction-compaction/lib/index.js'
+import * as commandCompact from '../../compaction-command-compact/lib/index.js'
+import { Session, SessionId, SessionSeq } from '../../core-session/lib/index.js'
 
 const COMPACTION_ID = CompactionId('loader-command-compact-test')
 

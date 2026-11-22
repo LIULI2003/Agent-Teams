@@ -1,25 +1,25 @@
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import LlmRuntime, { createUserMessage, ToolCallId  } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import LlmRuntime, { createUserMessage, ToolCallId  } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
 import SessionStore, {
   SessionId,
   type SessionEvent,
   type TurnEndReason,
   type UserMessage,
-} from '../../core-session/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import ToolRuntime, { type PostToolDecision, type PreToolDecision } from '../../core-tools/src/index.ts'
-import { defineContentToolFixture } from '../../test-support-tool-testkit/src/index.ts'
+} from '../../core-session/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import ToolRuntime, { type PostToolDecision, type PreToolDecision } from '../../core-tools/lib/index.js'
+import { defineContentToolFixture } from '../../test-support-tool-testkit/lib/index.js'
 import AgentRegistry, {
   type Agent,
   type PreStepDecision,
   type SessionStartSource,
-} from '../../core-agent/src/index.ts'
+} from '../../core-agent/lib/index.js'
 
-import AgentLoop from '../../core-agent-loop/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import AgentLoop from '../../core-agent-loop/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { MockAdapter, textResponse, toolCallResponse } from './mock-adapter.ts'
 
 declare module '@deepseek-ai/dsh-llm' {

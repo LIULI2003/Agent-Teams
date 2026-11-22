@@ -1,9 +1,9 @@
-import { setSandboxMode } from '../../../sandbox-sandbox-policy/src/index.ts'
+import { setSandboxMode } from '../../../sandbox-sandbox-policy/lib/index.js'
 /** Change the file policy from outside the active PTC call while a nested tool awaits cancellation. */
-import type { Context } from '../../../cordis/src/index.ts'
-import type { Session } from '../../../core-session/src/index.ts'
-import { defineTool } from '../../../core-tools/src/index.ts'
-import type {} from '../../../sandbox-sandbox-policy/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import type { Session } from '../../../core-session/lib/index.js'
+import { defineTool } from '../../../core-tools/lib/index.js'
+import type {} from '../../../sandbox-sandbox-policy/lib/index.js'
 
 export const name = 'ptc-mode-change'
 export const inject = ['tools', 'sandboxPolicy']

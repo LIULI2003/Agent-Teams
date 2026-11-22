@@ -8,7 +8,7 @@
  * lives in acl.spec.ts (win32 only).
  */
 
-import { Win32Error } from '../../subprocess-win32-process/src/index.ts'
+import { Win32Error } from '../../subprocess-win32-process/lib/index.js'
 import { describe, expect, it, vi } from 'vitest'
 import koffi from 'koffi'
 

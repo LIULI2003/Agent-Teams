@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { AttachmentId } from '../../attachment-attachment/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { AttachmentId } from '../../attachment-attachment/lib/index.js'
 import LlmRuntime, {
   errorChain,
   GenerateOptions,
@@ -16,7 +16,7 @@ import LlmRuntime, {
   createMessage,
   createDeveloperMessage,
   createUserMessage,
-} from '../../llm-llm/src/index.ts'
+} from '../../llm-llm/lib/index.js'
 import type {
   LlmCallConfig,
   ConfigureCall,
@@ -26,9 +26,9 @@ import type {
   LlmProviderInfo,
   LlmResolvedModelInfo,
   SystemPromptUpdate,
-} from '../../llm-llm/src/index.ts'
+} from '../../llm-llm/lib/index.js'
 
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {
     'test': { kind: 'test' } & ContextFormed

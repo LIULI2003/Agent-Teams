@@ -9,25 +9,25 @@
  * formatted-result spill handoff, and the no-background-job invariant.
  * Real-`rg` behavior is pinned separately in integration.spec.ts.
  */
-import { executeToolFixture } from '../../test-support-tool-testkit/src/index.ts'
+import { executeToolFixture } from '../../test-support-tool-testkit/lib/index.js'
 
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
-import { provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/src/index.ts'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
+import { provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/lib/index.js'
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { createScope, type Scope } from '../../core-scope/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createScope, type Scope } from '../../core-scope/lib/index.js'
 import { join, sep } from 'node:path'
-import { createUserMessage, ToolCallId } from '../../llm-llm/src/index.ts'
-import type { ContextFormed } from '../../llm-llm/src/index.ts'
-import SystemPrompt, { renderPrompt } from '../../core-system-prompt/src/index.ts'
-import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH, type ToolExecution, type ToolExecutionToken } from '../../core-tools/src/index.ts'
-import { SubprocessRuntime } from '../../subprocess-subprocess/src/index.ts'
-import type { SubprocessCollectedOutputs, SubprocessHandle, SubprocessOutcome, SubprocessOutputRead, SubprocessOutputReader, SubprocessSpawnSpec } from '../../subprocess-subprocess/src/index.ts'
-import { MAX_TIMER_DELAY_MS } from '../../util-timeout/src/index.ts'
+import { createUserMessage, ToolCallId } from '../../llm-llm/lib/index.js'
+import type { ContextFormed } from '../../llm-llm/lib/index.js'
+import SystemPrompt, { renderPrompt } from '../../core-system-prompt/lib/index.js'
+import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH, type ToolExecution, type ToolExecutionToken } from '../../core-tools/lib/index.js'
+import { SubprocessRuntime } from '../../subprocess-subprocess/lib/index.js'
+import type { SubprocessCollectedOutputs, SubprocessHandle, SubprocessOutcome, SubprocessOutputRead, SubprocessOutputReader, SubprocessSpawnSpec } from '../../subprocess-subprocess/lib/index.js'
+import { MAX_TIMER_DELAY_MS } from '../../util-timeout/lib/index.js'
 import { rgPath } from '@vscode/ripgrep'
-import { SpillLocator, SpillStore } from '../../spill-spill/src/index.ts'
-import type { SaveTextSpill, SpillRef } from '../../spill-spill/src/index.ts'
-import * as ToolFsSearch from '../../fs-tool-fs-search/src/index.ts'
+import { SpillLocator, SpillStore } from '../../spill-spill/lib/index.js'
+import type { SaveTextSpill, SpillRef } from '../../spill-spill/lib/index.js'
+import * as ToolFsSearch from '../../fs-tool-fs-search/lib/index.js'
 import {
   buildGlobCommand,
   buildGrepCommand,
@@ -42,7 +42,7 @@ import {
   runRipgrep,
   sampleAcrossTopLevel,
   toWorkdirRelative,
-} from '../../fs-tool-fs-search/src/index.ts'
+} from '../../fs-tool-fs-search/lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

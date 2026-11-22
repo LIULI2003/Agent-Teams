@@ -3,21 +3,21 @@ import {
   assertReleasedV2Header,
   releasedV2SessionFormatCodec,
   sessionFormatV1ToV2,
-} from '../../session-session-format-v1-to-v2/src/index.ts'
+} from '../../session-session-format-v1-to-v2/lib/index.js'
 import { assertReleasedV2Artifact } from '../src/testing/validation.ts'
 import {
   releasedV0SessionFormatCodec,
   releasedV1SessionFormatCodec,
   sessionFormatV0ToV1,
-} from '../../session-session-format-v0-to-v1/src/index.ts'
+} from '../../session-session-format-v0-to-v1/lib/index.js'
 import type {
   SessionFormatArtifact,
   SessionFormatEvent,
   SessionFormatEventRun,
   SessionFormatHeader,
   SessionFormatJsonObject,
-} from '../../session-session-format/src/index.ts'
-import { createSessionFormatCatalog, SessionFormatEventCollector } from '../../session-session-format/src/index.ts'
+} from '../../session-session-format/lib/index.js'
+import { createSessionFormatCatalog, SessionFormatEventCollector } from '../../session-session-format/lib/index.js'
 
 const message = {
   id: 'assistant-1',

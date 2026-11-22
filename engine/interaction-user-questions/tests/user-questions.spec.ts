@@ -1,15 +1,15 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import AgentRegistry, { agentEvents, type Agent } from '../../core-agent/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import AgentRegistry, { agentEvents, type Agent } from '../../core-agent/lib/index.js'
 import UserQuestionService, {
   TIMED_WAIT_PARAMETER,
   UserQuestionError,
   type AskUserQuestionAnswer,
   type AskUserQuestionRequest,
-} from '../../interaction-user-questions/src/index.ts'
-import { createToolResultMessage, createUserMessage, ToolCallId, type ToolSchema, type UserMessage } from '../../llm-llm/src/index.ts'
-import { Session, SessionId, TOOL_OUTCOME_UNKNOWN } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+} from '../../interaction-user-questions/lib/index.js'
+import { createToolResultMessage, createUserMessage, ToolCallId, type ToolSchema, type UserMessage } from '../../llm-llm/lib/index.js'
+import { Session, SessionId, TOOL_OUTCOME_UNKNOWN } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 
 interface QuestionAnswerer {
   ask(request: AskUserQuestionRequest): Promise<AskUserQuestionAnswer>

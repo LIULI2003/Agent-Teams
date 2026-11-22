@@ -4,8 +4,8 @@
  * every input write, and how each send settled, formatted for a failure message so a
  * lost controlled-prompt fast path names the state that lost it.
  */
-import type { SubprocessTerminalForeground, SubprocessTerminalHandle } from '../../subprocess-subprocess/src/index.ts'
-import type { TerminalSendOperation, TerminalSendRequest, TerminalWaitReason } from '../../terminal-terminal/src/index.ts'
+import type { SubprocessTerminalForeground, SubprocessTerminalHandle } from '../../subprocess-subprocess/lib/index.js'
+import type { TerminalSendOperation, TerminalSendRequest, TerminalWaitReason } from '../../terminal-terminal/lib/index.js'
 import { CONTROLLED_PROMPT, TerminalSanitizer } from '@deepseek-ai/dsh-terminal-bash/src/sanitize.ts'
 import type { SanitizedChunk } from '@deepseek-ai/dsh-terminal-bash/src/sanitize.ts'
 import { vi } from 'vitest'

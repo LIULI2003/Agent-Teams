@@ -10,7 +10,7 @@ import {
   parseLocalCalendar,
   parseOffsetInstant,
   resolveLocalInstant,
-} from '../../util-time/src/index.ts'
+} from '../../util-time/lib/index.js'
 
 describe('parseLocalCalendar', () => {
   it('reads exact calendar fields and normalizes an absent fraction to zero', () => {

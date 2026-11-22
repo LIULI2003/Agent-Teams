@@ -6,7 +6,7 @@ import {
   MAX_TIMER_DELAY_MS,
   timeoutOf,
   TimeoutReason,
-} from '../../util-timeout/src/index.ts'
+} from '../../util-timeout/lib/index.js'
 
 describe('TimeoutReason', () => {
   it('is an Error carrying the code and elapsed ms', () => {

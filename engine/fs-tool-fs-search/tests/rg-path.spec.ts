@@ -7,10 +7,10 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { ToolCallId } from '../../llm-llm/src/index.ts'
-import type { ToolExecution } from '../../core-tools/src/index.ts'
-import { resolveRgPath, runRipgrep } from '../../fs-tool-fs-search/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { ToolCallId } from '../../llm-llm/lib/index.js'
+import type { ToolExecution } from '../../core-tools/lib/index.js'
+import { resolveRgPath, runRipgrep } from '../../fs-tool-fs-search/lib/index.js'
 
 // Any access to the mocked module's surface throws — the shape a missing
 // platform package produces at module evaluation.

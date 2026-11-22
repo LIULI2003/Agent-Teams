@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import ts from 'typescript'
 import type { MaybeMockedDeep } from '@vitest/spy'
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import type { TypertRemoteNamespace, TypertRemoteNamespaceMap } from '../../typert-protocol/src/index.ts'
+import type { TypertRemoteNamespace, TypertRemoteNamespaceMap } from '../../typert-protocol/lib/index.js'
 import type {} from '@deepseek-ai/dsh-api-settings-controller/remote'
 import type { RemoteMock } from '../src/index.ts'
 
@@ -80,7 +80,7 @@ function compile(source: string, artifact?: string) {
 describe('RemoteMock proxy types', { timeout: 60_000 }, () => {
   it('keeps production closed while an empty generated map permits Mock calls and overrides', () => {
     compile(`
-import type { TypertRemoteNamespace, TypertClientRemote } from '../../typert-protocol/src/index.ts'
+import type { TypertRemoteNamespace, TypertClientRemote } from '../../typert-protocol/lib/index.js'
 import type { MockedRemote } from '../src/remote-proxy.ts'
 type IsAny<T> = 0 extends (1 & T) ? true : false
 declare const local: MockedRemote
@@ -124,7 +124,7 @@ void [argumentIsTyped, resultIsTyped, result]
 
   it('keeps partial and empty namespaces closed inside a non-empty map', () => {
     compile(`
-import type { TypertClientRemote, TypertRemoteNamespace } from '../../typert-protocol/src/index.ts'
+import type { TypertClientRemote, TypertRemoteNamespace } from '../../typert-protocol/lib/index.js'
 import type { MockedRemote } from '../src/remote-proxy.ts'
 import type {} from '@deepseek-ai/fixture/remote'
 type PartialMap = { fixture: Pick<TypertRemoteNamespace<'fixture'>, 'echo'>; empty: {} }
@@ -173,7 +173,7 @@ void known
 
 /** Synthetic Remote methods exercise the mapping without copying business signatures. */
 const fixtureDeclaration = `
-import type { TypertRemoteNamespace } from '../../typert-protocol/src/index.ts'
+import type { TypertRemoteNamespace } from '../../typert-protocol/lib/index.js'
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteMap {
     'fixture/echo': (value: string) => number

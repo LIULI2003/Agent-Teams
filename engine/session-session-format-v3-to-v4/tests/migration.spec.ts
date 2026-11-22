@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { restoreReleasedV3Artifact } from '../../session-session-format-v2-to-v3/src/index.ts'
-import { SessionFormatEventCollector } from '../../session-session-format/src/index.ts'
-import type { SessionFormatEvent, SessionFormatHeader, SessionFormatJsonObject } from '../../session-session-format/src/index.ts'
-import { createSessionFormatCatalogWithChildren, historicalSessionFormatCatalog, sessionFormatCatalog } from '../../session-session-format-catalog/src/index.ts'
+import { restoreReleasedV3Artifact } from '../../session-session-format-v2-to-v3/lib/index.js'
+import { SessionFormatEventCollector } from '../../session-session-format/lib/index.js'
+import type { SessionFormatEvent, SessionFormatHeader, SessionFormatJsonObject } from '../../session-session-format/lib/index.js'
+import { createSessionFormatCatalogWithChildren, historicalSessionFormatCatalog, sessionFormatCatalog } from '../../session-session-format-catalog/lib/index.js'
 import { releasedV3SessionFormatCodec, createSessionFormatV3ToV4, sessionFormatV3ToV4 } from '../src/index.ts'
 
 const header: SessionFormatHeader = { version: 3, id: 'identity', createdAt: 1, isSeeded: false, delegationDepth: 0 }

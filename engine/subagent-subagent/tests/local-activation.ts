@@ -4,9 +4,9 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Context } from '../../cordis/src/index.ts'
-import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/src/index.ts'
-import { type ContinuableCreateSpec, type SubagentStartRequest } from '../../subagent-subagent/src/index.ts'
+import type { Context } from '../../cordis/lib/index.js'
+import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/lib/index.js'
+import { type ContinuableCreateSpec, type SubagentStartRequest } from '../../subagent-subagent/lib/index.js'
 import { onTestFinished } from 'vitest'
 
 /**

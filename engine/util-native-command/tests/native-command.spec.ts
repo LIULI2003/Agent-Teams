@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { runNativeCommand } from '../../util-native-command/src/index.ts'
+import { runNativeCommand } from '../../util-native-command/lib/index.js'
 
 const node = process.execPath
 

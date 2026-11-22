@@ -1,9 +1,9 @@
 /** Real JSONL publication and provider-neutral message preservation across the V2 PTC rename. */
 
-import { Context } from '../../cordis/src/index.ts'
-import { SESSION_FORMAT_VERSION, Session, SessionId } from '../../core-session/src/index.ts'
-import type { SessionFormatEvent } from '../../session-session-format/src/index.ts'
-import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { SESSION_FORMAT_VERSION, Session, SessionId } from '../../core-session/lib/index.js'
+import type { SessionFormatEvent } from '../../session-session-format/lib/index.js'
+import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/lib/index.js'
 import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

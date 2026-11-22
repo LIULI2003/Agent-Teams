@@ -2,9 +2,9 @@
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Context } from '../../cordis/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
-import { JsonStorageBackend } from '../../storage-storage-json/src/index.ts'
+import type { Context } from '../../cordis/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
+import { JsonStorageBackend } from '../../storage-storage-json/lib/index.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { harness, storedUnit } from './harness.ts'
 

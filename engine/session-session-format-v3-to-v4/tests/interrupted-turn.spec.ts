@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { SessionFormatEventCollector, type SessionFormatEvent, type SessionFormatJsonObject } from '../../session-session-format/src/index.ts'
-import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '../../session-session-format-catalog/src/index.ts'
-import { Session, SessionId, SessionLogOffset, type SessionEvent, type SessionHeader } from '../../core-session/src/index.ts'
-import { imageOffloadProjection } from '../../compaction-compaction-image-offload/src/projection.ts'
+import { SessionFormatEventCollector, type SessionFormatEvent, type SessionFormatJsonObject } from '../../session-session-format/lib/index.js'
+import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '../../session-session-format-catalog/lib/index.js'
+import { Session, SessionId, SessionLogOffset, type SessionEvent, type SessionHeader } from '../../core-session/lib/index.js'
+import { imageOffloadProjection } from '../../compaction-compaction-image-offload/lib/projection.js'
 import { createSessionFormatV3ToV4 } from '../src/index.ts'
 import { remapV3References } from '../src/references.ts'
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionFormatEvent, SessionFormatJsonValue } from '../../session-session-format/src/index.ts'
-import { KNOWN_SESSION_EVENT_TYPES } from '../../core-session/src/index.ts'
+import type { SessionFormatEvent, SessionFormatJsonValue } from '../../session-session-format/lib/index.js'
+import { KNOWN_SESSION_EVENT_TYPES } from '../../core-session/lib/index.js'
 import {
   RELEASED_V0_EVENT_TYPES,
   RELEASED_V0_EVENT_DISPOSITIONS,

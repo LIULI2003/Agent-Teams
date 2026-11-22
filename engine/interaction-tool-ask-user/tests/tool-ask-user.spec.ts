@@ -1,22 +1,22 @@
-import { executeToolFixture } from '../../test-support-tool-testkit/src/index.ts'
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
-import { unsupportedModel } from '../../test-support-agent-loop-testkit/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import { executeToolFixture } from '../../test-support-tool-testkit/lib/index.js'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
+import { unsupportedModel } from '../../test-support-agent-loop-testkit/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { createToolResultMessage, ToolCallId, type ToolSchema } from '../../llm-llm/src/index.ts'
-import AgentRegistry, { type Agent } from '../../core-agent/src/index.ts'
-import { Session, SessionId, SessionSeq, SESSION_FORMAT_VERSION, type SessionEvent } from '../../core-session/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import ToolRuntime from '../../core-tools/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createToolResultMessage, ToolCallId, type ToolSchema } from '../../llm-llm/lib/index.js'
+import AgentRegistry, { type Agent } from '../../core-agent/lib/index.js'
+import { Session, SessionId, SessionSeq, SESSION_FORMAT_VERSION, type SessionEvent } from '../../core-session/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import ToolRuntime from '../../core-tools/lib/index.js'
 import UserQuestionService, {
   isTimedAskUserQuestionSchema,
   type AskUserQuestionAnswer,
   type AskUserQuestionRequest,
-} from '../../interaction-user-questions/src/index.ts'
+} from '../../interaction-user-questions/lib/index.js'
 // The fold is the projection's own reader of a recorded result, not a service method.
 import { foldUserQuestions } from '@deepseek-ai/dsh-user-questions/src/projection.ts'
-import * as toolAskUser from '../../interaction-tool-ask-user/src/index.ts'
+import * as toolAskUser from '../../interaction-tool-ask-user/lib/index.js'
 
 const testToolSignal = new AbortController().signal
 

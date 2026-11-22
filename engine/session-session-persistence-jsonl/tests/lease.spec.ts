@@ -16,15 +16,15 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '../../core-session/src/index.ts'
-import type { SessionHeader } from '../../core-session/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { SESSION_FORMAT_VERSION, SessionId, SessionSeq } from '../../core-session/lib/index.js'
+import type { SessionHeader } from '../../core-session/lib/index.js'
 import {
   SessionAlreadyExistsError,
   SessionAlreadyOwnedError,
   SessionPersistenceNotFoundError,
-} from '../../session-session-persistence/src/index.ts'
-import type { SessionPersistence } from '../../session-session-persistence/src/index.ts'
+} from '../../session-session-persistence/lib/index.js'
+import type { SessionPersistence } from '../../session-session-persistence/lib/index.js'
 import * as JsonlSessionPersistence from '../src/index.ts'
 import { LEASE_FILENAME, SessionWriteLease } from '../src/lease.ts'
 import type { JsonlSessionHandle } from '../src/storage.ts'

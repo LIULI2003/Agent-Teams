@@ -1,5 +1,5 @@
-import { Context } from '../../cordis/src/index.ts'
-import { createMessage, createSystemMessage, createToolResultMessage, createUserMessage, ToolCallId } from '../../llm-llm/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createMessage, createSystemMessage, createToolResultMessage, createUserMessage, ToolCallId } from '../../llm-llm/lib/index.js'
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
 import SessionStore, {
   adoptSessionEvent,
@@ -14,7 +14,7 @@ import SessionStore, {
   type SurfaceEventType,
   type SurfaceIntent,
   type SurfaceOp,
-} from '../../core-session/src/index.ts'
+} from '../../core-session/lib/index.js'
 
 const id = SessionId('canonical-envelopes')
 const header = { version: SESSION_FORMAT_VERSION, id, createdAt: 1, isSeeded: false } as const

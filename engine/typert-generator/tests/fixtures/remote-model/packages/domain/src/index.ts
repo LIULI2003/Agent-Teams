@@ -1,4 +1,4 @@
-import type { TypertContext, TypertLookup } from '../../../../../../../typert-protocol/src/index.ts'
+import type { TypertContext, TypertLookup } from '../../../../../../../typert-protocol/lib/index.js'
 import type { AgentId } from './types.ts'
 
 /** Host-only live Agent object. */

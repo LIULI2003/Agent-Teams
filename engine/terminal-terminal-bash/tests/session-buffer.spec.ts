@@ -1,8 +1,8 @@
 import { Buffer } from 'node:buffer'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { SubprocessOutcome, SubprocessTerminalHandle } from '../../subprocess-subprocess/src/index.ts'
-import type { TerminalReadRequest } from '../../terminal-terminal/src/index.ts'
+import type { SubprocessOutcome, SubprocessTerminalHandle } from '../../subprocess-subprocess/lib/index.js'
+import type { TerminalReadRequest } from '../../terminal-terminal/lib/index.js'
 import type { ResolvedConfig } from '../src/config.ts'
 import { LocalPtySession } from '../src/session.ts'
 

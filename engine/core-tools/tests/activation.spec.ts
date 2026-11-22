@@ -1,15 +1,15 @@
 /** Conditional registrations share step admission with direct and nested execution. */
-import { executeModelToolFixture, executeToolFixture } from '../../test-support-tool-testkit/src/index.ts'
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
+import { executeModelToolFixture, executeToolFixture } from '../../test-support-tool-testkit/lib/index.js'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
 import { afterEach, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import { ToolCallId } from '../../llm-llm/src/index.ts'
-import { createScope, type Scope } from '../../core-scope/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import ToolRuntime, { defineTool, TOOL_ABORTED_BEFORE_DISPATCH, ToolActivationError } from '../../core-tools/src/index.ts'
-import type { ToolExecutionInput, ToolExecutionResult } from '../../core-tools/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
+import { ToolCallId } from '../../llm-llm/lib/index.js'
+import { createScope, type Scope } from '../../core-scope/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import ToolRuntime, { defineTool, TOOL_ABORTED_BEFORE_DISPATCH, ToolActivationError } from '../../core-tools/lib/index.js'
+import type { ToolExecutionInput, ToolExecutionResult } from '../../core-tools/lib/index.js'
 
 const TEST_MODEL_SELECTION = { provider: 'test', model: 'test' }
 const contexts: Context[] = []

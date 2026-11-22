@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
-import { JobId, JobRegistry } from '../../jobs-jobs/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
+import { JobId, JobRegistry } from '../../jobs-jobs/lib/index.js'
 import type {
   JobEvent, JobEventFilter, JobEventListener, JobHooks, JobOutputSource, JobOutputRead, JobRead, JobSpec, JobView,
-} from '../../jobs-jobs/src/index.ts'
+} from '../../jobs-jobs/lib/index.js'
 
 /** Compile-time probe: does `Shape` carry a `Key` member? */
 type HasKey<Shape, Key extends string> = Key extends keyof Shape ? true : false

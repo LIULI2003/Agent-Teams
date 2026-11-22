@@ -3,11 +3,11 @@ import type {
   SessionFormatArtifact,
   SessionFormatHeader,
   SessionFormatJsonObject,
-} from '../../session-session-format/src/index.ts'
+} from '../../session-session-format/lib/index.js'
 import {
   assertReleasedV4Header,
   restoreReleasedV4Artifact,
-} from '../../session-session-format-v3-to-v4/src/index.ts'
+} from '../../session-session-format-v3-to-v4/lib/index.js'
 import { assertReleasedV4Artifact as assertReleasedV4PhysicalArtifact } from '../src/testing/validation.ts'
 
 const KNOWN = new Set(['turn/start', 'step/start', 'assistant/message', 'tool/call', 'tool/result', 'step/end', 'turn/end', 'user/message', 'session/end-seed'])

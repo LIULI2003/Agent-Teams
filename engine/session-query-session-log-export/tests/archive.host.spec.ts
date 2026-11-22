@@ -6,16 +6,16 @@
  * 404, missing descendant → errored stream).
  */
 
-import { SESSION_FORMAT_VERSION, SessionSeq } from '../../core-session/src/index.ts'
+import { SESSION_FORMAT_VERSION, SessionSeq } from '../../core-session/lib/index.js'
 import { randomBytes } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { unzipSync, strFromU8 } from 'fflate'
-import type { FileAttachmentRef, ImageAttachmentRef } from '../../attachment-attachment/src/index.ts'
-import type { SessionEvent, SessionHeader, SessionId, ToolResultMessage, UserMessage } from '../../core-session/src/index.ts'
-import type { SessionLineageNode } from '../../session-query-session-query/src/index.ts'
-import { SessionPersistenceNotFoundError } from '../../session-session-persistence/src/index.ts'
-import type { SessionAccess, SessionHandle } from '../../session-session-persistence/src/index.ts'
+import type { FileAttachmentRef, ImageAttachmentRef } from '../../attachment-attachment/lib/index.js'
+import type { SessionEvent, SessionHeader, SessionId, ToolResultMessage, UserMessage } from '../../core-session/lib/index.js'
+import type { SessionLineageNode } from '../../session-query-session-query/lib/index.js'
+import { SessionPersistenceNotFoundError } from '../../session-session-persistence/lib/index.js'
+import type { SessionAccess, SessionHandle } from '../../session-session-persistence/lib/index.js'
 import { HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 import type { BrowserAuth } from '@deepseek-ai/dsh-client-connection/src/browser-auth.ts'
 import * as SessionLogExport from '../src/index.ts'

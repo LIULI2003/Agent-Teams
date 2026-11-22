@@ -1,10 +1,10 @@
-import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
+import { mountWorkingDirectoryFixture } from 'subagent-subagent/tests/working-directory-fixture.ts'
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { type Agent } from '../../core-agent/src/index.ts'
-import SubagentRuntime, { type ResolvedSubagentStartRequest } from '../../subagent-subagent/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { type Agent } from '../../core-agent/lib/index.js'
+import SubagentRuntime, { type ResolvedSubagentStartRequest } from '../../subagent-subagent/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
 import * as scripted from './scripted-provider.ts'
 
 /** A minimal parent; the scripted provider only reads its id. */

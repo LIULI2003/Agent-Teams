@@ -1,9 +1,9 @@
 /** Fixed V0–V3 composition for released-edge tests, independent of the current writer. */
 
-import { KNOWN_SESSION_EVENT_TYPES } from '../../core-session/src/index.ts'
-import { createSessionFormatCatalog } from '../../session-session-format/src/index.ts'
-import { releasedV0SessionFormatCodec, releasedV1SessionFormatCodec, sessionFormatV0ToV1 } from '../../session-session-format-v0-to-v1/src/index.ts'
-import { releasedV2SessionFormatCodec, sessionFormatV1ToV2 } from '../../session-session-format-v1-to-v2/src/index.ts'
+import { KNOWN_SESSION_EVENT_TYPES } from '../../core-session/lib/index.js'
+import { createSessionFormatCatalog } from '../../session-session-format/lib/index.js'
+import { releasedV0SessionFormatCodec, releasedV1SessionFormatCodec, sessionFormatV0ToV1 } from '../../session-session-format-v0-to-v1/lib/index.js'
+import { releasedV2SessionFormatCodec, sessionFormatV1ToV2 } from '../../session-session-format-v1-to-v2/lib/index.js'
 import { assertReleasedV3Header, releasedV3SessionFormatCodec, restoreReleasedV3Artifact, sessionFormatV2ToV3 } from '../src/index.ts'
 
 /** Restore the released V3 result through its complete predecessor chain. */

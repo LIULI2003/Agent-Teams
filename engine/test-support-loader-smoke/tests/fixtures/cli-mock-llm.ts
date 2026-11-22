@@ -1,4 +1,4 @@
-import type { Context } from '../../../cordis/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
 import {
   ToolCallId,
   LlmAdapter,
@@ -6,8 +6,8 @@ import {
   type GenerateOptions,
   type LlmResolvedModelInfo,
   type StreamChunk,
-} from '../../../llm-llm/src/index.ts'
-import type {} from '../../../core-tools/src/index.ts'
+} from '../../../llm-llm/lib/index.js'
+import type {} from '../../../core-tools/lib/index.js'
 
 const HIGH = ReasoningEffortId('high')
 const OFF = ReasoningEffortId('off')

@@ -11,15 +11,15 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { createMessage, ToolCallId } from '../../llm-llm/src/index.ts'
-import type { StreamChunk, TokenUsage } from '../../llm-llm/src/index.ts'
-import SessionStore, { SessionId } from '../../core-session/src/index.ts'
-import type { Session, SessionEvent } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import * as SessionStatsPlugin from '../../session-session-stats/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createMessage, ToolCallId } from '../../llm-llm/lib/index.js'
+import type { StreamChunk, TokenUsage } from '../../llm-llm/lib/index.js'
+import SessionStore, { SessionId } from '../../core-session/lib/index.js'
+import type { Session, SessionEvent } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import * as SessionStatsPlugin from '../../session-session-stats/lib/index.js'
 import { sessionStatsProjectionDefinition } from '@deepseek-ai/dsh-session-stats/src/projection.ts'
-import type { SessionStatsProjection } from '../../session-session-stats/src/types.ts'
+import type { SessionStatsProjection } from '../../session-session-stats/lib/types.js'
 
 async function harness(withStatsPlugin: boolean): Promise<{ ctx: Context; session: Session }> {
   const ctx = new Context()

@@ -10,14 +10,14 @@
  */
 
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, normalize } from 'node:path'
-import { ToolCallId } from '../../llm-llm/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
-import type { SaveTextSpill } from '../../spill-spill/src/index.ts'
+import { ToolCallId } from '../../llm-llm/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
+import type { SaveTextSpill } from '../../spill-spill/lib/index.js'
 import LocalSpillStore, {
   DEFAULT_ROOT_PREFIX,
   discoverDefaultRoots,
@@ -27,8 +27,8 @@ import LocalSpillStore, {
   saveTextFile,
   sessionDir,
   sweepSpillRoots,
-} from '../../spill-spill-local/src/index.ts'
-import type { SweepRoot } from '../../spill-spill-local/src/index.ts'
+} from '../../spill-spill-local/lib/index.js'
+import type { SweepRoot } from '../../spill-spill-local/lib/index.js'
 import { gatherSweepRoots } from '../src/cleanup.ts'
 
 const DAY_MS = 24 * 60 * 60 * 1000

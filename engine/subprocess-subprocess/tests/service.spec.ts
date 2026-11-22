@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { PassThrough } from 'node:stream'
-import { Context } from '../../cordis/src/index.ts'
-import { scrubbedParentEnv, SubprocessRuntime } from '../../subprocess-subprocess/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { scrubbedParentEnv, SubprocessRuntime } from '../../subprocess-subprocess/lib/index.js'
 import type {
   SubprocessHandle,
   SubprocessOutputRead,
   SubprocessSpawnSpec,
   SubprocessTerminalHandle,
   SubprocessTerminalSpawnSpec,
-} from '../../subprocess-subprocess/src/index.ts'
+} from '../../subprocess-subprocess/lib/index.js'
 
 /**
  * Minimal concrete service: a hand-built handle. The seam is spawn-only —

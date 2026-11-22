@@ -1,18 +1,18 @@
 /** Plan projection behavior. */
 
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import AgentRegistry from '../../core-agent/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import SessionStore from '../../core-session/src/index.ts'
-import type { Session } from '../../core-session/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import ToolRuntime from '../../core-tools/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import UserQuestionService from '../../interaction-user-questions/src/index.ts'
-import { CommandId } from '../../interaction-commands/src/brand.ts'
-import PlanModeController from '../../plan-plan-mode/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import AgentRegistry from '../../core-agent/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
+import SessionStore from '../../core-session/lib/index.js'
+import type { Session } from '../../core-session/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import ToolRuntime from '../../core-tools/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import UserQuestionService from '../../interaction-user-questions/lib/index.js'
+import { CommandId } from '../../interaction-commands/lib/brand.js'
+import PlanModeController from '../../plan-plan-mode/lib/index.js'
 
 interface Bench {
   ctx: Context

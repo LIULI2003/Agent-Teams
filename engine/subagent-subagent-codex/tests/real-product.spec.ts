@@ -1,5 +1,5 @@
-import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
-import { startExternalActivation } from '../../subagent/tests/external-activation-helpers.ts'
+import { mountWorkingDirectoryFixture } from 'subagent-subagent/tests/working-directory-fixture.ts'
+import { startExternalActivation } from '../../subagent-subagent/tests/external-activation-helpers.ts'
 import { execFile } from 'node:child_process'
 import {
   cpSync,
@@ -14,17 +14,17 @@ import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Agent } from '../../core-agent/src/index.ts'
-import SubagentRuntime from '../../subagent-subagent/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import type { Agent } from '../../core-agent/lib/index.js'
+import SubagentRuntime from '../../subagent-subagent/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import type {
   SubprocessHandle,
   SubprocessOutcome,
   SubprocessSpawnSpec,
-} from '../../subprocess-subprocess/src/index.ts'
-import LocalSubprocessRuntime from '../../subprocess-subprocess-local/src/index.ts'
+} from '../../subprocess-subprocess/lib/index.js'
+import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
 import * as codex from '../src/index.ts'
 import type { CodexPermissionMode } from '../src/run.ts'
 import {

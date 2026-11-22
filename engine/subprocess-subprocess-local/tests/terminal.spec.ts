@@ -9,7 +9,7 @@ import type {
   ProcessSnapshot,
 } from '@deepseek-ai/dsh-subprocess-local/src/process-inspector.ts'
 import type { BoundProcessOwner } from '@deepseek-ai/dsh-subprocess-local/src/managed-owner.ts'
-import type { SubprocessTerminalActivity, SubprocessTerminalSignal } from '../../subprocess-subprocess/src/index.ts'
+import type { SubprocessTerminalActivity, SubprocessTerminalSignal } from '../../subprocess-subprocess/lib/index.js'
 
 class FakePty {
   pid = 123

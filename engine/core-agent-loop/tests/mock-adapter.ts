@@ -1,5 +1,5 @@
-import type { GenerateOptions, LlmModelReasoningInfo, LlmResolvedModelInfo, StreamChunk, SystemPromptUpdate, ToolUpdate } from '../../llm-llm/src/index.ts'
-import { ToolCallId, LlmAdapter } from '../../llm-llm/src/index.ts'
+import type { GenerateOptions, LlmModelReasoningInfo, LlmResolvedModelInfo, StreamChunk, SystemPromptUpdate, ToolUpdate } from '../../llm-llm/lib/index.js'
+import { ToolCallId, LlmAdapter } from '../../llm-llm/lib/index.js'
 
 /** Helpers to write scripted responses tersely. */
 export function textResponse(text: string): StreamChunk[] {

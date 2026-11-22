@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /** Snapshot-only Loader driver: stream one fixture turn as canonical JSONL. */
 
-import type { Context, FiberState } from '../../../cordis/src/index.ts'
-import { installFailLoud, loadEnv, resolveConfigPath } from '../../../boot-app-boot/src/index.ts'
-import { runFixtureTurn } from '../../../test-support-loader-smoke/src/index.ts'
-import type { SessionEvent } from '../../../core-session/src/index.ts'
+import type { Context, FiberState } from '../../../cordis/lib/index.js'
+import { installFailLoud, loadEnv, resolveConfigPath } from '../../../boot-app-boot/lib/index.js'
+import { runFixtureTurn } from '../../../test-support-loader-smoke/lib/index.js'
+import type { SessionEvent } from '../../../core-session/lib/index.js'
 import { bootProductionProfile } from './production-profile.ts'
 
 const NAME = 'headless-test-driver'

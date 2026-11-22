@@ -1,11 +1,11 @@
 /** Live title input remains owned while projection registration is pending. */
-import { Context, FiberState } from '../../cordis/src/index.ts'
-import AgentRegistry from '../../core-agent/src/index.ts'
-import LlmRuntime, { createUserMessage, markAgentLoopRequest } from '../../llm-llm/src/index.ts'
-import SessionStore, { type Session } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import SessionTitleService, { SessionTitleProviderId, type SessionTitleProviderRequest } from '../../session-session-title/src/index.ts'
-import { deepFreeze } from '../../util-values/src/index.ts'
+import { Context, FiberState } from '../../cordis/lib/index.js'
+import AgentRegistry from '../../core-agent/lib/index.js'
+import LlmRuntime, { createUserMessage, markAgentLoopRequest } from '../../llm-llm/lib/index.js'
+import SessionStore, { type Session } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import SessionTitleService, { SessionTitleProviderId, type SessionTitleProviderRequest } from '../../session-session-title/lib/index.js'
+import { deepFreeze } from '../../util-values/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 const CONFIG = { fallbackMaxWords: 8, fallbackMaxBytes: 64, maxTitleBytes: 256 }

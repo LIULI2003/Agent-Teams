@@ -6,7 +6,7 @@ import {
   requestMethod,
   supportsOperation,
   supportsTransientOpen,
-} from '../../lsp-lsp-stdio/src/index.ts'
+} from '../../lsp-lsp-stdio/lib/index.js'
 import type { WireServerCapabilities } from '@deepseek-ai/dsh-lsp-stdio/src/protocol.ts'
 
 const RANGE = { start: { line: 1, character: 2 }, end: { line: 1, character: 5 } }

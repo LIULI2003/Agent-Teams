@@ -2,8 +2,8 @@ import { createServer, type Server } from 'node:http'
 import { spawn } from 'node:child_process'
 import type { AddressInfo } from 'node:net'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { clearedProxyEnv, installProxyFromEnvironment } from '../../util-http-proxy/src/index.ts'
-import { createLaunchEnvironmentSnapshot } from '../../util-launch-environment/src/index.ts'
+import { clearedProxyEnv, installProxyFromEnvironment } from '../../util-http-proxy/lib/index.js'
+import { createLaunchEnvironmentSnapshot } from '../../util-launch-environment/lib/index.js'
 import { scrubbedParentEnv } from '../src/index.ts'
 
 let seen: string[] = []

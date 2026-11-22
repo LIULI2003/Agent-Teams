@@ -1,7 +1,7 @@
 /** Handle-based session-persistence helpers shared by the subagent test suites. */
 
-import type { SessionEvent, SessionHeader, SessionId, SessionLogOffset } from '../../core-session/src/index.ts'
-import type { SessionPersistence } from '../../session-session-persistence/src/index.ts'
+import type { SessionEvent, SessionHeader, SessionId, SessionLogOffset } from '../../core-session/lib/index.js'
+import type { SessionPersistence } from '../../session-session-persistence/lib/index.js'
 
 /** Read one stored session's header and complete event log through a read handle. */
 export async function loadStoredSession(

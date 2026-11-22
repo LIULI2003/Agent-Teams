@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { SubprocessTerminalSpawnSpec } from '../../subprocess-subprocess/src/index.ts'
+import type { SubprocessTerminalSpawnSpec } from '../../subprocess-subprocess/lib/index.js'
 import { prepareShellActivity, ShellActivity } from '../src/shell-activity.ts'
 
 vi.mock('node:fs', async (original) => {

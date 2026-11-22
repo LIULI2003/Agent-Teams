@@ -1,7 +1,7 @@
 /** The abstract service preserves the provider's discovery contract. */
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { describe, expect, it, vi } from 'vitest'
-import type { Agent } from '../../core-agent/src/index.ts'
+import type { Agent } from '../../core-agent/lib/index.js'
 import { FileReferenceService } from '../src/index.ts'
 import type { FileReferenceCandidate } from '../src/types.ts'
 

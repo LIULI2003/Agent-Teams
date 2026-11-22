@@ -1,8 +1,8 @@
 /** Model-call fixtures preserve raw JSON input and reject incomplete execution. */
-import { Context } from '../../cordis/src/index.ts'
-import { ToolCallId } from '../../llm-llm/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import Tools, { type ToolExecutor } from '../../core-tools/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { ToolCallId } from '../../llm-llm/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import Tools, { type ToolExecutor } from '../../core-tools/lib/index.js'
 import { expect, it, onTestFinished } from 'vitest'
 import { executeModelToolFixture } from '../src/index.ts'
 

@@ -6,8 +6,8 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { FileSystem, FsError, FsTargetKey, FsVersion } from '../../fs-fs/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { FileSystem, FsError, FsTargetKey, FsVersion } from '../../fs-fs/lib/index.js'
 import type {
   FsDirEntry,
   FsEditOutcome,
@@ -17,7 +17,7 @@ import type {
   FsTarget,
   FsWriteIntent,
   FsWriteOutcome,
-} from '../../fs-fs/src/index.ts'
+} from '../../fs-fs/lib/index.js'
 
 /** A minimal in-memory fake implementing the provider primitives. */
 class FakeFileSystem extends FileSystem {

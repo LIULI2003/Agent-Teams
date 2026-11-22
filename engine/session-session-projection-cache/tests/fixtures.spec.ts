@@ -18,19 +18,19 @@ import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { z } from 'zod'
-import SessionStore, { SESSION_FORMAT_VERSION, SessionId } from '../../core-session/src/index.ts'
-import type { SessionHeader } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import type { ProjectionDefinition } from '../../session-session-projection/src/index.ts'
-import Storage from '../../storage-storage/src/index.ts'
+import SessionStore, { SESSION_FORMAT_VERSION, SessionId } from '../../core-session/lib/index.js'
+import type { SessionHeader } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import type { ProjectionDefinition } from '../../session-session-projection/lib/index.js'
+import Storage from '../../storage-storage/lib/index.js'
 import {
   apply as storageJsonApply, Config as storageJsonConfig, inject as storageJsonInject, name as storageJsonName,
-} from '../../storage-storage-json/src/index.ts'
+} from '../../storage-storage-json/lib/index.js'
 import {
   apply as storageDomainApply, Config as storageDomainConfig, inject as storageDomainInject, name as storageDomainName,
-} from '../../storage-storage-domain/src/index.ts'
+} from '../../storage-storage-domain/lib/index.js'
 import SessionProjectionCache from '../src/index.ts'
 import { checkpointRow, projectionCacheDomainSpec } from '../src/spec.ts'
 

@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { FsError } from '../../fs-fs/src/index.ts'
+import { FsError } from '../../fs-fs/lib/index.js'
 import { remediateFsError } from '../src/error.ts'
 
 describe('remediateFsError', () => {

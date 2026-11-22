@@ -9,10 +9,10 @@ import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import type { SandboxPolicy } from '../../sandbox-sandbox/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
-import { LocalSandboxProvider } from '../../sandbox-sandbox-local/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import type { SandboxPolicy } from '../../sandbox-sandbox/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
+import { LocalSandboxProvider } from '../../sandbox-sandbox-local/lib/index.js'
 
 /** Cross-file state shared with the vi.mock factory (hoisting contract). */
 const mockState = vi.hoisted(() => ({

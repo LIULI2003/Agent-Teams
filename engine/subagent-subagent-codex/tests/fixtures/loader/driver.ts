@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /** Inspect the public Codex provider composition without invoking the product. */
 
-import { resolveConfigPath } from '../../../../boot-app-boot/src/index.ts'
-import type {} from '../../../../subagent-subagent/src/index.ts'
-import type {} from '../../../../core-tools/src/index.ts'
+import { resolveConfigPath } from '../../../../boot-app-boot/lib/index.js'
+import type {} from '../../../../subagent-subagent/lib/index.js'
+import type {} from '../../../../core-tools/lib/index.js'
 import { bootProductionProfile } from '../../../../../test-support/loader-smoke/tests/fixtures/production-profile.ts'
 
 const configPath = process.argv[2]

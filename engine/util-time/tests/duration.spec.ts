@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Duration } from '../../util-time/src/index.ts'
+import { Duration } from '../../util-time/lib/index.js'
 
 /** Rebuild a span from its own parts, so a wrong split shows up as a wrong total. */
 const partSum = (parts: {

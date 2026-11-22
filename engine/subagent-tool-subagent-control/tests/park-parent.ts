@@ -4,8 +4,8 @@
  * @module park-parent
  */
 
-import type { Context } from '../../cordis/src/index.ts'
-import type { SessionId } from '../../core-session/src/index.ts'
+import type { Context } from '../../cordis/lib/index.js'
+import type { SessionId } from '../../core-session/lib/index.js'
 
 /**
  * Reject every step of the stand-in parent. Each child settlement wakes its

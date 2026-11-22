@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { SessionLogOffset, SessionSeq, TOOL_OUTCOME_UNKNOWN, type SessionEvent } from '../../core-session/src/index.ts'
-import { createToolResultMessage, createUserMessage, ToolCallId, type ToolSchema } from '../../llm-llm/src/index.ts'
-import type {} from '../../core-tool-executor-ptc/src/types.ts'
+import { SessionLogOffset, SessionSeq, TOOL_OUTCOME_UNKNOWN, type SessionEvent } from '../../core-session/lib/index.js'
+import { createToolResultMessage, createUserMessage, ToolCallId, type ToolSchema } from '../../llm-llm/lib/index.js'
+import type {} from '../../core-tool-executor-ptc/lib/types.js'
 import {
   applyUserQuestionEvent, foldUserQuestions, isTimedAskUserQuestionSchema, questionsOf, TIMED_WAIT_PARAMETER,
   userQuestionProjectionDefinition,

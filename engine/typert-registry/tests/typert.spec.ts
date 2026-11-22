@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { z } from 'zod'
 import TypertRegistry, {
   typertEndpoint,
   typertKey,
   typertPackageKey,
   type TypertContribution,
-} from '../../typert-registry/src/index.ts'
+} from '../../typert-registry/lib/index.js'
 import type {
   InvocationDescriptor,
   TypertContext,
@@ -16,8 +16,8 @@ import type {
   TypertLookup,
   TypertRegistryChange,
   TypertRemoteContribution,
-} from '../../typert-protocol/src/index.ts'
-import { createTypertRemoteInfo, isTypertRemoteMethod } from '../../typert-protocol/src/remote-info.ts'
+} from '../../typert-protocol/lib/index.js'
+import { createTypertRemoteInfo, isTypertRemoteMethod } from '../../typert-protocol/lib/remote-info.js'
 import { apply as applyClientRegistry, inject as clientRegistryInject } from '../src/client/index.ts'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {

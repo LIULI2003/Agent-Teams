@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Context } from '../../cordis/src/index.ts'
-import FsLocal from '../../fs-fs-local/src/index.ts'
-import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '../../ptc-runtime-ptc-runtime/src/index.ts'
-import { createUserMessage } from '../../llm-llm/src/index.ts'
-import { Session, SessionId, SessionSeq } from '../../core-session/src/index.ts'
-import { renderPrompt } from '../../core-system-prompt/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import FsLocal from '../../fs-fs-local/lib/index.js'
+import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '../../ptc-runtime-ptc-runtime/lib/index.js'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
+import { Session, SessionId, SessionSeq } from '../../core-session/lib/index.js'
+import { renderPrompt } from '../../core-system-prompt/lib/index.js'
 import {
   createInboxStub,
   mountAgentLoopTestDependencies,

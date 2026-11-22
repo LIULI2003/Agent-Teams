@@ -1,11 +1,11 @@
-import { provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/src/index.ts'
+import { provideWorkingDirectoryFixture } from '../../test-support-agent-loop-testkit/lib/index.js'
 /** The Node compatibility matrix runs this complete source-entry smoke. */
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import SubagentRuntime from '../../subagent-subagent/src/index.ts'
-import type { SandboxMode } from '../../sandbox-sandbox/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import SubagentRuntime from '../../subagent-subagent/lib/index.js'
+import type { SandboxMode } from '../../sandbox-sandbox/lib/index.js'
 import PtcWorkflowEngine from '../src/index.ts'
 import { fakeParent, mountPtcRuntime } from './setup.ts'
 

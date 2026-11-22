@@ -1,7 +1,7 @@
 /** Fork history retains delivery ownership without requiring a source relationship. */
-import { Context } from '../../cordis/src/index.ts'
-import SessionStore, { Session, SessionId, SessionSeq } from '../../core-session/src/index.ts'
-import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import SessionStore, { Session, SessionId, SessionSeq } from '../../core-session/lib/index.js'
+import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/lib/index.js'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

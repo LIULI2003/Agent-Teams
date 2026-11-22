@@ -1,10 +1,10 @@
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { Session, SessionId } from '../../core-session/src/index.ts'
-import AgentRegistry from '../../core-agent/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import TerminalSessionService, { TerminalBackendCleanupError, TerminalError, TerminalSessionId } from '../../terminal-terminal/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { Session, SessionId } from '../../core-session/lib/index.js'
+import AgentRegistry from '../../core-agent/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
+import TerminalSessionService, { TerminalBackendCleanupError, TerminalError, TerminalSessionId } from '../../terminal-terminal/lib/index.js'
 import type {
   TerminalBackend,
   TerminalBackendSession,
@@ -14,8 +14,8 @@ import type {
   TerminalSessionId as TerminalSessionIdType,
   TerminalSessionStatus,
   TerminalSignal,
-} from '../../terminal-terminal/src/index.ts'
-import { unsupportedModel, unsupportedInbox } from '../../test-support-agent-loop-testkit/src/index.ts'
+} from '../../terminal-terminal/lib/index.js'
+import { unsupportedModel, unsupportedInbox } from '../../test-support-agent-loop-testkit/lib/index.js'
 
 const agentScopeDisposers = new WeakMap<Agent, () => Promise<void>>()
 const ptyServiceDisposers = new WeakMap<Context, () => Promise<void>>()

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Session, SessionId, SessionPreparation } from '../../core-session/src/index.ts'
+import { Session, SessionId, SessionPreparation } from '../../core-session/lib/index.js'
 
 describe('SessionPreparation', () => {
   it('retains the exact Session and releases provider state only once', () => {

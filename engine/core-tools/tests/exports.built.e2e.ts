@@ -10,10 +10,10 @@ const pipelineBundle = fileURLToPath(new URL('../lib/pipeline.js', import.meta.u
 const execFileAsync = promisify(execFile)
 const probe = String.raw`
 import assert from 'node:assert/strict'
-import { Context } from '../../cordis/src/index.ts'
-import * as tools from '../../core-tools/src/index.ts'
-import { ToolExecutionPipeline, executeToolBatch } from '../../core-tools/src/pipeline.ts'
-import { defineContentToolFixture } from '../../test-support-tool-testkit/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import * as tools from '../../core-tools/lib/index.js'
+import { ToolExecutionPipeline, executeToolBatch } from '../../core-tools/lib/pipeline.js'
+import { defineContentToolFixture } from '../../test-support-tool-testkit/lib/index.js'
 
 assert.equal(Object.hasOwn(tools, 'defineContentToolFixture'), false)
 assert.equal(Object.hasOwn(tools, 'executeToolFixture'), false)

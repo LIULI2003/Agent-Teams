@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   resolveRetryPolicy,
   RetryPolicySchema,
-} from '../../llm-llm/src/index.ts'
-import type { RetryPolicyConfig } from '../../llm-llm/src/index.ts'
-import { MAX_TIMER_DELAY_MS } from '../../util-timeout/src/index.ts'
+} from '../../llm-llm/lib/index.js'
+import type { RetryPolicyConfig } from '../../llm-llm/lib/index.js'
+import { MAX_TIMER_DELAY_MS } from '../../util-timeout/lib/index.js'
 
 describe('provider retry policy', () => {
   it('resolves immutable normal defaults', () => {

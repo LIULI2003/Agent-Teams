@@ -1,6 +1,6 @@
-import type { Context } from '../../../../cordis/src/index.ts'
-import type { GenerateOptions, StreamChunk } from '../../../../llm-llm/src/index.ts'
-import { ToolCallId, LlmAdapter } from '../../../../llm-llm/src/index.ts'
+import type { Context } from '../../../../cordis/lib/index.js'
+import type { GenerateOptions, StreamChunk } from '../../../../llm-llm/lib/index.js'
+import { ToolCallId, LlmAdapter } from '../../../../llm-llm/lib/index.js'
 
 /** Script one delegation, then acknowledge the receipt and the completion notice. */
 class MockDelegatingAdapter extends LlmAdapter {

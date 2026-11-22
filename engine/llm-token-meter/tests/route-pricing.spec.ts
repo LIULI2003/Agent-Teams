@@ -1,16 +1,16 @@
-import { imageOffloadProjection } from '../../compaction-compaction-image-offload/src/projection.ts'
+import { imageOffloadProjection } from '../../compaction-compaction-image-offload/lib/projection.js'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import {
   LlmRuntime, LlmAdapter, createMessage, createToolResultMessage, createUserMessage, projectFilesToText, ToolCallId,
-} from '../../llm-llm/src/index.ts'
-import type { GenerateOptions, LlmImageRequestPricing, Message, StreamChunk, TokenUsage, UserMessage } from '../../llm-llm/src/index.ts'
-import { AttachmentId } from '../../attachment-attachment/src/index.ts'
-import type { FileAttachmentRef, ImageAttachmentRef } from '../../attachment-attachment/src/index.ts'
-import { Session, SessionId, canonicalHeader } from '../../core-session/src/index.ts'
-import type { EpochHeader } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import TokenMeter from '../../llm-token-meter/src/index.ts'
+} from '../../llm-llm/lib/index.js'
+import type { GenerateOptions, LlmImageRequestPricing, Message, StreamChunk, TokenUsage, UserMessage } from '../../llm-llm/lib/index.js'
+import { AttachmentId } from '../../attachment-attachment/lib/index.js'
+import type { FileAttachmentRef, ImageAttachmentRef } from '../../attachment-attachment/lib/index.js'
+import { Session, SessionId, canonicalHeader } from '../../core-session/lib/index.js'
+import type { EpochHeader } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import TokenMeter from '../../llm-token-meter/lib/index.js'
 import { estimateContent, estimateMessage } from '../src/estimate.ts'
 
 /** Adapter double declaring fixed per-occurrence image prices for one route. */

@@ -1,8 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { SESSION_FORMAT_VERSION } from '../../core-session/src/index.ts'
-import { SessionFormatUnsupportedMigrationError } from '../../session-session-format-catalog/src/index.ts'
+import { SESSION_FORMAT_VERSION } from '../../core-session/lib/index.js'
+import { SessionFormatUnsupportedMigrationError } from '../../session-session-format-catalog/lib/index.js'
 import { expectedUnsupported, unversionedProtocolFixtures } from './session-format-corpus-inventory.ts'
 import { parseSessionLog } from '../src/index.ts'
 

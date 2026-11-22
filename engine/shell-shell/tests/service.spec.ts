@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { ShellExecutor } from '../../shell-shell/src/index.ts'
-import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcessRead } from '../../shell-shell/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { ShellExecutor } from '../../shell-shell/lib/index.js'
+import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcessRead } from '../../shell-shell/lib/index.js'
 
 /** Empty offset readers for fakes that never produce output. */
 const silentReader = { readFrom: (fromByte: number) => ({ text: '', nextOffset: fromByte, lossy: false }) }

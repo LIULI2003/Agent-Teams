@@ -3,12 +3,12 @@
 // through one serialized read-modify-write so a rotating credential cannot be
 // lost between processes.
 import { afterEach, describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { credentialKey, credentialKeyScope, credentialRef, parseCredentialKey } from '../../credentials-credentials/src/index.ts'
-import type { CredentialKey, CredentialRecord } from '../../credentials-credentials/src/index.ts'
+import { credentialKey, credentialKeyScope, credentialRef, parseCredentialKey } from '../../credentials-credentials/lib/index.js'
+import type { CredentialKey, CredentialRecord } from '../../credentials-credentials/lib/index.js'
 import { LocalCredentialProvider } from '../src/index.ts'
 
 /** Credential documents are seeded owner-only, exactly as the provider creates them. */

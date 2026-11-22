@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execa } from 'execa'
-import { SESSION_FORMAT_VERSION } from '../../core-session/src/index.ts'
+import { SESSION_FORMAT_VERSION } from '../../core-session/lib/index.js'
 import { describe, expect, it } from 'vitest'
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url))
@@ -16,9 +16,9 @@ describe.skipIf(!built)('built migration verifier (plain node)', () => {
       import { tmpdir } from 'node:os'
       import { join } from 'node:path'
       import { Worker } from 'node:worker_threads'
-      import { Context } from '../../cordis/src/index.ts'
-      import { SESSION_FORMAT_VERSION } from '../../core-session/src/index.ts'
-      import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/src/index.ts'
+      import { Context } from '../../cordis/lib/index.js'
+      import { SESSION_FORMAT_VERSION } from '../../core-session/lib/index.js'
+      import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/lib/index.js'
 
       const terminate = Worker.prototype.terminate
       let terminations = 0

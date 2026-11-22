@@ -1,8 +1,8 @@
 /** Agent-scoped Schedule tool tests reuse the Host Schedule harness and mount the tools under a scope. */
-import type { Context } from '../../cordis/src/index.ts'
-import type { Agent } from '../../core-agent/src/index.ts'
-import { PtcRuntime } from '../../ptc-runtime-ptc-runtime/src/index.ts'
-import { createScope, type Scope } from '../../core-scope/src/index.ts'
+import type { Context } from '../../cordis/lib/index.js'
+import type { Agent } from '../../core-agent/lib/index.js'
+import { PtcRuntime } from '../../ptc-runtime-ptc-runtime/lib/index.js'
+import { createScope, type Scope } from '../../core-scope/lib/index.js'
 import * as ToolSchedule from '../src/index.ts'
 
 export { agentFor, boundTask, harness, seedTasks } from '../../schedule/tests/harness.ts'

@@ -9,9 +9,9 @@
 
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
-import { createUserMessage, ToolCallId , createMessage, createToolResultMessage } from '../../llm-llm/src/index.ts'
-import { Session, SessionId } from '../../core-session/src/index.ts'
-import type { SessionEventMap, SessionEventType, SurfaceIntent } from '../../core-session/src/index.ts'
+import { createUserMessage, ToolCallId , createMessage, createToolResultMessage } from '../../llm-llm/lib/index.js'
+import { Session, SessionId } from '../../core-session/lib/index.js'
+import type { SessionEventMap, SessionEventType, SurfaceIntent } from '../../core-session/lib/index.js'
 
 // Each arbitrary supplies its own surface intent; `build` must not synthesize
 // one or the property would fail to exercise malformed fixture choices.

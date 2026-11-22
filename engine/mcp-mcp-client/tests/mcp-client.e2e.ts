@@ -7,27 +7,27 @@
  *
  * No API key needed — all servers are local/keyless.
  */
-import { executeToolFixture } from '../../test-support-tool-testkit/src/index.ts'
+import { executeToolFixture } from '../../test-support-tool-testkit/lib/index.js'
 
-import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
+import * as NativeToolExecutor from '../../core-tool-executor-native/lib/index.js'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { createMcpHandler, McpServer, type CallToolResult } from '@modelcontextprotocol/server'
 import { toNodeHandler, type NodeIncomingMessageLike } from '@modelcontextprotocol/node'
 import { z } from 'zod'
-import LocalAttachmentStore from '../../attachment-attachment-local/src/index.ts'
-import SystemPrompt from '../../core-system-prompt/src/index.ts'
-import ToolRuntime from '../../core-tools/src/index.ts'
-import { ToolCallId, LlmAdapter, LlmRuntime } from '../../llm-llm/src/index.ts'
-import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '../../llm-llm/src/index.ts'
+import LocalAttachmentStore from '../../attachment-attachment-local/lib/index.js'
+import SystemPrompt from '../../core-system-prompt/lib/index.js'
+import ToolRuntime from '../../core-tools/lib/index.js'
+import { ToolCallId, LlmAdapter, LlmRuntime } from '../../llm-llm/lib/index.js'
+import type { GenerateOptions, LlmResolvedModelInfo, StreamChunk } from '../../llm-llm/lib/index.js'
 import { apply } from '@deepseek-ai/dsh-mcp-client/src/index.ts'
 import { publicToolName } from '@deepseek-ai/dsh-mcp-client/src/tools.ts'
-import type { Config } from '../../mcp-mcp-client/src/index.ts'
+import type { Config } from '../../mcp-mcp-client/lib/index.js'
 
 const testToolSignal = new AbortController().signal
 

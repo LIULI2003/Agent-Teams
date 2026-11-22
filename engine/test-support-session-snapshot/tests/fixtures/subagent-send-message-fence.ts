@@ -4,8 +4,8 @@
  * @module subagent-send-message-fence
  */
 
-import type { Context } from '../../../cordis/src/index.ts'
-import type {} from '../../../core-agent-loop/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import type {} from '../../../core-agent-loop/lib/index.js'
 
 /** Fixture plugin name. */
 export const name = 'subagent-send-message-fence'

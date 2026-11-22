@@ -1,7 +1,7 @@
 /** Native fixture cleanup remains active after assertion failure and without a started client. */
 import { afterAll, describe, expect } from 'vitest'
-import { ok } from '../../test-support-remote-mock/src/index.ts'
-import type { SessionId } from '../../core-session/src/types.ts'
+import { ok } from '../../test-support-remote-mock/lib/index.js'
+import type { SessionId } from '../../core-session/lib/types.js'
 import { createClientTest, webApp, type TestClient } from '../src/assembly/index.ts'
 
 const test = createClientTest({ roster: webApp.closure(['@deepseek-ai/dsh-api-gateway']) })

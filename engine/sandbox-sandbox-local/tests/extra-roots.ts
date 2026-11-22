@@ -4,8 +4,8 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from 'no
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { expect } from 'vitest'
-import type { SandboxPolicy } from '../../sandbox-sandbox/src/index.ts'
-import type { LocalSandboxProvider } from '../../sandbox-sandbox-local/src/index.ts'
+import type { SandboxPolicy } from '../../sandbox-sandbox/lib/index.js'
+import type { LocalSandboxProvider } from '../../sandbox-sandbox-local/lib/index.js'
 
 function quote(path: string): string {
   return `'${path.replaceAll("'", "'\\''")}'`

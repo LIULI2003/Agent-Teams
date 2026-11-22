@@ -1,12 +1,12 @@
 /** Deterministic execution and cleanup outcomes for parent-notification snapshots. */
 
-import type { Context } from '../../../cordis/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
 import {
   NO_START_CAPABILITIES,
   type SubagentStartRequest,
   type SubagentProvider,
-} from '../../../subagent-subagent/src/index.ts'
-import { SessionId } from '../../../core-session/src/index.ts'
+} from '../../../subagent-subagent/lib/index.js'
+import { SessionId } from '../../../core-session/lib/index.js'
 
 export const name = 'subagent-result-diagnostic'
 export const inject = ['subagents']

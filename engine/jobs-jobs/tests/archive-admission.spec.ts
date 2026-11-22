@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
-import { JobId, JobRegistry } from '../../jobs-jobs/src/index.ts'
-import type { JobEvents, JobOutputRead, JobRead, JobSpec, JobStatus, JobView } from '../../jobs-jobs/src/index.ts'
-import type { SessionActivity } from '../../workspace-workspace/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
+import { JobId, JobRegistry } from '../../jobs-jobs/lib/index.js'
+import type { JobEvents, JobOutputRead, JobRead, JobSpec, JobStatus, JobView } from '../../jobs-jobs/lib/index.js'
+import type { SessionActivity } from '../../workspace-workspace/lib/index.js'
 
 interface Row {
   readonly id: string

@@ -1,4 +1,4 @@
-import { TypertRemoteService, Remote, RemoteScope } from '../../../../../../../typert-protocol/src/index.ts'
+import { TypertRemoteService, Remote, RemoteScope } from '../../../../../../../typert-protocol/lib/index.js'
 import type { Agent } from '@fixture/domain'
 import type {
   CreateGoalRequest,

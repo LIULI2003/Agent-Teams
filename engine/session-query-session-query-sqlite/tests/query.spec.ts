@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { SessionId } from '../../core-session/src/index.ts'
-import { SessionSearchCursor, type SessionQueryErrorCode } from '../../session-query-session-query/src/index.ts'
+import { SessionId } from '../../core-session/lib/index.js'
+import { SessionSearchCursor, type SessionQueryErrorCode } from '../../session-query-session-query/lib/index.js'
 import {
   buildEventWhere,
   buildSessionWhere,

@@ -1,13 +1,13 @@
-import { Context } from '../../cordis/src/index.ts'
-import { createUserMessage } from '../../llm-llm/src/index.ts'
-import SessionStore, { SessionLogOffset, SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '../../core-session/src/index.ts'
-import type { SessionEvent, SessionHeader, SessionId as SessionIdType } from '../../core-session/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { createUserMessage } from '../../llm-llm/lib/index.js'
+import SessionStore, { SessionLogOffset, SessionSeq, SESSION_FORMAT_VERSION, SessionId } from '../../core-session/lib/index.js'
+import type { SessionEvent, SessionHeader, SessionId as SessionIdType } from '../../core-session/lib/index.js'
 import SessionPersistence, {
   SessionPersistenceCorruptionError,
   SessionPersistenceNotFoundError,
   SessionPersistenceRevision,
   SessionReadOnlyError,
-} from '../../session-session-persistence/src/index.ts'
+} from '../../session-session-persistence/lib/index.js'
 import type {
   SessionAccess,
   SessionHandle,
@@ -15,8 +15,8 @@ import type {
   SessionHandleReadResult,
   SessionPersistenceSnapshot,
   SessionPersistenceStatOptions,
-} from '../../session-session-persistence/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+} from '../../session-session-persistence/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { describe, expect, it, vi } from 'vitest'
 import { SessionObservationReader } from '../src/observation.ts'
 

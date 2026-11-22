@@ -1,19 +1,19 @@
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 // The browser-facing prompt and interrupt controls and their stable failure
 // codes. Session Controller owns catalog observation and transport.
 
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import AttachmentStore, { AttachmentError } from '../../attachment-attachment/src/index.ts'
-import type { MessageId } from '../../llm-llm/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import AttachmentStore, { AttachmentError } from '../../attachment-attachment/lib/index.js'
+import type { MessageId } from '../../llm-llm/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
 import SubagentRuntime, {
   SubagentError,
   type SubagentPromptRequestId,
-} from '../../subagent-subagent/src/index.ts'
-import { deliverSubagentPrompt, type HostPromptDeliverer } from '../../subagent-subagent/src/internal.ts'
-import type { PeerId, Principal, RemoteInvocation } from '../../typert-protocol/src/index.ts'
+} from '../../subagent-subagent/lib/index.js'
+import { deliverSubagentPrompt, type HostPromptDeliverer } from '../../subagent-subagent/lib/internal.js'
+import type { PeerId, Principal, RemoteInvocation } from '../../typert-protocol/lib/index.js'
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface PrincipalMap {

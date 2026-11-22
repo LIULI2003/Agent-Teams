@@ -1,23 +1,23 @@
-import { imageOffloadProjection } from '../../compaction-compaction-image-offload/src/projection.ts'
+import { imageOffloadProjection } from '../../compaction-compaction-image-offload/lib/projection.js'
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { ToolCallId , createMessage, createToolResultMessage } from '../../llm-llm/src/index.ts'
-import type { ContentBlock } from '../../llm-llm/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { ToolCallId , createMessage, createToolResultMessage } from '../../llm-llm/lib/index.js'
+import type { ContentBlock } from '../../llm-llm/lib/index.js'
 import {
   Session,
   SessionId,
   SessionSeq,
-} from '../../core-session/src/index.ts'
-import type { SurfaceEvent } from '../../core-session/src/index.ts'
-import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import TokenMeter from '../../llm-token-meter/src/index.ts'
+} from '../../core-session/lib/index.js'
+import type { SurfaceEvent } from '../../core-session/lib/index.js'
+import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
+import TokenMeter from '../../llm-token-meter/lib/index.js'
 import ToolResultPruner, {
   codePointLength,
   DEFAULTS,
   PRUNE_MARKER,
   resolveConfig,
-} from '../../compaction-compaction-tool-result-pruner/src/index.ts'
-import type { ToolResultPruneConfig } from '../../compaction-compaction-tool-result-pruner/src/index.ts'
+} from '../../compaction-compaction-tool-result-pruner/lib/index.js'
+import type { ToolResultPruneConfig } from '../../compaction-compaction-tool-result-pruner/lib/index.js'
 
 const MODEL = 'test-model'
 const SMALL: ToolResultPruneConfig = {

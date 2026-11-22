@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { AttachmentId } from '../../attachment-attachment/src/index.ts'
-import type { ContentBlock, MessageId, ToolCallId } from '../../llm-llm/src/index.ts'
-import type { SessionEvent, SessionSeq } from '../../core-session/src/index.ts'
-import type {} from '../../session-session-title/src/index.ts'
-import { brandNumber, brandString } from '../../util-brand/src/index.ts'
+import type { AttachmentId } from '../../attachment-attachment/lib/index.js'
+import type { ContentBlock, MessageId, ToolCallId } from '../../llm-llm/lib/index.js'
+import type { SessionEvent, SessionSeq } from '../../core-session/lib/index.js'
+import type {} from '../../session-session-title/lib/index.js'
+import { brandNumber, brandString } from '../../util-brand/lib/index.js'
 import { formatSessionMarkdown } from '../src/markdown.ts'
 
 const messageId = (value: string): MessageId => brandString<MessageId>(value)

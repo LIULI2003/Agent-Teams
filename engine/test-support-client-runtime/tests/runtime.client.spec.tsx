@@ -1,4 +1,4 @@
-import { AttachmentId } from '../../attachment-attachment/src/index.ts'
+import { AttachmentId } from '../../attachment-attachment/lib/index.js'
 // @vitest-environment jsdom
 /**
  * SlotTestRuntime behavior: root declaration + rendering, session
@@ -8,18 +8,18 @@ import { AttachmentId } from '../../attachment-attachment/src/index.ts'
  * stack — this suite is the fixture the migrated feature specs rely on.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { stubConfigForm } from '../src/config-form.ts'
 import { act, cleanup } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import { createSnapshotStore, defineStore } from '@deepseek-ai/dsh-client-store'
 import { createScope, type SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type { SessionId } from '../../core-session/src/types.ts'
+import type { SessionId } from '../../core-session/lib/types.js'
 import type {
   PropsRenderSlots, SessionStandardProps, SlotRendererHost,
 } from '@deepseek-ai/dsh-client-ui-slots'
-import { SlotTestRuntime } from '../../test-support-client-runtime/src/index.ts'
+import { SlotTestRuntime } from '../../test-support-client-runtime/lib/index.js'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {

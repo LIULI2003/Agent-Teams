@@ -1,10 +1,10 @@
 /** Snapshot provider that awaits cancellation and records any premature process allocation. */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Context } from '../../../cordis/src/index.ts'
-import { SandboxProvider } from '../../../sandbox-sandbox/src/index.ts'
-import type { ConfinedArgv, SandboxPolicy } from '../../../sandbox-sandbox/src/index.ts'
-import LocalSubprocessRuntime from '../../../subprocess-subprocess-local/src/index.ts'
+import type { Context } from '../../../cordis/lib/index.js'
+import { SandboxProvider } from '../../../sandbox-sandbox/lib/index.js'
+import type { ConfinedArgv, SandboxPolicy } from '../../../sandbox-sandbox/lib/index.js'
+import LocalSubprocessRuntime from '../../../subprocess-subprocess-local/lib/index.js'
 
 export const name = 'snapshot-pending-confinement'
 

@@ -1,9 +1,9 @@
 /** The bundled skill owns its registry candidate and extracted resource directory. */
 
-import { Context } from '../../cordis/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import SkillRegistry from '../../skill-skill/src/index.ts'
+import SkillRegistry from '../../skill-skill/lib/index.js'
 import { describe, expect, it } from 'vitest'
 import { ACL_DIAGNOSIS_SKILL, registerAclDiagnosisSkill } from '../src/acl-skill.ts'
 

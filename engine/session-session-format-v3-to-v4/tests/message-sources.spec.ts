@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { SessionFormatEventCollector } from '../../session-session-format/src/index.ts'
-import type { SessionFormatEvent, SessionFormatJsonObject } from '../../session-session-format/src/index.ts'
-import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '../../session-session-format-catalog/src/index.ts'
+import { SessionFormatEventCollector } from '../../session-session-format/lib/index.js'
+import type { SessionFormatEvent, SessionFormatJsonObject } from '../../session-session-format/lib/index.js'
+import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '../../session-session-format-catalog/lib/index.js'
 import { assertV4MessageSources, assertV4SourceRowAdmission } from '../src/message-sources.ts'
 import { releasedV4SessionFormatCodec } from '../src/codec.ts'
 

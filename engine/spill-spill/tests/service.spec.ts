@@ -6,11 +6,11 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import { ToolCallId } from '../../llm-llm/src/index.ts'
-import { SessionId } from '../../core-session/src/index.ts'
-import { SpillLocator, SpillStore } from '../../spill-spill/src/index.ts'
-import type { SaveTextSpill, SpillRef } from '../../spill-spill/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import { ToolCallId } from '../../llm-llm/lib/index.js'
+import { SessionId } from '../../core-session/lib/index.js'
+import { SpillLocator, SpillStore } from '../../spill-spill/lib/index.js'
+import type { SaveTextSpill, SpillRef } from '../../spill-spill/lib/index.js'
 
 /** Minimal concrete backend: records the last request, returns a fixed ref. */
 class StubStore extends SpillStore {

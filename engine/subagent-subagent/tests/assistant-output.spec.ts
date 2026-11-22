@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ContentBlock } from '../../llm-llm/src/index.ts'
-import type { SessionEvent } from '../../core-session/src/index.ts'
+import type { ContentBlock } from '../../llm-llm/lib/index.js'
+import type { SessionEvent } from '../../core-session/lib/index.js'
 import { AssistantOutputFold, finalAssistantOutput } from '../src/assistant-output.ts'
 
 function message(content: ContentBlock[]): SessionEvent {

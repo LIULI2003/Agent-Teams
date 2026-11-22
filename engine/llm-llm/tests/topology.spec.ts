@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Context } from '../../cordis/src/index.ts'
-import LlmRuntime, { LlmAdapter, LlmError } from '../../llm-llm/src/index.ts'
-import type { GenerateOptions, LlmConfigurableProvider, StreamChunk } from '../../llm-llm/src/index.ts'
+import { Context } from '../../cordis/lib/index.js'
+import LlmRuntime, { LlmAdapter, LlmError } from '../../llm-llm/lib/index.js'
+import type { GenerateOptions, LlmConfigurableProvider, StreamChunk } from '../../llm-llm/lib/index.js'
 
 class NoopAdapter extends LlmAdapter {
 
