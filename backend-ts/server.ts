@@ -36,7 +36,7 @@ import { agentKeys, decryptKeys, encryptKey, invalidateKeys } from './core/dpapi
 // SDK 通道（2026-11-22 起改用官方 SDK 的适配层，见 own/dshClient.ts）
 import { workerFor } from './own/dshClient.ts'
 // 自有引擎（AT_OWN_ENGINE=1 时走这里，不经过 vendor 的 DSH 引擎）
-import { ownEngineEnabled, runOwnTurn } from './own/engine.ts'
+import { runOwnTurn } from './own/engine.ts'
 import { teamTools as teamToolSet } from './own/teamTools.ts'
 import { toChatMessages } from './own/history.ts'
 import { connectMcp } from './own/mcpClient.ts'
@@ -7444,6 +7444,23 @@ function stampIso(): string {
 }
 
 /**
+ * 自有引擎是否启用（2026-11-22）
+ *
+ * 判断顺序：
+ *   ① settings.own_engine = '1' / '0'  → 用户/设置页的显式选择说了算
+ *   ② 未设置（空）                     → 看环境变量 AT_OWN_ENGINE（启动脚本 / 临时测试）
+ *
+ * 为什么以 settings 优先：出问题不用改启动脚本、不用重启，界面上关掉就回退到
+ * DSH 的 inproc 通道。反过来（env 优先）就变成了"必须改文件才能关"。
+ */
+function ownEngineOn(): boolean {
+  const stored = String(setting('own_engine') ?? '').trim()
+  if (stored === '1') return true
+  if (stored === '0') return false
+  return String(process.env.AT_OWN_ENGINE ?? '') === '1'
+}
+
+/**
  * 自有引擎的真实审批闸门（2026-11-22）
  *
  * 走产品已有的 `approvals` 表 + `approvals` / `approvalDecide` 两个 RPC：
@@ -7798,7 +7815,7 @@ async function callMember(
       // ★ 2026-11-22：AT_OWN_ENGINE=1 时走我们自己的引擎（own/agent 循环），
       //   不经过 vendor 的 runProfile。返回结构对齐 inprocTurn 的 TurnResult，
       //   所以下面所有处理逻辑（流式、usage、错误分类）都不用改。
-      let ip = ownEngineEnabled()
+      let ip = ownEngineOn()
         ? await (async () => {
             // MCP 外部工具（AT_OWN_MCP=1 才启用；连接有缓存）
             const ownMcp = await ownMcpTools()
@@ -12628,7 +12645,24 @@ const handlers: Record<string, Handler> = {
       rag_topk: Number.parseInt(ragTopk, 10) || 5,
       embedding_model: embedding,
       identity_cards: cards,
+      /** 自有引擎是否启用（设置页开关；未设置时看环境变量） */
+      own_engine: ownEngineOn(),
+      /** 环境变量是否强制开着（用来在 UI 上提示"这个开关被 env 覆盖了"） */
+      own_engine_env: String(process.env.AT_OWN_ENGINE ?? '') === '1',
     }
+  },
+
+  /**
+   * 切换自有引擎（设置页用）。
+   *
+   * 存 settings.own_engine = '1' / '0'；清空则回退到环境变量。
+   * 这样出问题不用改启动脚本，界面上关掉就行。
+   */
+  setOwnEngine: (body: Row) => {
+    const v = String(body.on ?? '').trim()
+    if (v === '') setSetting('own_engine', '')
+    else setSetting('own_engine', v === '1' || v === 'true' || v === 'on' ? '1' : '0')
+    return { ok: true, own_engine: ownEngineOn() }
   },
 
   hooks: () => {
