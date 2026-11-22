@@ -146,6 +146,53 @@ try {
   bad('JsonSchemaError', String(e.message).slice(0, 100))
 }
 
+// BlockAssembler：流式 chunk → 完整 assistant 消息（agent 循环的消息层）
+try {
+  const { BlockAssembler } = await imp('llm-llm')
+  const a = new BlockAssembler()
+  a.push({ type: 'block-start', index: 0, blockType: 'text' })
+  a.push({ type: 'text-delta', index: 0, text: '我先读一下文件。' })
+  a.push({ type: 'block-end', index: 0, block: { type: 'text', text: '我先读一下文件。' } })
+  a.push({ type: 'block-start', index: 1, blockType: 'tool-call' })
+  a.push({ type: 'tool-call-delta', index: 1, id: 'call_1', name: 'read_file' })
+  a.push({ type: 'tool-call-delta', index: 1, argumentsDelta: '{"file_path":' })
+  a.push({ type: 'tool-call-delta', index: 1, argumentsDelta: '"a.txt"}' })
+  a.push({ type: 'block-end', index: 1, block: { type: 'tool-call', id: 'call_1', name: 'read_file', arguments: '{"file_path":"a.txt"}' } })
+  a.push({ type: 'finish', reason: 'tool-calls' })
+  const msg = a.message()
+  const s = JSON.stringify(msg)
+  const good =
+    msg.role === 'assistant' &&
+    Array.isArray(msg.content) &&
+    msg.content.length === 2 &&
+    s.includes('read_file') &&
+    s.includes('a.txt') &&
+    msg.source?.kind === 'model'
+  if (good) ok('BlockAssembler 流式 → assistant 消息（含 tool-call）', 'content 2 项')
+  else bad('BlockAssembler', s.slice(0, 150))
+} catch (e) {
+  bad('BlockAssembler', String(e.message).slice(0, 100))
+}
+
+// AssistantStreamAccumulator：思考 / 正文分离
+try {
+  const { AssistantStreamAccumulator, joinAssistantStreamText } = await imp('llm-llm')
+  const acc = new AssistantStreamAccumulator()
+  let t = 1000
+  const feed = (chunk) => {
+    acc.push({ time: t, chunk })
+    t += 25
+  }
+  feed({ type: 'reasoning-delta', index: 0, text: '先想想…' })
+  feed({ type: 'text-delta', index: 0, text: '好的，' })
+  feed({ type: 'text-delta', index: 0, text: '这就写。' })
+  const text = joinAssistantStreamText(acc.snapshot())
+  if (text === '好的，这就写。') ok('AssistantStreamAccumulator 思考/正文分离', JSON.stringify(text))
+  else bad('AssistantStreamAccumulator', JSON.stringify(text))
+} catch (e) {
+  bad('AssistantStreamAccumulator', String(e.message).slice(0, 100))
+}
+
 // ════════ 第 3 层：核心机制能跑 ════════
 console.log('\n════════ 第 3 层：cordis 容器 ════════')
 try {
