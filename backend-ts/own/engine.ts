@@ -17,6 +17,7 @@
 import { runAgent, type AgentTool, type AgentRun } from './agent.ts'
 import { compactHistory } from './compact.ts'
 import { applyMode, withModeNote, type ToolMode } from './modes.ts'
+import { withApproval, type ApprovalGate } from './approval.ts'
 import { fileTools, withCwd } from './tools.ts'
 import { PersistentShell } from './pshell.ts'
 import type { ChatMessage, LlmConfig } from './llm.ts'
@@ -60,6 +61,14 @@ export interface OwnTurnParams {
    * 由 server.ts 的 opts.planMode / permission === 'read-only' 决定。
    */
   mode?: ToolMode
+  /**
+   * 审批闸门：危险操作（rm -rf / git reset --hard / DROP TABLE / 改 .env …）
+   * 在**执行前**问一次。不传 = 全放行。
+   * 由 server.ts 提供（接前端审批），engine 不知道"怎么问人"。
+   */
+  gate?: ApprovalGate
+  /** 敏感级操作（改 package.json / 安装依赖）是否也要确认，默认 false */
+  askSensitive?: boolean
   /** 流式增量回调（前端打字机） */
   onDelta?: (d: { text?: string; reasoning?: string }) => void
   /** 工具调用观测（trace） */
@@ -164,7 +173,11 @@ export async function runOwnTurn(p: OwnTurnParams): Promise<OwnTurnResult> {
   // ★ 模式约束靠**摘掉工具**实现，不靠提示词（提示词对模型只是建议）。
   //   plan / readonly 下 write/edit/bash 这些根本不出现在工具列表里，
   //   模型就算想改也没有可调的东西。
-  const tools = applyMode(rawTools, mode)
+  // ★ 审批：模式过滤之后再套闸门 —— 危险操作在执行前问一次（不传 gate = 全放行）。
+  const tools = withApproval(applyMode(rawTools, mode), p.gate, {
+    askSensitive: p.askSensitive === true,
+    agent: p.member.name,
+  })
 
   const messages: ChatMessage[] = []
   const sys = withModeNote(p.system, mode)
