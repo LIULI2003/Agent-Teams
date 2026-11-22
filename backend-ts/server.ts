@@ -40,6 +40,7 @@ import { ownEngineEnabled, runOwnTurn } from './own/engine.ts'
 import { teamTools as teamToolSet } from './own/teamTools.ts'
 import { toChatMessages } from './own/history.ts'
 import { connectMcp } from './own/mcpClient.ts'
+import type { ApprovalGate } from './own/approval.ts'
 import { dispatch as lspDispatch } from './capability/lsp.ts'
 import {
   beginRun,
@@ -7443,6 +7444,66 @@ function stampIso(): string {
 }
 
 /**
+ * 自有引擎的真实审批闸门（2026-11-22）
+ *
+ * 走产品已有的 `approvals` 表 + `approvals` / `approvalDecide` 两个 RPC：
+ *   · ask() 写一条 kind='destructive' 的待审记录（前端设置页/审批面板能看到）
+ *   · 然后**轮询等用户决定**（默认 5 分钟）
+ *   · 批准 → 放行；拒绝/超时/记录消失 → 拒绝
+ *
+ * 为什么用轮询而不是事件：审批本来就是低频操作，轮询 800ms 的代价可以忽略，
+ * 而它不依赖任何内存事件总线 —— 后端重启过、用户换了窗口都不影响判断。
+ *
+ * 开关：AT_OWN_APPROVAL=0 关掉（默认开，因为危险操作不该默默执行）。
+ */
+function makeOwnApprovalGate(gid: string, agent: string): ApprovalGate | undefined {
+  if (String(process.env.AT_OWN_APPROVAL ?? '') === '0') return undefined
+  if (!db) return undefined
+  return {
+    ask: async (req) => {
+      const refId = `own-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+      const rec = createApproval(db as never, {
+        gid,
+        kind: 'destructive',
+        refId,
+        title: `【${agent}】${req.tool}：${req.verdict.reason}`,
+        payload: JSON.stringify(
+          { tool: req.tool, args: req.args, verdict: req.verdict, agent },
+          null,
+          1,
+        ).slice(0, 8000),
+        requestedBy: agent,
+        ttlMs: 5 * 60_000,
+      })
+      if (!rec) return false
+      runTrace(`own-approval ask ${agent} ${req.tool} ref=${refId}`)
+      const deadline = Date.now() + 5 * 60_000
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 800))
+        try {
+          const row = db?.prepare('SELECT status FROM approvals WHERE id=?1').get(rec.id) as
+            | { status?: string }
+            | undefined
+          const st = String(row?.status ?? '')
+          if (st === 'approved') {
+            runTrace(`own-approval approved ${agent} ${req.tool}`)
+            return true
+          }
+          if (st === 'rejected' || st === 'expired' || !row) {
+            runTrace(`own-approval denied(${st || 'gone'}) ${agent} ${req.tool}`)
+            return false
+          }
+        } catch {
+          /* 查询失败继续等（数据库抖动不该直接拒绝） */
+        }
+      }
+      runTrace(`own-approval timeout ${agent} ${req.tool}`)
+      return false
+    },
+  }
+}
+
+/**
  * 自有引擎的 MCP 工具（2026-11-22）
  *
  * 读 settings.mcp_servers（就是设置页「MCP 服务器」那份配置），
@@ -7775,6 +7836,10 @@ async function callMember(
               maxSteps: opts?.maxSteps,
               // ★ 模式约束：规划阶段和只读轮**在工具层摘掉写工具**，不靠提示词
               mode: opts?.planMode === true ? 'plan' : permission === 'read-only' ? 'readonly' : 'normal',
+              // ★ 审批闸门：危险操作（rm -rf / git reset --hard / DROP TABLE …）
+              //   写一条 kind='destructive' 的待审记录，等用户在审批面板点批准。
+              //   超时/拒绝都按"不执行"处理。AT_OWN_APPROVAL=0 可关。
+              gate: makeOwnApprovalGate(gid, member.name),
               // ★ 2026-11-22：带上会话历史，否则自有引擎每轮都是"新人"（直聊会明显失忆）。
               //   只取「用户说的 + 自己说的」，从最近往前攒预算（见 own/history.ts 的注释）。
               history: toChatMessages(

@@ -146,6 +146,16 @@ export function withApproval(
 ): AgentTool[] {
   if (!gate) return tools
   const askSensitive = opts.askSensitive === true
+  /**
+   * 本轮内已被拒绝的操作（key = 工具名 + 命中片段）。
+   *
+   * 为什么需要：实测模型被拒后会换着法子重试同一种操作
+   * （`Remove-Item dist -Recurse` 被拒 → 换成 `rmdir /s /q dist`），
+   * 每次都弹一次审批，用户会被轰炸到烦。同一轮里拒绝过的操作直接告知"别重试"，
+   * 不再打扰用户。
+   */
+  const denied = new Set<string>()
+
   return tools.map((t) => ({
     def: t.def,
     run: async (args) => {
@@ -153,6 +163,15 @@ export function withApproval(
       const needAsk =
         verdict.level === 'destructive' || (askSensitive && verdict.level === 'sensitive')
       if (!needAsk) return t.run(args)
+
+      const key = `${t.def.name}::${verdict.level}::${verdict.hit ?? verdict.reason}`
+      if (denied.has(key)) {
+        return [
+          `【已拒绝过】${t.def.name}：${verdict.reason}`,
+          '这一轮里同类操作已经被用户拒绝，不要换个写法再试。',
+          '请停下来，把情况告诉用户，让用户决定下一步。',
+        ].join('\n')
+      }
 
       let allowed = false
       try {
@@ -162,10 +181,12 @@ export function withApproval(
         allowed = false
       }
       if (!allowed) {
+        denied.add(key)
         return [
           `【审批拒绝】${t.def.name}：${verdict.reason}`,
           verdict.hit ? `命中：${verdict.hit}` : '',
           '用户没有批准这次操作。请换一种不破坏现有内容的方式，或者先问清楚再动手。',
+          '**同类的破坏性操作这一轮不要再试**，会被直接拒绝。',
         ]
           .filter(Boolean)
           .join('\n')
