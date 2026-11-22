@@ -23,6 +23,12 @@ const PKGS = join(ROOT, 'vendor', 'deepseek-harness', 'packages')
 const GROUPS = {
   llm: ['llm'],
   core: ['core'],
+  // interaction：斜杠命令 / 审批 / 问用户 —— 模型干活时要用
+  interaction: ['interaction'],
+  // credentials：API key 的存取（llm-pi-ai 要用）
+  credentials: ['credentials'],
+  // identity：匿名用户 id（遥测用，llm-deepseek 的 host.js 要它）
+  identity: ['identity'],
   session: ['session', 'session-query', 'context', 'compaction'],
   tools: ['shell', 'fs', 'terminal', 'mcp', 'jobs', 'schedule', 'lsp'],
   orchestration: ['subagent', 'workflow', 'goal', 'todo', 'plan', 'skill'],

@@ -98,7 +98,11 @@ function fixCompiledImports(outDir) {
         .replace(/(\.\.\/)+([a-z][a-z0-9-]*)\/src\//g, '$&__SRC__')
         .replace(/__SRC__/g, '')
         .replace(/(\.\.\/)+([a-z][a-z0-9-]*)\/src\//g, (m) => m.replace('/src/', '/lib/'))
+        // 带 from 的相对 import：./x.ts → ./x.js
         .replace(/(from\s+["'][^"']*)\.ts(["'])/g, '$1.js$2')
+        // ★ 裸 import（只有副作用，没有 from）：core-tools 的 `import "./events.ts"`
+        //   之前的正则漏了这种，编译后仍指向 .ts → 运行时 ERR_MODULE_NOT_FOUND
+        .replace(/(import\s+["'][^"']*)\.ts(["'])/g, '$1.js$2')
       if (after !== t) {
         writeFileSync(p, after)
         n++
