@@ -15,6 +15,7 @@
  * 下一轮通过注入的方式补上；直聊场景不需要它们。
  */
 import { runAgent, type AgentTool, type AgentRun } from './agent.ts'
+import { compactHistory } from './compact.ts'
 import { fileTools, withCwd } from './tools.ts'
 import { ownShell } from './shell.ts'
 import type { ChatMessage, LlmConfig } from './llm.ts'
@@ -142,7 +143,20 @@ export async function runOwnTurn(p: OwnTurnParams): Promise<OwnTurnResult> {
   const messages: ChatMessage[] = []
   if (p.system && p.system.trim()) messages.push({ role: 'system', content: p.system })
   // 会话历史（调用方给的，已按该成员视角过滤）
-  if (p.history?.length) messages.push(...p.history)
+  // ★ 超出预算时先压缩：把老对话摘要成一段话，保留最近几轮原文。
+  //   不压缩的话 own/history.ts 会把最老的历史直接丢掉，模型就真失忆了。
+  let hist = p.history ?? []
+  if (hist.length) {
+    const c = await compactHistory({ cfg, messages: hist, threshold: 24_000, keepRecent: 6, summaryMaxTokens: 2000 })
+    if (c.compacted) {
+      hist = c.messages
+      p.onTool?.('compact', `${c.beforeChars}→${c.afterChars}`, String(c.summary ?? '').slice(0, 200), c.elapsedMs, true)
+    } else if (c.error) {
+      // 摘要失败不阻断：退回原始历史，让调用方按自己的策略裁剪
+      p.onTool?.('compact-fail', c.error, '', c.elapsedMs, false)
+    }
+  }
+  if (hist.length) messages.push(...hist)
   messages.push({ role: 'user', content: p.prompt })
 
   let firstTextMs: number | null = null
