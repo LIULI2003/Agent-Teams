@@ -743,6 +743,25 @@ export function SettingsPanel({ onClose, from }) {
                 )
               ) : null}
             </section>
+
+            <section>
+              <h4>引擎</h4>
+              <label className="row">
+                <span>使用自有引擎（Agent Teams 自研）</span>
+                <input
+                  type="checkbox"
+                  checked={cfg.own_engine === true}
+                  onChange={(e) => save("own_engine", e.target.checked ? "1" : "0")}
+                />
+              </label>
+              <p className="hint">
+                {cfg.own_engine_env
+                  ? "⚠ 当前被环境变量 AT_OWN_ENGINE=1 强制开启，这里的开关不生效。"
+                  : cfg.own_engine
+                    ? "正在使用自研引擎：17 个工具、持久 shell（cwd/环境变量跨命令保留）、危险操作需要你批准。"
+                    : "当前使用内置引擎。开启后切到自研引擎 —— 下一轮对话生效，不用重启。"}
+              </p>
+            </section>
             </>
             )}
 
