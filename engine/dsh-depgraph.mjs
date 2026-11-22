@@ -26,7 +26,9 @@ const GROUPS = {
   session: ['session', 'session-query', 'context', 'compaction'],
   tools: ['shell', 'fs', 'terminal', 'mcp', 'jobs', 'schedule', 'lsp'],
   orchestration: ['subagent', 'workflow', 'goal', 'todo', 'plan', 'skill'],
-  runtime: ['sandbox', 'subprocess', 'storage', 'spill', 'util'],
+  // attachment（附件/图片，llm 真依赖它）和 typert（类型协议运行时，llm 用它的
+  // Remote 类）本来不在 6 大类里，但第 2 层抄 llm 时暴露出来是真依赖，补进来。
+  runtime: ['sandbox', 'subprocess', 'storage', 'spill', 'util', 'attachment', 'typert'],
 }
 
 /** 扫出一个包的 package.json 里的 @deepseek-ai/* 依赖 + 外部 npm 依赖 */
