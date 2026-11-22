@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
-import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
+import { Context } from '../../cordis/src/index.ts'
+import SessionStore, { SessionId } from '../../core-session/src/index.ts'
+import TypertRegistry from '../../typert-registry/src/index.ts'
 
 describe('Session Typert provider', () => {
   it('contributes live Session lookup in either service load order', async () => {

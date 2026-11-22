@@ -1,10 +1,10 @@
 /** Request-header canonicalization, equality, and snapshot folding. */
 
 import { describe, expect, it } from 'vitest'
-import { Session, SessionId, SessionSeq, canonicalHeader, foldRequestHeader, headerEquals } from '@deepseek-ai/dsh-session'
-import type { EpochHeader, SessionEvent } from '@deepseek-ai/dsh-session'
-import { createUserMessage, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
-import type { ToolSchema } from '@deepseek-ai/dsh-llm'
+import { Session, SessionId, SessionSeq, canonicalHeader, foldRequestHeader, headerEquals } from '../../core-session/src/index.ts'
+import type { EpochHeader, SessionEvent } from '../../core-session/src/index.ts'
+import { createUserMessage, ReasoningEffortId } from '../../llm-llm/src/index.ts'
+import type { ToolSchema } from '../../llm-llm/src/index.ts'
 
 const CONFIG = { provider: 'mock', model: 'm' }
 

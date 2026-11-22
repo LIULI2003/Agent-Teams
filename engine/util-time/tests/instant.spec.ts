@@ -10,7 +10,7 @@ import {
   parseLocalCalendar,
   parseOffsetInstant,
   resolveLocalInstant,
-} from '@deepseek-ai/dsh-util-time'
+} from '../../util-time/src/index.ts'
 
 describe('parseLocalCalendar', () => {
   it('reads exact calendar fields and normalizes an absent fraction to zero', () => {

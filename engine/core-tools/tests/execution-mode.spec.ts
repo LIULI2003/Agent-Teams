@@ -1,13 +1,13 @@
 /** Covers fail-closed per-call classification and model-schema isolation. */
-import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
+import { ToolExecutionPipeline } from '../../core-tools/src/pipeline.ts'
 
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime, { type ToolDefinition, type ToolExecutionInput, type ToolExecutionMode } from '@deepseek-ai/dsh-tools'
-import { defineContentToolFixture } from '@deepseek-ai/dsh-tool-testkit'
+import { Context } from '../../cordis/src/index.ts'
+import { ToolCallId } from '../../llm-llm/src/index.ts'
+import SystemPrompt from '../../core-system-prompt/src/index.ts'
+import ToolRuntime, { type ToolDefinition, type ToolExecutionInput, type ToolExecutionMode } from '../../core-tools/src/index.ts'
+import { defineContentToolFixture } from '../../test-support-tool-testkit/src/index.ts'
 
 const testToolSignal = new AbortController().signal
 

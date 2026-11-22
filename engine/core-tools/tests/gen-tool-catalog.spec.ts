@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest'
-import ScheduleService from '@deepseek-ai/dsh-schedule'
+import ScheduleService from '../../schedule-schedule/src/index.ts'
 import {
   assertManifestComplete,
   assertToolsHarvested,

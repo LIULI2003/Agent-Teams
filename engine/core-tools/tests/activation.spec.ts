@@ -1,15 +1,15 @@
 /** Conditional registrations share step admission with direct and nested execution. */
-import { executeModelToolFixture, executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import { executeModelToolFixture, executeToolFixture } from '../../test-support-tool-testkit/src/index.ts'
+import * as NativeToolExecutor from '../../core-tool-executor-native/src/index.ts'
 import { afterEach, expect, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import type { Agent } from '@deepseek-ai/dsh-agent'
-import { ToolCallId } from '@deepseek-ai/dsh-llm'
-import { createScope, type Scope } from '@deepseek-ai/dsh-scope'
-import { SessionId } from '@deepseek-ai/dsh-session'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
-import ToolRuntime, { defineTool, TOOL_ABORTED_BEFORE_DISPATCH, ToolActivationError } from '@deepseek-ai/dsh-tools'
-import type { ToolExecutionInput, ToolExecutionResult } from '@deepseek-ai/dsh-tools'
+import { Context } from '../../cordis/src/index.ts'
+import type { Agent } from '../../core-agent/src/index.ts'
+import { ToolCallId } from '../../llm-llm/src/index.ts'
+import { createScope, type Scope } from '../../core-scope/src/index.ts'
+import { SessionId } from '../../core-session/src/index.ts'
+import SystemPrompt from '../../core-system-prompt/src/index.ts'
+import ToolRuntime, { defineTool, TOOL_ABORTED_BEFORE_DISPATCH, ToolActivationError } from '../../core-tools/src/index.ts'
+import type { ToolExecutionInput, ToolExecutionResult } from '../../core-tools/src/index.ts'
 
 const TEST_MODEL_SELECTION = { provider: 'test', model: 'test' }
 const contexts: Context[] = []

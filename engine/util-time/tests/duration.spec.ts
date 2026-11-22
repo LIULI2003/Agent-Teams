@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Duration } from '@deepseek-ai/dsh-util-time'
+import { Duration } from '../../util-time/src/index.ts'
 
 /** Rebuild a span from its own parts, so a wrong split shows up as a wrong total. */
 const partSum = (parts: {

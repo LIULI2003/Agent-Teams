@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { Context } from '@deepseek-ai/cordis'
-import { createUserMessage, ToolCallId, createMessage } from '@deepseek-ai/dsh-llm'
-import type { MessageSource } from '@deepseek-ai/dsh-llm'
-import SessionStore, { Session, SessionForkError, SessionId, SessionLogOffset, SessionSeq, TOOL_NOT_STARTED, TOOL_OUTCOME_UNKNOWN } from '@deepseek-ai/dsh-session'
-import type { SessionEvent, SurfaceEvent, TurnEndReason } from '@deepseek-ai/dsh-session'
+import { Context } from '../../cordis/src/index.ts'
+import { createUserMessage, ToolCallId, createMessage } from '../../llm-llm/src/index.ts'
+import type { MessageSource } from '../../llm-llm/src/index.ts'
+import SessionStore, { Session, SessionForkError, SessionId, SessionLogOffset, SessionSeq, TOOL_NOT_STARTED, TOOL_OUTCOME_UNKNOWN } from '../../core-session/src/index.ts'
+import type { SessionEvent, SurfaceEvent, TurnEndReason } from '../../core-session/src/index.ts'
 
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {
