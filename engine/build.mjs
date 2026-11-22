@@ -36,8 +36,8 @@ async function loadEsbuild() {
   throw new Error('找不到 esbuild（期望在 ui-react/node_modules 里）')
 }
 
-/** 要编译的模块：src/*.ts → lib/*.js */
-const MODULES = ['cordis', 'cosmokit']
+/** 要编译的模块：src/*.ts → lib/*.js（按依赖顺序，先底层的） */
+const MODULES = ['cosmokit', 'cordis', 'schemastery']
 
 const build = await loadEsbuild()
 
