@@ -1,0 +1,192 @@
+/**
+ * 自有引擎的 turn 入口（2026-11-22）
+ *
+ * 这是"把产品切到我们自己引擎"的接线点：
+ *   server.ts 的 runTurn() 在 AT_OWN_ENGINE=1 时走这里，
+ *   而不是 vendor 的 inproc（runProfile → DSH 引擎）。
+ *
+ * 返回结构与 runTurn 完全一致，调用方不用改：
+ *   { agent, agentId, text, ok, elapsedMs, firstTextMs, channel, usage, rawError }
+ *
+ * 现阶段的工具集（都来自我们自己的代码，或后端已有的能力）：
+ *   · read / write / edit / glob / grep   ← own/tools.ts
+ *   · bash                                ← own/shell.ts
+ * 还没接的：MCP 的 board/mail/delegate（团队协作工具）—— 它们要调后端内部函数，
+ * 下一轮通过注入的方式补上；直聊场景不需要它们。
+ */
+import { runAgent, type AgentTool, type AgentRun } from './agent.ts'
+import { fileTools, withCwd } from './tools.ts'
+import { ownShell } from './shell.ts'
+import type { ChatMessage, LlmConfig } from './llm.ts'
+
+export interface OwnTurnParams {
+  /** 成员信息 */
+  member: {
+    id: string
+    name: string
+    model: string
+    baseUrl: string
+    apiKey: string
+    thinking?: string
+    contextWindow?: number
+  }
+  /** 工作区 */
+  workspace: string
+  /** 本轮提示词 */
+  prompt: string
+  /** 输出预算 */
+  maxTokens: number
+  /** 步数上限（团队任务要；直聊不传） */
+  maxSteps?: number
+  /** 系统提示（身份卡 / 技能 / 快照都在这里拼好传进来） */
+  system?: string
+  /** 流式增量回调（前端打字机） */
+  onDelta?: (d: { text?: string; reasoning?: string }) => void
+  /** 工具调用观测（trace） */
+  onTool?: (name: string, args: string, result: string, ms: number, ok: boolean) => void
+}
+
+export interface OwnTurnResult {
+  agent: string
+  agentId: string
+  text: string
+  ok: boolean
+  elapsedMs: number
+  firstTextMs: number | null
+  channel: string
+  usage: { input: number; output: number; reasoning?: number } | null
+  rawError?: string
+  /** 我们自己的额外信息（调用方可选使用） */
+  steps?: number
+  toolTraces?: Array<{ name: string; ok: boolean; ms: number }>
+}
+
+/** 把内部的 thinking 档位归一（off/low/medium/high） */
+function normThinking(v: string | undefined): 'off' | 'low' | 'medium' | 'high' | '' {
+  const s = String(v ?? '').trim().toLowerCase()
+  if (s === 'off' || s === 'low' || s === 'medium' || s === 'high') return s
+  return ''
+}
+
+/**
+ * bash 工具：走 own/shell（沙箱外，由后端进程执行）。
+ * 语义对齐 DSH 的 bash：返回退出码 + 输出；超时会杀进程树。
+ */
+function makeBashTool(workspace: string): AgentTool {
+  return {
+    def: {
+      name: 'bash',
+      description:
+        '在当前项目目录执行一条命令，返回退出码和输出。' +
+        '要起长驻服务（npm run dev / vite 等）不要用它 —— 那些用产品的 run_shell 通道。',
+      parameters: {
+        type: 'object',
+        properties: {
+          command: { type: 'string', description: '要执行的命令' },
+          timeout_ms: { type: 'number', description: '超时毫秒，默认 120000' },
+        },
+        required: ['command'],
+      },
+    },
+    run: async (args) => {
+      const command = String(args.command ?? '')
+      if (!command.trim()) return 'command 不能为空'
+      const timeoutMs = Number(args.timeout_ms ?? 120_000)
+      const spec = ownShell.resolve({ command, workdir: workspace, timeoutMs })
+      const ex = await ownShell.execute(spec)
+      const r = await ex.result()
+      const head = `exit=${r.exitCode}${r.timedOut ? '（超时被杀）' : ''}  耗时=${r.elapsedMs}ms`
+      return `${head}\n${r.tail}`.slice(0, 30_000)
+    },
+  }
+}
+
+/** 拼出我们自己的 LlmConfig */
+function makeCfg(p: OwnTurnParams): LlmConfig {
+  return {
+    baseUrl: p.member.baseUrl,
+    model: p.member.model,
+    apiKey: p.member.apiKey,
+    thinking: normThinking(p.member.thinking),
+    maxTokens: Number(p.maxTokens) > 0 ? Number(p.maxTokens) : 0,
+    firstByteTimeoutMs: 180_000,
+  }
+}
+
+/**
+ * 跑一轮（自有引擎）。
+ *
+ * 注意：不负责会话持久化 —— 本 App 的对话历史在 messages 表里，
+ * 由调用方（server.ts）读写；这里只接收拼好的 messages。
+ */
+export async function runOwnTurn(
+  p: OwnTurnParams,
+  history: ChatMessage[] = [],
+): Promise<OwnTurnResult> {
+  const startedAt = Date.now()
+  const cfg = makeCfg(p)
+  const tools: AgentTool[] = [...withCwd(fileTools, p.workspace), makeBashTool(p.workspace)]
+
+  const messages: ChatMessage[] = []
+  if (p.system && p.system.trim()) messages.push({ role: 'system', content: p.system })
+  messages.push(...history)
+  messages.push({ role: 'user', content: p.prompt })
+
+  let firstTextMs: number | null = null
+  let textSoFar = ''
+
+  let run: AgentRun
+  try {
+    run = await runAgent({
+      cfg,
+      tools,
+      messages,
+      maxSteps: Number(p.maxSteps ?? 0),
+      onDelta: (d) => {
+        if (d.text) {
+          textSoFar += d.text
+          if (firstTextMs === null) firstTextMs = Date.now() - startedAt
+        }
+        p.onDelta?.(d)
+      },
+      onToolStart: (call) => {
+        p.onTool?.('start', call.arguments, '', 0, true)
+      },
+      onToolEnd: (call, result, ms) => {
+        p.onTool?.(call.name, call.arguments, result, ms, !/^工具执行失败/.test(result))
+      },
+    })
+  } catch (e) {
+    const msg = String((e as Error)?.message ?? e)
+    return {
+      agent: p.member.name,
+      agentId: p.member.id,
+      text: textSoFar,
+      ok: false,
+      elapsedMs: Date.now() - startedAt,
+      firstTextMs,
+      channel: 'own',
+      usage: null,
+      rawError: msg.slice(0, 800),
+    }
+  }
+
+  return {
+    agent: p.member.name,
+    agentId: p.member.id,
+    text: run.text || textSoFar,
+    ok: run.ok,
+    elapsedMs: Date.now() - startedAt,
+    firstTextMs,
+    channel: 'own',
+    usage: run.usage.input || run.usage.output ? { input: run.usage.input, output: run.usage.output, reasoning: run.usage.reasoning } : null,
+    rawError: run.error,
+    steps: run.steps,
+    toolTraces: run.traces.map((t) => ({ name: t.name, ok: t.ok, ms: t.ms })),
+  }
+}
+
+/** 我们自己的引擎是否启用（server.ts 用它决定走哪条通道） */
+export function ownEngineEnabled(): boolean {
+  return String(process.env.AT_OWN_ENGINE ?? '') === '1'
+}

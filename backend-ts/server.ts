@@ -35,6 +35,8 @@ import { runEngine } from './core/engine.ts'
 import { agentKeys, decryptKeys, encryptKey, invalidateKeys } from './core/dpapi.ts'
 // SDK 通道（2026-11-22 起改用官方 SDK 的适配层，见 own/dshClient.ts）
 import { workerFor } from './own/dshClient.ts'
+// 自有引擎（AT_OWN_ENGINE=1 时走这里，不经过 vendor 的 DSH 引擎）
+import { ownEngineEnabled, runOwnTurn } from './own/engine.ts'
 import { dispatch as lspDispatch } from './capability/lsp.ts'
 import {
   beginRun,
@@ -7681,12 +7683,61 @@ async function callMember(
       let realReason = 0
       // ★ 同进程偶发空产出时重试一次（2026-11-07 实测 GLM 有 19 秒返回空正文的情况，
       //   同样的参数过一会儿就正常 —— 属于网关抖动，不该直接掉到 headless）
-      let ip = await inprocTurn({
-        agentId: member.id,
-        sessionId: `ip-${sess.id}`,
-        prompt: toSend,
-        cwd: workspace,
-        maxTokens,
+      // ★ 2026-11-22：AT_OWN_ENGINE=1 时走我们自己的引擎（own/agent 循环），
+      //   不经过 vendor 的 runProfile。返回结构对齐 inprocTurn 的 TurnResult，
+      //   所以下面所有处理逻辑（流式、usage、错误分类）都不用改。
+      let ip = ownEngineEnabled()
+        ? await (async () => {
+            const own = await runOwnTurn({
+              member: {
+                id: member.id,
+                name: member.name,
+                model: member.model,
+                baseUrl: member.baseUrl,
+                apiKey: member.apiKey,
+                thinking: member.thinking,
+                contextWindow: Number(member.contextWindow) || 0,
+              },
+              workspace,
+              prompt: toSend,
+              maxTokens,
+              maxSteps: opts?.maxSteps,
+              onDelta: (d) => {
+                const piece = String(d.text ?? '')
+                if (!piece) return
+                acc += piece
+                if (silent) {
+                  r.thinking.set(tag, acc)
+                  r.thinkingAt.set(tag, Date.now())
+                } else {
+                  r.streams.set(tag, acc)
+                }
+                markProgress(gid, member.name, 'streaming')
+              },
+              onTool: (name, args, result, ms, ok) => {
+                runTrace(`own-tool ${member.name} ${name} ok=${ok} ${ms}ms ${String(args).slice(0, 120)}`)
+              },
+            })
+            if (own.usage) {
+              realIn += Math.max(0, own.usage.input || 0)
+              realOut += Math.max(0, own.usage.output || 0)
+              realReason += Math.max(0, own.usage.reasoning || 0)
+            }
+            runTrace(`own-engine ${member.name} ok=${own.ok} steps=${own.steps ?? 0} ${own.elapsedMs}ms`)
+            return {
+              ok: own.ok,
+              text: own.text,
+              error: own.rawError ?? '',
+              firstDeltaMs: own.firstTextMs,
+              elapsedMs: own.elapsedMs,
+            }
+          })()
+        : await inprocTurn({
+            agentId: member.id,
+            sessionId: `ip-${sess.id}`,
+            prompt: toSend,
+            cwd: workspace,
+            maxTokens,
         gid,
         agentName: member.name,
         planMode: opts?.planMode === true,
