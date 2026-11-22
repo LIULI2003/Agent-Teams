@@ -37,7 +37,7 @@ async function loadEsbuild() {
 }
 
 /** 要编译的模块：src/*.ts → lib/*.js（按依赖顺序，先底层的） */
-const MODULES = ['cosmokit', 'cordis', 'schemastery']
+const MODULES = ['cosmokit', 'cordis', 'schemastery', 'util-values', 'timeout', 'scope']
 
 const build = await loadEsbuild()
 
