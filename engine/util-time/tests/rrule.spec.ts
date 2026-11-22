@@ -1,6 +1,6 @@
 /** RRULE syntax and bounded calendar arithmetic, independent of Schedule task policy. */
 import { describe, expect, it } from 'vitest'
-import { RRule } from '../src/index.ts'
+import { RRule } from '../lib/index.js'
 
 /** Join a DTSTART line and an RRULE body. */
 function rule(body: string, start = 'DTSTART:20260916T010000Z'): string {

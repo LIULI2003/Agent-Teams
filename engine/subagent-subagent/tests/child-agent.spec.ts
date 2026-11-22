@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Agent } from '../../core-agent/lib/index.js'
 import { ReasoningEffortId } from '../../llm-llm/lib/index.js'
 import { Session, SessionId } from '../../core-session/lib/index.js'
-import { resolveChildAgentOptions, resolveChildDepth } from '../src/child-agent.ts'
+import { resolveChildAgentOptions, resolveChildDepth } from '../lib/child-agent.js'
 
 function parentAgent(): Agent {
   const id = SessionId('parent')

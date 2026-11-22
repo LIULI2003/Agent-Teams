@@ -6,7 +6,7 @@ import {
   renderInheritedPage,
   renderPageRegion,
   type CordisCatalogPolicy,
-} from '../src/cordis-catalog.ts'
+} from '../lib/cordis-catalog.js'
 import {
   CORDIS_CATALOG_POLICY,
   EVENT_SCOPE_PAGE,

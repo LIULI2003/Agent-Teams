@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { clearedProxyEnv, installProxyFromEnvironment } from '../../util-http-proxy/lib/index.js'
 import { createLaunchEnvironmentSnapshot } from '../../util-launch-environment/lib/index.js'
-import { scrubbedParentEnv } from '../src/index.ts'
+import { scrubbedParentEnv } from '../lib/index.js'
 
 let seen: string[] = []
 let proxy: Server

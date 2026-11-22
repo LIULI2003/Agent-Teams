@@ -1,6 +1,6 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { ShellProcess } from '../../shell-shell/lib/index.js'
-import { processJob, processOutcome, processSources } from '../src/background.ts'
+import { processJob, processOutcome, processSources } from '../lib/background.js'
 
 function processHandle() {
   const exited = Promise.withResolvers<undefined>()

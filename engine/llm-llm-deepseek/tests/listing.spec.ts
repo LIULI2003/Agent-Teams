@@ -4,8 +4,8 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
 import { APP_IDENTITY } from '../../llm-llm/lib/index.js'
 import { deadline } from '../../util-timeout/lib/index.js'
-import { LISTING_TIMEOUT, MAX_BADGE_TEXT_LENGTH, parseModelListing, requestModelListing } from '../src/listing.ts'
-import type { ListedCapabilities } from '../src/listing.ts'
+import { LISTING_TIMEOUT, MAX_BADGE_TEXT_LENGTH, parseModelListing, requestModelListing } from '../lib/listing.js'
+import type { ListedCapabilities } from '../lib/listing.js'
 
 /** The listing the service returned to an account token on 2026-09-24. */
 const LISTING = {

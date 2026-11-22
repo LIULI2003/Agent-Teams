@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   ScheduleId, createAfterScheduleRecord, createAtScheduleRecord, createEveryScheduleRecord,
   createDailyScheduleRecord, createWeeklyScheduleRecord, createCronScheduleRecord, createRRuleScheduleRecord,
-} from '../src/domain.ts'
+} from '../lib/domain.js'
 import { agentFor, harness, storedUnit } from './harness.ts'
 
 const roots: string[] = []

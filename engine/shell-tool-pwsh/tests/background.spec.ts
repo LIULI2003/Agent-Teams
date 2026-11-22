@@ -15,10 +15,10 @@ import LocalJobRegistry from '../../jobs-jobs-local/lib/index.js'
 import * as ToolTasks from '../../jobs-tool-jobs/lib/index.js'
 import { ShellExecutor } from '../../shell-shell/lib/index.js'
 import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellProcess } from '../../shell-shell/lib/index.js'
-import { renderPwshPromoted } from '../src/render.ts'
+import { renderPwshPromoted } from '../lib/render.js'
 import * as ToolPwsh from '../../shell-tool-pwsh/lib/index.js'
 import * as BashEnvPlugin from '../../shell-shell-env/lib/index.js'
-import { processSources, ringDelta } from '../src/background.ts'
+import { processSources, ringDelta } from '../lib/background.js'
 
 const testToolSignal = new AbortController().signal
 

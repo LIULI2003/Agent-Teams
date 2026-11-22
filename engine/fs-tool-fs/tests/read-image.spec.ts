@@ -34,7 +34,7 @@ import {
   imageMediaTypeForPath,
   imageRefFromValue,
   sniffImageMediaType,
-} from '../src/read-image.ts'
+} from '../lib/read-image.js'
 
 /** 1x1 red PNG (valid signature, IHDR, IDAT). */
 const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64')

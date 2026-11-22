@@ -1,7 +1,7 @@
 /** The API-key route follows the official listing only for the built-in catalog on the official endpoint. */
 import { expect, it } from 'vitest'
 import { resolveAdapterOptions as resolveProtocolOptions } from '../../llm-llm-deepseek/lib/index.js'
-import { Config, plainOptions, resolveAdapterOptions } from '../src/config.ts'
+import { Config, plainOptions, resolveAdapterOptions } from '../lib/config.js'
 
 const LISTING = { url: 'https://api.deepseek.com/models', timeoutMs: 5_000, maxAgeMs: 600_000 }
 

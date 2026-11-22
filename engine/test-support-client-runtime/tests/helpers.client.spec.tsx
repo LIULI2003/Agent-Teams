@@ -16,7 +16,7 @@ import {
   conversationSnapshot,
   SlotTestRuntime,
   usePinnedBrowserLanguages,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 const originalLanguages = [...navigator.languages]
 const originalLanguage = navigator.language

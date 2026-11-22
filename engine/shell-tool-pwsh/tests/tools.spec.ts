@@ -35,8 +35,8 @@ import SandboxPolicyService from '../../sandbox-sandbox-policy/lib/index.js'
 import { escalationHintMarker, sandboxDenialMarker } from '../../sandbox-sandbox/lib/index.js'
 import * as ToolPwsh from '../../shell-tool-pwsh/lib/index.js'
 import * as BashEnvPlugin from '../../shell-shell-env/lib/index.js'
-import { processOutcome } from '../src/background.ts'
-import { renderPwshJobRead, renderPwshResult } from '../src/render.ts'
+import { processOutcome } from '../lib/background.js'
+import { renderPwshJobRead, renderPwshResult } from '../lib/render.js'
 
 /** Empty offset readers for fakes that never produce output. */
 const silentReader = { readFrom: (fromByte: number) => ({ text: '', nextOffset: fromByte, lossy: false }) }

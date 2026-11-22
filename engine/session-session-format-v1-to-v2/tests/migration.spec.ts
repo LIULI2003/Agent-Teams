@@ -4,7 +4,7 @@ import {
   releasedV2SessionFormatCodec,
   sessionFormatV1ToV2,
 } from '../../session-session-format-v1-to-v2/lib/index.js'
-import { assertReleasedV2Artifact } from '../src/testing/validation.ts'
+import { assertReleasedV2Artifact } from '../lib/testing/validation.js'
 import {
   releasedV0SessionFormatCodec,
   releasedV1SessionFormatCodec,

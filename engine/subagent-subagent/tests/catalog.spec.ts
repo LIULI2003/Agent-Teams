@@ -13,8 +13,8 @@ import type { SessionEvent, SessionHeader } from '../../core-session/lib/index.j
 import {
   establishExternalCatalogChild,
   subagentCatalogProjectionDefinition,
-} from '../src/catalog.ts'
-import type { SubagentCatalogState } from '../src/catalog.ts'
+} from '../lib/catalog.js'
+import type { SubagentCatalogState } from '../lib/catalog.js'
 
 const header: SessionHeader = {
   version: SESSION_FORMAT_VERSION,

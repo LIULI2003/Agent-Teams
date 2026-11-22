@@ -3,7 +3,7 @@ import Sessions, { SessionId } from '../../core-session/lib/index.js'
 import SandboxPolicy, { setSandboxMode } from '../../sandbox-sandbox-policy/lib/index.js'
 import SessionProjections from '../../session-session-projection/lib/index.js'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { PtcCalls } from '../src/ptc-calls.ts'
+import { PtcCalls } from '../lib/ptc-calls.js'
 
 async function setup() {
   const ctx = new Context()

@@ -1,9 +1,9 @@
 /** Remote proxies: namespace discovery from roster injects and mock rules, and per-call routing over the Connection to the mock. */
 import { RemoteMock, frames, ok, openStream } from '../../test-support-remote-mock/lib/index.js'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import type { ClientPluginModule } from '../src/assembly/index.ts'
-import { TestClient, remoteDefaultResponses, webApp } from '../src/assembly/index.ts'
-import { remoteNamespacesOf } from '../src/assembly/remote-proxies.ts'
+import type { ClientPluginModule } from '../lib/assembly/index.js'
+import { TestClient, remoteDefaultResponses, webApp } from '../lib/assembly/index.js'
+import { remoteNamespacesOf } from '../lib/assembly/remote-proxies.js'
 
 /** The api-remotes row and its cone (Gateway client, Typert registry, Connection); TestClient drops the api-remotes row itself. */
 const API_ROSTER = webApp.closure(['@deepseek-ai/dsh-api-remotes'])

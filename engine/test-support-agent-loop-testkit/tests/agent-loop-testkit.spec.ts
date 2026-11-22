@@ -14,7 +14,7 @@ import {
   mountAgentLoopTestHarness,
   unsupportedInbox,
   unsupportedModel,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 function message(text: string) {
   return createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } })

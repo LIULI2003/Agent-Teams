@@ -4,7 +4,7 @@ import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '../../cordis/lib/index.js'
 import LlmRuntime, { userAgent } from '../../llm-llm/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
-import * as PiAi from '../src/index.ts'
+import * as PiAi from '../lib/index.js'
 import { assemble } from './assemble.ts'
 import { closeMockServers, mockServer, textEvents } from './mock-server.ts'
 

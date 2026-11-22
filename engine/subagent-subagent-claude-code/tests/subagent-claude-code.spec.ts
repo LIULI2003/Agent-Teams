@@ -36,12 +36,12 @@ import type {
 } from '../../subprocess-subprocess/lib/index.js'
 import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
 import { MAX_TIMER_DELAY_MS } from '../../util-timeout/lib/index.js'
-import * as claudeCode from '../src/index.ts'
+import * as claudeCode from '../lib/index.js'
 import {
   claudeSpawnSpec,
   ManagedClaudeCodeProcess,
   sdkEnvironmentOverlay,
-} from '../src/process.ts'
+} from '../lib/process.js'
 import {
   CLAUDE_CODE_PERMISSION_MODES,
   DEFAULT_CLAUDE_CODE_PERMISSION_MODE,
@@ -52,7 +52,7 @@ import {
   successfulResult,
   textTask,
   type ClaudeCodeRunSpec,
-} from '../src/run.ts'
+} from '../lib/run.js'
 
 type QueryFactory = (params: {
   prompt: string

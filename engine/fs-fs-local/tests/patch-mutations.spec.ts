@@ -7,8 +7,8 @@ import { FsVersion } from '../../fs-fs/lib/index.js'
 import type { FsTarget } from '../../fs-fs/lib/index.js'
 import { parsePatch } from '../../fs-fs-patch/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import * as fsio from '../src/fsio.ts'
-import { LocalFileSystem } from '../src/index.ts'
+import * as fsio from '../lib/fsio.js'
+import { LocalFileSystem } from '../lib/index.js'
 
 function hunks(old = 'old', replacement = 'new', context?: string) {
   const [operation] = parsePatch(`*** Begin Patch\n*** Update File: a\n${context === undefined ? '@@' : `@@ ${context}`}\n-${old}\n+${replacement}\n*** End Patch`)

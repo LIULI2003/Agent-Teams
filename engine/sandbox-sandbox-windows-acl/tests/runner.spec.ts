@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { resolvePwshPath } from '../../shell-pwsh-local/lib/index.js'
-import { AclWriteGrant, tempWriteSid, workspaceWriteSid } from '../src/index.ts'
+import { AclWriteGrant, tempWriteSid, workspaceWriteSid } from '../lib/index.js'
 
 const isWin32 = process.platform === 'win32'
 const runnerEntry = fileURLToPath(new URL('../src/runner.ts', import.meta.url))

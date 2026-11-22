@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { resolveDragFileName } from '../src/index.ts'
+import { resolveDragFileName } from '../lib/index.js'
 
 it.each([
   [{ name: 'photo.jpeg', mediaType: 'image/jpeg' }, 'photo.jpeg'],

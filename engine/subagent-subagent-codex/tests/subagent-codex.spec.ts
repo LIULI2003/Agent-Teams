@@ -20,7 +20,7 @@ import type {
   SubprocessSpawnSpec,
 } from '../../subprocess-subprocess/lib/index.js'
 import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
-import * as codex from '../src/index.ts'
+import * as codex from '../lib/index.js'
 import {
   CODEX_PERMISSION_MODES,
   DEFAULT_CODEX_PERMISSION_MODE,
@@ -30,8 +30,8 @@ import {
   startCodexRun,
   textTask,
   type CodexRunSpec,
-} from '../src/run.ts'
-import { CodexAppServerWire } from '../src/wire.ts'
+} from '../lib/run.js'
+import { CodexAppServerWire } from '../lib/wire.js'
 
 const { hostStderrWrite } = vi.hoisted(() => ({
   hostStderrWrite: {

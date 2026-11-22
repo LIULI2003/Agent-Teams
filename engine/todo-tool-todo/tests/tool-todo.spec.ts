@@ -11,7 +11,7 @@ import { Session, SessionId, SessionLogOffset } from '../../core-session/lib/ind
 import type { TodoItem } from '../../todo-tool-todo/lib/index.js'
 import { type Agent } from '../../core-agent/lib/index.js'
 
-import * as tool from '../src/index.ts'
+import * as tool from '../lib/index.js'
 
 const testToolSignal = new AbortController().signal
 

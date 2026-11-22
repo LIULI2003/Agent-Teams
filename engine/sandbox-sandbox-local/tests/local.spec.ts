@@ -20,7 +20,7 @@ import {
   LocalSandboxProvider,
 } from '../../sandbox-sandbox-local/lib/index.js'
 import type { Config } from '../../sandbox-sandbox-local/lib/index.js'
-import { bwrapProfileArgs, landlockProfileArgs, seatbeltProfileArgs } from '../src/profiles.ts'
+import { bwrapProfileArgs, landlockProfileArgs, seatbeltProfileArgs } from '../lib/profiles.js'
 
 const RO: SandboxPolicy = { mode: 'read-only', workspaceRoot: '/ws' }
 const WW: SandboxPolicy = { mode: 'workspace-write', workspaceRoot: '/ws' }

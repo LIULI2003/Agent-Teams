@@ -1,7 +1,7 @@
 /** Real bundle dependency closures activate their requested client plugins without extra roster rows. */
 import { FiberState } from '../../cordis/lib/index.js'
 import { describe, expect, vi } from 'vitest'
-import { createClientTest, webApp } from '../src/assembly/index.ts'
+import { createClientTest, webApp } from '../lib/assembly/index.js'
 
 const HMR = '@deepseek-ai/dsh-client-hmr'
 const MODULES = '@deepseek-ai/dsh-client-modules'

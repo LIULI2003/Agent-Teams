@@ -13,7 +13,7 @@ import type {
 import LlmRuntime, { createToolResultMessage, createUserMessage, ToolCallId } from '../../llm-llm/lib/index.js'
 import type { Message, ToolSchema } from '../../llm-llm/lib/index.js'
 import * as LlmPiAi from '../../llm-llm-pi-ai/lib/index.js'
-import type { PiAiReplayResponse } from '../src/replay.ts'
+import type { PiAiReplayResponse } from '../lib/replay.js'
 import { assemble, type AssembledResult } from './assemble.ts'
 
 interface ProviderCase {

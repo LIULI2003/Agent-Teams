@@ -4,7 +4,7 @@ import { FsTargetKey, FsVersion } from '../../fs-fs/lib/index.js'
 import { dirname, join, resolve } from 'node:path'
 import * as chokidar from 'chokidar'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { LocalFileSystem } from '../src/index.ts'
+import { LocalFileSystem } from '../lib/index.js'
 
 vi.mock('chokidar', async (importOriginal) => {
   const original = await importOriginal<typeof import('chokidar')>()

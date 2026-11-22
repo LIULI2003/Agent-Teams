@@ -9,7 +9,7 @@ import { AttachmentId } from '../../attachment-attachment/lib/index.js'
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '../../cordis/lib/index.js'
-import { stubConfigForm } from '../src/config-form.ts'
+import { stubConfigForm } from '../lib/config-form.js'
 import { act, cleanup } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import { createSnapshotStore, defineStore } from '@deepseek-ai/dsh-client-store'

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { SessionFormatEventCollector } from '../../session-session-format/lib/index.js'
 import type { SessionFormatEvent, SessionFormatJsonObject } from '../../session-session-format/lib/index.js'
 import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '../../session-session-format-catalog/lib/index.js'
-import { assertV4MessageSources, assertV4SourceRowAdmission } from '../src/message-sources.ts'
-import { releasedV4SessionFormatCodec } from '../src/codec.ts'
+import { assertV4MessageSources, assertV4SourceRowAdmission } from '../lib/message-sources.js'
+import { releasedV4SessionFormatCodec } from '../lib/codec.js'
 
 const header = { type: 'session', version: 4, id: 'sources', createdAt: 1, delegationDepth: 0, isSeeded: false }
 function event(source: unknown): SessionFormatEvent {

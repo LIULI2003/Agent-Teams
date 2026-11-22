@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { Context } from '../../cordis/lib/index.js'
 import SkillRegistry from '../../skill-skill/lib/index.js'
 import { FileSystem, FsError, FsVersion, type FsDirEntry, type FsEditOutcome, type FsEditRequest, type FsInfo, type FsPathInfo, type FsTarget, type FsWriteOutcome } from '../../fs-fs/lib/index.js'
-import * as SkillFileSystem from '../src/index.ts'
+import * as SkillFileSystem from '../lib/index.js'
 
 /** Every temp dir created by this file, removed after each test. */
 const tempDirs: string[] = []

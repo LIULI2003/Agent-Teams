@@ -7,8 +7,8 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { generationLogPath } from '../src/format.ts'
-import { compressZstdFrame } from '../src/zstd.ts'
+import { generationLogPath } from '../lib/format.js'
+import { compressZstdFrame } from '../lib/zstd.js'
 
 const id = SessionId('native-developer-admission')
 const modes = (['none', 'zstd'] as const).flatMap(compression => (['read', 'write'] as const).map(access => ({ compression, access })))

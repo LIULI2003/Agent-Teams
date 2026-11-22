@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { SessionFormatEventCollector } from '../../session-session-format/lib/index.js'
 import type { SessionFormatEvent, SessionFormatJsonObject, SessionFormatJsonValue } from '../../session-session-format/lib/index.js'
-import { migrateV3Content, migrateV3EventContent } from '../src/content.ts'
-import { createSessionFormatV3ToV4, releasedV4SessionFormatCodec } from '../src/index.ts'
-import { assertV4MessageSources } from '../src/message-sources.ts'
-import { namespaceV3OpaqueEvent } from '../src/extension-identities.ts'
+import { migrateV3Content, migrateV3EventContent } from '../lib/content.js'
+import { createSessionFormatV3ToV4, releasedV4SessionFormatCodec } from '../lib/index.js'
+import { assertV4MessageSources } from '../lib/message-sources.js'
+import { namespaceV3OpaqueEvent } from '../lib/extension-identities.js'
 
 const image = { type: 'image', attachment: { attachmentId: 'image', mediaType: 'image/png', bytes: 1, width: 1, height: 1 } }
 const wrapper = { type: 'future', content: [{ type: 'tool-result', toolCallId: 'opaque', content: [image] }] }

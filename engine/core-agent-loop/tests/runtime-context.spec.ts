@@ -3,7 +3,7 @@ import { Context } from '../../cordis/lib/index.js'
 import { createUserMessage } from '../../llm-llm/lib/index.js'
 import type { ContextFormed } from '../../llm-llm/lib/index.js'
 import SessionStore, { SessionId } from '../../core-session/lib/index.js'
-import { RuntimeContextProjection } from '../src/runtime-context.ts'
+import { RuntimeContextProjection } from '../lib/runtime-context.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

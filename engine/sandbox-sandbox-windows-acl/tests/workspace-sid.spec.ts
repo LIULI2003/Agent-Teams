@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { tempWriteSid, workspaceWriteSid } from '../src/index.ts'
+import { tempWriteSid, workspaceWriteSid } from '../lib/index.js'
 
 describe('workspaceWriteSid', () => {
   it('derives a stable capability-shaped SID per workspace path', () => {

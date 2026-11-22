@@ -12,8 +12,8 @@ import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { generationLogPath, type JsonlCompression } from '../src/format.ts'
-import { compressZstdFrame } from '../src/zstd.ts'
+import { generationLogPath, type JsonlCompression } from '../lib/format.js'
+import { compressZstdFrame } from '../lib/zstd.js'
 
 const id = SessionId('migration-refusal')
 const config = { provider: 'historical', model: 'historical-model' }

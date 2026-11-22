@@ -7,14 +7,14 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
 import type { ImageAttachmentLimits } from '../../attachment-attachment/lib/index.js'
-import type { NormalizationPolicy } from '../src/normalization.ts'
+import type { NormalizationPolicy } from '../lib/normalization.js'
 import {
   commitPreparedImageFile,
   prepareImageFile,
   publishImmutableObject,
   readImageFile,
   saveImageFile,
-} from '../src/store.ts'
+} from '../lib/store.js'
 
 const fsControl = vi.hoisted(() => ({
   readSignals: [] as AbortSignal[],

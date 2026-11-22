@@ -5,10 +5,10 @@ import {
   drainPipe,
   spawnInheritedJobProcess,
   spawnPipedProcess,
-} from '../src/index.ts'
-import { CREATE_SUSPENDED } from '../src/abi.ts'
-import { processInformationType, startupInfoType } from '../src/ffi.ts'
-import type { NativePtr, Win32ProcessBindings } from '../src/index.ts'
+} from '../lib/index.js'
+import { CREATE_SUSPENDED } from '../lib/abi.js'
+import { processInformationType, startupInfoType } from '../lib/ffi.js'
+import type { NativePtr, Win32ProcessBindings } from '../lib/index.js'
 
 const PVOID = koffi.pointer('void')
 

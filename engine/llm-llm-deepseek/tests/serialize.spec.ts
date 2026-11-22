@@ -4,12 +4,12 @@ import { createDeveloperMessage, createUserMessage, createAssistantMessage, crea
 import type { ContentBlock, GenerateOptions, ImageBlock, Message, RequestMessage, RequestUserInput } from '../../llm-llm/lib/index.js'
 import { AttachmentId, ImageVariantId } from '../../attachment-attachment/lib/index.js'
 import type { ImageAttachmentRef, RequestImageAttachment } from '../../attachment-attachment/lib/index.js'
-import { resolveAdapterOptions } from '../src/config.ts'
-import { modelInfo } from '../src/model-info.ts'
-import type { Options as Config } from '../src/config.ts'
-import { imagePricing, inlineImages, prepareImages } from '../src/images.ts'
-import { readReplay, replayState } from '../src/replay.ts'
-import { serialize } from '../src/serialize.ts'
+import { resolveAdapterOptions } from '../lib/config.js'
+import { modelInfo } from '../lib/model-info.js'
+import type { Options as Config } from '../lib/config.js'
+import { imagePricing, inlineImages, prepareImages } from '../lib/images.js'
+import { readReplay, replayState } from '../lib/replay.js'
+import { serialize } from '../lib/serialize.js'
 import { MODEL, options, user, requestImageStore } from './helpers.ts'
 
 const connection = resolveAdapterOptions({})

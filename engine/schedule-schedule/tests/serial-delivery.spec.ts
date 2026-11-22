@@ -13,8 +13,8 @@ import * as JsonlSessionPersistence from '../../session-session-persistence-json
 import Storage from '../../storage-storage/lib/index.js'
 import * as StorageDomain from '../../storage-storage-domain/lib/index.js'
 import * as StorageJson from '../../storage-storage-json/lib/index.js'
-import { createAfterScheduleRecord, ScheduleId } from '../src/domain.ts'
-import ScheduleService from '../src/index.ts'
+import { createAfterScheduleRecord, ScheduleId } from '../lib/domain.js'
+import ScheduleService from '../lib/index.js'
 import { boundTask, seedTasks } from './harness.ts'
 
 const roots: string[] = []

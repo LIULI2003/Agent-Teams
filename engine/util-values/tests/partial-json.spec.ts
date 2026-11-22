@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { type JsonValue, PartialArguments } from '../src/index.ts'
+import { type JsonValue, PartialArguments } from '../lib/index.js'
 
 /** Complete, valid objects exercising strings, escapes, scalars, nested values, and whitespace. */
 const CLOSED_TEXTS = [

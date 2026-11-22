@@ -3,7 +3,7 @@ import { assembleContextFor } from '../../core-agent/lib/index.js'
 import type { Agent } from '../../core-agent/lib/index.js'
 import type { Context } from '../../cordis/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
-import * as tool from '../src/index.ts'
+import * as tool from '../lib/index.js'
 import { disposeSetupProvider, modelSelectionSetupAgent, setup } from './harness.ts'
 import { mountScriptedProvider } from './scripted-provider.ts'
 

@@ -7,8 +7,8 @@
 
 import { describe, expect, it } from 'vitest'
 import { languageForPath } from '../../util-code-language/lib/index.js'
-import { buildWindow, langFromPath, readMetaFromMeta, READ_MAX_BYTES, READ_MAX_LINE_LENGTH } from '../src/read-render.ts'
-import type { ReadWindow } from '../src/read-render.ts'
+import { buildWindow, langFromPath, readMetaFromMeta, READ_MAX_BYTES, READ_MAX_LINE_LENGTH } from '../lib/read-render.js'
+import type { ReadWindow } from '../lib/read-render.js'
 
 const DEFAULT_CAPS = { maxLineLength: READ_MAX_LINE_LENGTH, maxBytes: READ_MAX_BYTES }
 const READ_ALL: ReadWindow = { offset: 1, limit: 2000, ...DEFAULT_CAPS }

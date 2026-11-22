@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SessionId } from '../../core-session/lib/index.js'
 import { MemoryMediaPool } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { agentFor, gatedScheduleBackend, harness, taskTable } from './harness.ts'
-import type { ScheduleCatalogEntry } from '../src/types.ts'
+import type { ScheduleCatalogEntry } from '../lib/types.js'
 
 const tests: Awaited<ReturnType<typeof harness>>[] = []
 const releases: (() => void)[] = []

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { SessionFormatError, SessionFormatEventCollector, SessionFormatUnsupportedMigrationError } from '../../session-session-format/lib/index.js'
 import type { SessionFormatEvent, SessionFormatJsonValue } from '../../session-session-format/lib/index.js'
-import { sessionFormatV2ToV3 } from '../src/index.ts'
+import { sessionFormatV2ToV3 } from '../lib/index.js'
 
 const header = Object.freeze({
   version: 2, id: 'code', createdAt: 1, isSeeded: false, delegationDepth: 0,

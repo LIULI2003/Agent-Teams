@@ -13,7 +13,7 @@ import ScheduleService, {
   createAfterScheduleRecord, formatScheduleLocalTime,
 } from '../../schedule-schedule/lib/index.js'
 import type { ScheduleCatalogEntry, ScheduleRecord } from '../../schedule-schedule/lib/index.js'
-import * as ToolSchedule from '../src/index.ts'
+import * as ToolSchedule from '../lib/index.js'
 import { agentFor, boundTask, harness, mountToolSchedule, PromptRuntime, seedTasks } from './harness.ts'
 
 const TOOL_NAMES = ['schedule_create', 'schedule_edit', 'schedule_list', 'schedule_view']

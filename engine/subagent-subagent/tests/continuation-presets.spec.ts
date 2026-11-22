@@ -20,7 +20,7 @@ import { queueHostSubagentPrompt } from '../../subagent-subagent/lib/internal.js
 import * as SubagentFork from '../../subagent-subagent-fork-in-process/lib/index.js'
 import * as SubagentSpawn from '../../subagent-subagent-spawn-in-process/lib/index.js'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import SubagentRuntime, { SUBAGENT_DESCRIPTOR_VERSION, snapshotSubagentDescriptor } from '../src/index.ts'
+import SubagentRuntime, { SUBAGENT_DESCRIPTOR_VERSION, snapshotSubagentDescriptor } from '../lib/index.js'
 import { TestSessionQuery } from './test-session-query.ts'
 import { loadStoredSession } from './persistence-helpers.ts'
 

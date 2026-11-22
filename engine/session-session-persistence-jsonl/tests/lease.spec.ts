@@ -25,10 +25,10 @@ import {
   SessionPersistenceNotFoundError,
 } from '../../session-session-persistence/lib/index.js'
 import type { SessionPersistence } from '../../session-session-persistence/lib/index.js'
-import * as JsonlSessionPersistence from '../src/index.ts'
-import { LEASE_FILENAME, SessionWriteLease } from '../src/lease.ts'
-import type { JsonlSessionHandle } from '../src/storage.ts'
-import { sessionDir } from '../src/format.ts'
+import * as JsonlSessionPersistence from '../lib/index.js'
+import { LEASE_FILENAME, SessionWriteLease } from '../lib/lease.js'
+import type { JsonlSessionHandle } from '../lib/storage.js'
+import { sessionDir } from '../lib/format.js'
 
 // The lock's base name, duplicated for the hoisted mock factories: they run
 // while `../src/lease.ts` is still evaluating, before LEASE_FILENAME exists.

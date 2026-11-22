@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { generationLogPath } from '../src/format.ts'
+import { generationLogPath } from '../lib/format.js'
 
 async function fixture(compression: 'none' | 'zstd') {
   const root = await mkdtemp(join(tmpdir(), 'dsh-fork-delivery-'))

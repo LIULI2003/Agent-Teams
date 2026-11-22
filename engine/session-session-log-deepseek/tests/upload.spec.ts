@@ -14,8 +14,8 @@ import { createSessionFormatCatalogWithChildren } from '../../session-session-fo
 import DeepSeekLlmApiExtensionRegistry from '../../llm-deepseek-llm-api-extensions/lib/index.js'
 import { createDeveloperMessage, createAssistantMessage, createSystemMessage, createUserMessage } from '../../llm-llm/lib/index.js'
 import type { JsonValue } from '../../util-values/lib/index.js'
-import * as SessionLogDeepSeek from '../src/index.ts'
-import type { DeepSeekSessionLogExtension, DeepSeekSessionLogWireEvent, DeepSeekSessionLogWireSurfaceOp } from '../src/types.ts'
+import * as SessionLogDeepSeek from '../lib/index.js'
+import type { DeepSeekSessionLogExtension, DeepSeekSessionLogWireEvent, DeepSeekSessionLogWireSurfaceOp } from '../lib/types.js'
 
 const contexts: Context[] = []
 const SIGNAL = new AbortController().signal

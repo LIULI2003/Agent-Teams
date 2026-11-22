@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AttachmentId, ImageVariantId } from '../../attachment-attachment/lib/index.js'
 import type { ImageAttachmentRef, RequestImageAttachment } from '../../attachment-attachment/lib/index.js'
-import { DeepSeekFileStore, MAX_IMAGE_BYTES } from '../src/file-store.ts'
-import { DeepSeekFileId } from '../src/file-id.ts'
-import { deepSeekFileScope, DeepSeekUploadIndex } from '../src/upload-index.ts'
+import { DeepSeekFileStore, MAX_IMAGE_BYTES } from '../lib/file-store.js'
+import { DeepSeekFileId } from '../lib/file-id.js'
+import { deepSeekFileScope, DeepSeekUploadIndex } from '../lib/upload-index.js'
 
 const REF: ImageAttachmentRef = {
   attachmentId: AttachmentId(`sha256:${'a'.repeat(64)}`),

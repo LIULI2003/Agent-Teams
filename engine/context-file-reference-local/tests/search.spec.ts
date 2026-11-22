@@ -7,7 +7,7 @@ import {
   DEFAULT_FILE_SEARCH_EXCLUDED_DIRECTORIES,
   formatFileMention,
   WorkspaceFileSearch,
-} from '../src/search.ts'
+} from '../lib/search.js'
 
 const fsControl = vi.hoisted(() => ({
   /** Absolute path whose `readdir` rejects; the injectable stand-in for chmod 0. */

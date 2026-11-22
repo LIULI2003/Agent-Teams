@@ -4,7 +4,7 @@ import { Session, SessionId, SessionLogOffset } from '../../core-session/lib/ind
 import type { SessionEvent, SessionHeader } from '../../core-session/lib/index.js'
 import { SessionFormatEventCollector } from '../../session-session-format/lib/index.js'
 import type { SessionFormatEvent } from '../../session-session-format/lib/index.js'
-import { releasedV4SessionFormatCodec as codec, restoreReleasedV4Artifact } from '../src/index.ts'
+import { releasedV4SessionFormatCodec as codec, restoreReleasedV4Artifact } from '../lib/index.js'
 
 const header = { version: 4, id: 'unknown-attribution', createdAt: 1, isSeeded: false, delegationDepth: 0 }
 

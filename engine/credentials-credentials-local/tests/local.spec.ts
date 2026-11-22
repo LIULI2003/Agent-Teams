@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path'
 import { credentialRef } from '../../credentials-credentials/lib/index.js'
 import { createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY } from '../../util-launch-environment/lib/index.js'
 import type { CredentialRef } from '../../credentials-credentials/lib/index.js'
-import { LocalCredentialProvider, resolveSpec } from '../src/index.ts'
+import { LocalCredentialProvider, resolveSpec } from '../lib/index.js'
 
 function writeCredentials(file: string, text: string): Promise<void> {
   return writeFile(file, text, { mode: 0o600 })

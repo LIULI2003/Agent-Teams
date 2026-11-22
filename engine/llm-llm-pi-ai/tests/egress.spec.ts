@@ -34,8 +34,8 @@ async function observe(run: () => Promise<unknown>): Promise<string[]> {
 import { vi } from 'vitest'
 import { Context } from '../../cordis/lib/index.js'
 import LlmRuntime from '../../llm-llm/lib/index.js'
-import * as LlmPiAi from '../src/index.ts'
-import { discoverModels } from '../src/discovery.ts'
+import * as LlmPiAi from '../lib/index.js'
+import { discoverModels } from '../lib/discovery.js'
 
 /** Drive the shipping adapter's provider stream at an unresolvable endpoint. */
 async function streamOnce(): Promise<void> {

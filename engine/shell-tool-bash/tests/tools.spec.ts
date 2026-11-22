@@ -25,8 +25,8 @@ import { escalationHintMarker, sandboxDenialMarker } from '../../sandbox-sandbox
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import * as ToolBash from '../../shell-tool-bash/lib/index.js'
 import * as BashEnvPlugin from '../../shell-shell-env/lib/index.js'
-import { processOutcome } from '../src/background.ts'
-import { renderJobRead, renderResult } from '../src/render.ts'
+import { processOutcome } from '../lib/background.js'
+import { renderJobRead, renderResult } from '../lib/render.js'
 
 /** Use the newest id returned by the real registry, including settled jobs. */
 function currentId(ctx: Context, owner?: Agent): string {

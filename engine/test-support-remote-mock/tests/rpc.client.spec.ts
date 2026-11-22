@@ -1,6 +1,6 @@
 /** The Connection carrier face: payload forms, streams, unmatched rejections, and abort. */
 import { describe, expect, it } from 'vitest'
-import { RemoteMock, ok, openStream, type MockClientStream } from '../src/index.ts'
+import { RemoteMock, ok, openStream, type MockClientStream } from '../lib/index.js'
 
 const idle = (): AbortSignal => new AbortController().signal
 const drain = async (source: AsyncIterable<unknown>): Promise<unknown[]> => {

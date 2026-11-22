@@ -15,7 +15,7 @@ import {
   NO_START_CAPABILITIES,
   settleRunResult,
   subprocessRunHandle,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 describe('NO_START_CAPABILITIES', () => {
   it('advertises nothing and is frozen (shared by every out-of-process backend)', () => {

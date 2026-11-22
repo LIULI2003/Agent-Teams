@@ -11,12 +11,12 @@ import {
   collectEvents as collectEventsWithPolicy,
   collectServices as collectServicesWithPolicy,
   renderPageRegion,
-} from '../src/cordis-catalog.ts'
+} from '../lib/cordis-catalog.js'
 import type {
   CordisCatalogPolicy,
   EventEntry,
   ServiceEntry,
-} from '../src/cordis-catalog.ts'
+} from '../lib/cordis-catalog.js'
 
 const TEST_POLICY: CordisCatalogPolicy = {
   linkedTypePages: { SessionEvent: 'core.md' },

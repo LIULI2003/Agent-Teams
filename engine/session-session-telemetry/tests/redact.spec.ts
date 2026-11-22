@@ -12,7 +12,7 @@ import {
   SessionTelemetryCoordinator,
   type SessionTelemetrySink,
   type SessionTelemetryRecord,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 const FIXTURE_SECRET = 'sk-fixture1234567890'
 

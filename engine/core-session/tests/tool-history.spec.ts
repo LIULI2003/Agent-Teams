@@ -4,7 +4,7 @@ import { createDeveloperMessage, projectToolUpdates } from '../../llm-llm/lib/in
 import type { ContentBlock, ToolSchema } from '../../llm-llm/lib/index.js'
 import { Session, SessionId, SessionLogOffset, SessionSeq } from '../../core-session/lib/index.js'
 import type { SessionEvent } from '../../core-session/lib/index.js'
-import { ToolHistoryProjection } from '../src/tool-history.ts'
+import { ToolHistoryProjection } from '../lib/tool-history.js'
 
 const search: ToolSchema = { name: 'search', description: 'Search', parameters: {} }
 const fetch: ToolSchema = { name: 'fetch', description: 'Fetch', parameters: {} }

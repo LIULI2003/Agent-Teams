@@ -1,8 +1,8 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { installProxyFromEnvironment } from '../src/index.ts'
-import { proxyForUrl, resolveProxyPolicy } from '../src/policy.ts'
+import { installProxyFromEnvironment } from '../lib/index.js'
+import { proxyForUrl, resolveProxyPolicy } from '../lib/policy.js'
 
 /**
  * `proxyForUrl` answers where a URL goes; these cases check that answer against where a real `fetch`

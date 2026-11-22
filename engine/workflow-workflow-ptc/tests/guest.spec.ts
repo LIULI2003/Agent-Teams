@@ -2,10 +2,10 @@ import { execFile } from 'node:child_process'
 import { setImmediate } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { runWorkflowGuest } from '../src/guest.ts'
-import { WORKFLOW_GUEST_SOURCE } from '../src/guest-source.ts'
-import type { WorkflowGuestHost, WorkflowProgress } from '../src/guest-types.ts'
-import type { ChildResult, ChildStartRequest, WorkerInit, WorkerLimits } from '../src/types.ts'
+import { runWorkflowGuest } from '../lib/guest.js'
+import { WORKFLOW_GUEST_SOURCE } from '../lib/guest-source.js'
+import type { WorkflowGuestHost, WorkflowProgress } from '../lib/guest-types.js'
+import type { ChildResult, ChildStartRequest, WorkerInit, WorkerLimits } from '../lib/types.js'
 
 function fixture(body: string, overrides: Partial<WorkflowGuestHost> = {}, limits: Partial<WorkerLimits> = {}) {
   const requests: ChildStartRequest[] = []

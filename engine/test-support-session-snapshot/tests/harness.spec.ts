@@ -6,8 +6,8 @@ import { delimiter, join, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterAll, describe, expect, it, vi, type TestContext } from 'vitest'
 import { PROTOCOL_VERSION } from '@agentclientprotocol/sdk'
-import { runScenario, snapshotSpillRoot, type AgentUnderTest, type InputStep } from '../src/harness.ts'
-import { launchAcpTestAgent } from '../src/launcher.ts'
+import { runScenario, snapshotSpillRoot, type AgentUnderTest, type InputStep } from '../lib/harness.js'
+import { launchAcpTestAgent } from '../lib/launcher.js'
 
 const fsControl = vi.hoisted(() => ({
   cleanupFailure: undefined as Error | undefined,

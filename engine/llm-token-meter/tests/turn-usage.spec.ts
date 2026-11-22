@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { StreamChunk, TokenUsage } from '../../llm-llm/lib/index.js'
 import type { SessionEvent } from '../../core-session/lib/index.js'
-import { deriveTurnTokenUsage } from '../src/turn-usage.ts'
+import { deriveTurnTokenUsage } from '../lib/turn-usage.js'
 
 function event(seq: number, type: string, data: unknown): SessionEvent {
   return { seq, time: seq, type, data } as unknown as SessionEvent

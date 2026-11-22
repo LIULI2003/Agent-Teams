@@ -15,7 +15,7 @@ import SessionStore, { SessionId } from '../../core-session/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import SystemPrompt from '../../core-system-prompt/lib/index.js'
 import ToolRuntime from '../../core-tools/lib/index.js'
-import * as retry from '../src/index.ts'
+import * as retry from '../lib/index.js'
 
 let root: string | undefined
 let context: Context | undefined

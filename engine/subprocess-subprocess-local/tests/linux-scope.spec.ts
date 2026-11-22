@@ -18,15 +18,15 @@ import {
   probeLinuxScope,
   signalLinuxDirectProcess,
   systemdRunIdentity,
-} from '../src/linux-scope.ts'
-import type { LinuxScopeInternals } from '../src/linux-scope.ts'
+} from '../lib/linux-scope.js'
+import type { LinuxScopeInternals } from '../lib/linux-scope.js'
 import {
   consumeLinuxLaunchRequest,
   linuxLaunchFilesFromLocator,
   writeLinuxStartupError,
-} from '../src/runner-protocol.ts'
-import { SUBPROCESS_RUNNER_ENV } from '../src/runner-launch.ts'
-import { bindManagedProcess } from '../src/spawn.ts'
+} from '../lib/runner-protocol.js'
+import { SUBPROCESS_RUNNER_ENV } from '../lib/runner-launch.js'
+import { bindManagedProcess } from '../lib/spawn.js'
 
 const childProcessMocks = vi.hoisted(() => ({
   execFile: vi.fn(),

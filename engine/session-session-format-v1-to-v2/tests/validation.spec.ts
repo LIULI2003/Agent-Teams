@@ -11,7 +11,7 @@ import {
   assertReleasedV2Header,
   restoreReleasedV2Artifact,
 } from '../../session-session-format-v1-to-v2/lib/index.js'
-import { assertReleasedV2Artifact } from '../src/testing/validation.ts'
+import { assertReleasedV2Artifact } from '../lib/testing/validation.js'
 
 const textBlock = { type: 'text', text: 'hello' } as const
 const usage = { inputTokens: 3, outputTokens: 2 } as const

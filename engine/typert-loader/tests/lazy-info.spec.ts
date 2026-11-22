@@ -3,7 +3,7 @@
 import { expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { createTypertRemoteInfo } from '../../typert-protocol/lib/remote-info.js'
-import { validateTypertManifest } from '../src/index.ts'
+import { validateTypertManifest } from '../lib/index.js'
 
 it('validates invocation facts without selecting input policy or materializing schemas', () => {
   const create = vi.fn(() => z.string())

@@ -21,7 +21,7 @@ import {
   type SessionTelemetrySink,
   type SessionTelemetryCapture,
   type SessionTelemetryRecord,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {

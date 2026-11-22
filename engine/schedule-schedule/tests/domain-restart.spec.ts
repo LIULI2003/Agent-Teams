@@ -9,11 +9,11 @@ import { DomainFacility } from '../../storage-storage-domain/lib/index.js'
 import { JsonStorageBackend } from '../../storage-storage-json/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
 import { MessageId } from '../../llm-llm/lib/brand.js'
-import { scheduleDomain, scheduleTaskSchema, type ScheduleTask } from '../src/storage.ts'
+import { scheduleDomain, scheduleTaskSchema, type ScheduleTask } from '../lib/storage.js'
 import {
   createAfterScheduleRecord, createAtScheduleRecord, createDailyScheduleRecord, createEveryScheduleRecord,
   decodeScheduleRecord, ScheduleId, resolveDailyOccurrence, resolveEveryOccurrence, resolveWeeklyOccurrence,
-} from '../src/domain.ts'
+} from '../lib/domain.js'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import { boundTask } from './harness.ts'
 

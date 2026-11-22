@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getStaticModules } from '@deepseek-ai/dsh-client-web/src/seed.ts'
 import { afterAll, describe, expect, it, onTestFinished } from 'vitest'
-import { MODULES_PACKAGE } from '../src/assembly/modules.ts'
-import { WEB_PROFILE_BUNDLES, bundleRoster, webApp } from '../src/assembly/bundle-roster.ts'
+import { MODULES_PACKAGE } from '../lib/assembly/modules.js'
+import { WEB_PROFILE_BUNDLES, bundleRoster, webApp } from '../lib/assembly/bundle-roster.js'
 
 function profileScope(name: string) {
   const services: Record<string, object | undefined> = { profileContext: { name } }

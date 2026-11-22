@@ -4,9 +4,9 @@ import { Context } from '../../cordis/lib/index.js'
 import SessionStore from '../../core-session/lib/index.js'
 import type { SessionEvent, TurnEndReason } from '../../core-session/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
-import SubagentRuntime from '../src/index.ts'
-import { SUBAGENT_DESCRIPTOR_VERSION } from '../src/descriptor.ts'
-import { subagentIdentityProjectionDefinition, subagentTimingProjectionDefinition, type TimingState } from '../src/projection.ts'
+import SubagentRuntime from '../lib/index.js'
+import { SUBAGENT_DESCRIPTOR_VERSION } from '../lib/descriptor.js'
+import { subagentIdentityProjectionDefinition, subagentTimingProjectionDefinition, type TimingState } from '../lib/projection.js'
 
 function event(
   type: SessionEvent['type'],

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import type { Context } from '../../../cordis/lib/index.js'
 import type {} from '../../../core-agent/lib/index.js'
 import { createUserMessage, ToolCallId } from '../../../llm-llm/lib/index.js'
-import { resolveAdapterOptions } from '../../src/config.ts'
-import { serialize } from '../../src/serialize.ts'
+import { resolveAdapterOptions } from '../../lib/config.js'
+import { serialize } from '../../lib/serialize.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

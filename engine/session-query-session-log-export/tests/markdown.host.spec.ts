@@ -4,7 +4,7 @@ import type { ContentBlock, MessageId, ToolCallId } from '../../llm-llm/lib/inde
 import type { SessionEvent, SessionSeq } from '../../core-session/lib/index.js'
 import type {} from '../../session-session-title/lib/index.js'
 import { brandNumber, brandString } from '../../util-brand/lib/index.js'
-import { formatSessionMarkdown } from '../src/markdown.ts'
+import { formatSessionMarkdown } from '../lib/markdown.js'
 
 const messageId = (value: string): MessageId => brandString<MessageId>(value)
 const callId = (value: string): ToolCallId => brandString<ToolCallId>(value)

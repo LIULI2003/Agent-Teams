@@ -22,8 +22,8 @@ import * as PluginPackageInventoryDeepSeek from '../../llm-plugin-package-invent
 import SessionStore, { SessionId } from '../../core-session/lib/index.js'
 import * as SessionLogDeepSeek from '../../session-session-log-deepseek/lib/index.js'
 import * as Messages from '../../llm-llm-deepseek-api-key/lib/index.js'
-import { DeepSeekFilesClient } from '../src/files-api.ts'
-import { MESSAGES_FILES_BETA } from '../src/messages-api.ts'
+import { DeepSeekFilesClient } from '../lib/files-api.js'
+import { MESSAGES_FILES_BETA } from '../lib/messages-api.js'
 import { assemble, options, user, sourceModuleLoader } from './helpers.ts'
 
 const IN_HISTORY_MODEL = process.env.DEEPSEEK_IN_HISTORY_MODEL

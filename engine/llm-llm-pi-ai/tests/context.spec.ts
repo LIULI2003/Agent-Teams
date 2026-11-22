@@ -9,9 +9,9 @@ import type {
 import { createDeveloperMessage, ToolCallId, createAssistantMessage, createMessage, createToolResultMessage, createUserMessage, offloadedImageText } from '../../llm-llm/lib/index.js'
 import type { ContentBlock, GenerateOptions, Message, RequestUserInput } from '../../llm-llm/lib/index.js'
 import type { ContextFormed } from '../../llm-llm/lib/index.js'
-import { toPiContext } from '../src/context.ts'
-import type { PiImageRequestContext } from '../src/context.ts'
-import { toPiAssistant } from '../src/replay.ts'
+import { toPiContext } from '../lib/context.js'
+import type { PiImageRequestContext } from '../lib/context.js'
+import { toPiAssistant } from '../lib/replay.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

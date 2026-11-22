@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ToolCallId, type ContentBlock } from '../../llm-llm/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
-import { createSettlementMessage } from '../src/continuation-messages.ts'
+import { createSettlementMessage } from '../lib/continuation-messages.js'
 
 const childId = SessionId('settled-child')
 const summary = { type: 'text', text: `Background subagent ${childId} finished and will do no further work unless you send it more.` }

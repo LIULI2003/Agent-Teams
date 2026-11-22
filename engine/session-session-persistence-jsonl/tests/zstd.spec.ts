@@ -11,13 +11,13 @@ import type { SessionPersistence } from '../../session-session-persistence/lib/i
 import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/lib/index.js'
 import {
   generationLogPath, logPath, scanLog, sessionDir, toHeaderLine, type JsonlCompression,
-} from '../src/format.ts'
+} from '../lib/format.js'
 import {
   compressZstdFrame, createZstdFrameDecoder, decompressZstdFrame, decompressZstdPrefix, scanZstdFrames,
   type ZstdFrameDecoder,
-} from '../src/zstd.ts'
-import { NodePrivateZstdFrameDecoder } from '../src/zstd-private-decoder.ts'
-import { PublicZstdFrameDecoder } from '../src/zstd-public-decoder.ts'
+} from '../lib/zstd.js'
+import { NodePrivateZstdFrameDecoder } from '../lib/zstd-private-decoder.js'
+import { PublicZstdFrameDecoder } from '../lib/zstd-public-decoder.js'
 import {
   runPersistenceContract, meta, oneTurnLog, releasedV1OneTurnLog,
 } from '../../session-persistence/tests/contract.ts'

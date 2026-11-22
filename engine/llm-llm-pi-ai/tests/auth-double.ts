@@ -1,5 +1,5 @@
 import type { Credential } from '@earendil-works/pi-ai'
-import type { PiAiAuthInjection } from '../src/adapter.ts'
+import type { PiAiAuthInjection } from '../lib/adapter.js'
 
 /**
  * The auth injectables for tests that exercise streaming rather than

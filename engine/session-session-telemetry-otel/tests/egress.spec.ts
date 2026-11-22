@@ -9,7 +9,7 @@ import { installProxyFromEnvironment } from '../../util-http-proxy/lib/index.js'
 import { recordFeedback } from '@deepseek-ai/dsh-command-feedback'
 import { Context } from '../../cordis/lib/index.js'
 import SessionStore, { SessionId } from '../../core-session/lib/index.js'
-import OpenTelemetrySessionBackend, { SessionTelemetryMode } from '../src/index.ts'
+import OpenTelemetrySessionBackend, { SessionTelemetryMode } from '../lib/index.js'
 
 const seen: string[] = []
 const captures: string[] = []

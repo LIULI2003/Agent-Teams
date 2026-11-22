@@ -6,7 +6,7 @@ import SessionStore, { Session, SessionId } from '../../core-session/lib/index.j
 import type { UserMessage } from '../../core-session/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { inboxProjectionDefinition, ReactLoopInbox } from '../src/inbox.ts'
+import { inboxProjectionDefinition, ReactLoopInbox } from '../lib/inbox.js'
 
 function unsupportedInbox(): Agent['inbox'] {
   const rejectMutation = (): never => {

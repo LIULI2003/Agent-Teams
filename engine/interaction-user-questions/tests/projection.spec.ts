@@ -5,7 +5,7 @@ import type {} from '../../core-tool-executor-ptc/lib/types.js'
 import {
   applyUserQuestionEvent, foldUserQuestions, isTimedAskUserQuestionSchema, questionsOf, TIMED_WAIT_PARAMETER,
   userQuestionProjectionDefinition,
-} from '../src/projection.ts'
+} from '../lib/projection.js'
 
 const callId = ToolCallId('call_ask_1')
 const toolArguments = JSON.stringify({

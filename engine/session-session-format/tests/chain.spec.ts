@@ -10,7 +10,7 @@ import {
   type SessionFormatMigration,
   type SessionFormatMigrationContext,
   type SessionFormatMigrationStageInput,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 const currentHeader: SessionFormatHeader = {
   version: 1,

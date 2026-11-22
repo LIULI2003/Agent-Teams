@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   ANONYMOUS_USER_ID_FILE_NAME,
   getOrCreateAnonymousUserId,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 const dirs: string[] = []
 

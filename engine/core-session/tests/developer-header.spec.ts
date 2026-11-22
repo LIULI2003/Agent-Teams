@@ -5,7 +5,7 @@ import type { ToolSchema } from '../../llm-llm/lib/index.js'
 import { Session, SessionId, SessionLogOffset, SessionSeq } from '../../core-session/lib/index.js'
 import type { SessionEvent } from '../../core-session/lib/index.js'
 import { buildForkSeed } from '../../core-session/lib/fork.js'
-import { foldSurface } from '../src/surface.ts'
+import { foldSurface } from '../lib/surface.js'
 
 const first: ToolSchema = { name: 'search', description: 'First', parameters: { type: 'object' } }
 const second: ToolSchema = { name: 'search', description: 'Second', parameters: { properties: { query: { type: 'string' } } } }

@@ -16,7 +16,7 @@ import LocalAttachmentStore, {
   DEFAULT_MAX_IMAGE_PIXELS,
   DEFAULT_MAX_IMAGES_PER_MESSAGE,
   DEFAULT_MAX_MESSAGE_IMAGE_BYTES,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 describe('local attachment service', () => {
   it('resolves every omitted admission limit explicitly', () => {

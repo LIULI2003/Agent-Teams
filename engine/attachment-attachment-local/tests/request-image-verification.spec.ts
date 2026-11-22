@@ -18,7 +18,7 @@ vi.mock('../src/image.ts', async (importOriginal) => {
   }
 })
 
-import LocalAttachmentStore from '../src/index.ts'
+import LocalAttachmentStore from '../lib/index.js'
 
 const homes: string[] = []
 

@@ -6,8 +6,8 @@ vi.mock('../src/sharp.ts', () => ({
   requireSharp: () => { throw state.failure },
 }))
 
-import { detectImage, probeImage } from '../src/image.ts'
-import { normalizeImage } from '../src/normalization.ts'
+import { detectImage, probeImage } from '../lib/image.js'
+import { normalizeImage } from '../lib/normalization.js'
 
 afterAll(() => {
   vi.doUnmock('../src/sharp.ts')

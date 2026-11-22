@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { credentialRef } from '../../credentials-credentials/lib/index.js'
 import { withFileLock, writeFileAtomic } from '../../util-atomic-write/lib/index.js'
-import { LocalCredentialProvider, renderFlatLayoutMigration } from '../src/index.ts'
+import { LocalCredentialProvider, renderFlatLayoutMigration } from '../lib/index.js'
 
 /** Credential documents are seeded owner-only, exactly as the provider creates them. */
 function writeCredentials(file: string, text: string): Promise<void> {

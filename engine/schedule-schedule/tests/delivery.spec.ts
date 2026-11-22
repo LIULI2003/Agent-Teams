@@ -3,9 +3,9 @@ import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '../..
 import { SessionId } from '../../core-session/lib/index.js'
 import type { SessionEvent } from '../../core-session/lib/index.js'
 import { expect, it, vi } from 'vitest'
-import { createAfterScheduleRecord, ScheduleId } from '../src/domain.ts'
-import { ScheduleRuntime } from '../src/runtime.ts'
-import type { ScheduleTask } from '../src/storage.ts'
+import { createAfterScheduleRecord, ScheduleId } from '../lib/domain.js'
+import { ScheduleRuntime } from '../lib/runtime.js'
+import type { ScheduleTask } from '../lib/storage.js'
 import { boundTask } from './harness.ts'
 
 it('acknowledges the real synchronous inbox splice after flush without claiming model execution', async () => {

@@ -10,7 +10,7 @@ import { ToolCallId } from '../../llm-llm/lib/index.js'
 import type { Agent } from '../../core-agent/lib/index.js'
 import { bindScopeParent, createScope, type Scope } from '../../core-scope/lib/index.js'
 import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '../../ptc-runtime-ptc-runtime/lib/index.js'
-import McpResources, { type McpResourceProvider } from '../src/index.ts'
+import McpResources, { type McpResourceProvider } from '../lib/index.js'
 
 const resourceToolNames = ['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource']
 

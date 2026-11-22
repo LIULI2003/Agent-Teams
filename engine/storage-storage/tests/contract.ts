@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import type { KvUnitDescriptor, StorageBackend } from '../src/backend.ts'
+import type { KvUnitDescriptor, StorageBackend } from '../lib/backend.js'
 
 /** One conformance run: a fresh backend plus a way to reopen the same medium (crash simulation). */
 export interface KvBackendContractHarness {

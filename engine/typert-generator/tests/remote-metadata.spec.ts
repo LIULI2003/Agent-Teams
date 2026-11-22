@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import ts from 'typescript'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { assertSupportedJsonSchema, validateJsonSchemaValue } from '../../core-tools/lib/index.js'
-import { WorkspaceTypertGenerator } from '../src/workspace.ts'
+import { WorkspaceTypertGenerator } from '../lib/workspace.js'
 import { executableRemoteModule } from './remote-module.ts'
 
 const roots: string[] = []

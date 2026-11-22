@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import ts from 'typescript'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { TypertAnalysisError, WorkspaceAnalyzer, WorkspaceCaches } from '../src/analyzer.ts'
-import { FaceModelEmitter } from '../src/emitter.ts'
+import { TypertAnalysisError, WorkspaceAnalyzer, WorkspaceCaches } from '../lib/analyzer.js'
+import { FaceModelEmitter } from '../lib/emitter.js'
 import type {
   KeywordTypeName,
   MemberModel,
@@ -13,9 +13,9 @@ import type {
   TypeOperatorName,
   TypeTargetModel,
   WorkspaceModel,
-} from '../src/model.ts'
-import { TypeGraphRenderer } from '../src/renderer.ts'
-import { WorkspaceTypertGenerator } from '../src/workspace.ts'
+} from '../lib/model.js'
+import { TypeGraphRenderer } from '../lib/renderer.js'
+import { WorkspaceTypertGenerator } from '../lib/workspace.js'
 import { copyFixture, emptyWorkspace, pristineFixture, useMemoryWorkspaces } from './type-model-workspace.ts'
 
 vi.mock('node:fs', async (importOriginal) => {

@@ -8,7 +8,7 @@ import AgentLoop from '../../core-agent-loop/lib/index.js'
 import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/lib/index.js'
 import { createUserMessage } from '../../llm-llm/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
-import SubagentRuntime, { NO_START_CAPABILITIES, type SubagentActivation } from '../src/index.ts'
+import SubagentRuntime, { NO_START_CAPABILITIES, type SubagentActivation } from '../lib/index.js'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { managerState } from './manager-internals.ts'
 

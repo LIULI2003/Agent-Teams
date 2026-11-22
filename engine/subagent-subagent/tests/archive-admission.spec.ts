@@ -8,7 +8,7 @@ import SessionStore, { SessionId } from '../../core-session/lib/index.js'
 import type { Session } from '../../core-session/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import type { SessionActivity } from '../../workspace-workspace/lib/index.js'
-import SubagentRuntime, { SUBAGENT_DESCRIPTOR_VERSION } from '../src/index.ts'
+import SubagentRuntime, { SUBAGENT_DESCRIPTOR_VERSION } from '../lib/index.js'
 import { TestSessionQuery } from './test-session-query.ts'
 
 type CancelCall = [AgentCancelCause, CancelOptions | undefined]

@@ -7,7 +7,7 @@ import {
   validateJsonSchemaValue,
   type JsonSchemaNode,
   type ObjectJsonSchema,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 function asserted(schema: unknown): JsonSchemaNode {
   assertSupportedJsonSchema(schema)

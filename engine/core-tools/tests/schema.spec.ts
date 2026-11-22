@@ -7,7 +7,7 @@ import {
   type InferValue,
   type ParameterSchemaSpec,
   type ValueSchemaSpec,
-} from '../src/index.ts'
+} from '../lib/index.js'
 import type { JsonValue } from '../../util-values/lib/index.js'
 
 describe('the unified author schema DSL', () => {

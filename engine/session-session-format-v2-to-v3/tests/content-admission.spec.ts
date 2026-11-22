@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SessionFormatEventCollector } from '../../session-session-format/lib/index.js'
 import type { SessionFormatEvent, SessionFormatJsonObject, SessionFormatJsonValue } from '../../session-session-format/lib/index.js'
 import { v3Catalog as sessionFormatCatalog } from './catalog.ts'
-import { restoreReleasedV3Artifact, sessionFormatV2ToV3 } from '../src/index.ts'
+import { restoreReleasedV3Artifact, sessionFormatV2ToV3 } from '../lib/index.js'
 
 const header = { version: 2, id: 'content-admission', createdAt: 1, isSeeded: false, delegationDepth: 0 }
 const text = { type: 'text', text: 'input' }

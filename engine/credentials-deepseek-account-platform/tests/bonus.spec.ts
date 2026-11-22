@@ -9,7 +9,7 @@ import AuthorizationService from '../../credentials-authorization/lib/index.js'
 import { LocalCredentialProvider } from '../../credentials-credentials-local/lib/index.js'
 import { credentialKey } from '../../credentials-credentials/lib/index.js'
 import type { AccountBonusBatch, AccountBonusOrderId, AccountClientMetadata, AccountUserId, AccountView } from '../../credentials-deepseek-account/lib/index.js'
-import { PlatformAccount } from '../src/index.ts'
+import { PlatformAccount } from '../lib/index.js'
 
 const cleanups: Array<() => Promise<unknown>> = []
 afterEach(async () => { while (cleanups.length) await cleanups.pop()!() })

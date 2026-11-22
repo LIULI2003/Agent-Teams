@@ -2,8 +2,8 @@
 import { Context } from '../../cordis/lib/index.js'
 import { describe, expect, it, vi } from 'vitest'
 import type { Agent } from '../../core-agent/lib/index.js'
-import { FileReferenceService } from '../src/index.ts'
-import type { FileReferenceCandidate } from '../src/types.ts'
+import { FileReferenceService } from '../lib/index.js'
+import type { FileReferenceCandidate } from '../lib/types.js'
 
 describe('FileReferenceService', () => {
   it('registers a provider implementation without wrapping its discovery member', async () => {

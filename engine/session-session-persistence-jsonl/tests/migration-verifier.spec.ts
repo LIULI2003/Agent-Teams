@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setImmediate } from 'node:timers/promises'
-import { verifyCurrentGenerationInWorker } from '../src/migration-verifier.ts'
+import { verifyCurrentGenerationInWorker } from '../lib/migration-verifier.js'
 
 const state = vi.hoisted(() => ({ workers: [] as unknown[] }))
 

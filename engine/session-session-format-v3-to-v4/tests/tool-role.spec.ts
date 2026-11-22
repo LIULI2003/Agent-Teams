@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { SessionFormatEvent, SessionFormatHeader, SessionFormatJsonObject } from '../../session-session-format/lib/index.js'
 import { SessionFormatEventCollector, SessionFormatUnsupportedMigrationError } from '../../session-session-format/lib/index.js'
 import { createToolResultMessage, ToolCallId } from '../../llm-llm/lib/index.js'
-import { createSessionFormatV3ToV4, releasedV4SessionFormatCodec, restoreReleasedV4Artifact, sessionFormatV3ToV4 } from '../src/index.ts'
-import { assertV4ToolResultMessage, liftToolResult } from '../src/tool-role.ts'
+import { createSessionFormatV3ToV4, releasedV4SessionFormatCodec, restoreReleasedV4Artifact, sessionFormatV3ToV4 } from '../lib/index.js'
+import { assertV4ToolResultMessage, liftToolResult } from '../lib/tool-role.js'
 
 const header = { version: 4, id: 'tool-role', createdAt: 1, isSeeded: false, delegationDepth: 0 }
 

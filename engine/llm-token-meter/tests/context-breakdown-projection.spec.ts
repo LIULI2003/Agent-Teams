@@ -12,13 +12,13 @@ import SessionProjectionRegistry from '../../session-session-projection/lib/inde
 import TokenMeter from '../../llm-token-meter/lib/index.js'
 import type { ContextBreakdownProjection } from '@deepseek-ai/dsh-token-meter/client'
 import { CompactionId } from '../../compaction-compaction/lib/index.js'
-import { contextBreakdownProjectionDefinition } from '../src/breakdown-projection.ts'
+import { contextBreakdownProjectionDefinition } from '../lib/breakdown-projection.js'
 import {
   estimateContent,
   estimateMessage,
   estimateSystemMessage,
   estimateToolsTokens,
-} from '../src/estimate.ts'
+} from '../lib/estimate.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

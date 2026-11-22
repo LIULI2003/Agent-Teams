@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { absoluteFileAddress, parseFileAddress, sessionFileAddress } from '../src/file-address.ts'
+import { absoluteFileAddress, parseFileAddress, sessionFileAddress } from '../lib/file-address.js'
 
 describe('file addresses', () => {
   it('round-trips a session-relative path with encoded segments', () => {

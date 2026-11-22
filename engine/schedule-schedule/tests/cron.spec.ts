@@ -5,10 +5,10 @@ import {
   decodeScheduleRecord, isRecurringScheduleRecord, parseCronInput,
   renderRecurringReminderBatchFraming, resolveCronOccurrence, resolveRecurringOccurrence,
   ScheduleId, ScheduleLogError,
-} from '../src/domain.ts'
+} from '../lib/domain.js'
 import { updateResult } from './rule-edits.ts'
-import type { CronInput, CronScheduleRecord } from '../src/types.ts'
-import type { ScheduleRecord, ScheduleTiming } from '../src/types.ts'
+import type { CronInput, CronScheduleRecord } from '../lib/types.js'
+import type { ScheduleRecord, ScheduleTiming } from '../lib/types.js'
 
 function cron(now: string, expression: string, timeZone = 'UTC'): CronScheduleRecord {
   return createCronScheduleRecord(

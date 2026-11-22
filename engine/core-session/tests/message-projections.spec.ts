@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '../../cordis/lib/index.js'
 import { createUserMessage } from '../../llm-llm/lib/index.js'
 import { deepFreeze } from '../../util-values/lib/index.js'
-import SessionStore, { Session, SessionId, SessionSeq, SessionLogOffset, foldSurface, deriveEventMessage } from '../src/index.ts'
-import type { SessionEvent, SessionMessageProjection } from '../src/index.ts'
-import { MESSAGE_PROJECTION_EVENT_TYPES } from '../src/known-event-types.ts'
-import { SurfaceManager } from '../src/surface.ts'
+import SessionStore, { Session, SessionId, SessionSeq, SessionLogOffset, foldSurface, deriveEventMessage } from '../lib/index.js'
+import type { SessionEvent, SessionMessageProjection } from '../lib/index.js'
+import { MESSAGE_PROJECTION_EVENT_TYPES } from '../lib/known-event-types.js'
+import { SurfaceManager } from '../lib/surface.js'
 
 declare module '@deepseek-ai/dsh-session/types' {
   interface SessionEventMap {

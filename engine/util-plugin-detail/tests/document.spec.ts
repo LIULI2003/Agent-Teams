@@ -1,7 +1,7 @@
 /** Package document selection, language chains, and image destinations. */
 import { expect, it } from 'vitest'
-import { detailImage, languageChain, markdownOf, readPackageDocument } from '../src/document.ts'
-import { DetailFailure, readmeName, type DetailFiles } from '../src/files.ts'
+import { detailImage, languageChain, markdownOf, readPackageDocument } from '../lib/document.js'
+import { DetailFailure, readmeName, type DetailFiles } from '../lib/files.js'
 
 const signal = new AbortController().signal
 

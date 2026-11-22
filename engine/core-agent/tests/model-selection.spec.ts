@@ -10,7 +10,7 @@ import {
 import { createUserMessage, ReasoningEffortId, type UserMessage } from '../../llm-llm/lib/index.js'
 import SessionStore, { Session, SessionId, type EpochHeader } from '../../core-session/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
-import { AgentModel, modelSelectionProjectionDefinition } from '../src/model-selection.ts'
+import { AgentModel, modelSelectionProjectionDefinition } from '../lib/model-selection.js'
 
 const INITIAL = { provider: 'alpha', model: 'a0' }
 const SIGNAL = new AbortController().signal

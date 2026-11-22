@@ -12,7 +12,7 @@ import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import type { StreamChunk } from '../../llm-llm/lib/index.js'
-import * as fork from '../src/index.ts'
+import * as fork from '../lib/index.js'
 import { STRUCTURED_OUTPUT_TOOL } from '../../subagent-subagent/lib/index.js'
 
 type Script = ConstructorParameters<typeof MockAdapter>[0]

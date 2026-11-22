@@ -10,7 +10,7 @@ import {
 } from '../../llm-llm/lib/index.js'
 import { SessionId, type Session } from '../../core-session/lib/index.js'
 import { renderContextSnapshot, renderPrompt } from '../../core-system-prompt/lib/index.js'
-import * as HarnessDevContext from '../src/index.ts'
+import * as HarnessDevContext from '../lib/index.js'
 
 const SOURCE_PROMPT = 'The runtime context names the DeepSeek Harness implementation checkout. The checkout location and current working directory are separate values and may differ; never infer the working directory from the checkout path. Use pwd to determine the current working directory. Use this checkout only to inspect or extend DSH itself.'
 const WEB_GUIDANCE = 'When the user refers to "this page", "this GUI", or "this app" without naming another target, they mean this GUI. '

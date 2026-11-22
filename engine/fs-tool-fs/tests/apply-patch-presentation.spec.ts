@@ -1,9 +1,9 @@
 /** Exact Host projections and stopped output without invented file effects. */
 import { expect, it, vi } from 'vitest'
 import * as Patch from '../../fs-fs-patch/lib/index.js'
-import { presentPatchCall, presentPatchResult } from '../src/apply-patch-presentation.ts'
-import { renderPatch, patchPresentationMeta, type PatchToolValue } from '../src/apply-patch-output.ts'
-import { stoppedFromMeta } from '../src/diff.ts'
+import { presentPatchCall, presentPatchResult } from '../lib/apply-patch-presentation.js'
+import { renderPatch, patchPresentationMeta, type PatchToolValue } from '../lib/apply-patch-output.js'
+import { stoppedFromMeta } from '../lib/diff.js'
 import { add, move, patch, remove, setup, update } from './patch/harness.ts'
 
 it('previews every operation using raw paths, counting distinct files including move endpoints', async () => {

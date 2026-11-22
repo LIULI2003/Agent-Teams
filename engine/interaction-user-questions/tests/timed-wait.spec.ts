@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { TimedQuestionWait } from '../src/timed-wait.ts'
+import { TimedQuestionWait } from '../lib/timed-wait.js'
 
 const waits: TimedQuestionWait[] = []
 afterEach(() => {

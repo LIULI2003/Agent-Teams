@@ -14,8 +14,8 @@ vi.mock('../src/image.ts', async (importOriginal) => {
   }
 })
 
-import { normalizeImage } from '../src/normalization.ts'
-import { detectImage } from '../src/image.ts'
+import { normalizeImage } from '../lib/normalization.js'
+import { detectImage } from '../lib/image.js'
 
 afterEach(() => {
   control.mismatch = false

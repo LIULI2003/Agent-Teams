@@ -9,7 +9,7 @@ import SessionStore, { SessionId } from '../../core-session/lib/index.js'
 import SessionPersistence, { type SessionHandle, type SessionPersistenceSnapshot } from '../../session-session-persistence/lib/index.js'
 import SystemPrompt from '../../core-system-prompt/lib/index.js'
 import ToolRuntime, { TOOL_ABORTED_BEFORE_DISPATCH } from '../../core-tools/lib/index.js'
-import * as checkpointPolicy from '../src/index.ts'
+import * as checkpointPolicy from '../lib/index.js'
 
 const contexts: Context[] = []
 

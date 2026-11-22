@@ -17,7 +17,7 @@ import { JobId } from '../../jobs-jobs/lib/index.js'
 import LocalJobRegistry from '../../jobs-jobs-local/lib/index.js'
 import type { JobAppendOptions, JobHandle, JobHooks, JobOutcome, JobOutputSource, JobSpec, JobView } from '../../jobs-jobs/lib/index.js'
 import * as ToolJobs from '../../jobs-tool-jobs/lib/index.js'
-import { publicJob, renderModelDelta, statusLine } from '../src/render.ts'
+import { publicJob, renderModelDelta, statusLine } from '../lib/render.js'
 
 declare module '@deepseek-ai/dsh-jobs' {
   interface JobKindMap {

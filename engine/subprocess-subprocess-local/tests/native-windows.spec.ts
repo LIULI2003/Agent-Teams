@@ -5,9 +5,9 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import type { SubprocessSpawnSpec } from '../../subprocess-subprocess/lib/index.js'
-import { targetEnvironment } from '../src/runner-launch.ts'
-import { bindManagedProcess } from '../src/spawn.ts'
-import { launchWindowsJob, probeWindowsJob } from '../src/windows-job.ts'
+import { targetEnvironment } from '../lib/runner-launch.js'
+import { bindManagedProcess } from '../lib/spawn.js'
+import { launchWindowsJob, probeWindowsJob } from '../lib/windows-job.js'
 
 const scratch = mkdtempSync(join(tmpdir(), 'dsh-native-windows-'))
 afterAll(() => { rmSync(scratch, { recursive: true, force: true }) })

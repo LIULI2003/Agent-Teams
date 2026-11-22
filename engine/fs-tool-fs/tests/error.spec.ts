@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { FsError } from '../../fs-fs/lib/index.js'
-import { remediateFsError } from '../src/error.ts'
+import { remediateFsError } from '../lib/error.js'
 
 describe('remediateFsError', () => {
   it('appends the re-read remedy to FS_STALE_VERSION, preserving the code and chaining the cause', () => {

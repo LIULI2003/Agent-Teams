@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { credentialKey, credentialKeyScope, credentialRef, parseCredentialKey } from '../../credentials-credentials/lib/index.js'
 import type { CredentialKey, CredentialRecord } from '../../credentials-credentials/lib/index.js'
-import { LocalCredentialProvider } from '../src/index.ts'
+import { LocalCredentialProvider } from '../lib/index.js'
 
 /** Credential documents are seeded owner-only, exactly as the provider creates them. */
 function writeCredentials(file: string, text: string): Promise<void> {

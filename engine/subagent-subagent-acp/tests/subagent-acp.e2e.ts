@@ -11,7 +11,7 @@ import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
 import { resolveExampleLaunch } from '../../test-support-loader-smoke/lib/index.js'
-import * as acp from '../src/index.ts'
+import * as acp from '../lib/index.js'
 
 /**
  * With-key cross-process boundary proof: the backend spawns the real dsh ACP profile, speaks ACP over

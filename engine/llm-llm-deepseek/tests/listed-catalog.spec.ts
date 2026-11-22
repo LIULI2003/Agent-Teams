@@ -1,10 +1,10 @@
 /** Catalog resolution: version gating, this build's model knowledge, and model overrides. */
 import { describe, expect, it } from 'vitest'
-import { resolveAdapterOptions } from '../src/config.ts'
-import { resolveListedCatalog } from '../src/listed-catalog.ts'
-import type { ModelOverride } from '../src/listed-catalog.ts'
-import { parseModelListing } from '../src/listing.ts'
-import { DEFAULT_REQUEST_IMAGE_MAX_BYTES } from '../src/request-pricing.ts'
+import { resolveAdapterOptions } from '../lib/config.js'
+import { resolveListedCatalog } from '../lib/listed-catalog.js'
+import type { ModelOverride } from '../lib/listed-catalog.js'
+import { parseModelListing } from '../lib/listing.js'
+import { DEFAULT_REQUEST_IMAGE_MAX_BYTES } from '../lib/request-pricing.js'
 
 const FLASH = {
   id: 'deepseek-flash', name: 'DeepSeek-V4.1-Flash', context_window: 1_048_576, max_output_tokens: 393_216,

@@ -7,7 +7,7 @@ import ToolRuntime from '../../core-tools/lib/index.js'
 import { ToolCallId } from '../../llm-llm/lib/index.js'
 import McpResources from '../../mcp-mcp-resources/lib/index.js'
 import { createScope } from '../../core-scope/lib/index.js'
-import { registerServerContext } from '../src/server-context.ts'
+import { registerServerContext } from '../lib/server-context.js'
 
 const roots: Context[] = []
 afterEach(async () => { await Promise.all(roots.splice(0).map(ctx => ctx.fiber.dispose())) })

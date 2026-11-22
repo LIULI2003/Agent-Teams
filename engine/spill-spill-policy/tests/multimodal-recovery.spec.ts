@@ -34,7 +34,7 @@ import ToolRuntime from '../../core-tools/lib/index.js'
 import type { JsonValue } from '../../util-values/lib/index.js'
 import sharp from 'sharp'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import * as SpillPolicy from '../src/index.ts'
+import * as SpillPolicy from '../lib/index.js'
 
 const CAP = 12500
 const MODEL = 'vision-fixture'

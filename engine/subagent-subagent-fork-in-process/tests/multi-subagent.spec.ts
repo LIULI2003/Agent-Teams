@@ -9,7 +9,7 @@ import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-te
 import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import * as Spawn from '../../subagent-subagent-spawn-in-process/lib/index.js'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import * as fork from '../src/index.ts'
+import * as fork from '../lib/index.js'
 
 type Script = ConstructorParameters<typeof MockAdapter>[0]
 

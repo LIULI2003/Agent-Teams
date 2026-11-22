@@ -20,8 +20,8 @@ import { JsonStorageBackend } from '../../storage-storage-json/lib/index.js'
 import SystemPrompt from '../../core-system-prompt/lib/index.js'
 import ToolRuntime from '../../core-tools/lib/index.js'
 import SessionStore from '../../core-session/lib/index.js'
-import ScheduleService from '../src/index.ts'
-import { createAfterScheduleRecord, createEveryScheduleRecord, ScheduleId } from '../src/domain.ts'
+import ScheduleService from '../lib/index.js'
+import { createAfterScheduleRecord, createEveryScheduleRecord, ScheduleId } from '../lib/domain.js'
 
 interface Args {
   ended: number

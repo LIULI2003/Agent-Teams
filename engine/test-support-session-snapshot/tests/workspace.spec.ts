@@ -6,7 +6,7 @@ import {
   captureExpectedWorkspaceSnapshot,
   captureWorkspaceSnapshot,
   EMPTY_WORKSPACE_MARKER,
-} from '../src/workspace.ts'
+} from '../lib/workspace.js'
 
 describe('workspace snapshots', () => {
   const roots: string[] = []

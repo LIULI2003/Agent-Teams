@@ -15,7 +15,7 @@ import {
   SQLITE_MAX_PAGE_LIMIT,
   type NormalizedEventRequest,
   type NormalizedSessionRequest,
-} from '../src/query.ts'
+} from '../lib/query.js'
 
 const limits = { defaultLimit: 2, maxLimit: 3 }
 

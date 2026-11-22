@@ -9,8 +9,8 @@ import {
   releasedV1SessionFormatCodec,
   restoreReleasedV1Artifact,
   sessionFormatV0ToV1,
-} from '../src/index.ts'
-import { restoreV0ToV1, restoreV1 } from '../src/testing/restore.ts'
+} from '../lib/index.js'
+import { restoreV0ToV1, restoreV1 } from '../lib/testing/restore.js'
 
 function createMigrationStage(id: string) {
   const sourceHeader = { version: 0, id, createdAt: 1, isSeeded: false, delegationDepth: 0 }

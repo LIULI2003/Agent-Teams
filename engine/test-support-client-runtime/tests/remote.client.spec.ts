@@ -5,7 +5,7 @@
  */
 import { Context } from '../../cordis/lib/index.js'
 import { describe, expect, it } from 'vitest'
-import { TestRemote } from '../src/remote.ts'
+import { TestRemote } from '../lib/remote.js'
 
 describe('TestRemote', () => {
   it('delivers a forwarded event to its subscribers and stops after disposal', async () => {

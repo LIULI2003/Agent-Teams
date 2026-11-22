@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import ts from 'typescript'
 import { afterEach, describe, expect, it } from 'vitest'
-import { WorkspaceAnalyzer } from '../src/analyzer.ts'
-import type { InvocationModel } from '../src/model.ts'
-import { WorkspaceTypertGenerator } from '../src/workspace.ts'
+import { WorkspaceAnalyzer } from '../lib/analyzer.js'
+import type { InvocationModel } from '../lib/model.js'
+import { WorkspaceTypertGenerator } from '../lib/workspace.js'
 import { executableRemoteModule } from './remote-module.ts'
 
 const fixtureRoot = resolve(import.meta.dirname, 'fixtures/remote-model')

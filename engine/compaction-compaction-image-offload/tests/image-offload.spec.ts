@@ -17,7 +17,7 @@ import { createAssistantMessage, createToolResultMessage, createUserMessage, pro
 import type { ContentBlock, GenerateOptions, StreamChunk } from '../../llm-llm/lib/index.js'
 import { isReplacementSurfaceEvent, SessionId } from '../../core-session/lib/index.js'
 import type { Session } from '../../core-session/lib/index.js'
-import * as offload from '../src/index.ts'
+import * as offload from '../lib/index.js'
 
 type ScriptEntry = StreamChunk[] | (() => never)
 

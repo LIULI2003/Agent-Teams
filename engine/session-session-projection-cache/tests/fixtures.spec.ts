@@ -31,8 +31,8 @@ import {
 import {
   apply as storageDomainApply, Config as storageDomainConfig, inject as storageDomainInject, name as storageDomainName,
 } from '../../storage-storage-domain/lib/index.js'
-import SessionProjectionCache from '../src/index.ts'
-import { checkpointRow, projectionCacheDomainSpec } from '../src/spec.ts'
+import SessionProjectionCache from '../lib/index.js'
+import { checkpointRow, projectionCacheDomainSpec } from '../lib/spec.js'
 
 // Declarations must match the shipped title unit's exactly (the repo-wide
 // compile face sees both).

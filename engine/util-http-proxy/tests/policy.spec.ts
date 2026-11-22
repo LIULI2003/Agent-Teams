@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { EnvLookup } from '../src/policy.ts'
+import type { EnvLookup } from '../lib/policy.js'
 import {
   bypassesProxy,
   isLoopbackHost,
   proxyForUrl,
   resolveProxyPolicy,
   DIRECT_POLICY,
-} from '../src/policy.ts'
+} from '../lib/policy.js'
 
 /** Windows folds environment names, so a case distinction cannot be expressed there at all. */
 const FOLDS_ENV_CASE = process.platform === 'win32'

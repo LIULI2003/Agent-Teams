@@ -3,8 +3,8 @@ import { afterEach, expect, it } from 'vitest'
 import { Context } from '../../cordis/lib/index.js'
 import LlmRuntime, { LlmError } from '../../llm-llm/lib/index.js'
 import type { AnonymousUserId } from '../../identity-anonymous-user-id/lib/index.js'
-import { DeepSeekAdapter, registerDeepSeekProvider, resolveAdapterOptions } from '../src/index.ts'
-import type { DeepSeekAdapterOptions, DeepSeekCatalogModel } from '../src/index.ts'
+import { DeepSeekAdapter, registerDeepSeekProvider, resolveAdapterOptions } from '../lib/index.js'
+import type { DeepSeekAdapterOptions, DeepSeekCatalogModel } from '../lib/index.js'
 import { options as request, prepareExtensions } from './helpers.ts'
 
 const contexts: Context[] = []

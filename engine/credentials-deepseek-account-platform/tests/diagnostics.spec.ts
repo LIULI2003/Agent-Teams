@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
-import { browserUrl, logoutAccount, requestAccount, requestBonusNotified, requestPlatform, requestUnnotifiedBonuses } from '../src/protocol.ts'
+import { browserUrl, logoutAccount, requestAccount, requestBonusNotified, requestPlatform, requestUnnotifiedBonuses } from '../lib/protocol.js'
 import type { AccountBonusOrderId } from '../../credentials-deepseek-account/lib/types.js'
-import { readAccountDetail, readUnnotifiedBonuses } from '../src/details.ts'
+import { readAccountDetail, readUnnotifiedBonuses } from '../lib/details.js'
 
 it.each(['/dsh/authorize', '/dsh/authorized'])('maps %s to the configured development origin and preserves query bytes', (path) => {
   const origin = 'http://localhost:8081'

@@ -3,9 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Agent } from '../../core-agent/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
 import { RemoteError } from '../../typert-protocol/lib/index.js'
-import { ScheduleId } from '../src/domain.ts'
-import { createRRuleScheduleRecord } from '../src/domain.ts'
-import { ScheduleRuntime } from '../src/runtime.ts'
+import { ScheduleId } from '../lib/domain.js'
+import { createRRuleScheduleRecord } from '../lib/domain.js'
+import { ScheduleRuntime } from '../lib/runtime.js'
 import { agentFor, harness, seededTask } from './harness.ts'
 
 const active: Awaited<ReturnType<typeof harness>>[] = []

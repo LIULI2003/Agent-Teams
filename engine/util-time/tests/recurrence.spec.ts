@@ -1,8 +1,8 @@
 /** Consumer-independent Cron and RRULE values share strict parsing and bounded occurrence behavior. */
 import { expect, it } from 'vitest'
-import { Cron, RRule, MIN_FOUR_DIGIT_YEAR_MS, MAX_FOUR_DIGIT_YEAR_MS } from '../src/index.ts'
-import type { RecurrenceResult } from '../src/index.ts'
-import { parseRecurrence } from '../src/recurrence.ts'
+import { Cron, RRule, MIN_FOUR_DIGIT_YEAR_MS, MAX_FOUR_DIGIT_YEAR_MS } from '../lib/index.js'
+import type { RecurrenceResult } from '../lib/index.js'
+import { parseRecurrence } from '../lib/recurrence.js'
 
 function accepted<T>(result: RecurrenceResult<T>): T {
   if (result.kind !== 'accepted') throw new Error(result.detail)

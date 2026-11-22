@@ -4,7 +4,7 @@ import AgentLoop from '../../core-agent-loop/lib/index.js'
 import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import SubagentModelSelectionConfig from '../src/model-selection-settings.ts'
+import SubagentModelSelectionConfig from '../lib/model-selection-settings.js'
 
 const ALLOWED_MODELS = [{ provider: 'alpha', model: 'fast-model' }]
 

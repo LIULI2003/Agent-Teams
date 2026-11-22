@@ -1,7 +1,7 @@
 import { request } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { MockLlmBehavior, MockLlmServer, MockLlmServerEvent } from '../src/index.ts'
-import { startMockLlmServer } from '../src/index.ts'
+import type { MockLlmBehavior, MockLlmServer, MockLlmServerEvent } from '../lib/index.js'
+import { startMockLlmServer } from '../lib/index.js'
 
 const running: MockLlmServer[] = []
 

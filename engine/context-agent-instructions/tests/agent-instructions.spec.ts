@@ -46,8 +46,8 @@ import {
   baselineInstructionState,
   reconcileInstructionContext,
   type InstructionVersionCache,
-} from '../src/state.ts'
-import { resolveConfig } from '../src/config.ts'
+} from '../lib/state.js'
+import { resolveConfig } from '../lib/config.js'
 import {
   AGENTS_GLOBAL_DIRECTORY,
   candidateScopeKey,
@@ -56,7 +56,7 @@ import {
   USER_GLOBAL_DIRECTORY,
   USER_GLOBAL_FILE,
   type ChangeRenderItem,
-} from '../src/render.ts'
+} from '../lib/render.js'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import {
   mountAgentLoopTestDependencies,

@@ -21,8 +21,8 @@ import type { ShellExecution, ShellProcess } from '../../shell-shell/lib/index.j
 import { LocalBashExecutor } from '../../shell-bash-local/lib/index.js'
 import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
 import * as ToolBash from '../../shell-tool-bash/lib/index.js'
-import { processSources, ringDelta } from '../src/background.ts'
-import { renderPromoted } from '../src/render.ts'
+import { processSources, ringDelta } from '../lib/background.js'
+import { renderPromoted } from '../lib/render.js'
 import * as BashEnvPlugin from '../../shell-shell-env/lib/index.js'
 
 // Readiness polling stays on wall time while a test controls the execution deadline.

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Context } from '../../cordis/lib/index.js'
 import { installProxyFromEnvironment } from '../../util-http-proxy/lib/index.js'
 import SubagentRuntime from '../../subagent-subagent/lib/index.js'
-import PtcWorkflowEngine from '../src/index.ts'
+import PtcWorkflowEngine from '../lib/index.js'
 import { fakeParent, mountPtcRuntime } from './setup.ts'
 
 describe('workflow program environment', () => {

@@ -10,7 +10,7 @@ import Include from '@deepseek-ai/cordis-plugin-include'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import AgentRegistry from '../../core-agent/lib/index.js'
 import DeepSeekLlmApiExtensionRegistry from '../../llm-deepseek-llm-api-extensions/lib/index.js'
-import * as PluginInventory from '../src/index.ts'
+import * as PluginInventory from '../lib/index.js'
 
 let root: string | undefined
 let context: Context | undefined

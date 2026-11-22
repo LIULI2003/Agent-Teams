@@ -11,7 +11,7 @@ import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-te
 import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { MockAdapter, maxTokensResponse, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import * as spawn from '../src/index.ts'
+import * as spawn from '../lib/index.js'
 import { STRUCTURED_OUTPUT_TOOL } from '../../subagent-subagent/lib/index.js'
 
 type Script = ConstructorParameters<typeof MockAdapter>[0]

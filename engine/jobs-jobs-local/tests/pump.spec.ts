@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { JobAppendOptions, JobOutputSource } from '../../jobs-jobs/lib/index.js'
-import { startPump } from '../src/pump.ts'
-import type { PumpSink } from '../src/pump.ts'
+import { startPump } from '../lib/pump.js'
+import type { PumpSink } from '../lib/pump.js'
 
 /** Record every append and spill report so pump behavior is observable without a registry. */
 function recorder() {

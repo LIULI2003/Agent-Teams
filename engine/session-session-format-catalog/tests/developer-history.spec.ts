@@ -7,9 +7,9 @@ import type { SessionEvent, SessionHeader } from '../../core-session/lib/index.j
 import { buildForkSeed } from '../../core-session/lib/fork.js'
 import { createSessionFormatCatalog } from '../../session-session-format/lib/index.js'
 import { restoreReleasedV4Artifact } from '../../session-session-format-v3-to-v4/lib/index.js'
-import { sessionFormatCatalogOptions } from '../src/generated.ts'
+import { sessionFormatCatalogOptions } from '../lib/generated.js'
 import type { SessionFormatEvent } from '../../session-session-format/lib/index.js'
-import { sessionFormatCatalog } from '../src/index.ts'
+import { sessionFormatCatalog } from '../lib/index.js'
 
 function restore(session: Session): Session {
   const header = { ...session.header, delegationDepth: 0 }

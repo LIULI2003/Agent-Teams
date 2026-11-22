@@ -8,8 +8,8 @@
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { RemoteMock, ok, openStream } from '../../test-support-remote-mock/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { AssemblyPlan, ClientPluginModule, TestClientOptions } from '../src/assembly/index.ts'
-import { ClientRoster, TestClient, remoteDefaultResponses, webApp } from '../src/assembly/index.ts'
+import type { AssemblyPlan, ClientPluginModule, TestClientOptions } from '../lib/assembly/index.js'
+import { ClientRoster, TestClient, remoteDefaultResponses, webApp } from '../lib/assembly/index.js'
 
 /** The Gateway client and what it injects: the Typert registry and the Connection. */
 const API_ROSTER = webApp.closure(['@deepseek-ai/dsh-api-gateway'])

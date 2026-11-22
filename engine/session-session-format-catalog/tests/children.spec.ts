@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '../src/index.ts'
+import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '../lib/index.js'
 
 const header = { type: 'session', version: 3, id: 'parent', createdAt: 1, isSeeded: false, delegationDepth: 0 }
 const policy = { recovery: 'strict', validation: 'current' } as const

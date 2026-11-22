@@ -14,10 +14,10 @@ import {
   spawnInheritedJobProcess,
   spawnPipedProcess,
   waitForProcessExit,
-} from '../src/index.ts'
-import type { NativePtr, Win32ProcessBindings } from '../src/index.ts'
-import * as abi from '../src/abi.ts'
-import { processInformationType } from '../src/ffi.ts'
+} from '../lib/index.js'
+import type { NativePtr, Win32ProcessBindings } from '../lib/index.js'
+import * as abi from '../lib/abi.js'
+import { processInformationType } from '../lib/ffi.js'
 
 const PVOID = koffi.pointer('void')
 

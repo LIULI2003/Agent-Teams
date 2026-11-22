@@ -5,9 +5,9 @@ import LlmRuntime, { createAssistantMessage, createDeveloperMessage, createMessa
 import type { GenerateOptions, ToolSchema, ToolUpdate } from '../../llm-llm/lib/index.js'
 import * as LlmPiAi from '../../llm-llm-pi-ai/lib/index.js'
 import type { Api, Model } from '@earendil-works/pi-ai'
-import { resolveProfiles } from '../src/config.ts'
+import { resolveProfiles } from '../lib/config.js'
 import { memoryAuth } from './auth-double.ts'
-import { conversationUpdates } from '../src/models.ts'
+import { conversationUpdates } from '../lib/models.js'
 import { assemble } from './assemble.ts'
 import { closeMockServers, mockServer } from './mock-server.ts'
 

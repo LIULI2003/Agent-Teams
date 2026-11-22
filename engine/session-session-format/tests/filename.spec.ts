@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseSessionFormatLogFilename, sessionFormatLogFilename } from '../src/index.ts'
+import { parseSessionFormatLogFilename, sessionFormatLogFilename } from '../lib/index.js'
 
 describe('canonical Session log filenames', () => {
   it('names version zero without a generation component and later generations with .vN', () => {

@@ -3,8 +3,8 @@ import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { SubprocessOutcome, SubprocessTerminalHandle } from '../../subprocess-subprocess/lib/index.js'
 import type { TerminalReadRequest } from '../../terminal-terminal/lib/index.js'
-import type { ResolvedConfig } from '../src/config.ts'
-import { LocalPtySession } from '../src/session.ts'
+import type { ResolvedConfig } from '../lib/config.js'
+import { LocalPtySession } from '../lib/session.js'
 
 class OutputProducer implements SubprocessTerminalHandle {
   readonly pid = 123

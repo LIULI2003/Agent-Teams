@@ -7,7 +7,7 @@ import type { SessionEvent } from '../../core-session/lib/index.js'
 import type { ProjectionCheckpoint } from '../../session-session-projection/lib/index.js'
 import TokenMeter from '../../llm-token-meter/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { measurementProjectionDefinition } from '../src/measurement-projection.ts'
+import { measurementProjectionDefinition } from '../lib/measurement-projection.js'
 
 async function harness() {
   const ctx = new Context()

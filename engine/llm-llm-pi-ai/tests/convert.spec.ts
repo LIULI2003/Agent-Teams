@@ -6,9 +6,9 @@ import type { ContentBlock, StreamChunk } from '../../llm-llm/lib/index.js'
 import type { AssistantMessage, AssistantMessageEvent, Usage } from '@earendil-works/pi-ai'
 import { transformMessages } from '@earendil-works/pi-ai/api/transform-messages'
 import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all'
-import { toPiContext } from '../src/context.ts'
-import { toPiReplayState } from '../src/replay.ts'
-import { mapStopReason, mapUsage, toStreamChunks } from '../src/stream.ts'
+import { toPiContext } from '../lib/context.js'
+import { toPiReplayState } from '../lib/replay.js'
+import { mapStopReason, mapUsage, toStreamChunks } from '../lib/stream.js'
 
 function usage(input = 0, output = 0, cacheRead = 0, cacheWrite = 0): Usage {
   return {

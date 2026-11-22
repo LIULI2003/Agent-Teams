@@ -8,7 +8,7 @@ import AgentRegistry from '../../core-agent/lib/index.js'
 import type { Agent } from '../../core-agent/lib/index.js'
 import SessionStore, { SessionId } from '../../core-session/lib/index.js'
 import { unsupportedModel, createInboxStub } from '../../test-support-agent-loop-testkit/lib/index.js'
-import type { SubagentActivation, SubagentStartRequest } from '../src/types.ts'
+import type { SubagentActivation, SubagentStartRequest } from '../lib/types.js'
 
 const parents = new WeakMap<Context, Promise<WeakMap<Agent, Agent>>>()
 

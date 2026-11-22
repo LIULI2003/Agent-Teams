@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionFormatArtifact, SessionFormatEvent } from '../../session-session-format/lib/index.js'
-import { restoreReleasedV4Artifact } from '../src/index.ts'
+import { restoreReleasedV4Artifact } from '../lib/index.js'
 
 const header = { version: 4, id: 'open-vocabulary', createdAt: 1, delegationDepth: 0, isSeeded: false }
 function artifact(events: readonly { type: string; data: unknown; ignorable?: true; surfaceOp?: unknown }[]): SessionFormatArtifact {

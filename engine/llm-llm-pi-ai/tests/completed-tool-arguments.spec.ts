@@ -8,7 +8,7 @@ import { PiAiAdapter } from '../../llm-llm-pi-ai/lib/index.js'
 import { mountAgentLoopTestDependencies, mountAgentLoopTestHarness } from '../../test-support-agent-loop-testkit/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
 import { defineContentToolFixture } from '../../test-support-tool-testkit/lib/index.js'
-import { resolveProfiles } from '../src/config.ts'
+import { resolveProfiles } from '../lib/config.js'
 import { memoryAuth } from './auth-double.ts'
 import { anthropicFrame, anthropicMessageStart, closeMockServers, mockServer } from './mock-server.ts'
 

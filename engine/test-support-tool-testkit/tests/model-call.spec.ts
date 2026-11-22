@@ -4,7 +4,7 @@ import { ToolCallId } from '../../llm-llm/lib/index.js'
 import SystemPrompt from '../../core-system-prompt/lib/index.js'
 import Tools, { type ToolExecutor } from '../../core-tools/lib/index.js'
 import { expect, it, onTestFinished } from 'vitest'
-import { executeModelToolFixture } from '../src/index.ts'
+import { executeModelToolFixture } from '../lib/index.js'
 
 async function setup(execute: ToolExecutor['execute']): Promise<Context> {
   const ctx = new Context()

@@ -12,7 +12,7 @@ import type { ContextFormed } from '../../llm-llm/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
 import type { UserMessage } from '../../core-session/lib/index.js'
 import type { SubagentRuntime } from '../../subagent-subagent/lib/index.js'
-import * as goalSession from '../src/index.ts'
+import * as goalSession from '../lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

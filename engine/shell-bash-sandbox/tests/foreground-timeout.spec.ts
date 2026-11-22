@@ -8,7 +8,7 @@ import { LocalSubprocessRuntime } from '../../subprocess-subprocess-local/lib/in
 import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '../../subprocess-subprocess/lib/index.js'
 import type { ShellRunResult } from '../../shell-shell/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { SandboxBashExecutor } from '../src/index.ts'
+import { SandboxBashExecutor } from '../lib/index.js'
 
 async function setup() {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })

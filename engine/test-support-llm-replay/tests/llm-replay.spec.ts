@@ -34,7 +34,7 @@ import {
   parseSessionLog,
   prepareSessionSnapshotFixtureForComparison,
   resolveScriptedEntry,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 declare module '@deepseek-ai/dsh-deepseek-llm-api-extensions/types' {
   interface DeepSeekLlmApiExtensionMap {

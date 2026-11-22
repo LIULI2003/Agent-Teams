@@ -1,7 +1,7 @@
 /** Parser compatibility cases adapted from OpenAI Codex rust-v0.158.0 (Apache-2.0; see ../LICENSE). */
 
 import { describe, expect, it } from 'vitest'
-import { parsePatch, PatchParseError } from '../src/index.ts'
+import { parsePatch, PatchParseError } from '../lib/index.js'
 
 function patch(...lines: string[]): string {
   return ['*** Begin Patch', ...lines, '*** End Patch'].join('\n')

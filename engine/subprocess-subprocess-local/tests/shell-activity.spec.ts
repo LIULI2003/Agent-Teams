@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { Context } from '../../cordis/lib/index.js'
 import type { SubprocessTerminalActivity } from '../../subprocess-subprocess/lib/index.js'
 import { afterEach, describe, expect, it } from 'vitest'
-import LocalSubprocessRuntime from '../src/index.ts'
+import LocalSubprocessRuntime from '../lib/index.js'
 
 const cleanups: Array<() => Promise<void>> = []
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup() })

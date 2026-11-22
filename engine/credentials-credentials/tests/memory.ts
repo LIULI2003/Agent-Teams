@@ -1,5 +1,5 @@
 import type { Context } from '../../cordis/lib/index.js'
-import { CredentialProvider } from '../src/index.ts'
+import { CredentialProvider } from '../lib/index.js'
 import type {
   CredentialInfo,
   CredentialKey,
@@ -8,7 +8,7 @@ import type {
   CredentialRecordInfo,
   CredentialRef,
   ResolvedCredential,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 /**
  * In-memory credentials provider for interface and consumer tests: one

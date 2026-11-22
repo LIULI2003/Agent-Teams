@@ -13,7 +13,7 @@ import { SessionId } from '../../core-session/lib/index.js'
 import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/lib/index.js'
 import * as SubagentSpawn from '../../subagent-subagent-spawn-in-process/lib/index.js'
 import { end, MODEL, server, sse, start } from '../../../llm/llm-deepseek/tests/helpers.ts'
-import SubagentRuntime, { type SubagentRunEndInfo } from '../src/index.ts'
+import SubagentRuntime, { type SubagentRunEndInfo } from '../lib/index.js'
 import { loadStoredSession } from './persistence-helpers.ts'
 
 it('continues the parent through default Messages after a reasoning-bearing continuable child settles', async () => {

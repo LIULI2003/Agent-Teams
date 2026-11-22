@@ -15,8 +15,8 @@ import SessionProjectionRegistry from '../../session-session-projection/lib/inde
 import SystemPrompt from '../../core-system-prompt/lib/index.js'
 import ToolRuntime from '../../core-tools/lib/index.js'
 import { ToolCallId } from '../../llm-llm/lib/index.js'
-import * as workspaceDependencies from '../src/index.ts'
-import { copyPrimaryRuntime, installPrimaryRuntime, parsePrimaryRuntime, readPrimaryRuntime, resolvePrimaryRuntime, workspaceDependencyPaths, type PrimaryRuntimeManifest } from '../src/index.ts'
+import * as workspaceDependencies from '../lib/index.js'
+import { copyPrimaryRuntime, installPrimaryRuntime, parsePrimaryRuntime, readPrimaryRuntime, resolvePrimaryRuntime, workspaceDependencyPaths, type PrimaryRuntimeManifest } from '../lib/index.js'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof fs>()

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { assertPrivateTempDisjoint, assertTempRootOutsideWorkspace } from '../src/path-boundary.ts'
+import { assertPrivateTempDisjoint, assertTempRootOutsideWorkspace } from '../lib/path-boundary.js'
 
 describe('Windows ACL temp path boundary', () => {
   const scratchDirs: string[] = []

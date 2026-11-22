@@ -34,9 +34,9 @@ import {
 import {
   apply as storageDomainApply, Config as storageDomainConfig, inject as storageDomainInject, name as storageDomainName,
 } from '../../storage-storage-domain/lib/index.js'
-import SessionProjectionCache from '../src/index.ts'
-import { checkpointRecord, projectionCacheDomainSpec } from '../src/spec.ts'
-import type { CheckpointRecord } from '../src/spec.ts'
+import SessionProjectionCache from '../lib/index.js'
+import { checkpointRecord, projectionCacheDomainSpec } from '../lib/spec.js'
+import type { CheckpointRecord } from '../lib/spec.js'
 
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionMap {

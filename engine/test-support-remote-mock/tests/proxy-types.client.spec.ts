@@ -6,7 +6,7 @@ import type { MaybeMockedDeep } from '@vitest/spy'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { TypertRemoteNamespace, TypertRemoteNamespaceMap } from '../../typert-protocol/lib/index.js'
 import type {} from '@deepseek-ai/dsh-api-settings-controller/remote'
-import type { RemoteMock } from '../src/index.ts'
+import type { RemoteMock } from '../lib/index.js'
 
 const root = resolve(import.meta.dirname, '../../../..')
 const probePath = resolve(import.meta.dirname, '__remote_proxy_probe.ts')
@@ -81,7 +81,7 @@ describe('RemoteMock proxy types', { timeout: 60_000 }, () => {
   it('keeps production closed while an empty generated map permits Mock calls and overrides', () => {
     compile(`
 import type { TypertRemoteNamespace, TypertClientRemote } from '../../typert-protocol/lib/index.js'
-import type { MockedRemote } from '../src/remote-proxy.ts'
+import type { MockedRemote } from '../lib/remote-proxy.js'
 type IsAny<T> = 0 extends (1 & T) ? true : false
 declare const local: MockedRemote
 const loose: IsAny<MockedRemote> = true
@@ -100,7 +100,7 @@ void loose
 
   it('preserves generated arguments, results and native spy overrides', () => {
     compile(`
-import type { MockedRemote } from '../src/remote-proxy.ts'
+import type { MockedRemote } from '../lib/remote-proxy.js'
 import type {} from '@deepseek-ai/fixture/remote'
 type IsAny<T> = 0 extends (1 & T) ? true : false
 declare const local: MockedRemote
@@ -125,7 +125,7 @@ void [argumentIsTyped, resultIsTyped, result]
   it('keeps partial and empty namespaces closed inside a non-empty map', () => {
     compile(`
 import type { TypertClientRemote, TypertRemoteNamespace } from '../../typert-protocol/lib/index.js'
-import type { MockedRemote } from '../src/remote-proxy.ts'
+import type { MockedRemote } from '../lib/remote-proxy.js'
 import type {} from '@deepseek-ai/fixture/remote'
 type PartialMap = { fixture: Pick<TypertRemoteNamespace<'fixture'>, 'echo'>; empty: {} }
 declare const local: MockedRemote<PartialMap>

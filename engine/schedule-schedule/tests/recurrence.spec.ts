@@ -4,7 +4,7 @@ import {
   ScheduleId,
   createEveryScheduleRecord,
   resolveEveryOccurrence,
-} from '../src/domain.ts'
+} from '../lib/domain.js'
 
 const BASE = Date.parse('2000-01-01T00:00:00.000Z')
 

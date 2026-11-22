@@ -4,7 +4,7 @@ import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { credentialRef } from '../../credentials-credentials/lib/index.js'
-import { LocalCredentialProvider } from '../src/index.ts'
+import { LocalCredentialProvider } from '../lib/index.js'
 
 const fsHarness = vi.hoisted(() => ({
   nextReadError: undefined as NodeJS.ErrnoException | undefined,

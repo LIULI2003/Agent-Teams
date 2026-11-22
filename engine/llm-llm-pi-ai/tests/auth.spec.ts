@@ -6,7 +6,7 @@ import { Context } from '../../cordis/lib/index.js'
 import LocalCredentialProvider from '../../credentials-credentials-local/lib/index.js'
 import { credentialKey, credentialRef } from '../../credentials-credentials/lib/index.js'
 import { createLaunchEnvironmentSnapshot, DSH_LAUNCH_ENVIRONMENT_KEY } from '../../util-launch-environment/lib/index.js'
-import { authContextFrom, credentialStoreFrom, recordKeyFor } from '../src/auth.ts'
+import { authContextFrom, credentialStoreFrom, recordKeyFor } from '../lib/auth.js'
 
 const home = vi.hoisted(() => ({ unavailable: false }))
 

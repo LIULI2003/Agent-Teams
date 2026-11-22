@@ -2,9 +2,9 @@
 import type { Context } from '../../cordis/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createAfterScheduleRecord, ScheduleId } from '../src/domain.ts'
-import type { ScheduleTask } from '../src/storage.ts'
-import type { ScheduleRecord } from '../src/types.ts'
+import { createAfterScheduleRecord, ScheduleId } from '../lib/domain.js'
+import type { ScheduleTask } from '../lib/storage.js'
+import type { ScheduleRecord } from '../lib/types.js'
 import { agentFor, boundTask, harness, storedSession, seedTasks, taskTable } from './harness.ts'
 
 const contexts: Context[] = []

@@ -5,11 +5,11 @@ import {
   spawnInheritedJobProcess,
   spawnPipedProcess,
   waitForProcessExit,
-} from '../src/index.ts'
-import * as ffi from '../src/ffi.ts'
-import { processInformationType } from '../src/ffi.ts'
-import * as koffiLoader from '../src/koffi.ts'
-import type { NativePtr, Win32ProcessBindings } from '../src/ffi.ts'
+} from '../lib/index.js'
+import * as ffi from '../lib/ffi.js'
+import { processInformationType } from '../lib/ffi.js'
+import * as koffiLoader from '../lib/koffi.js'
+import type { NativePtr, Win32ProcessBindings } from '../lib/ffi.js'
 
 vi.mock('../src/ffi.ts', { spy: true })
 vi.mock('../src/koffi.ts', { spy: true })

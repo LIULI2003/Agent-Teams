@@ -14,7 +14,7 @@ import SystemPrompt, { renderPrompt } from '../../core-system-prompt/lib/index.j
 import ToolRegistry from '../../core-tools/lib/index.js'
 import { defineContentToolFixture } from '../../test-support-tool-testkit/lib/index.js'
 import { FILE_REFERENCE_PROMPT } from '../../context-file-reference/lib/index.js'
-import LocalFileReferenceService, { WorkspaceFileSearch } from '../src/index.ts'
+import LocalFileReferenceService, { WorkspaceFileSearch } from '../lib/index.js'
 
 const roots: string[] = []
 

@@ -13,7 +13,7 @@ import AttachmentStore, {
   type SaveFileAttachment,
   type SaveImageAttachment,
   type StoredImageAttachment,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 const LIMITS = {
   maxImageBytes: 4,

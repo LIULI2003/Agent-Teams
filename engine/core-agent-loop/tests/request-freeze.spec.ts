@@ -10,8 +10,8 @@ import { createAssistantMessage, createUserMessage, isAgentLoopRequest } from '.
 import type { GenerateOptions, ToolSchema } from '../../llm-llm/lib/index.js'
 import { Session, SessionId, SessionLogOffset, SESSION_FORMAT_VERSION } from '../../core-session/lib/index.js'
 import * as values from '../../util-values/lib/index.js'
-import { inboxProjectionDefinition } from '../src/inbox.ts'
-import { ReactLoopAgent } from '../src/agent.ts'
+import { inboxProjectionDefinition } from '../lib/inbox.js'
+import { ReactLoopAgent } from '../lib/agent.js'
 import { MockAdapter, textResponse } from './mock-adapter.ts'
 
 const cleanups: (() => Promise<void>)[] = []

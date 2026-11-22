@@ -1,6 +1,6 @@
 /** Invocation ownership remains generic, idempotent, and shared across bundles. */
 import { describe, expect, it, vi } from 'vitest'
-import { isTypertOwnedValue, TYPERT_OWNED_VALUE, typertOwnedValue } from '../src/owned-value.ts'
+import { isTypertOwnedValue, TYPERT_OWNED_VALUE, typertOwnedValue } from '../lib/owned-value.js'
 
 describe('TypertOwnedValue', () => {
   it('preserves its value and releases once across explicit and scoped disposal', () => {

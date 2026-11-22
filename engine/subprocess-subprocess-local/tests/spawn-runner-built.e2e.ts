@@ -8,16 +8,16 @@ import type { SubprocessSpawnSpec } from '../../subprocess-subprocess/lib/index.
 import {
   cleanupLinuxLaunchFiles,
   createLinuxLaunchFiles,
-} from '../src/runner-protocol.ts'
+} from '../lib/runner-protocol.js'
 import {
   runnerEnvironment,
   runnerInvocationAvailable,
   SUBPROCESS_RUNNER_ENV,
   targetEnvironment,
-} from '../src/runner-launch.ts'
-import type { RunnerInvocation } from '../src/runner-launch.ts'
-import { bindManagedProcess } from '../src/spawn.ts'
-import { launchWindowsJob } from '../src/windows-job.ts'
+} from '../lib/runner-launch.js'
+import type { RunnerInvocation } from '../lib/runner-launch.js'
+import { bindManagedProcess } from '../lib/spawn.js'
+import { launchWindowsJob } from '../lib/windows-job.js'
 
 const repoRoot = resolve(import.meta.dirname, '../../../..')
 const sourceRunner = resolve(repoRoot, 'packages/subprocess/subprocess-local/src/bin.ts')

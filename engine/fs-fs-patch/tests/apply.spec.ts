@@ -4,8 +4,8 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { applyHunks, parsePatch } from '../src/index.ts'
-import type { HunkApplyFailure, PatchHunk } from '../src/index.ts'
+import { applyHunks, parsePatch } from '../lib/index.js'
+import type { HunkApplyFailure, PatchHunk } from '../lib/index.js'
 
 function update(...body: string[]): PatchHunk[] {
   const [operation] = parsePatch(['*** Begin Patch', '*** Update File: a', ...body, '*** End Patch'].join('\n'))

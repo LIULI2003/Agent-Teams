@@ -25,7 +25,7 @@ import LocalSpillStore from '../../spill-spill-local/lib/index.js'
 import { PtcRuntime } from '../../ptc-runtime-ptc-runtime/lib/index.js'
 import type { PtcRunRequest, PtcRunSpec, PtcRunResult } from '../../ptc-runtime-ptc-runtime/lib/index.js'
 import type { JsonValue } from '../../util-values/lib/index.js'
-import * as SpillPolicy from '../src/index.ts'
+import * as SpillPolicy from '../lib/index.js'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWNgZGIGAAAOAAeCcsnOAAAAAElFTkSuQmCC', 'base64')
 

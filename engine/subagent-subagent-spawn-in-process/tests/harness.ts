@@ -11,7 +11,7 @@ import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.
 import * as ToolBash from '../../shell-tool-bash/lib/index.js'
 import * as LlmDeepSeek from '../../llm-llm-deepseek-api-key/lib/index.js'
 import SubagentRuntime from '../../subagent-subagent/lib/index.js'
-import * as Spawn from '../src/index.ts'
+import * as Spawn from '../lib/index.js'
 import * as ToolSubagent from '../../subagent-tool-subagent/lib/index.js'
 
 /**

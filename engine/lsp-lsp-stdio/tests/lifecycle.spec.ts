@@ -11,7 +11,7 @@ import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.
 import LocalFileSystem from '../../fs-fs-local/lib/index.js'
 import * as LspLocal from '../../lsp-lsp-stdio/lib/index.js'
 import type { LspLocalServerConfig } from '../../lsp-lsp-stdio/lib/index.js'
-import { LspConnection } from '../src/connection.ts'
+import { LspConnection } from '../lib/connection.js'
 
 const fixtureServer = fileURLToPath(new URL('./fixture-server.ts', import.meta.url))
 

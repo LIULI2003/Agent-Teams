@@ -22,9 +22,9 @@ import {
   restoreLineEndings,
   streamWholeText,
   writeFileAtomic,
-} from '../src/fsio.ts'
-import type { LocalTarget } from '../src/fsio.ts'
-import { copyFileDaclWin32, readFileDaclWin32 } from '../src/win32.ts'
+} from '../lib/fsio.js'
+import type { LocalTarget } from '../lib/fsio.js'
+import { copyFileDaclWin32, readFileDaclWin32 } from '../lib/win32.js'
 import { FsError, FsTargetKey } from '../../fs-fs/lib/index.js'
 
 let dir: string

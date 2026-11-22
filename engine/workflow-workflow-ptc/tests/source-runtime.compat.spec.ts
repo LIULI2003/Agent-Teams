@@ -6,7 +6,7 @@ import { expect, it } from 'vitest'
 import { Context } from '../../cordis/lib/index.js'
 import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import type { SandboxMode } from '../../sandbox-sandbox/lib/index.js'
-import PtcWorkflowEngine from '../src/index.ts'
+import PtcWorkflowEngine from '../lib/index.js'
 import { fakeParent, mountPtcRuntime } from './setup.ts'
 
 async function setup(mode: SandboxMode, executionMode: 'per-call' | 'persistent-in-memory' = 'per-call') {

@@ -7,9 +7,9 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Provider } from '@earendil-works/pi-ai'
 import { builtinProviders } from '@earendil-works/pi-ai/providers/all'
 import { generateProviderData, resolverEnv } from '../scripts/gen-provider-data.ts'
-import { catalogProvider } from '../src/catalog.ts'
-import { PROVIDER_DATA } from '../src/provider-data.generated.ts'
-import { providerDefaultsOf } from '../src/provider-data.ts'
+import { catalogProvider } from '../lib/catalog.js'
+import { PROVIDER_DATA } from '../lib/provider-data.generated.js'
+import { providerDefaultsOf } from '../lib/provider-data.js'
 
 describe('provider metadata', () => {
   it('matches every installed public resolver and catalog, including non-chat providers', async () => {

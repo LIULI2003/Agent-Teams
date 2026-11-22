@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { SESSION_FORMAT_VERSION } from '../../core-session/lib/index.js'
 import { SessionFormatUnsupportedMigrationError } from '../../session-session-format-catalog/lib/index.js'
 import { expectedUnsupported, unversionedProtocolFixtures } from './session-format-corpus-inventory.ts'
-import { parseSessionLog } from '../src/index.ts'
+import { parseSessionLog } from '../lib/index.js'
 
 const repoRoot = resolve(import.meta.dirname, '../../../..')
 const excludedDirectories = new Set(['dist', 'lib', 'node_modules'])

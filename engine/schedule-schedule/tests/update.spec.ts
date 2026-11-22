@@ -1,8 +1,8 @@
 /** Every timing kind uses one record construction and edit path. */
 import { expect, it } from 'vitest'
-import { ScheduleId } from '../src/domain.ts'
-import { createScheduleRecord, updateScheduleRecord } from '../src/update.ts'
-import type { ScheduleTiming } from '../src/types.ts'
+import { ScheduleId } from '../lib/domain.js'
+import { createScheduleRecord, updateScheduleRecord } from '../lib/update.js'
+import type { ScheduleTiming } from '../lib/types.js'
 
 const now = Date.parse('2026-09-16T00:00:00.125Z')
 const id = ScheduleId('unchanged-identity')

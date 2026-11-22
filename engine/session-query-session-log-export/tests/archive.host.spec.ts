@@ -18,7 +18,7 @@ import { SessionPersistenceNotFoundError } from '../../session-session-persisten
 import type { SessionAccess, SessionHandle } from '../../session-session-persistence/lib/index.js'
 import { HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 import type { BrowserAuth } from '@deepseek-ai/dsh-client-connection/src/browser-auth.ts'
-import * as SessionLogExport from '../src/index.ts'
+import * as SessionLogExport from '../lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface ContentBlockMap {

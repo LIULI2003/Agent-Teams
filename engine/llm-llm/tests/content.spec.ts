@@ -16,8 +16,8 @@ import {
   requiredImageOffload,
   resolveImageAttachmentAccess,
   requestImageHandleText,
-} from '../src/index.ts'
-import type { ContentBlock, RequestMessage, RequestUserInput, ToolHistory, ToolSchema } from '../src/index.ts'
+} from '../lib/index.js'
+import type { ContentBlock, RequestMessage, RequestUserInput, ToolHistory, ToolSchema } from '../lib/index.js'
 
 const source = { kind: 'test' as const }
 

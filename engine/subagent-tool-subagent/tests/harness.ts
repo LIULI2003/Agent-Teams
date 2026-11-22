@@ -9,9 +9,9 @@ import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-te
 import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
 import * as mock from './scripted-provider.ts'
-import type { Config as toolConfig } from '../src/index.ts'
-import * as tool from '../src/index.ts'
-import SubagentModelSelectionConfig from '../src/model-selection-settings.ts'
+import type { Config as toolConfig } from '../lib/index.js'
+import * as tool from '../lib/index.js'
+import SubagentModelSelectionConfig from '../lib/model-selection-settings.js'
 
 const contexts = new Set<Context>()
 afterEach(async () => {

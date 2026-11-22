@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { SessionFormatEventCollector } from '../../session-session-format/lib/index.js'
 import type { SessionFormatEvent, SessionFormatJsonObject, SessionFormatJsonValue } from '../../session-session-format/lib/index.js'
-import { assertReleasedV3Header, releasedV3SessionFormatCodec, restoreReleasedV3Artifact, sessionFormatV2ToV3 } from '../src/index.ts'
-import { assertEvent } from '../src/payload.ts'
-import { remapEvent } from '../src/references.ts'
+import { assertReleasedV3Header, releasedV3SessionFormatCodec, restoreReleasedV3Artifact, sessionFormatV2ToV3 } from '../lib/index.js'
+import { assertEvent } from '../lib/payload.js'
+import { remapEvent } from '../lib/references.js'
 
 const header = { version: 2, id: 'admission', createdAt: 1, isSeeded: false, delegationDepth: 0 }
 const user = { id: 'user', role: 'user', content: [{ type: 'text', text: 'input' }], source: { kind: 'user' } }

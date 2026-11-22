@@ -1,7 +1,7 @@
 /** Account configuration resolves the listing endpoint, cache timing, and model overrides in one step. */
 import { expect, it } from 'vitest'
 import { MAX_TIMER_DELAY_MS } from '../../util-timeout/lib/index.js'
-import { Config, plainAccountOptions, resolveAccountOptions } from '../src/config.ts'
+import { Config, plainAccountOptions, resolveAccountOptions } from '../lib/config.js'
 
 it('derives the listing endpoint from the Messages origin and applies the cache defaults', () => {
   expect(resolveAccountOptions({}).catalog).toEqual({ url: 'https://api.deepseek.com/models', timeoutMs: 5_000, maxAgeMs: 600_000 })

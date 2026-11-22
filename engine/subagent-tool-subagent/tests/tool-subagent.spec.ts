@@ -20,8 +20,8 @@ import * as SubagentSpawn from '../../subagent-subagent-spawn-in-process/lib/ind
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { loadStoredSession } from '../../subagent-subagent/tests/persistence-helpers.ts'
 import * as mock from './scripted-provider.ts'
-import type { Config as toolConfig } from '../src/index.ts'
-import * as tool from '../src/index.ts'
+import type { Config as toolConfig } from '../lib/index.js'
+import * as tool from '../lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
 import {
   callSubagent,

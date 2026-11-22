@@ -18,7 +18,7 @@ import { SandboxPolicyService } from '../../sandbox-sandbox-policy/lib/index.js'
 import { SandboxBashExecutor } from '../../shell-bash-sandbox/lib/index.js'
 import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
 import type { SubprocessHandle, SubprocessOutputReader } from '../../subprocess-subprocess/lib/index.js'
-import { classifyDenial } from '../src/helpers.ts'
+import { classifyDenial } from '../lib/helpers.js'
 
 /** Historical foreground shorthand over the unified execute() seam. */
 async function run(x: { execute(spec: ShellExecSpec): Promise<ShellExecution> }, spec: ShellExecSpec): Promise<ShellRunResult> {

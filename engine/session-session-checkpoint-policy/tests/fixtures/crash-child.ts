@@ -5,7 +5,7 @@ import { mountAgentLoopTestDependencies } from '../../../test-support-agent-loop
 import { createUserMessage, ToolCallId, type GenerateOptions, LlmAdapter, type StreamChunk  } from '../../../llm-llm/lib/index.js'
 import { SessionId } from '../../../core-session/lib/index.js'
 import * as JsonlSessionPersistence from '../../../session-session-persistence-jsonl/lib/index.js'
-import * as checkpointPolicy from '../../src/index.ts'
+import * as checkpointPolicy from '../../lib/index.js'
 
 function waitForCrash(): Promise<never> {
   return new Promise(() => { setInterval(() => {}, 60_000) })

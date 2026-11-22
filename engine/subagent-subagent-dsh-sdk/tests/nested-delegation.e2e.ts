@@ -11,7 +11,7 @@ import { createProcessDeepSeekHarness } from '../../../sdk/client/src/api.ts'
 import { spawnSubprocess } from '../../../subprocess/subprocess-local/src/spawn.ts'
 import { startAcpRun } from '../../subagent-acp/src/run.ts'
 import { externalTestParent } from '../../subagent-subagent/tests/external-activation-helpers.ts'
-import { internals, startSdkRun } from '../src/run.ts'
+import { internals, startSdkRun } from '../lib/run.js'
 
 const sourceBin = fileURLToPath(new URL('../../../../apps/cli/src/bin.ts', import.meta.url))
 const tsconfig = fileURLToPath(new URL('../../../../tsconfig.json', import.meta.url))

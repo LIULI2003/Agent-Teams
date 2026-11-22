@@ -1,8 +1,8 @@
 /** File association results and explicit handler authorization at the native command adapter. */
 import { readFile } from 'node:fs/promises'
 import { describe, expect, it, vi, onTestFinished } from 'vitest'
-import * as runner from '../src/runner.ts'
-import { nativeFileApplications, openNativeFileApplication } from '../src/file-applications.ts'
+import * as runner from '../lib/runner.js'
+import { nativeFileApplications, openNativeFileApplication } from '../lib/file-applications.js'
 
 const application = { id: '/Applications/Music.app', name: 'Music', default: true, icon: null }
 const signal = new AbortController().signal

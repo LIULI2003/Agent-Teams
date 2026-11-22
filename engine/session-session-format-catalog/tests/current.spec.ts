@@ -4,7 +4,7 @@ import type { SessionFormatArtifact, SessionFormatHeader } from '../../session-s
 import {
   validateInstalledCurrentSessionArtifact,
   validateInstalledCurrentSessionHeader,
-} from '../src/current.ts'
+} from '../lib/current.js'
 
 const currentHeader: SessionFormatHeader = {
   version: SESSION_FORMAT_VERSION,

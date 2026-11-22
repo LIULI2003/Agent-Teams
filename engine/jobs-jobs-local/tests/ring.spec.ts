@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OutputRing } from '../src/ring.ts'
+import { OutputRing } from '../lib/ring.js'
 
 describe('OutputRing', () => {
   it('assigns absolute offsets by UTF-8 byte length and drops empty chunks silently', () => {

@@ -28,7 +28,7 @@ import * as PluginPackageInventoryDeepSeek from '../../llm-plugin-package-invent
 import * as SessionLogDeepSeek from '../../session-session-log-deepseek/lib/index.js'
 import * as LlmDeepSeek from '../../llm-llm-deepseek-api-key/lib/index.js'
 import type { Options as Config } from '../../llm-llm-deepseek/lib/index.js'
-import type { WireRequest } from '../src/wire-types.ts'
+import type { WireRequest } from '../lib/wire-types.js'
 import { assemble, type AssembledResult } from './assemble.ts'
 
 /**

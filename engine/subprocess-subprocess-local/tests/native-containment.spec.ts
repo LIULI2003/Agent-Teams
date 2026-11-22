@@ -5,10 +5,10 @@ import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { Context } from '../../cordis/lib/index.js'
 import type { SubprocessSpawnSpec, SubprocessTerminalHandle } from '../../subprocess-subprocess/lib/index.js'
-import LocalSubprocessRuntime from '../src/index.ts'
-import { launchLinuxScope, probeLinuxScope } from '../src/linux-scope.ts'
-import { targetEnvironment } from '../src/runner-launch.ts'
-import { bindManagedProcess } from '../src/spawn.ts'
+import LocalSubprocessRuntime from '../lib/index.js'
+import { launchLinuxScope, probeLinuxScope } from '../lib/linux-scope.js'
+import { targetEnvironment } from '../lib/runner-launch.js'
+import { bindManagedProcess } from '../lib/spawn.js'
 
 const scratch = mkdtempSync(join(tmpdir(), 'dsh-native-containment-'))
 afterAll(() => { rmSync(scratch, { recursive: true, force: true }) })

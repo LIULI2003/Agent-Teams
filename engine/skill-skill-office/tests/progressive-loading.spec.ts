@@ -14,7 +14,7 @@ import ToolRuntime from '../../core-tools/lib/index.js'
 import { PtcRuntime, type PtcRunRequest, type PtcRunSpec } from '../../ptc-runtime-ptc-runtime/lib/index.js'
 import SkillRegistry from '../../skill-skill/lib/index.js'
 import * as ToolSkill from '../../tool-skill/src/index.ts'
-import * as SkillOffice from '../src/index.ts'
+import * as SkillOffice from '../lib/index.js'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 
 const contexts: Context[] = []

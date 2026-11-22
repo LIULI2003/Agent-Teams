@@ -3,7 +3,7 @@ import { createAssistantMessage, createToolResultMessage, createUserMessage, Too
 import type { ContentBlock, ImageBlock } from '../../llm-llm/lib/index.js'
 import { deriveEventMessage, foldSurface, Session, SessionId, SessionLogOffset, SessionSeq } from '../../core-session/lib/index.js'
 import type { SessionEvent, SessionEventMap } from '../../core-session/lib/index.js'
-import { imageOffloadProjection } from '../src/projection.ts'
+import { imageOffloadProjection } from '../lib/projection.js'
 
 function createSession(...args: Parameters<typeof Session.create>): Session {
   args[4] = [imageOffloadProjection]

@@ -4,7 +4,7 @@ import { BlockAssembler, LlmRuntime } from '../../llm-llm/lib/index.js'
 import type { DeepSeekAccount } from '../../credentials-deepseek-account/lib/index.js'
 import * as ApiKey from '../../llm-llm-deepseek-api-key/lib/index.js'
 import { afterEach, expect, it, vi } from 'vitest'
-import * as Account from '../src/index.ts'
+import * as Account from '../lib/index.js'
 
 const contexts: Context[] = []
 afterEach(async () => {

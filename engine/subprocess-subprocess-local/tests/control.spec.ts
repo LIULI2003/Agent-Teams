@@ -7,8 +7,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '../../cordis/lib/index.js'
 import type { SubprocessHandle, SubprocessSpawnSpec } from '../../subprocess-subprocess/lib/index.js'
 import { SUBPROCESS_CONTROL_ENV } from '../../subprocess-subprocess/lib/control.js'
-import { LocalSubprocessRuntime } from '../src/index.ts'
-import { spawnSubprocess } from '../src/spawn.ts'
+import { LocalSubprocessRuntime } from '../lib/index.js'
+import { spawnSubprocess } from '../lib/spawn.js'
 
 const fixture = fileURLToPath(new URL('./fixtures/control-child.ts', import.meta.url))
 const helper = fileURLToPath(new URL('../../subprocess/src/control.ts', import.meta.url))

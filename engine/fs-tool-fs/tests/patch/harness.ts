@@ -19,10 +19,10 @@ import SessionProjectionRegistry from '../../../session-session-projection/lib/i
 import SandboxPolicyService from '../../../sandbox-sandbox-policy/lib/index.js'
 import type { SandboxMode } from '../../../sandbox-sandbox/lib/index.js'
 import { onTestFinished, vi } from 'vitest'
-import * as ToolFs from '../../src/index.ts'
-import { executePatch } from '../../src/patch/index.ts'
-import type { PatchOperationRecord } from '../../src/patch/types.ts'
-import { FsSandboxController } from '../../src/sandbox.ts'
+import * as ToolFs from '../../lib/index.js'
+import { executePatch } from '../../lib/patch/index.js'
+import type { PatchOperationRecord } from '../../lib/patch/types.js'
+import { FsSandboxController } from '../../lib/sandbox.js'
 
 export const patch = (...operations: string[]) => ['*** Begin Patch', ...operations, '*** End Patch'].join('\n')
 export const add = (path: string, content = 'new') => `*** Add File: ${path}\n+${content}`

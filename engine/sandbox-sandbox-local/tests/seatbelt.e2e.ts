@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Context } from '../../cordis/lib/index.js'
 import type { SandboxPolicy } from '../../sandbox-sandbox/lib/index.js'
 import { LocalSandboxProvider } from '../../sandbox-sandbox-local/lib/index.js'
-import { seatbeltProfileArgs } from '../src/profiles.ts'
+import { seatbeltProfileArgs } from '../lib/profiles.js'
 import { checkExtraWrites, checkRedirectedRoot } from './extra-roots.ts'
 
 /**

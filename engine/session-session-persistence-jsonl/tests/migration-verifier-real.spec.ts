@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { SESSION_FORMAT_VERSION } from '../../core-session/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { verifyCurrentGenerationInWorker } from '../src/migration-verifier.ts'
-import { compressZstdFrame } from '../src/zstd.ts'
+import { verifyCurrentGenerationInWorker } from '../lib/migration-verifier.js'
+import { compressZstdFrame } from '../lib/zstd.js'
 
 describe('real migration verifier shutdown', () => {
   it.for(['none', 'zstd'] as const)('naturally exits after verifying %s input', async (compression, { signal }) => {

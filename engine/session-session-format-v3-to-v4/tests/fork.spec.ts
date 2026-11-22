@@ -7,8 +7,8 @@ import { SessionFormatEventCollector, type SessionFormatEvent, type SessionForma
 import { Session, SessionId, SessionLogOffset, SessionSeq } from '../../core-session/lib/index.js'
 import { buildForkSeed } from '../../core-session/lib/fork.js'
 import { createMessage, ToolCallId } from '../../llm-llm/lib/index.js'
-import { releasedV4SessionFormatCodec as codec, assertV4RowAdmission, restoreReleasedV4Artifact } from '../src/index.ts'
-import { assertV4ForkResult } from '../src/fork-result.ts'
+import { releasedV4SessionFormatCodec as codec, assertV4RowAdmission, restoreReleasedV4Artifact } from '../lib/index.js'
+import { assertV4ForkResult } from '../lib/fork-result.js'
 
 type MutableResult = {
   data: {

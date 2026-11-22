@@ -12,12 +12,12 @@ import { Win32Error } from '../../subprocess-win32-process/lib/index.js'
 import { describe, expect, it, vi } from 'vitest'
 import koffi from 'koffi'
 
-import { allocBytes, isNullPtr } from '../src/ffi.ts'
-import type { NativePtr, Win32Bindings } from '../src/ffi.ts'
+import { allocBytes, isNullPtr } from '../lib/ffi.js'
+import type { NativePtr, Win32Bindings } from '../lib/ffi.js'
 import {
   createRestrictedToken, findLogonSid, makeWellKnownSid, openCurrentProcessToken, restrictTokenIntegrity, setTokenDefaultDaclGrant,
-} from '../src/token.ts'
-import * as abi from '../src/win32-abi.ts'
+} from '../lib/token.js'
+import * as abi from '../lib/win32-abi.js'
 
 const PVOID = koffi.pointer('void')
 

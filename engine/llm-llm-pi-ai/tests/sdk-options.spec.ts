@@ -11,8 +11,8 @@ vi.mock('@earendil-works/pi-ai/api/openai-completions.lazy', () => ({
   openAICompletionsApi: () => ({ stream: streamSimple, streamSimple }),
 }))
 
-import { PiAiAdapter } from '../src/adapter.ts'
-import { resolveProfiles } from '../src/config.ts'
+import { PiAiAdapter } from '../lib/adapter.js'
+import { resolveProfiles } from '../lib/config.js'
 import { memoryAuth } from './auth-double.ts'
 
 afterEach(() => { streamSimple.mockReset() })

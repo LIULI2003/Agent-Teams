@@ -30,8 +30,8 @@ import type {
   SubprocessSpawnSpec,
 } from '../../subprocess-subprocess/lib/index.js'
 import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
-import * as claudeCode from '../src/index.ts'
-import type { ClaudeCodePermissionMode } from '../src/run.ts'
+import * as claudeCode from '../lib/index.js'
+import type { ClaudeCodePermissionMode } from '../lib/run.js'
 import {
   startMessagesFixture,
   type MessagesBehavior,

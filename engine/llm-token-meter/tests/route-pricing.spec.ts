@@ -11,7 +11,7 @@ import { Session, SessionId, canonicalHeader } from '../../core-session/lib/inde
 import type { EpochHeader } from '../../core-session/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import TokenMeter from '../../llm-token-meter/lib/index.js'
-import { estimateContent, estimateMessage } from '../src/estimate.ts'
+import { estimateContent, estimateMessage } from '../lib/estimate.js'
 
 /** Adapter double declaring fixed per-occurrence image prices for one route. */
 class PricingAdapter extends LlmAdapter {

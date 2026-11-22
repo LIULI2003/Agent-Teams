@@ -2,7 +2,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import { JsonStorageBackend } from '../src/index.ts'
+import { JsonStorageBackend } from '../lib/index.js'
 
 /** Rename hook installed by a case; returning true means the case handled the call. */
 const gates = vi.hoisted(() => ({

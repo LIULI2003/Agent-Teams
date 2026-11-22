@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Config, resolveProfiles } from '../src/config.ts'
-import { THINKING_TOKEN_BUDGET_FIELDS } from '../src/catalog.ts'
+import { Config, resolveProfiles } from '../lib/config.js'
+import { THINKING_TOKEN_BUDGET_FIELDS } from '../lib/catalog.js'
 
 function configured(compat: Record<string, unknown>, api = 'openai-completions'): Config {
   return Config({ providers: { gateway: {

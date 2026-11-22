@@ -3,7 +3,7 @@ import { SessionFormatEventCollector } from '../../session-session-format/lib/in
 import type { SessionFormatEvent, SessionFormatJsonObject } from '../../session-session-format/lib/index.js'
 import { sessionFormatCatalog } from '../../session-session-format-catalog/lib/index.js'
 import { releasedV2SessionFormatCodec } from '../../session-session-format-v2-to-v3/lib/index.js'
-import { assertReleasedV4Header, assertV4RowAdmission, releasedV4SessionFormatCodec, restoreReleasedV4Artifact } from '../src/index.ts'
+import { assertReleasedV4Header, assertV4RowAdmission, releasedV4SessionFormatCodec, restoreReleasedV4Artifact } from '../lib/index.js'
 
 const header = { version: 4, id: 'parent', createdAt: 1, isSeeded: false, delegationDepth: 0 }
 const fact: SessionFormatEvent = { type: 'feedback/record', seq: 0, time: 1, data: { text: 'retained' } }

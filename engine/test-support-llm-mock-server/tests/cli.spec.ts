@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   MOCK_LLM_CLI_USAGE,
   parseMockLlmCliArgs,
-} from '../src/cli.ts'
+} from '../lib/cli.js'
 
 describe('mock LLM server CLI parser', () => {
   it('returns help without requiring a sequence', () => {

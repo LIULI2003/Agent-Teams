@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { Context } from '../../cordis/lib/index.js'
 import LlmRuntime from '../../llm-llm/lib/index.js'
 import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
-import * as ApiKey from '../src/index.ts'
+import * as ApiKey from '../lib/index.js'
 
 const LISTING_URL = 'https://api.deepseek.com/models'
 const MESSAGES = { output_modalities: ['text'], api_capabilities: { anthropic_messages: {} } }

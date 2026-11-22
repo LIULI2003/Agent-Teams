@@ -3,7 +3,7 @@ import type { Context } from '../../cordis/lib/index.js'
 import type { Agent } from '../../core-agent/lib/index.js'
 import { PtcRuntime } from '../../ptc-runtime-ptc-runtime/lib/index.js'
 import { createScope, type Scope } from '../../core-scope/lib/index.js'
-import * as ToolSchedule from '../src/index.ts'
+import * as ToolSchedule from '../lib/index.js'
 
 export { agentFor, boundTask, harness, seedTasks } from '../../schedule/tests/harness.ts'
 

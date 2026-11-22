@@ -23,11 +23,11 @@ import { MockAdapter, maxTokensResponse, textResponse, toolCallResponse } from '
 import SubagentRuntime, {
   SubagentError,
   SUBAGENT_DESCRIPTOR_VERSION,
-} from '../src/index.ts'
-import type { SubagentRunEndInfo, SubagentRunInfo } from '../src/index.ts'
-import type { SubagentPromptRequestId } from '../src/control-types.ts'
-import * as activationResults from '../src/activation.ts'
-import { requireLocalActivation } from '../src/activation.ts'
+} from '../lib/index.js'
+import type { SubagentRunEndInfo, SubagentRunInfo } from '../lib/index.js'
+import type { SubagentPromptRequestId } from '../lib/control-types.js'
+import * as activationResults from '../lib/activation.js'
+import { requireLocalActivation } from '../lib/activation.js'
 import { TestSessionQuery } from './test-session-query.ts'
 import { loadStoredSession } from './persistence-helpers.ts'
 import {

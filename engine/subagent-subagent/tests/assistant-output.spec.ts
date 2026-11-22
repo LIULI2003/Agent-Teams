@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ContentBlock } from '../../llm-llm/lib/index.js'
 import type { SessionEvent } from '../../core-session/lib/index.js'
-import { AssistantOutputFold, finalAssistantOutput } from '../src/assistant-output.ts'
+import { AssistantOutputFold, finalAssistantOutput } from '../lib/assistant-output.js'
 
 function message(content: ContentBlock[]): SessionEvent {
   return { type: 'assistant/message', data: { stream: [], message: { content } } } as unknown as SessionEvent

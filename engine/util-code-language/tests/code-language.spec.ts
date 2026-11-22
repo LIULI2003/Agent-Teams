@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CODE_HIGHLIGHT_EXTENSIONS, languageForPath, readLangHintForPath } from '../src/index.ts'
+import { CODE_HIGHLIGHT_EXTENSIONS, languageForPath, readLangHintForPath } from '../lib/index.js'
 
 describe('languageForPath', () => {
   it.each([

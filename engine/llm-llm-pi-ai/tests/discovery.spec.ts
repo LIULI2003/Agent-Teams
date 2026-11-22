@@ -6,7 +6,7 @@ import { Context } from '../../cordis/lib/index.js'
 import LlmRuntime, { userAgent } from '../../llm-llm/lib/index.js'
 import * as LlmPiAi from '../../llm-llm-pi-ai/lib/index.js'
 import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all'
-import { discoverModels } from '../src/discovery.ts'
+import { discoverModels } from '../lib/discovery.js'
 
 const servers: Server[] = []
 /** Credential variables a test set, cleared so the next one starts unset. */

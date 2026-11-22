@@ -7,8 +7,8 @@ import { SessionId } from '../../core-session/lib/index.js'
 import { MessageId } from '../../llm-llm/lib/brand.js'
 import { JsonStorageBackend } from '../../storage-storage-json/lib/index.js'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createDailyScheduleRecord, ScheduleId } from '../src/domain.ts'
-import type { ScheduleTask } from '../src/storage.ts'
+import { createDailyScheduleRecord, ScheduleId } from '../lib/domain.js'
+import type { ScheduleTask } from '../lib/storage.js'
 import { boundTask, harness, seedTasks, storedUnit } from './harness.ts'
 
 const contexts: Context[] = []

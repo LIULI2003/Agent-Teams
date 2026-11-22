@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   settleRunResult,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 const MAX_SUBAGENT_DIAGNOSTIC_BYTES = 4_096
 

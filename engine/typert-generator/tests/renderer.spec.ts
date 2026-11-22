@@ -5,9 +5,9 @@ import type {
   TypeDeclarationModel,
   TypeGraph,
   TypeNodeModel,
-} from '../src/model.ts'
-import { childTypeNodeIds } from '../src/model.ts'
-import { TypeGraphRenderError, TypeGraphRenderer } from '../src/renderer.ts'
+} from '../lib/model.js'
+import { childTypeNodeIds } from '../lib/model.js'
+import { TypeGraphRenderError, TypeGraphRenderer } from '../lib/renderer.js'
 
 const location = { file: 'fixture.ts', line: 1, column: 1 } as const
 const documentation = { tags: [] } as const

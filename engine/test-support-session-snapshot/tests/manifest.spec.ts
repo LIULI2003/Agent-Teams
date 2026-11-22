@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseSnapshotManifest, writesCurrentSessionFixtures } from '../src/manifest.ts'
+import { parseSnapshotManifest, writesCurrentSessionFixtures } from '../lib/manifest.js'
 
 describe('snapshot manifest', () => {
   it('parses an owning scenario', () => {

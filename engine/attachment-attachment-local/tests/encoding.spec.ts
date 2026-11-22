@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { CompressionLimiter } from '../src/compression-limiter.ts'
-import { encodeFirstWithinLimit, isExhaustedEncoding } from '../src/encoding.ts'
+import { CompressionLimiter } from '../lib/compression-limiter.js'
+import { encodeFirstWithinLimit, isExhaustedEncoding } from '../lib/encoding.js'
 
 describe('lazy image encoding', () => {
   it('does not execute fallback qualities after the first fitting candidate', async () => {

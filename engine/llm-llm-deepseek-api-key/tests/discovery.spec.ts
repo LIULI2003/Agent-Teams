@@ -2,7 +2,7 @@
 import { Context } from '../../cordis/lib/index.js'
 import LlmRuntime from '../../llm-llm/lib/index.js'
 import { expect, it, vi } from 'vitest'
-import * as ApiKey from '../src/index.ts'
+import * as ApiKey from '../lib/index.js'
 
 it.each([undefined, ''])('hides models without an API key: %j', async (key) => {
   vi.stubEnv('DEEPSEEK_API_KEY', key)

@@ -12,7 +12,7 @@ import {
   SESSION_LOG_EXPORT_PATH,
   apply,
   inject,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 const sid = (value: string): SessionId => value as SessionId
 

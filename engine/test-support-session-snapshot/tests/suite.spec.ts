@@ -20,7 +20,7 @@ import {
   tokenizeSessionFixtureCwd,
   type HarvestedLog,
   type Scenario,
-} from '../src/index.ts'
+} from '../lib/index.js'
 import {
   assertChildSystemPromptSnapshot,
   assertUniqueSnapshotContents,
@@ -43,7 +43,7 @@ import {
   stdoutExpectedVariants,
   systemPromptPrecedesRequests,
   unknownToolCallIds,
-} from '../src/suite.ts'
+} from '../lib/suite.js'
 
 /**
  * Unit tests for the suite factory, by running it: two synthetic suites over the scripted fake

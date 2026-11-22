@@ -18,7 +18,7 @@ import { resolvePwshPath } from '../../shell-pwsh-local/lib/index.js'
 import { LocalSandboxProvider } from '../../sandbox-sandbox-local/lib/index.js'
 import { SandboxPolicyService } from '../../sandbox-sandbox-policy/lib/index.js'
 import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
-import { SandboxPwshExecutor } from '../src/index.ts'
+import { SandboxPwshExecutor } from '../lib/index.js'
 import type { ShellExecSpec, ShellExecution, ShellRunResult } from '../../shell-shell/lib/index.js'
 
 /** Historical foreground shorthand over the unified execute() seam. */

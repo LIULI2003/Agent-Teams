@@ -13,7 +13,7 @@ import * as JsonlSessionPersistence from '../../session-session-persistence-json
 import * as Spawn from '../../subagent-subagent-spawn-in-process/lib/index.js'
 import * as Fork from '../../subagent-subagent-fork-in-process/lib/index.js'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import SubagentRuntime from '../src/index.ts'
+import SubagentRuntime from '../lib/index.js'
 import { TestSessionQuery } from './test-session-query.ts'
 
 async function fixture() {

@@ -10,8 +10,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import koffi from 'koffi'
 
-import type { NativePtr, Win32Bindings } from '../src/ffi.ts'
-import { AclWriteGrant } from '../src/index.ts'
+import type { NativePtr, Win32Bindings } from '../lib/ffi.js'
+import { AclWriteGrant } from '../lib/index.js'
 
 const PVOID = koffi.pointer('void')
 

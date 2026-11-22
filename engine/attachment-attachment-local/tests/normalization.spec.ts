@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import sharp from 'sharp'
-import { canPassThroughNormalization, normalizeImage } from '../src/normalization.ts'
-import type { NormalizationPolicy } from '../src/normalization.ts'
-import { detectImage } from '../src/image.ts'
+import { canPassThroughNormalization, normalizeImage } from '../lib/normalization.js'
+import type { NormalizationPolicy } from '../lib/normalization.js'
+import { detectImage } from '../lib/image.js'
 
 const POLICY: NormalizationPolicy = { maxPixels: 2048 * 2048, maxDimension: 8192, maxBytes: 4 * 1024 * 1024 }
 

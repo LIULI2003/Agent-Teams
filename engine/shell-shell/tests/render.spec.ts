@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { parseExitStatus } from '../src/render.ts'
+import { parseExitStatus } from '../lib/render.js'
 
 describe('parseExitStatus', () => {
   it('recovers a clean exit 0 with the body verbatim when no marker is present', () => {

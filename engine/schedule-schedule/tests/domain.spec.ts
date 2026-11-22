@@ -13,8 +13,8 @@ import {
   renderRecurringReminderBatchFraming,
   renderReminderFraming,
   resolveEveryOccurrence,
-} from '../src/domain.ts'
-import type { LocalAtInput } from '../src/types.ts'
+} from '../lib/domain.js'
+import type { LocalAtInput } from '../lib/types.js'
 
 describe('Host task record decoding', () => {
   const id = ScheduleId('stored')

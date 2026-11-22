@@ -18,7 +18,7 @@ import type {
 } from '../../session-session-persistence/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { describe, expect, it, vi } from 'vitest'
-import { SessionObservationReader } from '../src/observation.ts'
+import { SessionObservationReader } from '../lib/observation.js'
 
 function header(id: string): SessionHeader {
   return { version: SESSION_FORMAT_VERSION, id: SessionId(id), createdAt: 1, isSeeded: false, cwd: '/workspace' }

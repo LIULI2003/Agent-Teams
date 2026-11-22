@@ -6,14 +6,14 @@ import type { AnonymousUserId } from '../../identity-anonymous-user-id/lib/index
 import { createServer } from 'node:http'
 import type { IncomingHttpHeaders, ServerResponse } from 'node:http'
 import { once } from 'node:events'
-import { object } from '../src/replay.ts'
+import { object } from '../lib/replay.js'
 import { BlockAssembler, createAssistantMessage, createUserMessage } from '../../llm-llm/lib/index.js'
 import type { GenerateOptions, StreamChunk } from '../../llm-llm/lib/index.js'
-import { resolveAdapterOptions } from '../src/index.ts'
-import { DeepSeekAdapter } from '../src/adapter.ts'
-import type { Options as Config } from '../src/config.ts'
-import type { DeepSeekAdapterOptions } from '../src/types.ts'
-import { DeepSeekFileStore } from '../src/file-store.ts'
+import { resolveAdapterOptions } from '../lib/index.js'
+import { DeepSeekAdapter } from '../lib/adapter.js'
+import type { Options as Config } from '../lib/config.js'
+import type { DeepSeekAdapterOptions } from '../lib/types.js'
+import { DeepSeekFileStore } from '../lib/file-store.js'
 
 export const prepareExtensions = async () => ({ fields: {}, accept: async () => {} })
 

@@ -31,7 +31,7 @@ import {
   readLinuxStartupError,
   serializeRunnerError,
   writeLinuxStartupError,
-} from '../src/runner-protocol.ts'
+} from '../lib/runner-protocol.js'
 import {
   consumeRunnerSelection,
   parseRunnerTargetArgv,
@@ -43,12 +43,12 @@ import {
   SUBPROCESS_RUNNER_ENV,
   targetEnvironment,
   WINDOWS_RUNNER_SELECTION,
-} from '../src/runner-launch.ts'
+} from '../lib/runner-launch.js'
 import {
   reportSpawnRunnerFailure,
   runSpawnRunner,
-} from '../src/spawn-runner.ts'
-import type { SpawnRunnerInternals } from '../src/spawn-runner.ts'
+} from '../lib/spawn-runner.js'
+import type { SpawnRunnerInternals } from '../lib/spawn-runner.js'
 
 const scratch: string[] = []
 

@@ -15,12 +15,12 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import koffi from 'koffi'
 
-import { buildExplicitAccess, grantWrite, lockFilePath, revokeWrite, withPathLock } from '../src/acl.ts'
-import { AclSandbox } from '../src/index.ts'
-import { createRestrictedToken, makeWellKnownSid } from '../src/token.ts'
-import { allocOverlapped, allocPtrSlot, decodePtr, isInvalidHandle, isNullPtr, win32 } from '../src/ffi.ts'
-import type { NativePtr, Win32Bindings } from '../src/ffi.ts'
-import * as abi from '../src/win32-abi.ts'
+import { buildExplicitAccess, grantWrite, lockFilePath, revokeWrite, withPathLock } from '../lib/acl.js'
+import { AclSandbox } from '../lib/index.js'
+import { createRestrictedToken, makeWellKnownSid } from '../lib/token.js'
+import { allocOverlapped, allocPtrSlot, decodePtr, isInvalidHandle, isNullPtr, win32 } from '../lib/ffi.js'
+import type { NativePtr, Win32Bindings } from '../lib/ffi.js'
+import * as abi from '../lib/win32-abi.js'
 
 const isWin32 = process.platform === 'win32'
 

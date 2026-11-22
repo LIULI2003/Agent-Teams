@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MarketIndexError, marketInstallTarget, parseMarketIndex } from '../src/index.ts'
+import { MarketIndexError, marketInstallTarget, parseMarketIndex } from '../lib/index.js'
 
 const INDEX_URL = 'https://market.example/dsh/index.json'
 const COMMIT = '3f9c2e1d8a4b6c0e7f1a2b3c4d5e6f708192a3b4'

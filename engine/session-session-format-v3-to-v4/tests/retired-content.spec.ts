@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { SessionFormatEventCollector } from '../../session-session-format/lib/index.js'
 import type { SessionFormatEvent, SessionFormatJsonObject } from '../../session-session-format/lib/index.js'
 import { createSessionFormatCatalogWithChildren, historicalSessionFormatCatalog } from '../../session-session-format-catalog/lib/index.js'
-import { assertV4RowAdmission, releasedV4SessionFormatCodec, restoreReleasedV4Artifact } from '../src/index.ts'
+import { assertV4RowAdmission, releasedV4SessionFormatCodec, restoreReleasedV4Artifact } from '../lib/index.js'
 
 const header = { version: 4, id: 'retired-content', createdAt: 1, isSeeded: false, delegationDepth: 0 }
 const wrapper: SessionFormatJsonObject = {

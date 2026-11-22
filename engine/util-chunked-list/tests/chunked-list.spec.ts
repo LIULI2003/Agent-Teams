@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { appendChunkedList, chunkedListSchema, iterateChunkedList } from '../src/index.ts'
-import type { ChunkedList } from '../src/index.ts'
+import { appendChunkedList, chunkedListSchema, iterateChunkedList } from '../lib/index.js'
+import type { ChunkedList } from '../lib/index.js'
 
 describe('persistent chunked list', () => {
   it('iterates an empty list and retains undefined values', () => {

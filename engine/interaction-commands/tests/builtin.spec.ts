@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { CommandDefinitionId } from '../src/brand.ts'
-import { builtinCommandName, builtinCommandTokens, resolveCommand } from '../src/builtin.ts'
-import type { CommandDescriptor } from '../src/types.ts'
+import { CommandDefinitionId } from '../lib/brand.js'
+import { builtinCommandName, builtinCommandTokens, resolveCommand } from '../lib/builtin.js'
+import type { CommandDescriptor } from '../lib/types.js'
 
 const definitions = [
   ['goal', '@deepseek-ai/dsh-command-goal'],

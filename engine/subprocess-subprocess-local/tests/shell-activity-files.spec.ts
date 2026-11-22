@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { SubprocessTerminalSpawnSpec } from '../../subprocess-subprocess/lib/index.js'
-import { prepareShellActivity, ShellActivity } from '../src/shell-activity.ts'
+import { prepareShellActivity, ShellActivity } from '../lib/shell-activity.js'
 
 vi.mock('node:fs', async (original) => {
   const fs = await original<typeof import('node:fs')>()

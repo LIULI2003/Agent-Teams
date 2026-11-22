@@ -7,8 +7,8 @@ import { DatabaseSync } from 'node:sqlite'
 import Storage, { storageBackendServiceKey } from '../../storage-storage/lib/index.js'
 import type { KvUnit, KvUnitDescriptor } from '../../storage-storage/lib/index.js'
 import { runKvBackendContract } from '../../storage/tests/contract.ts'
-import * as StorageSqlite from '../src/index.ts'
-import { Config, SqliteStorageBackend, STORAGE_SQLITE_SCHEMA_VERSION } from '../src/index.ts'
+import * as StorageSqlite from '../lib/index.js'
+import { Config, SqliteStorageBackend, STORAGE_SQLITE_SCHEMA_VERSION } from '../lib/index.js'
 
 /** Mirror the loader: resolve schemastery defaults before construction. */
 function backendAt(path: string): SqliteStorageBackend {

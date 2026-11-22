@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { brandNumber, type BrandedNumber } from '../src/index.ts'
+import { brandNumber, type BrandedNumber } from '../lib/index.js'
 
 type EventOrdinal = BrandedNumber<'EventOrdinal'>
 

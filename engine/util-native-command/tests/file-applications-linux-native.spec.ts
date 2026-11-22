@@ -5,8 +5,8 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { nativeFileApplications, openNativeFileApplication } from '../src/file-applications.ts'
-import type { NativeCommandRunner } from '../src/runner.ts'
+import { nativeFileApplications, openNativeFileApplication } from '../lib/file-applications.js'
+import type { NativeCommandRunner } from '../lib/runner.js'
 
 const gioAvailable = process.platform === 'linux' && spawnSync('gio', ['help'], { stdio: 'ignore' }).error === undefined
 const execute = promisify(execFile)

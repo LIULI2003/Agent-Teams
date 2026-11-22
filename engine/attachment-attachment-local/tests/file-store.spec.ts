@@ -8,8 +8,8 @@ import { AttachmentId } from '../../attachment-attachment/lib/index.js'
 import type { FileAttachmentRef } from '../../attachment-attachment/lib/index.js'
 import {
   fileLeafName, readFileStreamVerbatim, saveFileStreamVerbatim, saveFileVerbatim, storedFilePath,
-} from '../src/file-store.ts'
-import { publishImmutableAlias } from '../src/store.ts'
+} from '../lib/file-store.js'
+import { publishImmutableAlias } from '../lib/store.js'
 
 const roots: string[] = []
 

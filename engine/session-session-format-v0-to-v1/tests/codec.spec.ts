@@ -12,7 +12,7 @@ import type {
 import {
   releasedV0SessionFormatCodec,
   releasedV1SessionFormatCodec,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 const fullHeader = {
   type: 'session', version: 1, id: 'codec', createdAt: 1, cwd: '/work', parentSession: 'parent',

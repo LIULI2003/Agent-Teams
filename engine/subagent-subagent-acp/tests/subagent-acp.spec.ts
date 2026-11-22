@@ -13,9 +13,9 @@ import SessionProjectionRegistry from '../../session-session-projection/lib/inde
 import type { Agent } from '../../core-agent/lib/index.js'
 import { MAX_TIMER_DELAY_MS } from '../../util-timeout/lib/index.js'
 import type { SubprocessHandle, SubprocessOutcome } from '../../subprocess-subprocess/lib/index.js'
-import * as acp from '../src/index.ts'
-import * as acpRun from '../src/run.ts'
-import { acpStopReason, acpContentText, DEFAULT_DISPOSE_EOF_GRACE_MS, DEFAULT_DISPOSE_GRACE_MS, disposeAcpChild, startAcpRun, toAcpPrompt, type AcpRunSpec } from '../src/run.ts'
+import * as acp from '../lib/index.js'
+import * as acpRun from '../lib/run.js'
+import { acpStopReason, acpContentText, DEFAULT_DISPOSE_EOF_GRACE_MS, DEFAULT_DISPOSE_GRACE_MS, disposeAcpChild, startAcpRun, toAcpPrompt, type AcpRunSpec } from '../lib/run.js'
 import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
 import { spawnSubprocess } from '@deepseek-ai/dsh-subprocess-local/src/spawn.ts'
 

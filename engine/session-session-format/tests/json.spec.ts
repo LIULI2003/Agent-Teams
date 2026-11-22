@@ -5,7 +5,7 @@ import {
   sessionFormatSafeInteger,
   snapshotSessionFormatHeader,
   snapshotSessionFormatJson,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 describe('lossless Session format JSON snapshots', () => {
   it.each([

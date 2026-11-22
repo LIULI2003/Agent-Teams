@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AttachmentId } from '../../attachment-attachment/lib/index.js'
-import { retainContent, type RetainableBlock } from '../src/retention.ts'
+import { retainContent, type RetainableBlock } from '../lib/retention.js'
 
 const text = (value: string): RetainableBlock => ({ type: 'text', text: value })
 const image = (name: string): RetainableBlock => ({

@@ -7,7 +7,7 @@ import { ScopedLayers, bindScopeParent, createScope, scopeOf } from '../../core-
 import type { ScopeKey } from '../../core-scope/lib/index.js'
 import { JobId } from '../../jobs-jobs/lib/index.js'
 import type { JobEvent, JobView } from '../../jobs-jobs/lib/index.js'
-import { JobEventHub, JobLayer } from '../src/events.ts'
+import { JobEventHub, JobLayer } from '../lib/events.js'
 
 function agentIn(ctx: Context, rawId: string, presetScope?: ScopeKey): Agent {
   const id = SessionId(rawId)

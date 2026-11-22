@@ -51,8 +51,19 @@ for (const d of readdirSync(HERE, { withFileTypes: true }).filter((e) => e.isDir
         changed++
         return `${pre}${q1}${up}${pkg}/lib/${rest}.js${q2}`
       })
+      // ★ 同包内的相对引用：`../src/index.ts`（tests/ 的上一级就是包根）
+      //   这类没有包名前缀，上面的正则匹配不到，单独处理。
+      const after2 = after.replace(/(from\s+)(["'])((?:\.\.\/)+)src\/([^"']+?)\.ts(["'])/g, (m, pre, q1, up, rest, q2) => {
+        const target = join(dirname(f), up, 'lib', `${rest}.js`)
+        if (!existsSync(target)) {
+          unresolved.add(`${up}src/${rest}.ts`)
+          return m
+        }
+        changed++
+        return `${pre}${q1}${up}lib/${rest}.js${q2}`
+      })
       if (changed) {
-        if (!dry) writeFileSync(f, after)
+        if (!dry) writeFileSync(f, after2)
         files++
         rewrites += changed
       }

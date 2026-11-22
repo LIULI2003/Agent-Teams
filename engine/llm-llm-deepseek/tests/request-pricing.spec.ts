@@ -3,9 +3,9 @@ import { offloadedImageText, requestImageHandleText, textOnlyImageText } from '.
 import type { ImageBlock } from '../../llm-llm/lib/index.js'
 import { AttachmentId } from '../../attachment-attachment/lib/index.js'
 import type { ImageAttachmentRef } from '../../attachment-attachment/lib/index.js'
-import { deepSeekImageRequestPricing } from '../src/request-pricing.ts'
-import { resolveAdapterOptions } from '../src/index.ts'
-import type { Options as Config } from '../src/index.ts'
+import { deepSeekImageRequestPricing } from '../lib/request-pricing.js'
+import { resolveAdapterOptions } from '../lib/index.js'
+import type { Options as Config } from '../lib/index.js'
 import { adapter } from './helpers.ts'
 
 const VISION_MODEL = {

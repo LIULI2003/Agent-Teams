@@ -26,7 +26,7 @@ import { createProcessDeepSeekHarness } from '../../../sdk/client/src/api.ts'
 import type { RuntimeProcessOptions } from '../../../sdk/client/src/launch.ts'
 import type { DeepSeekHarnessOptions } from '../../sdk-client/lib/index.js'
 import { ReasoningEffortId } from '../../llm-llm/lib/index.js'
-import * as sdk from '../src/index.ts'
+import * as sdk from '../lib/index.js'
 import {
   DEFAULT_DISPOSE_EOF_GRACE_MS,
   DEFAULT_DISPOSE_GRACE_MS,
@@ -35,7 +35,7 @@ import {
   startSdkRun,
   internals as runInternals,
   type SdkRunSpec,
-} from '../src/run.ts'
+} from '../lib/run.js'
 
 const fakeRuntime = fileURLToPath(new URL('../../../sdk/client/tests/fake-runtime.ts', import.meta.url))
 const existingPatch = fileURLToPath(new URL(

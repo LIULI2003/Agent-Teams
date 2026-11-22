@@ -13,13 +13,13 @@ import {
   assertNoRetiredHeaderFields, encodeSegment, eventLines, generationLogFilename, generationLogPath,
   logPath, parseGenerationLogFilename, projectDir, projectKey, scanLog, sessionDir, SessionLogScanner,
   toHeaderLine,
-} from '../src/format.ts'
+} from '../lib/format.js'
 import {
   runPersistenceContract, meta, oneTurnLog, releasedV1OneTurnLog,
 } from '../../session-persistence/tests/contract.ts'
 import { runLiveWritePathContract } from '../../session-session-persistence/tests/live-write-contract.ts'
-import { LIVE_WRITE_BATCH_MAX_DELAY_MS, type JsonlSessionHandle, type JsonlHandleStorage } from '../src/storage.ts'
-import { JsonlGenerationSourceChangedError } from '../src/generation.ts'
+import { LIVE_WRITE_BATCH_MAX_DELAY_MS, type JsonlSessionHandle, type JsonlHandleStorage } from '../lib/storage.js'
+import { JsonlGenerationSourceChangedError } from '../lib/generation.js'
 import SessionStore from '../../core-session/lib/index.js'
 
 const statRace = vi.hoisted(() => ({

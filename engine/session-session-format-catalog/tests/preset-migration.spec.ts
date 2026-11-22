@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { SESSION_FORMAT_VERSION } from '../../core-session/lib/index.js'
-import { createSessionFormatCatalogWithChildren } from '../src/index.ts'
+import { createSessionFormatCatalogWithChildren } from '../lib/index.js'
 
 describe('catalog preset migration', () => {
   it.each([0, 1, 2])('migrates a seeded v%i header and every inherited/local selection', (version) => {

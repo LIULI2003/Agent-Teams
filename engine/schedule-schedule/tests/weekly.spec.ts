@@ -4,10 +4,10 @@ import {
   createWeeklyScheduleRecord, decodeScheduleRecord, isRecurringScheduleRecord,
   normalizeWeekdays, parseWeeklyInput, renderRecurringReminderBatchFraming, resolveRecurringOccurrence,
   resolveWeeklyOccurrence, ScheduleId, ScheduleInputError, ScheduleLogError,
-} from '../src/domain.ts'
+} from '../lib/domain.js'
 import { updateResult } from './rule-edits.ts'
-import type { WeeklyInput, WeeklyScheduleRecord } from '../src/types.ts'
-import type { ScheduleRecord, ScheduleTiming } from '../src/types.ts'
+import type { WeeklyInput, WeeklyScheduleRecord } from '../lib/types.js'
+import type { ScheduleRecord, ScheduleTiming } from '../lib/types.js'
 
 function weekly(now: string, weekdays: number[], time = '09:00:00', timeZone = 'UTC'): WeeklyScheduleRecord {
   return createWeeklyScheduleRecord(

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { classifyRunnerFailure, isRunnerSpawnFailure, matchesSignature } from '../src/diagnostics.ts'
+import { classifyRunnerFailure, isRunnerSpawnFailure, matchesSignature } from '../lib/diagnostics.js'
 
 const spillDir = mkdtempSync(join(tmpdir(), 'dsh-sandbox-diagnostics-'))
 afterAll(() => { rmSync(spillDir, { recursive: true, force: true }) })

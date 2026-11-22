@@ -2,8 +2,8 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { createTypertRemoteInfo, isTypertRemoteMethod } from '../src/remote-info.ts'
-import type { TypertClientRemote, TypertRemoteCodecSpec, TypertRemoteMethodSpec } from '../src/types.ts'
+import { createTypertRemoteInfo, isTypertRemoteMethod } from '../lib/remote-info.js'
+import type { TypertClientRemote, TypertRemoteCodecSpec, TypertRemoteMethodSpec } from '../lib/types.js'
 
 const text: TypertRemoteCodecSpec = {
   mode: 'strict', typeSymbol: '@fixture/types#Text', create: () => z.string(), jsonSchema: { type: 'string' },

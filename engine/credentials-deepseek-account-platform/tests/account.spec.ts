@@ -11,8 +11,8 @@ import AuthorizationService from '../../credentials-authorization/lib/index.js'
 import type { AccountClientMetadata } from '../../credentials-deepseek-account/lib/index.js'
 import { LocalCredentialProvider } from '../../credentials-credentials-local/lib/index.js'
 import { credentialKey, credentialRef } from '../../credentials-credentials/lib/index.js'
-import { Config, PlatformAccount } from '../src/index.ts'
-import { browserUrl, platformHeaders, platformOrigin, loginOrigin } from '../src/protocol.ts'
+import { Config, PlatformAccount } from '../lib/index.js'
+import { browserUrl, platformHeaders, platformOrigin, loginOrigin } from '../lib/protocol.js'
 
 const cleanups: Array<() => Promise<unknown>> = []
 afterEach(async () => {

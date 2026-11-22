@@ -11,7 +11,7 @@ import {
   type SessionFormatMigration,
   type SessionFormatMigrationContext,
   type SessionFormatMigrationStageInput,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 function codec(version: number, inheritedEventCount = 0): SessionFormatCodec & SessionFormatCurrentEncoder {
   return {

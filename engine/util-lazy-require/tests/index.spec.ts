@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
-import { createLazyRequire } from '../src/index.ts'
+import { createLazyRequire } from '../lib/index.js'
 
 interface FixtureGlobal {
   __dshLazyRequireLoads?: number

@@ -7,7 +7,7 @@ import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-te
 import * as LlmDeepSeek from '../../llm-llm-deepseek-api-key/lib/index.js'
 import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import * as Spawn from '../../subagent-subagent-spawn-in-process/lib/index.js'
-import PtcWorkflowEngine from '../src/index.ts'
+import PtcWorkflowEngine from '../lib/index.js'
 import { mountPtcRuntime } from './setup.ts'
 
 let ctx: Context | undefined

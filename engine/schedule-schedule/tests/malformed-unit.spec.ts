@@ -7,8 +7,8 @@ import { Context } from '../../cordis/lib/index.js'
 import Storage from '../../storage-storage/lib/index.js'
 import { DomainFacility } from '../../storage-storage-domain/lib/index.js'
 import { JsonStorageBackend } from '../../storage-storage-json/lib/index.js'
-import { scheduleDomain } from '../src/storage.ts'
-import { ScheduleId, createAtScheduleRecord } from '../src/domain.ts'
+import { scheduleDomain } from '../lib/storage.js'
+import { ScheduleId, createAtScheduleRecord } from '../lib/domain.js'
 
 const roots: string[] = []
 const contexts: Context[] = []

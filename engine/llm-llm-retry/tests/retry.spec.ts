@@ -22,8 +22,8 @@ import { defineContentToolFixture } from '../../test-support-tool-testkit/lib/in
 import AgentRegistry from '../../core-agent/lib/index.js'
 import type { Agent, RequestErrorAction } from '../../core-agent/lib/index.js'
 import AgentLoop from '../../core-agent-loop/lib/index.js'
-import type { Config as retryConfig, RetryInternals as retryRetryInternals } from '../src/index.ts'
-import * as retry from '../src/index.ts'
+import type { Config as retryConfig, RetryInternals as retryRetryInternals } from '../lib/index.js'
+import * as retry from '../lib/index.js'
 
 type ScriptEntry = Error | Iterable<StreamChunk> | AsyncIterable<StreamChunk>
 

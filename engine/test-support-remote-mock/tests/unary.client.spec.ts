@@ -1,6 +1,6 @@
 /** Registered unary defaults and the carrier's request and outcome log. */
 import { describe, expect, expectTypeOf, it, vi } from 'vitest'
-import { RemoteMock, ok, openStream, type RemoteTable, type UnaryRuleFn } from '../src/index.ts'
+import { RemoteMock, ok, openStream, type RemoteTable, type UnaryRuleFn } from '../lib/index.js'
 
 describe('RemoteMock unary answers', () => {
   it('answers a fixed value verbatim and logs args and result with a global seq', async () => {

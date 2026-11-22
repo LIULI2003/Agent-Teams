@@ -3,8 +3,8 @@ import { SessionFormatEventCollector, type SessionFormatEvent, type SessionForma
 import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '../../session-session-format-catalog/lib/index.js'
 import { Session, SessionId, SessionLogOffset, type SessionEvent, type SessionHeader } from '../../core-session/lib/index.js'
 import { imageOffloadProjection } from '../../compaction-compaction-image-offload/lib/projection.js'
-import { createSessionFormatV3ToV4 } from '../src/index.ts'
-import { remapV3References } from '../src/references.ts'
+import { createSessionFormatV3ToV4 } from '../lib/index.js'
+import { remapV3References } from '../lib/references.js'
 
 const header = { type: 'session', version: 3, id: 'restart', createdAt: 1, isSeeded: false, delegationDepth: 0 }
 const nativeHeader: SessionHeader = { version: 4, id: SessionId(header.id), createdAt: 1, isSeeded: false, delegationDepth: 0 }

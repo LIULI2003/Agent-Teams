@@ -4,8 +4,8 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi, onTestFinished } from 'vitest'
-import { nativeFileApplications, openNativeFileApplication } from '../src/file-applications.ts'
-import { runNativeCommand, type NativeCommandRunner } from '../src/runner.ts'
+import { nativeFileApplications, openNativeFileApplication } from '../lib/file-applications.js'
+import { runNativeCommand, type NativeCommandRunner } from '../lib/runner.js'
 
 /** Encode fixture data without placing its quotes or Unicode in executable PowerShell text. */
 function literal(value: string): string {

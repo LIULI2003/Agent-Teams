@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as vm from 'node:vm'
-import { materializeFromRealm, MaterializeError, renderThrown } from '../src/realm.ts'
+import { materializeFromRealm, MaterializeError, renderThrown } from '../lib/realm.js'
 
 /** Evaluate an expression inside a fresh vm realm and hand back the raw realm value. */
 function inRealm(expression: string): unknown {

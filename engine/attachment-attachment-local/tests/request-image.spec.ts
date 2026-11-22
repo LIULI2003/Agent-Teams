@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import { Context } from '../../cordis/lib/index.js'
 import sharp from 'sharp'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CompressionLimiter } from '../src/compression-limiter.ts'
-import LocalAttachmentStore from '../src/index.ts'
+import { CompressionLimiter } from '../lib/compression-limiter.js'
+import LocalAttachmentStore from '../lib/index.js'
 
 const homes: string[] = []
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setTimeout } from 'node:timers/promises'
-import { logoutAccount } from '../src/protocol.ts'
-import { revokeAccount } from '../src/logout.ts'
+import { logoutAccount } from '../lib/protocol.js'
+import { revokeAccount } from '../lib/logout.js'
 
 vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }))
 vi.mock('../src/protocol.ts', () => ({ logoutAccount: vi.fn() }))

@@ -18,11 +18,11 @@ import { defineContentToolFixture } from '../../test-support-tool-testkit/lib/in
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { TestSessionQuery } from './test-session-query.ts'
 import { mountLocalActivations, startTestActivation } from './local-activation.ts'
-import { queueHostSubagentPrompt } from '../src/internal.ts'
+import { queueHostSubagentPrompt } from '../lib/internal.js'
 import {
   STRUCTURED_OUTPUT_INSTRUCTION,
   STRUCTURED_OUTPUT_TOOL,
-} from '../src/structured.ts'
+} from '../lib/structured.js'
 
 const testToolSignal = new AbortController().signal
 

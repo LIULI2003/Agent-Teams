@@ -17,9 +17,9 @@ import { processInformationType } from '@deepseek-ai/dsh-win32-process/src/ffi.t
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import koffi from 'koffi'
 
-import type { NativePtr, Win32Bindings } from '../src/ffi.ts'
-import { AclSandbox } from '../src/index.ts'
-import * as abi from '../src/win32-abi.ts'
+import type { NativePtr, Win32Bindings } from '../lib/ffi.js'
+import { AclSandbox } from '../lib/index.js'
+import * as abi from '../lib/win32-abi.js'
 
 const PVOID = koffi.pointer('void')
 

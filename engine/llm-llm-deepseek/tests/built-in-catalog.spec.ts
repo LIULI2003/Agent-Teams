@@ -1,7 +1,7 @@
 /** Recognizing the built-in catalog, which is how an uncustomized `models` setting resolves. */
 import { expect, it } from 'vitest'
-import { Config, isBuiltInCatalog, plainOptions, resolveAdapterOptions } from '../src/config.ts'
-import { DEFAULT_MODELS } from '../src/models.ts'
+import { Config, isBuiltInCatalog, plainOptions, resolveAdapterOptions } from '../lib/config.js'
+import { DEFAULT_MODELS } from '../lib/models.js'
 
 it('recognizes the built-in catalog however it was supplied', () => {
   expect(isBuiltInCatalog(resolveAdapterOptions({}).models)).toBe(true)

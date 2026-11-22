@@ -22,8 +22,8 @@ import {
   materializeAppendBatch,
   sessionFormatVersionRefusal,
   validateStoredEvents,
-} from '../src/index.ts'
-import type { SessionLocation } from '../src/index.ts'
+} from '../lib/index.js'
+import type { SessionLocation } from '../lib/index.js'
 import { meta } from './contract.ts'
 
 const LOCATION: SessionLocation = { kind: 'jsonl', path: '/store/session.jsonl' }

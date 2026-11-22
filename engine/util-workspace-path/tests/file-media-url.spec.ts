@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fileMediaUrl } from '../src/index.ts'
+import { fileMediaUrl } from '../lib/index.js'
 
 describe('fileMediaUrl', () => {
   it.each(['/work/测试 文件#100%.png', 'C:\\work\\测试 文件.png'])(

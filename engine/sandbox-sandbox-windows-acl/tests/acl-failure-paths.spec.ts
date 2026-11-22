@@ -14,10 +14,10 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 import koffi from 'koffi'
 
-import { grantWrite, revokeWrite, withPathLock } from '../src/acl.ts'
-import { allocBytes, ptrAddress } from '../src/ffi.ts'
-import type { NativePtr, Win32Bindings } from '../src/ffi.ts'
-import * as abi from '../src/win32-abi.ts'
+import { grantWrite, revokeWrite, withPathLock } from '../lib/acl.js'
+import { allocBytes, ptrAddress } from '../lib/ffi.js'
+import type { NativePtr, Win32Bindings } from '../lib/ffi.js'
+import * as abi from '../lib/win32-abi.js'
 
 const PVOID = koffi.pointer('void')
 

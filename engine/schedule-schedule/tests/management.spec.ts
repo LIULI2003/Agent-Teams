@@ -4,9 +4,9 @@ import { SessionId } from '../../core-session/lib/index.js'
 import {
   createAfterScheduleRecord, createAtScheduleRecord, createCronScheduleRecord, createDailyScheduleRecord,
   createEveryScheduleRecord, createWeeklyScheduleRecord, ScheduleId,
-} from '../src/domain.ts'
-import { createRRuleScheduleRecord } from '../src/domain.ts'
-import { scheduleDomain, scheduleTaskSchema } from '../src/storage.ts'
+} from '../lib/domain.js'
+import { createRRuleScheduleRecord } from '../lib/domain.js'
+import { scheduleDomain, scheduleTaskSchema } from '../lib/storage.js'
 import { agentFor, boundTask, gatedScheduleBackend, harness, seededTask, seedTasks, storedSession, type HarnessAgent } from './harness.ts'
 import { MemoryMediaPool } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 

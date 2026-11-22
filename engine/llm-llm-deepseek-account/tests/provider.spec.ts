@@ -6,7 +6,7 @@ import { Context } from '../../cordis/lib/index.js'
 import LlmRuntime, { ReasoningEffortId } from '../../llm-llm/lib/index.js'
 import type { DeepSeekAccount } from '../../credentials-deepseek-account/lib/index.js'
 import * as ApiKey from '../../llm-llm-deepseek-api-key/lib/index.js'
-import * as Account from '../src/index.ts'
+import * as Account from '../lib/index.js'
 
 const MESSAGES = { output_modalities: ['text'], api_capabilities: { anthropic_messages: {} } }
 const FLASH = {

@@ -6,7 +6,7 @@ import { Context } from '../../cordis/lib/index.js'
 import SessionStore, { SessionId } from '../../core-session/lib/index.js'
 import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/lib/index.js'
 import { RetryId } from '../../llm-llm-retry/lib/index.js'
-import type {} from '../src/index.ts'
+import type {} from '../lib/index.js'
 
 const dirs: string[] = []
 

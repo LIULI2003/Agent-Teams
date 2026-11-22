@@ -1,4 +1,4 @@
-import { logSpillFailure, OutputCollector, type SpillOptions } from '../src/output.ts'
+import { logSpillFailure, OutputCollector, type SpillOptions } from '../lib/output.js'
 import { spawn as nodeSpawn, spawnSync as nodeSpawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -11,10 +11,10 @@ import {
   spawnSubprocess,
   taskkillProcessTree,
   validateSubprocessSpec,
-} from '../src/spawn.ts'
+} from '../lib/spawn.js'
 import type { SubprocessHandle, SubprocessOutputReader } from '../../subprocess-subprocess/lib/index.js'
 import { MAX_TIMER_DELAY_MS } from '../../util-timeout/lib/index.js'
-import { waitWithAbort } from '../src/managed-owner.ts'
+import { waitWithAbort } from '../lib/managed-owner.js'
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>()

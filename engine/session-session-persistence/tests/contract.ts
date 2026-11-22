@@ -22,8 +22,8 @@ import {
   SessionHandleClosedError,
   SessionPersistenceNotFoundError,
   SessionReadOnlyError,
-} from '../src/index.ts'
-import type { SessionHandle, SessionPersistence } from '../src/index.ts'
+} from '../lib/index.js'
+import type { SessionHandle, SessionPersistence } from '../lib/index.js'
 
 /** One backend service instance under test plus its teardown. */
 interface ContractBackendInstance {

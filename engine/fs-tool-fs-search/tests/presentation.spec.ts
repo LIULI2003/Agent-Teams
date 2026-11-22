@@ -15,9 +15,9 @@ import {
   grepSearchMeta,
   groupMatchesByFile,
   searchViewFromMeta,
-} from '../src/presentation.ts'
-import type { GrepMatch } from '../src/search-core.ts'
-import { retainGlobPaths, retainGrepMatches } from '../src/search-core.ts'
+} from '../lib/presentation.js'
+import type { GrepMatch } from '../lib/search-core.js'
+import { retainGlobPaths, retainGrepMatches } from '../lib/search-core.js'
 
 const match = (path: string, lineNumber: number, line: string): GrepMatch => ({ path, lineNumber, line })
 

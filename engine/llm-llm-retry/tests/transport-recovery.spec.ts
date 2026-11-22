@@ -11,7 +11,7 @@ import type { MockLlmBehavior, MockLlmServer } from '../../test-support-llm-mock
 import { startMockLlmServer } from '../../test-support-llm-mock-server/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
 import type { SessionEvent } from '../../core-session/lib/index.js'
-import * as Retry from '../src/index.ts'
+import * as Retry from '../lib/index.js'
 
 let context: Context | undefined
 const servers: Promise<MockLlmServer>[] = []

@@ -16,7 +16,7 @@ vi.mock('@earendil-works/pi-ai/providers/all', async importOriginal => ({
   },
 }))
 
-import { catalogModels, catalogProvider, catalogProviderIds } from '../src/catalog.ts'
+import { catalogModels, catalogProvider, catalogProviderIds } from '../lib/catalog.js'
 
 describe('catalog provider ids', () => {
   it('drops a provider that lists only non-chat models and keeps one that lists none', () => {

@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { generationLogPath } from '../src/format.ts'
-import { compressZstdFrame } from '../src/zstd.ts'
+import { generationLogPath } from '../lib/format.js'
+import { compressZstdFrame } from '../lib/zstd.js'
 
 const roots: string[] = []
 const contexts: Context[] = []

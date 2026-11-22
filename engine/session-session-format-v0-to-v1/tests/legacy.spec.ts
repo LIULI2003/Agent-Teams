@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { SessionFormatUnsupportedMigrationError } from '../../session-session-format/lib/index.js'
 import {
   sessionFormatV0ToV1,
-} from '../src/index.ts'
-import { restoreV0ToV1 } from '../src/testing/restore.ts'
+} from '../lib/index.js'
+import { restoreV0ToV1 } from '../lib/testing/restore.js'
 
 const header = {
   type: 'session',

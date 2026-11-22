@@ -6,9 +6,9 @@
 
 import { describe, expect, it } from 'vitest'
 import { deepFreeze } from '../../util-values/lib/index.js'
-import { callConfigEquals, isAgentLoopRequest, markAgentLoopRequest } from '../src/call-config.ts'
-import { ReasoningEffortId } from '../src/brand.ts'
-import type { GenerateOptions } from '../src/types.ts'
+import { callConfigEquals, isAgentLoopRequest, markAgentLoopRequest } from '../lib/call-config.js'
+import { ReasoningEffortId } from '../lib/brand.js'
+import type { GenerateOptions } from '../lib/types.js'
 
 describe('callConfigEquals', () => {
   it('compares every field, including the stop list element-wise', () => {

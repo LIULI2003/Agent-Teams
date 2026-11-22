@@ -3,9 +3,9 @@ import { join, resolve } from 'node:path'
 import { expect, it } from 'vitest'
 import { createSessionFormatCatalogWithChildren, historicalSessionFormatCatalog } from '../../session-session-format-catalog/lib/index.js'
 import { isSessionFormatJsonObject, type SessionFormatArtifact, type SessionFormatEvent, type SessionFormatJsonObject, type SessionFormatJsonValue } from '../../session-session-format/lib/index.js'
-import { historicalChildCatalogSource } from '../src/index.ts'
-import { mapEventMessages, rewritePluginSource } from '../src/sources.ts'
-import { liftToolResult } from '../src/tool-role.ts'
+import { historicalChildCatalogSource } from '../lib/index.js'
+import { mapEventMessages, rewritePluginSource } from '../lib/sources.js'
+import { liftToolResult } from '../lib/tool-role.js'
 
 const root = resolve(import.meta.dirname, '../../../..')
 

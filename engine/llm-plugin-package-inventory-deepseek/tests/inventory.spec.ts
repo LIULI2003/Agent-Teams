@@ -13,7 +13,7 @@ import { createScope } from '../../core-scope/lib/index.js'
 import AgentPresets from '../../preset-agent-preset-registry/lib/index.js'
 import { PluginPackages } from '../../boot-app-boot/lib/index.js'
 import DeepSeekLlmApiExtensionRegistry from '../../llm-deepseek-llm-api-extensions/lib/index.js'
-import * as PluginInventory from '../src/index.ts'
+import * as PluginInventory from '../lib/index.js'
 
 const contexts: Context[] = []
 const roots: string[] = []

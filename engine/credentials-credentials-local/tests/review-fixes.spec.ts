@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { credentialKey, credentialRef } from '../../credentials-credentials/lib/index.js'
-import { LocalCredentialProvider } from '../src/index.ts'
+import { LocalCredentialProvider } from '../lib/index.js'
 
 function writeCredentials(file: string, text: string): Promise<void> {
   return writeFile(file, text, { mode: 0o600 })

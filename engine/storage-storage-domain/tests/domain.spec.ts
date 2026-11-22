@@ -3,9 +3,9 @@ import { Context } from '../../cordis/lib/index.js'
 import { z } from 'zod'
 import Storage, { StorageError, storageBackendServiceKey } from '../../storage-storage/lib/index.js'
 import type { KvUnit, StorageBackend } from '../../storage-storage/lib/index.js'
-import { apply, defineDomain, descriptorOf, DomainFacility, domainTable } from '../src/index.ts'
-import type { Config } from '../src/index.ts'
-import type { DomainChanged } from '../src/events.ts'
+import { apply, defineDomain, descriptorOf, DomainFacility, domainTable } from '../lib/index.js'
+import type { Config } from '../lib/index.js'
+import type { DomainChanged } from '../lib/events.js'
 import { MemoryMediaPool, MemoryStorageBackend } from './helpers/memory-backend.ts'
 
 const itemSchema = z.object({ label: z.string(), count: z.number().int() })

@@ -9,8 +9,8 @@ import type { SessionPersistence } from '../../session-session-persistence/lib/i
 import type {} from '../../session-session-title/lib/index.js'
 import { brandNumber, brandString } from '../../util-brand/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { apply, inject } from '../src/index.ts'
-import { SESSION_MARKDOWN_EXPORT_PATH } from '../src/routes.ts'
+import { apply, inject } from '../lib/index.js'
+import { SESSION_MARKDOWN_EXPORT_PATH } from '../lib/routes.js'
 
 const SESSION_ID = 'session-markdown-route' as SessionId
 

@@ -1,7 +1,7 @@
 /** Stream scripts, live stream control, cancellation, and the built-in `$events` opening. */
 import { describe, expect, it } from 'vitest'
 import type { RemoteStreamHandle } from '../../typert-protocol/lib/index.js'
-import { RemoteMock, frames, openStream, streamHandle, streamMethod } from '../src/index.ts'
+import { RemoteMock, frames, openStream, streamHandle, streamMethod } from '../lib/index.js'
 
 const idle = (): AbortSignal => new AbortController().signal
 

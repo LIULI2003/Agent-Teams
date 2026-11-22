@@ -16,9 +16,9 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { scheduler } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { JsonlGenerationSourceChangedError } from '../src/generation.ts'
-import { generationLogPath, type JsonlCompression } from '../src/format.ts'
-import { compressZstdFrame, decompressZstdFrame, scanZstdFrames } from '../src/zstd.ts'
+import { JsonlGenerationSourceChangedError } from '../lib/generation.js'
+import { generationLogPath, type JsonlCompression } from '../lib/format.js'
+import { compressZstdFrame, decompressZstdFrame, scanZstdFrames } from '../lib/zstd.js'
 
 const id = SessionId('multi-edge-seeded')
 const config = { provider: 'mock', model: 'mock' }

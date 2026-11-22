@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '../../cordis/lib/index.js'
 import type { CommandDefinition, CommandInvocation } from '../../interaction-commands/lib/index.js'
-import * as SessionLogDownload from '../src/index.ts'
+import * as SessionLogDownload from '../lib/index.js'
 
 describe('/export Web download command', () => {
   it('registers one pathless command and removes it with the plugin fiber', async () => {

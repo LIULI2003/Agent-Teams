@@ -9,8 +9,8 @@ import type {
 } from '../../session-session-format/lib/index.js'
 import { releasedV0SessionFormatCodec, releasedV1SessionFormatCodec, sessionFormatV0ToV1 } from '../../session-session-format-v0-to-v1/lib/index.js'
 import { releasedV2SessionFormatCodec, sessionFormatV1ToV2 } from '../../session-session-format-v1-to-v2/lib/index.js'
-import { assertReleasedV3Header, releasedV3SessionFormatCodec, restoreReleasedV3Artifact, sessionFormatV2ToV3 } from '../src/index.ts'
-import { canonicalizeTransformedEvent } from '../src/payload.ts'
+import { assertReleasedV3Header, releasedV3SessionFormatCodec, restoreReleasedV3Artifact, sessionFormatV2ToV3 } from '../lib/index.js'
+import { canonicalizeTransformedEvent } from '../lib/payload.js'
 
 const header: SessionFormatHeader = {
   version: 2, id: 'canonical-envelopes', createdAt: 1, isSeeded: false, delegationDepth: 0,

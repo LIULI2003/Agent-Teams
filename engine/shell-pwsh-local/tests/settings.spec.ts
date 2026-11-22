@@ -2,7 +2,7 @@
 import { expect, it, onTestFinished } from 'vitest'
 import { Context } from '../../cordis/lib/index.js'
 import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
-import { PwshLocalExecutor } from '../src/index.ts'
+import { PwshLocalExecutor } from '../lib/index.js'
 import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
 
 it('uses changed budgets for later commands without remounting the executor', async () => {

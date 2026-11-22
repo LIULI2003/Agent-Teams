@@ -1,4 +1,4 @@
-import { subagentCatalogProjectionDefinition } from '../src/catalog.ts'
+import { subagentCatalogProjectionDefinition } from '../lib/catalog.js'
 import { mountWorkingDirectoryFixture } from './working-directory-fixture.ts'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'

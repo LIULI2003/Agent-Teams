@@ -13,9 +13,9 @@ import { Win32Error } from '../../subprocess-win32-process/lib/index.js'
 import {
   allocBytes, decodePtrAt, getTempPath,
   isInvalidHandle, sameSidAt,
-} from '../src/ffi.ts'
-import type { NativePtr, Win32Bindings } from '../src/ffi.ts'
-import * as abi from '../src/win32-abi.ts'
+} from '../lib/ffi.js'
+import type { NativePtr, Win32Bindings } from '../lib/ffi.js'
+import * as abi from '../lib/win32-abi.js'
 
 /** A stub whose formatMessageW supplies text to the GetTempPath failure path. */
 function formatApi(): { api: Win32Bindings; formatMessageW: ReturnType<typeof vi.fn> } {

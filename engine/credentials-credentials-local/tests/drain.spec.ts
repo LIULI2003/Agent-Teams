@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { credentialKey, credentialRef } from '../../credentials-credentials/lib/index.js'
-import { LocalCredentialProvider } from '../src/index.ts'
+import { LocalCredentialProvider } from '../lib/index.js'
 
 // The atomic write is the gated asynchronous hold point inside a queued
 // write; gating it makes the dispose-versus-queued-write race fully

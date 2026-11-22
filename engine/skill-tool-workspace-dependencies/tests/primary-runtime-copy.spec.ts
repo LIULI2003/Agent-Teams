@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { copyPrimaryRuntime, type PrimaryRuntimeManifest } from '../src/index.ts'
+import { copyPrimaryRuntime, type PrimaryRuntimeManifest } from '../lib/index.js'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof fs>()

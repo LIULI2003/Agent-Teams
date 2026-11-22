@@ -1,7 +1,7 @@
 import type { ScopeKey } from '../../core-scope/lib/index.js'
 import type { ToolExecutionInput } from '../../core-tools/lib/index.js'
 import * as PtcToolExecutor from '../../core-tool-executor-ptc/lib/index.js'
-import { PtcExecutor, CodeRunFailedError } from '../src/index.ts'
+import { PtcExecutor, CodeRunFailedError } from '../lib/index.js'
 import { NativeToolExecutor } from '../../core-tool-executor-native/lib/index.js'
 import { setSandboxMode } from '../../sandbox-sandbox-policy/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'

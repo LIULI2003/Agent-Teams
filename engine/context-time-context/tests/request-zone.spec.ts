@@ -5,7 +5,7 @@ import type { ContextFormed } from '../../llm-llm/lib/index.js'
 import {
   deriveBrowserTimeZoneContext,
   renderBrowserTimeZoneContext,
-} from '../src/request-zone.ts'
+} from '../lib/request-zone.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

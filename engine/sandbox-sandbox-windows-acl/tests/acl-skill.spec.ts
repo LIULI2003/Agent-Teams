@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import SkillRegistry from '../../skill-skill/lib/index.js'
 import { describe, expect, it } from 'vitest'
-import { ACL_DIAGNOSIS_SKILL, registerAclDiagnosisSkill } from '../src/acl-skill.ts'
+import { ACL_DIAGNOSIS_SKILL, registerAclDiagnosisSkill } from '../lib/acl-skill.js'
 
 describe('bundled Windows ACL diagnosis skill', () => {
   it('registers the packaged body and removes the candidate on disposal', async () => {

@@ -6,8 +6,8 @@ import { Context } from '../../cordis/lib/index.js'
 import type { Agent } from '../../core-agent/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
-import SubagentRuntime from '../src/index.ts'
-import type { SubagentStartRequest, SubagentRun, SubagentResult } from '../src/types.ts'
+import SubagentRuntime from '../lib/index.js'
+import type { SubagentStartRequest, SubagentRun, SubagentResult } from '../lib/types.js'
 import { externalTestParent } from './external-activation-helpers.ts'
 
 const complete: SubagentResult = { output: [], stopReason: 'completed' }

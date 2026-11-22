@@ -2,13 +2,13 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { describe, expect, it, vi } from 'vitest'
 import { LlmError, userAgent } from '../../llm-llm/lib/index.js'
-import { DeepSeekFileId } from '../src/file-id.ts'
+import { DeepSeekFileId } from '../lib/file-id.js'
 import {
   DeepSeekFilesClient,
   DeepSeekFilesError,
   isFilesQuotaError,
   MAX_FILE_UPLOAD_BYTES,
-} from '../src/files-api.ts'
+} from '../lib/files-api.js'
 
 function requestUrl(input: string | URL | Request): string {
   if (typeof input === 'string') return input

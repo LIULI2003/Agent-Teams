@@ -9,8 +9,8 @@ import { Context } from '../../cordis/lib/index.js'
 import type { IPtyForkOptions, IWindowsPtyForkOptions } from 'node-pty'
 import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
 import type { SubprocessSpawnSpec, SubprocessTerminalHandle, SubprocessTerminalSpawnSpec } from '../../subprocess-subprocess/lib/index.js'
-import { childEnv } from '../src/spawn.ts'
-import { LinuxScopeNotStartedError, signalLinuxDirectProcess } from '../src/linux-scope.ts'
+import { childEnv } from '../lib/spawn.js'
+import { LinuxScopeNotStartedError, signalLinuxDirectProcess } from '../lib/linux-scope.js'
 
 function mockWin32ForIsolatedRuntime(): void {
   vi.doMock('@deepseek-ai/dsh-win32-process', () => ({

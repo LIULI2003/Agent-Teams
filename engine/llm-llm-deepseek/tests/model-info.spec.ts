@@ -1,6 +1,6 @@
 /** Catalog metadata supports embedding callers without deployment normalization. */
 import { expect, it } from 'vitest'
-import { catalogModelInfo } from '../src/model-info.ts'
+import { catalogModelInfo } from '../lib/model-info.js'
 
 it('advertises a minimal model declaration as text input with its ID as the label', () => {
   expect(catalogModelInfo('deepseek-official', { id: 'embedded-model' })).toEqual({

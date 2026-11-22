@@ -4,7 +4,7 @@ import { Session, SessionId, SessionLogOffset } from '../../core-session/lib/ind
 import type { SessionEvent, SessionHeader } from '../../core-session/lib/index.js'
 import { SessionFormatEventCollector } from '../../session-session-format/lib/index.js'
 import type { SessionFormatArtifact, SessionFormatEvent, SessionFormatJsonValue } from '../../session-session-format/lib/index.js'
-import { assertV4RowAdmission, releasedV4SessionFormatCodec as codec, restoreReleasedV4Artifact } from '../src/index.ts'
+import { assertV4RowAdmission, releasedV4SessionFormatCodec as codec, restoreReleasedV4Artifact } from '../lib/index.js'
 
 type Row = {
   type: string

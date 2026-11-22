@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionFormatEvent, SessionFormatJsonObject, SessionFormatJsonValue } from '../../session-session-format/lib/index.js'
-import { mapEventMessages, rewritePluginSource, rewriteV3MessageSource } from '../src/sources.ts'
+import { mapEventMessages, rewritePluginSource, rewriteV3MessageSource } from '../lib/sources.js'
 
 function event(type: string, data: SessionFormatJsonObject): SessionFormatEvent {
   return { type, seq: 0, time: 1, data }

@@ -19,7 +19,7 @@ import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
 import type { SubprocessHandle } from '../../subprocess-subprocess/lib/index.js'
 import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
-import * as claudeCode from '../src/index.ts'
+import * as claudeCode from '../lib/index.js'
 
 const execFileAsync = promisify(execFile)
 const OFFICIAL_DEEPSEEK_MESSAGES_BASE_URL = 'https://api.deepseek.com/anthropic'

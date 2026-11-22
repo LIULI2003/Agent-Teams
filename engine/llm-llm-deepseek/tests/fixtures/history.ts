@@ -1,7 +1,7 @@
 /** Exercise Messages request conversion with recorded responses from another protocol. */
 import type { Context } from '../../../cordis/lib/index.js'
-import { resolveAdapterOptions } from '../../src/config.ts'
-import { serialize } from '../../src/serialize.ts'
+import { resolveAdapterOptions } from '../../lib/config.js'
+import { serialize } from '../../lib/serialize.js'
 
 export const name = 'messages-history-snapshot'
 export const inject = ['llm']

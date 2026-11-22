@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { SessionFormatUnsupportedMigrationError } from '../../session-session-format/lib/index.js'
 import {
   assertReleasedArtifactRelationships,
-} from '../src/index.ts'
-import { restoreV0ToV1, restoreV1 } from '../src/testing/restore.ts'
+} from '../lib/index.js'
+import { restoreV0ToV1, restoreV1 } from '../lib/testing/restore.js'
 
 const header = {
   type: 'session', version: 1, id: 'relationships', createdAt: 1, delegationDepth: 0,

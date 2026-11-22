@@ -20,7 +20,7 @@ import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import type { SubprocessHandle } from '../../subprocess-subprocess/lib/index.js'
 import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
-import * as codex from '../src/index.ts'
+import * as codex from '../lib/index.js'
 import {
   startDeepSeekResponsesBridge,
   type DeepSeekResponsesBridge,

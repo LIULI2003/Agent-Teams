@@ -20,11 +20,11 @@ import SystemPrompt from '../../core-system-prompt/lib/index.js'
 import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
-import * as tool from '../src/index.ts'
+import * as tool from '../lib/index.js'
 import AgentLoop from '../../core-agent-loop/lib/index.js'
 import type { Agent } from '../../core-agent/lib/index.js'
 import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/lib/index.js'
-import SubagentModelSelectionConfig from '../src/model-selection-settings.ts'
+import SubagentModelSelectionConfig from '../lib/model-selection-settings.js'
 import { modelSelectionSetupAgent, ownContext, setup, testToolSignal, text } from './harness.ts'
 
 class CatalogAdapter extends LlmAdapter {

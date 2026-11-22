@@ -3,8 +3,8 @@ import { Context } from '../../cordis/lib/index.js'
 import { createSystemMessage, createUserMessage } from '../../llm-llm/lib/index.js'
 import SessionStore, { SessionId, SessionSeq } from '../../core-session/lib/index.js'
 import type { Session, SurfaceIntent } from '../../core-session/lib/index.js'
-import { SystemPromptProjection } from '../src/runtime-context.ts'
-import type { SystemPromptCommit, SystemPromptDecisionInput } from '../src/runtime-context.ts'
+import { SystemPromptProjection } from '../lib/runtime-context.js'
+import type { SystemPromptCommit, SystemPromptDecisionInput } from '../lib/runtime-context.js'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

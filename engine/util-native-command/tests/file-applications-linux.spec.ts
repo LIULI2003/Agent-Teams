@@ -3,9 +3,9 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { desktopApplicationIcon } from '../src/desktop-entry.ts'
-import { nativeFileApplications, openNativeFileApplication } from '../src/file-applications.ts'
-import type { NativeCommandRunner } from '../src/runner.ts'
+import { desktopApplicationIcon } from '../lib/desktop-entry.js'
+import { nativeFileApplications, openNativeFileApplication } from '../lib/file-applications.js'
+import type { NativeCommandRunner } from '../lib/runner.js'
 
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'dsh-file-apps-'))

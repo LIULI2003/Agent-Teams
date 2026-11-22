@@ -17,7 +17,7 @@ import SessionReferenceResolver, {
   type Config,
   type SessionReferenceErrorCode,
 } from '../../context-session-reference/lib/index.js'
-import { stringifyTagSafeJson } from '../src/serialization.ts'
+import { stringifyTagSafeJson } from '../lib/serialization.js'
 import { SpillLocator, SpillStore, type SaveTextSpill, type SpillRef } from '../../spill-spill/lib/index.js'
 
 declare module '@deepseek-ai/dsh-llm' {

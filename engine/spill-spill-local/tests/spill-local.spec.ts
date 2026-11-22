@@ -29,7 +29,7 @@ import LocalSpillStore, {
   sweepSpillRoots,
 } from '../../spill-spill-local/lib/index.js'
 import type { SweepRoot } from '../../spill-spill-local/lib/index.js'
-import { gatherSweepRoots } from '../src/cleanup.ts'
+import { gatherSweepRoots } from '../lib/cleanup.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 

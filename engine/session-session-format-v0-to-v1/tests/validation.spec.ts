@@ -4,16 +4,16 @@ import { KNOWN_SESSION_EVENT_TYPES } from '../../core-session/lib/index.js'
 import {
   RELEASED_V0_EVENT_TYPES,
   RELEASED_V0_EVENT_DISPOSITIONS,
-} from '../src/index.ts'
-import { assertReleasedEventPayload, assertReleasedSurfaceMetadata } from '../src/validation.ts'
-import { restoreV0ToV1, restoreV1 } from '../src/testing/restore.ts'
+} from '../lib/index.js'
+import { assertReleasedEventPayload, assertReleasedSurfaceMetadata } from '../lib/validation.js'
+import { restoreV0ToV1, restoreV1 } from '../lib/testing/restore.js'
 import {
   assertNormalizedReleasedV0Artifact,
   assertReleasedV0SourceArtifact,
   assertReleasedV1Artifact,
   assertReleasedV1MigrationSource,
   assertReleasedV1PhysicalArtifact,
-} from '../src/testing/validation.ts'
+} from '../lib/testing/validation.js'
 
 const v0Header = {
   type: 'session', version: 0, id: 'validation', createdAt: 1, delegationDepth: 0,

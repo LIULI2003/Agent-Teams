@@ -6,7 +6,7 @@ import SystemPrompt from '../../core-system-prompt/lib/index.js'
 import ToolRuntime from '../../core-tools/lib/index.js'
 import type { ToolExecution } from '../../core-tools/lib/index.js'
 import { describe, expect, it, vi } from 'vitest'
-import { createMcpToolDefinition } from '../src/index.ts'
+import { createMcpToolDefinition } from '../lib/index.js'
 
 describe('MCP result callback adaptation', () => {
   it('preserves the exact execution, arguments and canonical structured results', async () => {

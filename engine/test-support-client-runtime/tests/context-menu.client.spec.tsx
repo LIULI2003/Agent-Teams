@@ -3,7 +3,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { SessionId } from '../../core-session/lib/types.js'
-import { contextMenuHook } from '../src/context-menu.ts'
+import { contextMenuHook } from '../lib/context-menu.js'
 
 afterEach(cleanup)
 

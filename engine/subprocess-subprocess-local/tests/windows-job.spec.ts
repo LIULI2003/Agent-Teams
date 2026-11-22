@@ -5,8 +5,8 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   launchWindowsJob,
   probeWindowsJob,
-} from '../src/windows-job.ts'
-import { bindManagedProcess } from '../src/spawn.ts'
+} from '../lib/windows-job.js'
+import { bindManagedProcess } from '../lib/spawn.js'
 
 class FakeChild extends EventEmitter {
   pid: number | undefined = 432

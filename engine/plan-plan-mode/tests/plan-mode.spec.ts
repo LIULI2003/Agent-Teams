@@ -18,9 +18,9 @@ import UserQuestionService, {
 import CommandRuntime from '../../interaction-commands/lib/index.js'
 import { PtcRuntime, type PtcRunRequest, type PtcRunResult } from '../../ptc-runtime-ptc-runtime/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
-import PlanModeController, { EXIT_PLAN_MODE, planProjectionDefinition, resolveConfig } from '../src/index.ts'
-import type { PlanModeConfig } from '../src/index.ts'
-import type { PlanUnitState } from '../src/types.ts'
+import PlanModeController, { EXIT_PLAN_MODE, planProjectionDefinition, resolveConfig } from '../lib/index.js'
+import type { PlanModeConfig } from '../lib/index.js'
+import type { PlanUnitState } from '../lib/types.js'
 
 const testToolSignal = new AbortController().signal
 const TEST_MODEL_SELECTION = { provider: 'test', model: 'test' }

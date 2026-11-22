@@ -3,13 +3,13 @@ import type { Agent } from '../../core-agent/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
 import { MessageId } from '../../llm-llm/lib/brand.js'
 import { RemoteError } from '../../typert-protocol/lib/index.js'
-import { ScheduleRuntime, MAX_TIMER_DELAY_MS } from '../src/runtime.ts'
+import { ScheduleRuntime, MAX_TIMER_DELAY_MS } from '../lib/runtime.js'
 import {
   createAfterScheduleRecord, createAtScheduleRecord, createDailyScheduleRecord, createEveryScheduleRecord, ScheduleId,
-} from '../src/domain.ts'
-import type { ScheduleRecord } from '../src/types.ts'
-import type { ScheduleTask } from '../src/storage.ts'
-import type { ScheduleDeliveryReceipt } from '../src/types.ts'
+} from '../lib/domain.js'
+import type { ScheduleRecord } from '../lib/types.js'
+import type { ScheduleTask } from '../lib/storage.js'
+import type { ScheduleDeliveryReceipt } from '../lib/types.js'
 import { agentFor, boundTask, harness } from './harness.ts'
 
 const tests: Awaited<ReturnType<typeof harness>>[] = []

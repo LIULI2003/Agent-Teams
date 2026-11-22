@@ -25,7 +25,7 @@ import * as SubagentFork from '../../subagent-subagent-fork-in-process/lib/index
 import * as SubagentSpawn from '../../subagent-subagent-spawn-in-process/lib/index.js'
 import ApprovalService from '../../interaction-user-approval/lib/index.js'
 import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import SubagentRuntime from '../src/index.ts'
+import SubagentRuntime from '../lib/index.js'
 import { TestSessionQuery } from './test-session-query.ts'
 import { loadStoredSession } from './persistence-helpers.ts'
 

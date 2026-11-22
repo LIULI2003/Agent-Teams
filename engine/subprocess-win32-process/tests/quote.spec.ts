@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildCommandLine, quoteArg } from '../src/process.ts'
+import { buildCommandLine, quoteArg } from '../lib/process.js'
 
 const isWin32 = process.platform === 'win32'
 

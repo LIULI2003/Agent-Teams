@@ -7,7 +7,7 @@ import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import * as spawn from '../../subagent-subagent-spawn-in-process/lib/index.js'
 import { STRUCTURED_OUTPUT_TOOL } from '../../subagent-subagent/lib/index.js'
 import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
-import PtcWorkflowEngine from '../src/index.ts'
+import PtcWorkflowEngine from '../lib/index.js'
 import { mountPtcRuntime } from './setup.ts'
 
 type Script = ConstructorParameters<typeof MockAdapter>[0]

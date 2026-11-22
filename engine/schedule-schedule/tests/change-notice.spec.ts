@@ -14,7 +14,7 @@ import * as JsonlSessionPersistence from '../../session-session-persistence-json
 import Storage from '../../storage-storage/lib/index.js'
 import * as StorageDomain from '../../storage-storage-domain/lib/index.js'
 import * as StorageJson from '../../storage-storage-json/lib/index.js'
-import ScheduleService from '../src/index.ts'
+import ScheduleService from '../lib/index.js'
 
 /** A rule whose only occurrence lies beyond every test run, so no delivery competes with the notices. */
 const distant = 'DTSTART:20990101T000000Z\nRRULE:FREQ=DAILY;COUNT=1'

@@ -25,8 +25,8 @@ import type {
   SubprocessSpawnSpec,
 } from '../../subprocess-subprocess/lib/index.js'
 import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
-import * as codex from '../src/index.ts'
-import type { CodexPermissionMode } from '../src/run.ts'
+import * as codex from '../lib/index.js'
+import type { CodexPermissionMode } from '../lib/run.js'
 import {
   startResponsesFixture,
   type ResponsesBehavior,

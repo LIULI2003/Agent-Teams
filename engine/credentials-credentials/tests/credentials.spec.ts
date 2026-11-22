@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Context } from '../../cordis/lib/index.js'
-import { credentialRef, isCredentialKeySegment } from '../src/index.ts'
-import type { CredentialRef } from '../src/index.ts'
+import { credentialRef, isCredentialKeySegment } from '../lib/index.js'
+import type { CredentialRef } from '../lib/index.js'
 import { MemoryCredentials } from './memory.ts'
 
 const REF = credentialRef('DEEPSEEK_API_KEY')

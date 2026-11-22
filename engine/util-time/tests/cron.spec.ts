@@ -1,7 +1,7 @@
 /** Cron parsing and bounded calendar arithmetic without Schedule task records or policy. */
 import { describe, expect, it, vi } from 'vitest'
 import { Temporal } from '@js-temporal/polyfill'
-import { Cron, CRON_SEARCH_HORIZON_YEARS } from '../src/index.ts'
+import { Cron, CRON_SEARCH_HORIZON_YEARS } from '../lib/index.js'
 
 function parsed(expression: string, timeZone = 'UTC'): Cron {
   const result = Cron.parse(expression, timeZone)

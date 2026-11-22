@@ -2,7 +2,7 @@
 
 import type { Context } from '../../cordis/lib/index.js'
 import type { SessionId } from '../../core-session/lib/index.js'
-import type SubagentManager from '../src/manager.ts'
+import type SubagentManager from '../lib/manager.js'
 
 /** Return the service's bound subagent manager. */
 export function subagentManager(ctx: Context): SubagentManager {

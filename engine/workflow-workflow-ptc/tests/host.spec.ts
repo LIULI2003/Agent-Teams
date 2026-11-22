@@ -10,7 +10,7 @@ import SandboxPolicy from '../../sandbox-sandbox-policy/lib/index.js'
 import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import type { SubagentActivation, SubagentResult } from '../../subagent-subagent/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import PtcWorkflowEngine from '../src/index.ts'
+import PtcWorkflowEngine from '../lib/index.js'
 import { fakeParent } from './setup.ts'
 
 const completed: PtcRunResult = { logs: [], value: { value: null, stopReason: 'completed', agentsStarted: 0 } }

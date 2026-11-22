@@ -1,8 +1,8 @@
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { typertPlugin } from '../src/tsdown-plugin.ts'
-import { WorkspaceTypertGenerator } from '../src/workspace.ts'
+import { typertPlugin } from '../lib/tsdown-plugin.js'
+import { WorkspaceTypertGenerator } from '../lib/workspace.js'
 
 const fixtureRoot = resolve(import.meta.dirname, 'fixtures/type-model')
 const roots: string[] = []

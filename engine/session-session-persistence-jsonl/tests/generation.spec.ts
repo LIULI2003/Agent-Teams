@@ -27,10 +27,10 @@ import {
   verifyJsonlCurrentGeneration,
   type JsonlGenerationFormatAdapter,
   type PrepareJsonlMigrationOptions,
-} from '../src/generation.ts'
-import { createJsonlGenerationTestRuntime } from '../src/testing/generation.ts'
-import { compressZstdFrame, decompressZstdFrame, scanZstdFrames } from '../src/zstd.ts'
-import type { JsonlCompression } from '../src/format.ts'
+} from '../lib/generation.js'
+import { createJsonlGenerationTestRuntime } from '../lib/testing/generation.js'
+import { compressZstdFrame, decompressZstdFrame, scanZstdFrames } from '../lib/zstd.js'
+import type { JsonlCompression } from '../lib/format.js'
 import { createSessionFormatCatalogWithChildren, sessionFormatCatalog } from '../../session-session-format-catalog/lib/index.js'
 import type {
   SessionFormatArtifact,

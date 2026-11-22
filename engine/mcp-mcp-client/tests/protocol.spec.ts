@@ -12,8 +12,8 @@ import { ToolCallId } from '../../llm-llm/lib/index.js'
 import SystemPrompt from '../../core-system-prompt/lib/index.js'
 import ToolRuntime from '../../core-tools/lib/index.js'
 import McpResources from '../../mcp-mcp-resources/lib/index.js'
-import { startConnection, resolveReconnectPolicy } from '../src/connection.ts'
-import type { Config } from '../src/index.ts'
+import { startConnection, resolveReconnectPolicy } from '../lib/connection.js'
+import type { Config } from '../lib/index.js'
 
 const { mockTransport } = vi.hoisted(() => ({ mockTransport: vi.fn<() => Transport>() }))
 vi.mock('../src/transport.ts', () => ({ createTransport: mockTransport }))

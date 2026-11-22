@@ -18,8 +18,8 @@ import { resolvePwshPath } from '../../shell-pwsh-local/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { SandboxPolicyService } from '../../sandbox-sandbox-policy/lib/index.js'
 import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
-import { SandboxPwshExecutor } from '../src/index.ts'
-import { classifyRunnerFailure, isRunnerSpawnFailure, matchesSignature } from '../src/helpers.ts'
+import { SandboxPwshExecutor } from '../lib/index.js'
+import { classifyRunnerFailure, isRunnerSpawnFailure, matchesSignature } from '../lib/helpers.js'
 import type { ShellExecSpec, ShellExecution, ShellRunResult } from '../../shell-shell/lib/index.js'
 
 /** Historical foreground shorthand over the unified execute() seam. */

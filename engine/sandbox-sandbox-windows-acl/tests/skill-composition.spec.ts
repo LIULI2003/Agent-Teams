@@ -10,7 +10,7 @@ import Include from '@deepseek-ai/cordis-plugin-include'
 import * as SkillRegistry from '../../skill-skill/lib/index.js'
 import * as SandboxLocal from '../../sandbox-sandbox-local/lib/index.js'
 import { expect, it } from 'vitest'
-import { ACL_DIAGNOSIS_SKILL } from '../src/acl-skill.ts'
+import { ACL_DIAGNOSIS_SKILL } from '../lib/acl-skill.js'
 
 // sandbox-local's POSIX suites are excluded on Windows; this owner runs in Windows coverage.
 it.skipIf(process.platform !== 'win32')('loads and unloads the ACL skill through the real sandbox-local composition', async () => {

@@ -1,7 +1,7 @@
 /** Default model references remain live without a settings service. */
 import { Context } from '../../cordis/lib/index.js'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import DefaultModel from '../src/index.ts'
+import DefaultModel from '../lib/index.js'
 import { liveConfig } from '../../../settings/settings/tests/live-config.ts'
 
 it('reads complete selections from volatile config and clears omitted reasoning effort', async () => {

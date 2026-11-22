@@ -16,12 +16,12 @@ import AgentLoop from '../../core-agent-loop/lib/index.js'
 import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/lib/index.js'
 import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import * as SubagentSpawn from '../../subagent-subagent-spawn-in-process/lib/index.js'
-import * as tool from '../src/index.ts'
-import SubagentModelSelectionConfig from '../src/model-selection-settings.ts'
+import * as tool from '../lib/index.js'
+import SubagentModelSelectionConfig from '../lib/model-selection-settings.js'
 import {
   subagentModelSelectionPolicy,
   subagentModelSelectionProjectionDefinition,
-} from '../src/model-selection-state.ts'
+} from '../lib/model-selection-state.js'
 import { callSubagent, ownContext, text } from './harness.ts'
 
 const ALLOWED_MODELS = [{ provider: 'alpha', model: 'fast-model' }]

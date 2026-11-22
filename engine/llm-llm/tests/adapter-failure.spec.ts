@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeLlmFailure } from '../src/adapter-failure.ts'
+import { normalizeLlmFailure } from '../lib/adapter-failure.js'
 
 describe('adapter failure normalization', () => {
   it('contains hostile non-Error coercion', () => {

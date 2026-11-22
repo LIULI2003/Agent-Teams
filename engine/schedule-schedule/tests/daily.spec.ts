@@ -4,8 +4,8 @@ import {
   decodeScheduleRecord, isRecurringScheduleRecord,
   renderRecurringReminderBatchFraming, resolveDailyOccurrence, resolveRecurringOccurrence,
   ScheduleId, ScheduleInputError,
-} from '../src/domain.ts'
-import type { DailyInput, DailyScheduleRecord } from '../src/types.ts'
+} from '../lib/domain.js'
+import type { DailyInput, DailyScheduleRecord } from '../lib/types.js'
 
 function daily(now: string, time = '23:00:00', timeZone = 'Asia/Shanghai'): DailyScheduleRecord {
   return createDailyScheduleRecord(

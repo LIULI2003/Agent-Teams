@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { SessionFormatEventCollector, SessionFormatUnsupportedMigrationError } from '../../session-session-format/lib/index.js'
 import type { SessionFormatArtifact, SessionFormatEvent, SessionFormatHeader, SessionFormatJsonObject } from '../../session-session-format/lib/index.js'
-import { releasedV3SessionFormatCodec, restoreReleasedV3Artifact, sessionFormatV2ToV3 } from '../src/index.ts'
+import { releasedV3SessionFormatCodec, restoreReleasedV3Artifact, sessionFormatV2ToV3 } from '../lib/index.js'
 
 const header: SessionFormatHeader = {
   version: 2, id: 'structural-regressions', createdAt: 1, isSeeded: false, delegationDepth: 0,

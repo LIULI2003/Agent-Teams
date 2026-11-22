@@ -3,7 +3,7 @@ import { Context } from '../../cordis/lib/index.js'
 import type { RemoteEndpoint } from '@deepseek-ai/dsh-api-remote-access/client'
 import type { RootStandardSourceContribution } from '@deepseek-ai/dsh-client-ui-slots'
 import { describe, expect, it, vi } from 'vitest'
-import { allowAllAccess, allowAllAccessPlugin, StaticRemoteAccess, staticAccessPlugin } from '../src/access.ts'
+import { allowAllAccess, allowAllAccessPlugin, StaticRemoteAccess, staticAccessPlugin } from '../lib/access.js'
 
 /** An endpoint the access stand-ins answer; the stand-ins read only its string. */
 const GUARDED = 'session/list' as RemoteEndpoint

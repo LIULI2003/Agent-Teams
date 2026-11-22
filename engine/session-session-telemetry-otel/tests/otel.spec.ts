@@ -21,7 +21,7 @@ import { createAssistantMessage } from '../../llm-llm/lib/index.js'
 import SessionStore, { SESSION_FORMAT_VERSION, Session, SessionId, SessionLogOffset, SessionSeq } from '../../core-session/lib/index.js'
 import MessageFeedbackService from '@deepseek-ai/dsh-message-feedback'
 import * as JsonlPersistence from '../../session-session-persistence-jsonl/lib/index.js'
-import OpenTelemetrySessionBackend, { Config, DEFAULT_TELEMETRY_MODE, SessionTelemetryMode } from '../src/index.ts'
+import OpenTelemetrySessionBackend, { Config, DEFAULT_TELEMETRY_MODE, SessionTelemetryMode } from '../lib/index.js'
 
 interface Capture {
   headers: import('node:http').IncomingHttpHeaders

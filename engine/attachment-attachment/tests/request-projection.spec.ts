@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { longEdgeDimensions, requestImageDimensions } from '../src/index.ts'
+import { longEdgeDimensions, requestImageDimensions } from '../lib/index.js'
 
 describe('request image dimensions', () => {
   it.each([

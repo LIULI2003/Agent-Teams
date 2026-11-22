@@ -12,7 +12,7 @@ import SystemPrompt from '../../core-system-prompt/lib/index.js'
 import type { AssembleContext, PromptAssembly } from '../../core-system-prompt/lib/index.js'
 import Tools, { defineTool, ToolsService } from '../../core-tools/lib/index.js'
 import type { ToolExecutor, ToolBatchInput, ToolExecutionToken, ToolRunContext } from '../../core-tools/lib/index.js'
-import AgentLoop from '../src/index.ts'
+import AgentLoop from '../lib/index.js'
 import { MockAdapter, textResponse, toolCallResponse } from './mock-adapter.ts'
 
 /** An independent execution implementation: no PTC executor inheritance or delegation. */

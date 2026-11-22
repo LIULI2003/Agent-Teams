@@ -2,7 +2,7 @@
 import { Context } from '../../cordis/lib/index.js'
 import { LlmError } from '../../llm-llm/lib/index.js'
 import { expect, it, vi } from 'vitest'
-import { installAccountTaskCancellation } from '../src/account-tasks.ts'
+import { installAccountTaskCancellation } from '../lib/account-tasks.js'
 
 it('cancels running account tasks with their inboxes retained and detaches with its owner', async () => {
   const ctx = new Context()

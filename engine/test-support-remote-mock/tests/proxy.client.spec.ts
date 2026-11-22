@@ -1,6 +1,6 @@
 /** Native namespace mocks shared by local callers and the Connection carrier. */
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { RemoteMock, frames, ok, openStream, streamHandle, type StreamHandle } from '../src/index.ts'
+import { RemoteMock, frames, ok, openStream, streamHandle, type StreamHandle } from '../lib/index.js'
 
 const describeValue = (hasDocument: boolean) => ok({ writable: true, hasDocument, namespaces: [] })
 const baseline = { type: 'baseline' as const, value: { projections: {} } }

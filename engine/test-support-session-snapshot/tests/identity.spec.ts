@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { redactSessionSnapshotIds } from '../src/identity.ts'
+import { redactSessionSnapshotIds } from '../lib/identity.js'
 
 const parentId = '11111111-1111-4111-8111-111111111111'
 const childId = '22222222-2222-4222-8222-222222222222'

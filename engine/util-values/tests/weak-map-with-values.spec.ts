@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { WeakMapWithValues } from '../src/index.ts'
+import { WeakMapWithValues } from '../lib/index.js'
 
 describe('WeakMapWithValues', () => {
   it('looks up weak keys while iterating strongly retained values in insertion order', () => {

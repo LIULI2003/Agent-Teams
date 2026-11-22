@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { LinuxScopeSelector } from '../src/linux-scope-selector.ts'
-import type { LinuxScopeDecision } from '../src/linux-scope-selector.ts'
+import { LinuxScopeSelector } from '../lib/linux-scope-selector.js'
+import type { LinuxScopeDecision } from '../lib/linux-scope-selector.js'
 
 /** Host state the selector observes; scenarios change it between launches. */
 interface World {

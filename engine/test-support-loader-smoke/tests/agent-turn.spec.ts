@@ -1,7 +1,7 @@
 import type { Context } from '../../cordis/lib/index.js'
 import type { SessionEvent } from '../../core-session/lib/index.js'
 import { describe, expect, it, vi } from 'vitest'
-import { runFixtureTurn } from '../src/agent-turn.ts'
+import { runFixtureTurn } from '../lib/agent-turn.js'
 
 type Listener = (session: unknown, event: SessionEvent) => void
 

@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { AclWriteGrant } from '../src/index.ts'
+import { AclWriteGrant } from '../lib/index.js'
 
 const isWin32 = process.platform === 'win32'
 

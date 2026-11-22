@@ -13,12 +13,12 @@ import { Session, SessionId } from '../../core-session/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
 import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import * as mock from './scripted-provider.ts'
-import * as tool from '../src/index.ts'
+import * as tool from '../lib/index.js'
 import {
   assertAllowedModelRoutes,
   assertAllowedModelSelection,
   preflightChildLlmRoute,
-} from '../src/model-selection.ts'
+} from '../lib/model-selection.js'
 import { callSubagent, modelSelectionSetupAgent, setup, text } from './harness.ts'
 
 const REASONING = {

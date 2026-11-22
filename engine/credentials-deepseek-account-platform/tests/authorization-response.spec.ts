@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { AccountUnauthorizedError, requestAccount, requestPlatform } from '../src/protocol.ts'
+import { AccountUnauthorizedError, requestAccount, requestPlatform } from '../lib/protocol.js'
 
 it.each([null, undefined])('recognizes invalid authorization without requiring business data (%s)', async (data) => {
   const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ code: 40003, data })))

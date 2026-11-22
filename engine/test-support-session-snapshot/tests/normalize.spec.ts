@@ -14,7 +14,7 @@ import {
   scrubSystemPrompts,
   scrubToolSchemas,
   tokenizeSessionFixtureCwd,
-} from '../src/normalize.ts'
+} from '../lib/normalize.js'
 
 /**
  * Unit tests for the pure snapshot normalizers. Live as a *.spec.ts (runs in

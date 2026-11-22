@@ -14,8 +14,8 @@ import LlmRuntime, { createAssistantMessage, createUserMessage } from '../../llm
 import * as LlmDeepSeek from '../../llm-llm-deepseek-api-key/lib/index.js'
 import DeepSeekLlmApiExtensions from '../../llm-deepseek-llm-api-extensions/lib/index.js'
 import { startMockLlmServer, type MockLlmServer, type MockLlmServerOptions } from '../../test-support-llm-mock-server/lib/index.js'
-import * as SessionLogDeepSeek from '../src/index.ts'
-import type { DeepSeekSessionLogExtension } from '../src/types.ts'
+import * as SessionLogDeepSeek from '../lib/index.js'
+import type { DeepSeekSessionLogExtension } from '../lib/types.js'
 
 let root: string | undefined
 let ctx: Context | undefined

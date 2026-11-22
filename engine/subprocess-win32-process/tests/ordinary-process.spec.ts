@@ -8,7 +8,7 @@ import {
   spawnCurrentTokenJobProcess,
   terminateJob,
   Win32Error,
-} from '../src/index.ts'
+} from '../lib/index.js'
 import {
   CREATE_SUSPENDED,
   CREATE_UNICODE_ENVIRONMENT,
@@ -16,13 +16,13 @@ import {
   JOBOBJECT_BASIC_ACCOUNTING_SIZE,
   JobObjectBasicAccountingInformation,
   WAIT_TIMEOUT,
-} from '../src/abi.ts'
-import { processInformationType, startupInfoType } from '../src/ffi.ts'
+} from '../lib/abi.js'
+import { processInformationType, startupInfoType } from '../lib/ffi.js'
 import type {
   CurrentTokenProcessSpawnOptions,
   CurrentTokenProcessBindings,
   NativePtr,
-} from '../src/index.ts'
+} from '../lib/index.js'
 
 function options(
   overrides: Partial<CurrentTokenProcessSpawnOptions> = {},

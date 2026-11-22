@@ -5,8 +5,8 @@ import WorkflowEngineDefault, {
   WorkflowError,
   WorkflowRunId,
   WorkflowEngine,
-} from '../src/index.ts'
-import type { WorkflowRun, WorkflowRunInfo, WorkflowStartRequest } from '../src/index.ts'
+} from '../lib/index.js'
+import type { WorkflowRun, WorkflowRunInfo, WorkflowStartRequest } from '../lib/index.js'
 
 /** A minimal concrete subclass exposing the protected emit helper for tests. */
 class StubEngine extends WorkflowEngine {

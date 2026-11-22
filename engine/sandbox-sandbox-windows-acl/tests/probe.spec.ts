@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import { AclSandbox } from '../src/index.ts'
+import { AclSandbox } from '../lib/index.js'
 
 const isWin32 = process.platform === 'win32'
 

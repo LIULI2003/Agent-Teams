@@ -8,8 +8,8 @@ import {
   installProxyFromEnvironment,
   proxyEnvironmentForChild,
   proxyRouteFor,
-} from '../src/index.ts'
-import { PROXY_ENV_NAMES } from '../src/policy.ts'
+} from '../lib/index.js'
+import { PROXY_ENV_NAMES } from '../lib/policy.js'
 
 /** Absolute-form request targets the fake proxy received; a populated entry proves a request was tunnelled. */
 let proxied: string[] = []

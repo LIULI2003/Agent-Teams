@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
 import { SESSION_FORMAT_VERSION } from '../../core-session/lib/index.js'
-import { sessionFixtureName } from '../src/session-files.ts'
-import { assertSessionFixtureStorage } from '../src/suite.ts'
+import { sessionFixtureName } from '../lib/session-files.js'
+import { assertSessionFixtureStorage } from '../lib/suite.js'
 
 const roots: string[] = []
 afterEach(() => {
