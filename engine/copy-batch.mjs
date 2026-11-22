@@ -116,6 +116,9 @@ for (const li of which) {
       continue
     }
     mkdirSync(dstDir, { recursive: true })
+    // 有些包运行时读自己的 package.json（版本号），必须一起拷
+    const pjSrc = join(PKGS, top, name, 'package.json')
+    if (existsSync(pjSrc)) cpSync(pjSrc, join(dstDir, 'package.json'))
     cpSync(srcDir, join(dstDir, 'src'), {
       recursive: true,
       filter: (s) => !s.replace(/\\\\/g, '/').includes('/src/client')

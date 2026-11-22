@@ -73,14 +73,35 @@ function walk(dir) {
     // ★ 必须捕获引号并在结尾用**同一个**：之前硬编码双引号，
     //   把 `from '@deepseek-ai/x'` 改成 `from '.../index.ts"` → 引号不匹配，
     //   esbuild 报 "Unterminated string literal"。
-    const after = t.replace(/(from\s+)(["'])@deepseek-ai\/([^"'/]+)(\/[^"']*)?(["'])/g, (m, pre, q1, pkg, _sub, q2) => {
+    // ★ 必须保留子路径：`@deepseek-ai/dsh-session/types` 是 `src/types.ts`，
+    //   不是 `src/index.ts`。vendor 里有 190 种子路径（dsh-session/types 323 处、
+    //   dsh-llm/brand 44 处），统一改成 index.ts 会让导出找不到。
+    const after = t.replace(/(from\s+)(["'])@deepseek-ai\/([^"'/]+)(\/[^"']*)?(["'])/g, (m, pre, q1, pkg, sub, q2) => {
       const target = mapping[`@deepseek-ai/${pkg}`]
       if (!target || !present.has(target)) {
         stillUnmapped.set(`@deepseek-ai/${pkg}`, (stillUnmapped.get(`@deepseek-ai/${pkg}`) ?? 0) + 1)
         return m
       }
+      // 子路径：/types → src/types.ts；/client → 我们跳过了前端目录，保持原样
+      let file = 'index.ts'
+      if (sub) {
+        const bare = sub.replace(/^\//, '')
+        if (bare === 'client' || bare.startsWith('client/')) {
+          stillUnmapped.set(`@deepseek-ai/${pkg}${sub}`, (stillUnmapped.get(`@deepseek-ai/${pkg}${sub}`) ?? 0) + 1)
+          return m
+        }
+        // 优先 <sub>.ts，没有就 <sub>/index.ts
+        const asFile = join(HERE, target, 'src', `${bare}.ts`)
+        const asIndex = join(HERE, target, 'src', bare, 'index.ts')
+        if (existsSync(asFile)) file = `${bare}.ts`
+        else if (existsSync(asIndex)) file = `${bare}/index.ts`
+        else {
+          stillUnmapped.set(`@deepseek-ai/${pkg}${sub}（目标文件不存在）`, 1)
+          return m
+        }
+      }
       changed++
-      return `${pre}${q1}../../${target}/src/index.ts${q2}`
+      return `${pre}${q1}../../${target}/src/${file}${q2}`
     })
     if (changed) {
       rewrites += changed
