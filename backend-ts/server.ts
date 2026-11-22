@@ -37,6 +37,7 @@ import { agentKeys, decryptKeys, encryptKey, invalidateKeys } from './core/dpapi
 import { workerFor } from './own/dshClient.ts'
 // 自有引擎（AT_OWN_ENGINE=1 时走这里，不经过 vendor 的 DSH 引擎）
 import { ownEngineEnabled, runOwnTurn } from './own/engine.ts'
+import { teamTools as teamToolSet } from './own/teamTools.ts'
 import { dispatch as lspDispatch } from './capability/lsp.ts'
 import {
   beginRun,
@@ -7702,6 +7703,27 @@ async function callMember(
               prompt: toSend,
               maxTokens,
               maxSteps: opts?.maxSteps,
+              // 团队协作工具（board / mail / delegate / task）：
+              // engine 不依赖后端，这里注入；走本机 /cmd，复用现有 handler 的权限与落库。
+              // 直聊（非团队）不需要这些工具，注入只会浪费上下文。
+              extraTools: team
+                ? teamToolSet({
+                    port: PORT,
+                    gid,
+                    agent: member.name,
+                    host: (() => {
+                      try {
+                        const row = db?.prepare('SELECT host_agent_id FROM groups WHERE id=?1').get(gid) as { host_agent_id?: string } | undefined
+                        const hid = String(row?.host_agent_id ?? '')
+                        if (!hid) return ''
+                        const a = db?.prepare('SELECT name FROM agents WHERE id=?1').get(hid) as { name?: string } | undefined
+                        return String(a?.name ?? '')
+                      } catch {
+                        return ''
+                      }
+                    })(),
+                  })
+                : undefined,
               onDelta: (d) => {
                 const piece = String(d.text ?? '')
                 if (!piece) return

@@ -40,6 +40,11 @@ export interface OwnTurnParams {
   maxSteps?: number
   /** 系统提示（身份卡 / 技能 / 快照都在这里拼好传进来） */
   system?: string
+  /**
+   * 额外工具（团队协作那一组：board / mail / delegate / task）。
+   * 由 server.ts 通过 own/teamTools.ts 注入 —— engine 本身不依赖任何后端能力。
+   */
+  extraTools?: AgentTool[]
   /** 流式增量回调（前端打字机） */
   onDelta?: (d: { text?: string; reasoning?: string }) => void
   /** 工具调用观测（trace） */
@@ -125,7 +130,12 @@ export async function runOwnTurn(
 ): Promise<OwnTurnResult> {
   const startedAt = Date.now()
   const cfg = makeCfg(p)
-  const tools: AgentTool[] = [...withCwd(fileTools, p.workspace), makeBashTool(p.workspace)]
+  const tools: AgentTool[] = [
+    ...withCwd(fileTools, p.workspace),
+    makeBashTool(p.workspace),
+    // 团队协作工具由调用方注入（own/teamTools.ts），engine 本身不依赖后端
+    ...(p.extraTools ?? []),
+  ]
 
   const messages: ChatMessage[] = []
   if (p.system && p.system.trim()) messages.push({ role: 'system', content: p.system })
