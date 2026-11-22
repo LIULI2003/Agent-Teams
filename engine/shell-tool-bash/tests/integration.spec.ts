@@ -18,7 +18,7 @@ import { LocalBashExecutor } from '../../shell-bash-local/lib/index.js'
 import LocalSubprocessRuntime from '../../subprocess-subprocess-local/lib/index.js'
 import * as ToolBash from '../../shell-tool-bash/lib/index.js'
 import * as BashEnvPlugin from '../../shell-shell-env/lib/index.js'
-import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, textResponse, toolCallResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 
 /**
  * Full-loop integration: a scripted mock model drives the REAL bash tool

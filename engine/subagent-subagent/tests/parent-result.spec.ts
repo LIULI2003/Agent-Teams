@@ -8,7 +8,7 @@ import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-te
 import { SessionId } from '../../core-session/lib/index.js'
 import * as Spawn from '../../subagent-subagent-spawn-in-process/lib/index.js'
 import * as Control from '../../subagent-tool-subagent-control/lib/index.js'
-import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, textResponse, toolCallResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 import SubagentRuntime from '../lib/index.js'
 import { mountLocalActivations } from './local-activation.ts'
 

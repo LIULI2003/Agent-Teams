@@ -18,7 +18,7 @@ import SandboxPolicyService, { setSandboxMode } from '../../sandbox-sandbox-poli
 import { Session, SessionId, type SessionEvent } from '../../core-session/lib/index.js'
 import * as ToolFs from '../../fs-tool-fs/lib/index.js'
 import ApprovalService from '../../interaction-user-approval/lib/index.js'
-import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, textResponse, toolCallResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import { mountLocalActivations, startPreparedActivation } from './local-activation.ts'
 

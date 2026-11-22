@@ -11,7 +11,7 @@ import AgentRegistry, { type Agent } from '../../core-agent/lib/index.js'
 import AgentLoop from '../../core-agent-loop/lib/index.js'
 import PlanModeController from '../../plan-plan-mode/lib/index.js'
 import UserQuestionService, { UserQuestionError } from '../../interaction-user-questions/lib/index.js'
-import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, textResponse, toolCallResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 
 const PLAN_CONFIG = { section: 'Test plan mode instructions.' }
 

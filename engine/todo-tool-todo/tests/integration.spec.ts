@@ -6,7 +6,7 @@ import type { Agent } from '../../core-agent/lib/index.js'
 import AgentLoop from '../../core-agent-loop/lib/index.js'
 import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/lib/index.js'
 import * as ToolTodo from '../../todo-tool-todo/lib/index.js'
-import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, textResponse, toolCallResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 
 /**
  * Full-loop integration: a scripted mock model drives the REAL todo_write tool

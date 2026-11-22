@@ -6,7 +6,7 @@ import { createAfterScheduleRecord, createEveryScheduleRecord, ScheduleId } from
 import type { DomainFacility } from '../../storage-storage-domain/lib/index.js'
 import { scheduleDomain, scheduleTaskSchema, type ScheduleTask } from '../lib/storage.js'
 import { StorageError } from '../../storage-storage/lib/index.js'
-import { MemoryMediaPool } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+import { MemoryMediaPool } from '../../storage-storage-domain/tests/helpers/memory-backend.ts'
 import { agentFor, gatedScheduleBackend, harness } from './harness.ts'
 
 const tests: Awaited<ReturnType<typeof harness>>[] = []

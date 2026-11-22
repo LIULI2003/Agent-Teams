@@ -12,7 +12,7 @@ import { DeepSeekAdapter, resolveAdapterOptions } from '../../llm-llm-deepseek/l
 import { SessionId } from '../../core-session/lib/index.js'
 import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/lib/index.js'
 import * as SubagentSpawn from '../../subagent-subagent-spawn-in-process/lib/index.js'
-import { end, MODEL, server, sse, start } from '../../../llm/llm-deepseek/tests/helpers.ts'
+import { end, MODEL, server, sse, start } from '../../llm-llm-deepseek/tests/helpers.ts'
 import SubagentRuntime, { type SubagentRunEndInfo } from '../lib/index.js'
 import { loadStoredSession } from './persistence-helpers.ts'
 

@@ -8,7 +8,7 @@ import {
 import { createRRuleScheduleRecord } from '../lib/domain.js'
 import { scheduleDomain, scheduleTaskSchema } from '../lib/storage.js'
 import { agentFor, boundTask, gatedScheduleBackend, harness, seededTask, seedTasks, storedSession, type HarnessAgent } from './harness.ts'
-import { MemoryMediaPool } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+import { MemoryMediaPool } from '../../storage-storage-domain/tests/helpers/memory-backend.ts'
 
 const active: Awaited<ReturnType<typeof harness>>[] = []
 const once = 'DTSTART:20260916T010000Z\nRRULE:FREQ=DAILY;COUNT=1'

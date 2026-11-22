@@ -4,7 +4,7 @@
 import { resolveConfigPath } from '../../../../boot-app-boot/lib/index.js'
 import type {} from '../../../../subagent-subagent/lib/index.js'
 import type {} from '../../../../core-tools/lib/index.js'
-import { bootProductionProfile } from '../../../../../test-support/loader-smoke/tests/fixtures/production-profile.ts'
+import { bootProductionProfile } from '../../../../test-support-loader-smoke/tests/fixtures/production-profile.ts'
 
 const configPath = process.argv[2]
 if (configPath === undefined) {

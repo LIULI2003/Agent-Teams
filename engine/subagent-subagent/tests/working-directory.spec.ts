@@ -12,7 +12,7 @@ import { SessionId } from '../../core-session/lib/index.js'
 import * as JsonlSessionPersistence from '../../session-session-persistence-jsonl/lib/index.js'
 import * as Spawn from '../../subagent-subagent-spawn-in-process/lib/index.js'
 import * as Fork from '../../subagent-subagent-fork-in-process/lib/index.js'
-import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, textResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 import SubagentRuntime from '../lib/index.js'
 import { TestSessionQuery } from './test-session-query.ts'
 

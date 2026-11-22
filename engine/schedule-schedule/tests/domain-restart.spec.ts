@@ -14,7 +14,7 @@ import {
   createAfterScheduleRecord, createAtScheduleRecord, createDailyScheduleRecord, createEveryScheduleRecord,
   decodeScheduleRecord, ScheduleId, resolveDailyOccurrence, resolveEveryOccurrence, resolveWeeklyOccurrence,
 } from '../lib/domain.js'
-import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+import { MemoryMediaPool, MemoryStorageBackend } from '../../storage-storage-domain/tests/helpers/memory-backend.ts'
 import { boundTask } from './harness.ts'
 
 const roots: string[] = []

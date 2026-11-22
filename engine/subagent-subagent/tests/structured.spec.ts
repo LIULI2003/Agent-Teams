@@ -15,7 +15,7 @@ import SubagentRuntime, {
 import type { ObjectJsonSchema } from '../../core-tools/lib/index.js'
 import { RUN_CODE_NAME } from '../../core-tools/lib/index.js'
 import { defineContentToolFixture } from '../../test-support-tool-testkit/lib/index.js'
-import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, textResponse, toolCallResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 import { TestSessionQuery } from './test-session-query.ts'
 import { mountLocalActivations, startTestActivation } from './local-activation.ts'
 import { queueHostSubagentPrompt } from '../lib/internal.js'

@@ -3,7 +3,7 @@
 
 import { resolveConfigPath } from '../../../../boot-app-boot/lib/index.js'
 import { runFixtureTurn } from '../../../../test-support-loader-smoke/lib/index.js'
-import { bootProductionProfile } from '../../../../../test-support/loader-smoke/tests/fixtures/production-profile.ts'
+import { bootProductionProfile } from '../../../../test-support-loader-smoke/tests/fixtures/production-profile.ts'
 
 const configPath = process.argv[2]
 if (configPath === undefined) throw new Error('acp-subagent cwd driver requires a config path')

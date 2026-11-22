@@ -7,7 +7,7 @@ import type { ResolvedRetryPolicy } from '../../llm-llm/lib/index.js'
 import * as retry from '../../llm-llm-retry/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, textResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 
 class RetryAdapter extends MockAdapter {
   override providerRetryPolicy(): ResolvedRetryPolicy {

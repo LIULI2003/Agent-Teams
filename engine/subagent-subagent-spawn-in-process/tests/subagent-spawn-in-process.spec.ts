@@ -10,7 +10,7 @@ import AgentLoop from '../../core-agent-loop/lib/index.js'
 import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/lib/index.js'
 import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
-import { MockAdapter, maxTokensResponse, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, maxTokensResponse, textResponse, toolCallResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 import * as spawn from '../lib/index.js'
 import { STRUCTURED_OUTPUT_TOOL } from '../../subagent-subagent/lib/index.js'
 

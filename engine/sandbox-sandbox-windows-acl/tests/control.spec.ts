@@ -27,7 +27,7 @@ describe.skipIf(process.platform !== 'win32')('managed Windows ACL control pipe'
     ctx = new Context()
     await ctx.plugin(LocalSubprocessRuntime)
     const runner = fileURLToPath(new URL('../src/runner.ts', import.meta.url))
-    const fixture = fileURLToPath(new URL('../../../subprocess/win32-process/tests/fixtures/console-state.ts', import.meta.url))
+    const fixture = fileURLToPath(new URL('../../subprocess-win32-process/tests/fixtures/console-state.ts', import.meta.url))
     const handle = ctx.subprocess.spawn({
       argv: [process.execPath, '--import', 'tsx/esm', runner,
         '--workspace', workspace, '--temp', temp, '--mode', mode, '--', process.execPath, fixture],

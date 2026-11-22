@@ -18,7 +18,7 @@ import AgentLoop from '../../core-agent-loop/lib/index.js'
 import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-testkit/lib/index.js'
 import AgentPresets from '../../preset-agent-preset-registry/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
-import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, textResponse, toolCallResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import { mountLocalActivations, startPreparedActivation } from './local-activation.ts'
 

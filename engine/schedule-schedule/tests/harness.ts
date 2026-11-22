@@ -14,7 +14,7 @@ import SystemPrompt from '../../core-system-prompt/lib/index.js'
 import ToolRuntime from '../../core-tools/lib/index.js'
 import { vi } from 'vitest'
 import type { Mock } from 'vitest'
-import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
+import { MemoryMediaPool, MemoryStorageBackend } from '../../storage-storage-domain/tests/helpers/memory-backend.ts'
 import ScheduleService, { type Config } from '../lib/index.js'
 import { scheduleDomain, scheduleTaskSchema, type ScheduleTask } from '../lib/storage.js'
 

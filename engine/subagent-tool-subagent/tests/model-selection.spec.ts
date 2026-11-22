@@ -11,7 +11,7 @@ import SubagentRuntime from '../../subagent-subagent/lib/index.js'
 import type { SubagentStartRequest } from '../../subagent-subagent/lib/index.js'
 import { Session, SessionId } from '../../core-session/lib/index.js'
 import SessionProjectionRegistry from '../../session-session-projection/lib/index.js'
-import { MockAdapter } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter } from '../../core-agent-loop/tests/mock-adapter.ts'
 import * as mock from './scripted-provider.ts'
 import * as tool from '../lib/index.js'
 import {

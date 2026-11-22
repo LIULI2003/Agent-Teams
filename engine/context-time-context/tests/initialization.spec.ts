@@ -6,7 +6,7 @@ import { createUserMessage } from '../../llm-llm/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
 import * as timeContext from '../../context-time-context/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, textResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 
 describe('time-context activation', () => {
   it.each(['ready', 'cancelled', 'disposed', 'failed'] as const)('handles a %s registration before the first request', async (outcome) => {

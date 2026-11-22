@@ -6,7 +6,7 @@ import { createUserMessage } from '../../llm-llm/lib/index.js'
 import PlanModeController from '../../plan-plan-mode/lib/index.js'
 import { Session, SessionId } from '../../core-session/lib/index.js'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, textResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 
 describe('plan-mode activation', () => {
   it.each([false, true])('rejects premature requests with restored active=%s, then includes the complete plan contribution', async (active) => {

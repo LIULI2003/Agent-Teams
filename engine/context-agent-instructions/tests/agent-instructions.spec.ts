@@ -57,7 +57,7 @@ import {
   USER_GLOBAL_FILE,
   type ChangeRenderItem,
 } from '../lib/render.js'
-import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, textResponse, toolCallResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 import {
   mountAgentLoopTestDependencies,
   mountAgentLoopTestHarness,

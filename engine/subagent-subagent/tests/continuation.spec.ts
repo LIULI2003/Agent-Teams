@@ -19,7 +19,7 @@ import * as SubagentControl from '../../subagent-tool-subagent-control/lib/index
 import type { ContentBlock, GenerateOptions, MessageId, StreamChunk } from '../../llm-llm/lib/index.js'
 import { ToolCallId, createUserMessage, LlmAdapter, ReasoningEffortId } from '../../llm-llm/lib/index.js'
 import { defineTool } from '../../core-tools/lib/index.js'
-import { MockAdapter, maxTokensResponse, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, maxTokensResponse, textResponse, toolCallResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 import SubagentRuntime, {
   SubagentError,
   SUBAGENT_DESCRIPTOR_VERSION,

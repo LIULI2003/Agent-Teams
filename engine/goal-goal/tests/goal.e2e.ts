@@ -6,7 +6,7 @@ import type { SessionEvent } from '../../core-session/lib/index.js'
 import { decodeGoalChange } from '../../goal-goal/lib/index.js'
 import { LOADER_SMOKE_TEST_TIMEOUT_MS, runLoaderSmoke } from '../../test-support-loader-smoke/lib/index.js'
 
-const binScript = fileURLToPath(new URL('../../../test-support/loader-smoke/tests/fixtures/headless-driver.ts', import.meta.url))
+const binScript = fileURLToPath(new URL('../../test-support-loader-smoke/tests/fixtures/headless-driver.ts', import.meta.url))
 const configPath = fileURLToPath(new URL(
   './fixtures/domain/goal.patch.yml',
   import.meta.url,

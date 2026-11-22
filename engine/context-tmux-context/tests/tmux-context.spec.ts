@@ -10,7 +10,7 @@ import * as tmuxContext from '../../context-tmux-context/lib/index.js'
 import type { Config } from '../../context-tmux-context/lib/index.js'
 import { unsupportedModel, mountAgentLoopTestDependencies, unsupportedInbox } from '../../test-support-agent-loop-testkit/lib/index.js'
 import AgentLoop from '../../core-agent-loop/lib/index.js'
-import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, textResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 
 /** Empty offset readers for fakes that never produce output. */
 const silentReader = { readFrom: (fromByte: number) => ({ text: '', nextOffset: fromByte, lossy: false }) }

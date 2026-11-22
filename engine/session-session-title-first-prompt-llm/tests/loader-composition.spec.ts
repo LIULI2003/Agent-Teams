@@ -15,7 +15,7 @@ import SessionProjectionRegistry from '../../session-session-projection/lib/inde
 import AgentRegistry from '../../core-agent/lib/index.js'
 import SessionTitleService from '../../session-session-title/lib/index.js'
 import * as providerPlugin from '../../session-session-title-first-prompt-llm/lib/index.js'
-import { anthropicTextEvents, closeMockServers, mockServer } from '../../../llm/llm-pi-ai/tests/mock-server.ts'
+import { anthropicTextEvents, closeMockServers, mockServer } from '../../llm-llm-pi-ai/tests/mock-server.ts'
 
 let root: string | undefined
 let context: Context | undefined

@@ -1,4 +1,4 @@
-import { externalTestParent } from '../../../subagent/subagent/tests/external-activation-helpers.ts'
+import { externalTestParent } from '../../subagent-subagent/tests/external-activation-helpers.ts'
 import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'

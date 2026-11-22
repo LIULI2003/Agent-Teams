@@ -16,7 +16,7 @@ import * as SubagentFork from '../../subagent-subagent-fork-in-process/lib/index
 import * as SubagentSpawn from '../../subagent-subagent-spawn-in-process/lib/index.js'
 import type { GenerateOptions, StreamChunk } from '../../llm-llm/lib/index.js'
 import { LlmAdapter } from '../../llm-llm/lib/index.js'
-import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, textResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 import * as tool from '../lib/index.js'
 import { parkParent } from './park-parent.ts'
 import { TestSessionQuery } from './test-session-query.ts'

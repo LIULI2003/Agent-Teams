@@ -15,7 +15,7 @@ import { PtcRuntime, type PtcRunRequest, type PtcRunSpec } from '../../ptc-runti
 import SkillRegistry from '../../skill-skill/lib/index.js'
 import * as ToolSkill from '../../tool-skill/src/index.ts'
 import * as SkillOffice from '../lib/index.js'
-import { MockAdapter, textResponse, toolCallResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, textResponse, toolCallResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 
 const contexts: Context[] = []
 afterEach(async () => { for (const ctx of contexts.splice(0)) await ctx.fiber.dispose() })

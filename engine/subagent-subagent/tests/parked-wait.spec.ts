@@ -9,7 +9,7 @@ import { mountAgentLoopTestDependencies } from '../../test-support-agent-loop-te
 import { createUserMessage } from '../../llm-llm/lib/index.js'
 import { SessionId } from '../../core-session/lib/index.js'
 import SubagentRuntime, { NO_START_CAPABILITIES, type SubagentActivation } from '../lib/index.js'
-import { MockAdapter, textResponse } from '../../../core/agent-loop/tests/mock-adapter.ts'
+import { MockAdapter, textResponse } from '../../core-agent-loop/tests/mock-adapter.ts'
 import { managerState } from './manager-internals.ts'
 
 function message(text: string) {
