@@ -41,6 +41,11 @@ export interface OwnTurnParams {
   /** 系统提示（身份卡 / 技能 / 快照都在这里拼好传进来） */
   system?: string
   /**
+   * 会话历史（按时间正序，不含本轮 prompt）。
+   * server.ts 从 messages 表读出来、过滤成该成员视角后传进来。
+   */
+  history?: ChatMessage[]
+  /**
    * 额外工具（团队协作那一组：board / mail / delegate / task）。
    * 由 server.ts 通过 own/teamTools.ts 注入 —— engine 本身不依赖任何后端能力。
    */
@@ -124,10 +129,7 @@ function makeCfg(p: OwnTurnParams): LlmConfig {
  * 注意：不负责会话持久化 —— 本 App 的对话历史在 messages 表里，
  * 由调用方（server.ts）读写；这里只接收拼好的 messages。
  */
-export async function runOwnTurn(
-  p: OwnTurnParams,
-  history: ChatMessage[] = [],
-): Promise<OwnTurnResult> {
+export async function runOwnTurn(p: OwnTurnParams): Promise<OwnTurnResult> {
   const startedAt = Date.now()
   const cfg = makeCfg(p)
   const tools: AgentTool[] = [
@@ -139,7 +141,8 @@ export async function runOwnTurn(
 
   const messages: ChatMessage[] = []
   if (p.system && p.system.trim()) messages.push({ role: 'system', content: p.system })
-  messages.push(...history)
+  // 会话历史（调用方给的，已按该成员视角过滤）
+  if (p.history?.length) messages.push(...p.history)
   messages.push({ role: 'user', content: p.prompt })
 
   let firstTextMs: number | null = null

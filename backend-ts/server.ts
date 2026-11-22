@@ -38,6 +38,7 @@ import { workerFor } from './own/dshClient.ts'
 // 自有引擎（AT_OWN_ENGINE=1 时走这里，不经过 vendor 的 DSH 引擎）
 import { ownEngineEnabled, runOwnTurn } from './own/engine.ts'
 import { teamTools as teamToolSet } from './own/teamTools.ts'
+import { toChatMessages } from './own/history.ts'
 import { dispatch as lspDispatch } from './capability/lsp.ts'
 import {
   beginRun,
@@ -5143,7 +5144,7 @@ function sessionFor(gid: string, member: string, scope: 'work' | 'chat' = 'work'
 }
 
 /** 读会话历史（最近 limit 条，按时间正序） */
-function readHistory(gid: string, limit = 200): ChatMessage[] {
+function readHistory(gid: string, limit = 200): Array<{ id: string; role: number; author: string; text: string; createdAt: string }> {
   const src = convDb(gid) ?? db
   if (!src) return []
   // 工作区被清空/换目录后，之前的历史不该再喂给模型（否则它会"记得"文件还在）
@@ -7703,6 +7704,12 @@ async function callMember(
               prompt: toSend,
               maxTokens,
               maxSteps: opts?.maxSteps,
+              // ★ 2026-11-22：带上会话历史，否则自有引擎每轮都是"新人"（直聊会明显失忆）。
+              //   只取「用户说的 + 自己说的」，从最近往前攒预算（见 own/history.ts 的注释）。
+              history: toChatMessages(
+                readHistory(gid, 60).map((m) => ({ role: m.role, author: m.author, text: m.text })),
+                { selfName: member.name, maxChars: 24_000, maxMessages: 40 },
+              ),
               // 团队协作工具（board / mail / delegate / task）：
               // engine 不依赖后端，这里注入；走本机 /cmd，复用现有 handler 的权限与落库。
               // 直聊（非团队）不需要这些工具，注入只会浪费上下文。
