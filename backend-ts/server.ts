@@ -33,8 +33,6 @@ import {
 import { resolve as resolvePath, dirname, join, sep as pathSep } from 'node:path'
 import { runEngine } from './core/engine.ts'
 import { agentKeys, decryptKeys, encryptKey, invalidateKeys } from './core/dpapi.ts'
-// SDK 通道（2026-11-22 起改用官方 SDK 的适配层，见 own/dshClient.ts）
-import { workerFor } from './own/dshClient.ts'
 // 自有引擎（AT_OWN_ENGINE=1 时走这里，不经过 vendor 的 DSH 引擎）
 import { runOwnTurn } from './own/engine.ts'
 import { teamTools as teamToolSet } from './own/teamTools.ts'
@@ -8203,88 +8201,6 @@ async function callMember(
       }
     }
 
-  // 聊天走常驻通道：冷启动只付一次，热路径 1.4–2.2s（但没有工具事件）
-  if (channel === 'sdk') {
-    // ② 回退：常驻 SDK worker
-    let unregister: (() => void) | null = null
-    try {
-      const w = workerFor(
-        member.baseUrl,
-        member.model,
-        member.apiKey,
-        workspace,
-        maxTokens,
-        undefined,
-        { agentName: member.name },
-        String(member.thinking ?? '').trim() || undefined,
-        Number(member.contextWindow) || 0,
-      )
-      unregister = registerRun(gid, () => w.kill())
-      await w.initialize(workspace, maxTokens)
-
-      beginRun(gid, member.name, 'sdk')
-      let res = await w.turn(sess.id, toSend, 180000, opts)
-      if (res.error === '已停止' && consumeStall(gid, member.name)) {
-        markRetry(gid, member.name, '巡检判定卡死，换 worker 重试')
-        const w2 = workerFor(
-          member.baseUrl,
-          member.model,
-          member.apiKey,
-          workspace,
-          maxTokens,
-          undefined,
-          { agentName: member.name },
-          String(member.thinking ?? '').trim() || undefined,
-          Number(member.contextWindow) || 0,
-        )
-        await w2.initialize(workspace, maxTokens)
-        res = await w2.turn(sess.id, toSend, 180000, opts)
-        if (res.ok) markRecover(gid, member.name)
-      }      sess.turns += 1
-      if (res.ok) markRecover(gid, member.name)
-      endRun(gid, member.name, res.ok)
-      flushPendingSteps(r, member.name, res.ok)
-      if (res.error === '已停止') {
-        r.streams.set(tag, '')
-        return {
-          agent: member.name,
-          agentId: member.id,
-          text: '',
-          ok: false,
-          elapsedMs: Date.now() - startedAt,
-          firstTextMs: null,
-          channel: 'sdk',
-          stopped: true,
-        }
-      }
-      const text = res.text || (res.error ? `（模型调用失败：${humanize(res.error)}）` : '')
-      if (persist && text.trim()) insertMessage(gid, 2, member.id, member.name, stripThinkTags(text))
-      return {
-        agent: member.name,
-        agentId: member.id,
-        text,
-        ok: res.ok,
-        elapsedMs: Date.now() - startedAt,
-        firstTextMs: res.firstTextMs,
-        channel: 'sdk',
-        rawError: res.error ?? undefined,
-      }
-    } catch (e) {
-      r.steps.push({
-        agent: member.name,
-        name: 'engine',
-        label: 'sdk 回退',
-        target: '',
-        args: String(e).slice(0, 80),
-        ok: false,
-        ms: 0,
-        ts: new Date().toISOString().slice(11, 19),
-      })
-    } finally {
-      unregister?.()
-    }
-  }
-
 
   // 干活走 headless：没有常驻会话，自己拼上下文（内联 + 转存）
   const history = readHistory(gid, 120).slice(0, -1)
@@ -13574,48 +13490,6 @@ async function handleCmd(req: IncomingMessage, res: ServerResponse): Promise<voi
   }
 }
 
-/** 启动预热：为所有 agent 建常驻 worker，第一轮消息就不用等 6 秒冷启动 */
-async function prewarmWorkers(): Promise<void> {
-  if (!db) return
-  // ★ 默认用自有引擎时，不再预热 vendor 的引擎（boot 一次要 2.5~6 秒 + 常驻内存）。
-  //   只有用户明确关掉自有引擎（设置页 / AT_OWN_ENGINE=0）才预热 inproc。
-  if (ownEngineOn()) {
-    console.log('[prewarm] 跳过（使用自有引擎，不 boot vendor 的 DSH 引擎）')
-    return
-  }
-  try {
-    const agents = db
-      .prepare("SELECT id, name, base_url, model, api_key FROM agents WHERE COALESCE(api_key,'') <> ''")
-      .all() as Array<{ id: string; name: string; base_url: string; model: string; api_key: string }>
-    if (agents.length === 0) return
-    const keys = await agentKeys(agents, agents.map((a) => a.api_key).join('|'))
-    const workspace = resolvePath(ROOT_DIR, 'Release/data/dsh-e2e')
-    // 并行预热：4 个 worker 同时起，总耗时约等于一个（而不是 4 倍）
-    await Promise.all(
-      agents.map(async (a) => {
-        const key = keys.get(a.id) ?? ''
-        if (!key) return
-        rememberInprocConfig({ id: a.id, baseUrl: a.base_url, model: a.model, apiKey: key })
-        try {
-          // 预热用工作模式预算：worker 是按 baseUrl|model 复用的，
-          // 预算烤进 patch 后改不动，预热就该用"干活的"那一档，
-          // 否则工作模式拿到的还是聊天模式的额度。
-          const w = workerFor(a.base_url ?? '', a.model ?? '', key, workspace, outputBudget('work'))
-          await w.initialize(workspace, outputBudget('work'))
-          console.log(`[prewarm] ${a.name} 就绪`)
-        } catch (e) {
-          console.warn(`[prewarm] ${a.name} 失败：${String(e).slice(0, 80)}`)
-        }
-      }),
-    )
-    // 同进程引擎：所有成员配置就绪后 boot 一次（约 6 秒），之后每轮无冷启动 + 真流式
-    const ok = await ensureInproc(outputBudget('work'), currentWorkspace())
-    console.log(`[prewarm] 同进程引擎 ${ok ? '就绪' : '未启用（回退子进程）'}`)
-  } catch (e) {
-    console.warn('[prewarm] 异常：', String(e).slice(0, 120))
-  }
-}
-
 const server = createServer((req, res) => {
   if (req.method === 'GET' && req.url === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -14121,6 +13995,4 @@ server.listen(PORT, '127.0.0.1', () => {
       console.warn(`[watchdog] ${member} 在会话 ${gid} 卡死，已打断`)
     },
   })
-  // 后台预热，不阻塞 HTTP 服务
-  if (process.env.AT_BOOT_CHECK !== '1') void prewarmWorkers()
 })
