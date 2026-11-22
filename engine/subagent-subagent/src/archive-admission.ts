@@ -10,7 +10,7 @@ import type { Context } from '../../cordis/src/index.ts'
 import type { Agent } from '../../core-agent/src/index.ts'
 import type { SessionId } from '../../core-session/src/index.ts'
 import type {} from '../../session-query-session-query/src/index.ts'
-import type { SessionActivity, SessionActivityItem } from '@deepseek-ai/dsh-workspace'
+import type { SessionActivity, SessionActivityItem } from '../../workspace-workspace/src/index.ts'
 import { foldSubagentDescriptor } from './descriptor.ts'
 
 /**

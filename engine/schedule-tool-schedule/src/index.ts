@@ -11,7 +11,7 @@ import type { Context } from '../../cordis/src/index.ts'
 import type { Agent } from '../../core-agent/src/index.ts'
 // Type-only: make `ctx.get('agentPresets')` resolve to the preset roster when
 // composed. A rosterless deployment records no preset for a created Session.
-import type {} from '@deepseek-ai/dsh-agent-preset-registry'
+import type {} from '../../preset-agent-preset-registry/src/index.ts'
 import type { ContentBlock } from '../../llm-llm/src/index.ts'
 import { delegationDepthOf } from '../../subagent-subagent/src/index.ts'
 import type {} from '../../core-system-prompt/src/index.ts'

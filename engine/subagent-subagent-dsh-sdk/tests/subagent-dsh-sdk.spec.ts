@@ -21,10 +21,10 @@ import {
   DeepSeekHarness,
   HarnessClient,
   SdkProtocolError,
-} from '@deepseek-ai/dsh-sdk-client'
+} from '../../sdk-client/src/index.ts'
 import { createProcessDeepSeekHarness } from '../../../sdk/client/src/api.ts'
 import type { RuntimeProcessOptions } from '../../../sdk/client/src/launch.ts'
-import type { DeepSeekHarnessOptions } from '@deepseek-ai/dsh-sdk-client'
+import type { DeepSeekHarnessOptions } from '../../sdk-client/src/index.ts'
 import { ReasoningEffortId } from '../../llm-llm/src/index.ts'
 import * as sdk from '../src/index.ts'
 import {

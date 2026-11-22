@@ -12,7 +12,7 @@ import { brandString } from '../../util-brand/src/index.ts'
 import { createUserMessage, HarnessError } from '../../llm-llm/src/index.ts'
 
 import type { ContentBlock, ToolCallId, ToolSchema } from '../../llm-llm/src/index.ts'
-import type { PtcBindingFunction, PtcRunResult, PtcRunSandbox, PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
+import type { PtcBindingFunction, PtcRunResult, PtcRunSandbox, PtcRuntime } from '../../ptc-runtime-ptc-runtime/src/index.ts'
 import { approveEscalation, ESCALATION_TARGETS, validateEscalationArgs } from '../../sandbox-sandbox/src/index.ts'
 import type { SandboxExecutionPolicy } from '../../sandbox-sandbox/src/index.ts'
 import type {} from '../../interaction-user-approval/src/index.ts'

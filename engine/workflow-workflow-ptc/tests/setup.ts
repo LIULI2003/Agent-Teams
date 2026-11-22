@@ -13,8 +13,8 @@ import Subprocess from '../../subprocess-subprocess-local/src/index.ts'
 import Sandbox from '../../sandbox-sandbox-local/src/index.ts'
 import SandboxPolicy from '../../sandbox-sandbox-policy/src/index.ts'
 import type { SandboxMode } from '../../sandbox-sandbox/src/index.ts'
-import NodePtcRuntime from '@deepseek-ai/dsh-ptc-runtime-node'
-import type { Config as NodeRuntimeConfig } from '@deepseek-ai/dsh-ptc-runtime-node'
+import NodePtcRuntime from '../../ptc-runtime-ptc-runtime-node/src/index.ts'
+import type { Config as NodeRuntimeConfig } from '../../ptc-runtime-ptc-runtime-node/src/index.ts'
 import { onTestFinished } from 'vitest'
 
 /** Mount real Node execution services with a private working directory and awaited cleanup. */

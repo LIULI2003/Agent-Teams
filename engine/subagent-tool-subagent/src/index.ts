@@ -8,7 +8,7 @@
 
 import type { Context } from '../../cordis/src/index.ts'
 import z from '../../schemastery/src/index.ts'
-import type {} from '@deepseek-ai/dsh-agent-preset-registry'
+import type {} from '../../preset-agent-preset-registry/src/index.ts'
 import { defineTool } from '../../core-tools/src/index.ts'
 import type { ToolDefinition } from '../../core-tools/src/index.ts'
 import type { AgentOptions } from '../../core-agent/src/index.ts'

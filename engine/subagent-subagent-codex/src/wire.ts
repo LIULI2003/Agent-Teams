@@ -10,7 +10,7 @@
 import type { Readable, Writable } from 'node:stream'
 import type { ContentBlock } from '../../llm-llm/src/index.ts'
 import type { SubagentResult } from '../../subagent-subagent/src/index.ts'
-import { JsonRpcLineTransport } from '@deepseek-ai/dsh-sdk-protocol'
+import { JsonRpcLineTransport } from '../../sdk-protocol/src/index.ts'
 import type { CodexPermissionMode } from './run.ts'
 
 type JsonObject = Record<string, unknown>

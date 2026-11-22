@@ -19,7 +19,7 @@ import {
   SdkProtocolError,
   TransportClosedError,
   validatedSessionEvent,
-} from '@deepseek-ai/dsh-sdk-client'
+} from '../../sdk-client/src/index.ts'
 import type { ContentBlock, ReasoningEffortId } from '../../llm-llm/src/index.ts'
 import type { SessionId, TurnEndReason } from '../../core-session/src/index.ts'
 import type { SubagentResult, SubagentRun, SubagentStartRequest, SubagentStopReason } from '../../subagent-subagent/src/index.ts'

@@ -21,7 +21,7 @@ import { deepSeekImageRequestPricing, resolveAdapterOptions } from '../../llm-ll
 import { prepareImages } from '@deepseek-ai/dsh-llm-deepseek/src/images.ts'
 import { serialize } from '@deepseek-ai/dsh-llm-deepseek/src/serialize.ts'
 import { createMcpToolDefinition } from '../../mcp-mcp-client/src/index.ts'
-import NodeRuntime from '@deepseek-ai/dsh-ptc-runtime-node'
+import NodeRuntime from '../../ptc-runtime-ptc-runtime-node/src/index.ts'
 import Sandbox from '../../sandbox-sandbox-local/src/index.ts'
 import SandboxPolicy from '../../sandbox-sandbox-policy/src/index.ts'
 import SessionStore, { SessionId } from '../../core-session/src/index.ts'

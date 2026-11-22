@@ -11,7 +11,7 @@
  *
  * @module dsh-permission-presets
  */
-import type {} from '@deepseek-ai/dsh-settings'
+import type {} from '../../settings-settings/src/index.ts'
 import type {} from '../../core-agent/src/index.ts'
 
 import type { Volatile } from '../../cordis/src/index.ts'

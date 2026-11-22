@@ -9,7 +9,7 @@ import ToolRuntime, { defineTool } from '../../core-tools/src/index.ts'
 import { ToolCallId } from '../../llm-llm/src/index.ts'
 import type { Agent } from '../../core-agent/src/index.ts'
 import { bindScopeParent, createScope, type Scope } from '../../core-scope/src/index.ts'
-import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '@deepseek-ai/dsh-ptc-runtime'
+import { PtcRuntime, type PtcRunRequest, type PtcRunResult, type PtcRunSpec } from '../../ptc-runtime-ptc-runtime/src/index.ts'
 import McpResources, { type McpResourceProvider } from '../src/index.ts'
 
 const resourceToolNames = ['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource']

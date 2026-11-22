@@ -8,7 +8,7 @@
 
 import type { SessionId } from '../../core-session/src/types.ts'
 // Type-only: the Workspace registry's archive-admission family map this seam merges `job` into.
-import type {} from '@deepseek-ai/dsh-workspace/types'
+import type {} from '../../workspace-workspace/src/types.ts'
 import type { JobId } from './brand.ts'
 
 /**

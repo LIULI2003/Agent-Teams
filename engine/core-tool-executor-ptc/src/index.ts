@@ -1,6 +1,6 @@
 /** PTC execution plugin for the mounting Agent, preset, or deployment scope. @module */
 import type { Context } from '../../cordis/src/index.ts'
-import type { PtcProgramFormat } from '@deepseek-ai/dsh-ptc-runtime'
+import type { PtcProgramFormat } from '../../ptc-runtime-ptc-runtime/src/index.ts'
 import { RUN_CODE_NAME, ToolNotFoundError, projectToolSchema } from '../../core-tools/src/index.ts'
 import type { ToolDefinition, ToolExecutor, ToolModelInput, ToolPromptSection, ToolBatchInput, ToolBatchResult } from '../../core-tools/src/index.ts'
 import { ToolExecutionPipeline, executeToolBatch } from '../../core-tools/src/pipeline.ts'

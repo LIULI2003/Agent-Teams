@@ -7,7 +7,7 @@ import { unsupportedModel, unsupportedInbox } from '../../test-support-agent-loo
 import SessionStore, { SessionId } from '../../core-session/src/index.ts'
 import type { Session } from '../../core-session/src/index.ts'
 import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
-import type { SessionActivity } from '@deepseek-ai/dsh-workspace'
+import type { SessionActivity } from '../../workspace-workspace/src/index.ts'
 import SubagentRuntime, { SUBAGENT_DESCRIPTOR_VERSION } from '../src/index.ts'
 import { TestSessionQuery } from './test-session-query.ts'
 

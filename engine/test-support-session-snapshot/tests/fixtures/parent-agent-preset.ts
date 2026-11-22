@@ -2,7 +2,7 @@
 
 import type { Context } from '../../../cordis/src/index.ts'
 import type {} from '../../../core-agent/src/index.ts'
-import type {} from '@deepseek-ai/dsh-agent-preset-registry'
+import type {} from '../../../preset-agent-preset-registry/src/index.ts'
 
 export const name = 'parent-agent-preset'
 export const inject = ['agentPresets']

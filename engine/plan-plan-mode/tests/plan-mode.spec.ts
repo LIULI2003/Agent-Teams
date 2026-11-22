@@ -16,7 +16,7 @@ import UserQuestionService, {
   UserQuestionError, type AskUserQuestionAnswer, type AskUserQuestionRequest,
 } from '../../interaction-user-questions/src/index.ts'
 import CommandRuntime from '../../interaction-commands/src/index.ts'
-import { PtcRuntime, type PtcRunRequest, type PtcRunResult } from '@deepseek-ai/dsh-ptc-runtime'
+import { PtcRuntime, type PtcRunRequest, type PtcRunResult } from '../../ptc-runtime-ptc-runtime/src/index.ts'
 import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
 import PlanModeController, { EXIT_PLAN_MODE, planProjectionDefinition, resolveConfig } from '../src/index.ts'
 import type { PlanModeConfig } from '../src/index.ts'

@@ -2,7 +2,7 @@
 import type { Context } from '../../cordis/src/index.ts'
 import type { Agent } from '../../core-agent/src/index.ts'
 import type {} from '../../session-working-directory/src/index.ts'
-import type { PtcBindingFunction, PtcJsonValue, PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
+import type { PtcBindingFunction, PtcJsonValue, PtcRuntime } from '../../ptc-runtime-ptc-runtime/src/index.ts'
 import type { SandboxExecutionPolicy } from '../../sandbox-sandbox/src/index.ts'
 import { SessionId } from '../../core-session/src/index.ts'
 import type SubagentRuntime from '../../subagent-subagent/src/index.ts'

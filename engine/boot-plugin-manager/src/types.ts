@@ -1,9 +1,9 @@
 /** Public plugin management records shared with clients. */
 import type { Branded } from '../../util-brand/src/index.ts'
 import type { PluginLocalizedMeta } from '../../util-package-manifest/src/index.ts'
-import type { PluginInventoryEntry } from '@deepseek-ai/dsh-host-plugin-inventory/types'
-export type { PluginEntryId } from '@deepseek-ai/dsh-host-plugin-inventory/types'
-import type { PluginEntryId } from '@deepseek-ai/dsh-host-plugin-inventory/types'
+import type { PluginInventoryEntry } from '../../host-plugin-inventory/src/types.ts'
+export type { PluginEntryId } from '../../host-plugin-inventory/src/types.ts'
+import type { PluginEntryId } from '../../host-plugin-inventory/src/types.ts'
 import type {} from '../../typert-protocol/src/index.ts'
 import type { DetailFailureReason } from '../../util-plugin-detail/src/types.ts'
 

@@ -14,9 +14,8 @@ import { TypertRemoteService, Remote, RemoteError, remoteErrorOf } from '../../t
 import { detailImageResponse, NPM_FILE_SOURCES } from '../../util-plugin-detail/src/index.ts'
 import type { NpmFileSource } from '../../util-plugin-detail/src/types.ts'
 import { MAX_TIMER_DELAY_MS } from '../../util-timeout/src/index.ts'
-import type {} from '@deepseek-ai/dsh-client-connection'
 import { readBundleDocument, readBundleImage, type BundleDetailOptions } from './bundle-detail.ts'
-import { pluginEntryId, readPluginInventory } from '@deepseek-ai/dsh-host-plugin-inventory'
+import { pluginEntryId, readPluginInventory } from '../../host-plugin-inventory/src/index.ts'
 import {
   readPluginMeta, readProfileManifest, resolveBundleDir, loadOverlayPatches, composeEntries,
   readProfilePatches, bundlePatchPaths,

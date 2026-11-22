@@ -10,7 +10,7 @@ import type { Branded } from '../../util-brand/src/index.ts'
 import type { MessageId } from '../../llm-llm/src/brand.ts'
 import type { SessionId } from '../../core-session/src/types.ts'
 // Type-only: the Workspace registry's archive-admission family map this runtime merges `subagent` into.
-import type {} from '@deepseek-ai/dsh-workspace/types'
+import type {} from '../../workspace-workspace/src/types.ts'
 
 /**
  * Client-minted identity of one browser prompt, persisted on the exact accepted

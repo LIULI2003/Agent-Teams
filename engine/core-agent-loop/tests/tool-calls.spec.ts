@@ -19,8 +19,8 @@ import AgentRegistry, { type Agent } from '../../core-agent/src/index.ts'
 import AgentLoop from '../../core-agent-loop/src/index.ts'
 import SessionProjectionRegistry from '../../session-session-projection/src/index.ts'
 import { MockAdapter, textResponse } from './mock-adapter.ts'
-import { PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
-import type { PtcRunRequest, PtcRunResult } from '@deepseek-ai/dsh-ptc-runtime'
+import { PtcRuntime } from '../../ptc-runtime-ptc-runtime/src/index.ts'
+import type { PtcRunRequest, PtcRunResult } from '../../ptc-runtime-ptc-runtime/src/index.ts'
 
 declare module '@deepseek-ai/dsh-llm' {
   interface MessageSourceMap {

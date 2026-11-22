@@ -3,7 +3,7 @@
  *
  * @module @deepseek-ai/dsh-agent-default-model
  */
-import type {} from '@deepseek-ai/dsh-settings'
+import type {} from '../../settings-settings/src/index.ts'
 
 import type { Volatile } from '../../cordis/src/index.ts'
 

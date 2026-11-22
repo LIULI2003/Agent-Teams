@@ -3,7 +3,7 @@ import { Context } from '../../cordis/src/index.ts'
 import { SessionId } from '../../core-session/src/index.ts'
 import { JobId, JobRegistry } from '../../jobs-jobs/src/index.ts'
 import type { JobEvents, JobOutputRead, JobRead, JobSpec, JobStatus, JobView } from '../../jobs-jobs/src/index.ts'
-import type { SessionActivity } from '@deepseek-ai/dsh-workspace'
+import type { SessionActivity } from '../../workspace-workspace/src/index.ts'
 
 interface Row {
   readonly id: string

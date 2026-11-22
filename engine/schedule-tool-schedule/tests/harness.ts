@@ -1,7 +1,7 @@
 /** Agent-scoped Schedule tool tests reuse the Host Schedule harness and mount the tools under a scope. */
 import type { Context } from '../../cordis/src/index.ts'
 import type { Agent } from '../../core-agent/src/index.ts'
-import { PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
+import { PtcRuntime } from '../../ptc-runtime-ptc-runtime/src/index.ts'
 import { createScope, type Scope } from '../../core-scope/src/index.ts'
 import * as ToolSchedule from '../src/index.ts'
 

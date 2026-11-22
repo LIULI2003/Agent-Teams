@@ -9,7 +9,7 @@
 
 import type { Context } from '../../cordis/src/index.ts'
 import type { SessionId } from '../../core-session/src/index.ts'
-import type { SessionActivity } from '@deepseek-ai/dsh-workspace'
+import type { SessionActivity } from '../../workspace-workspace/src/index.ts'
 import type { Agent } from './types.ts'
 
 /**

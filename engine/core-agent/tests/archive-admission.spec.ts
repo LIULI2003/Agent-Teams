@@ -5,7 +5,7 @@ import { Context } from '../../cordis/src/index.ts'
 import { Session, SessionId } from '../../core-session/src/index.ts'
 import AgentRegistry from '../../core-agent/src/index.ts'
 import type { Agent, AgentCancelCause, AgentStatus, CancelOptions } from '../../core-agent/src/index.ts'
-import type { SessionActivity } from '@deepseek-ai/dsh-workspace'
+import type { SessionActivity } from '../../workspace-workspace/src/index.ts'
 
 type CancelCall = [AgentCancelCause, CancelOptions | undefined]
 

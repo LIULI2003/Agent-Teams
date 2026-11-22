@@ -28,7 +28,7 @@ import type { PostToolDecision, ToolExecution, ToolExecutionToken } from '../../
 import { SpillLocator, SpillStore } from '../../spill-spill/src/index.ts'
 import type { SaveTextSpill, SpillRef } from '../../spill-spill/src/index.ts'
 import * as SpillPolicy from '../../spill-spill-policy/src/index.ts'
-import NodeRuntime, { type Config as NodeRuntimeConfig } from '@deepseek-ai/dsh-ptc-runtime-node'
+import NodeRuntime, { type Config as NodeRuntimeConfig } from '../../ptc-runtime-ptc-runtime-node/src/index.ts'
 import FileSystem from '../../fs-fs-local/src/index.ts'
 import Subprocess from '../../subprocess-subprocess-local/src/index.ts'
 import Sandbox from '../../sandbox-sandbox-local/src/index.ts'

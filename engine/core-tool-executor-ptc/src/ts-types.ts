@@ -7,7 +7,7 @@
  */
 
 import type { ToolSchema } from '../../llm-llm/src/index.ts'
-import type { PtcProgramFormat } from '@deepseek-ai/dsh-ptc-runtime'
+import type { PtcProgramFormat } from '../../ptc-runtime-ptc-runtime/src/index.ts'
 import { assertSupportedJsonSchema } from '../../core-tools/src/index.ts'
 import type { JsonSchemaNode, JsonSchemaScalar } from '../../core-tools/src/index.ts'
 /** Internal PTC mode projection: the model-facing schema plus the canonical output schema. */

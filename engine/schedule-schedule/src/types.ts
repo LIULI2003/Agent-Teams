@@ -8,7 +8,7 @@ import type { MessageId } from '../../llm-llm/src/brand.ts'
 import type { Branded } from '../../util-brand/src/index.ts'
 import type {} from '../../typert-protocol/src/index.ts'
 // Type-only: the Workspace registry's archive-admission family map this plugin merges `schedule` into.
-import type {} from '@deepseek-ai/dsh-workspace/types'
+import type {} from '../../workspace-workspace/src/types.ts'
 
 /** Stable globally unique reminder identity. */
 export type ScheduleId = Branded<'ScheduleId'>

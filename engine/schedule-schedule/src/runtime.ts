@@ -12,9 +12,9 @@ import type { Context } from '../../cordis/src/index.ts'
 import type { Agent } from '../../core-agent/src/index.ts'
 import { SessionPersistenceNotFoundError } from '../../session-session-persistence/src/index.ts'
 import { RemoteError } from '../../typert-protocol/src/index.ts'
-import type {} from '@deepseek-ai/dsh-api-session-controller'
+import type {} from '../../api-session-controller/src/index.ts'
 import type {} from '../../session-session-title/src/index.ts'
-import type {} from '@deepseek-ai/dsh-workspace'
+import type {} from '../../workspace-workspace/src/index.ts'
 import {
   isRecurringScheduleRecord, MIN_EVERY_INTERVAL_SECONDS, renderRecurringReminderBatchFraming, renderReminderFraming,
   resolveRecurringOccurrence, type RecurringOccurrence,
