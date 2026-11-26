@@ -1,5 +1,9 @@
 # Rust → TypeScript 后端迁移进度
 
+> **归档（2026-11-24）**：这是 DSH 接入阶段（2026-11-23 ~ 11-24）的逐日进度，
+> 结论已并入根 [PROGRESS.md](../PROGRESS.md)。其中提到的 own 引擎 / inproc / headless
+> 三条回退通道已删除，别按这里的状态改代码。现役文档见 [../README.md](../README.md)。
+
 > 目标：App 完全跑在 TypeScript 后端上，`at-server.exe` 只在迁移期作为未迁移命令的代理。
 > 验收标准：`backend-ts/parity.mjs` 对同一条命令分别请求两个后端，返回 JSON 必须一致
 > （忽略时间戳、耗时、运行时状态、PATH 解析结果等易变字段）。

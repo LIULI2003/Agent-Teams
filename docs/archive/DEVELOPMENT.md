@@ -1,5 +1,9 @@
 # Agent Teams 开发文档
 
+> **归档（2026-11-24）**：这份文档记录的是 **WPF/C# 后端时代**（v9.x）的开发过程，
+> 里面提到的 `AgentTeams.exe`、`Setup/` 安装器、`Release\AgentTeams.exe` 版本日志
+> 都已随 C# 后端删除而失效。现役文档见 [../README.md](../README.md)。
+
 > 一个 Windows 桌面端"多 AI 群聊"应用：把各家大模型拉进同一个群，让它们并行为你工作。
 > 技术栈：WPF + .NET 8 + MVVM + SQLite + OpenAI 兼容协议，UI 采用系统级 Acrylic 白色液态玻璃效果。
 

@@ -1,0 +1,73 @@
+# 文档索引（2026-11-24 收敛后）
+
+以前文档有四套（`DEVELOPMENT.md` 11,279 行、`backend-ts/PROGRESS.md` 4,151 行、
+根 `PROGRESS.md`、`ARCHITECTURE.md`），内容互相重叠、数据大量过时。
+现在只留**一个入口 + 一套现役文档 + 一个归档目录**。
+
+## 现役（改代码时看这几份）
+
+| 文档 | 内容 | 什么时候看 |
+|---|---|---|
+| [SUMMARY.md](SUMMARY.md) | **给决策者的一页纸**：花了什么、得到什么、还剩什么 | 要向别人汇报 / 决定还要不要继续 |
+| [HANDOFF.md](HANDOFF.md) | **交接说明**：现在什么状态、怎么验证、剩什么、从哪继续 | 第一次接手 / 隔几周回来 |
+| [AUDIT-STATUS.md](AUDIT-STATUS.md) | **当初那份审计的逐条处置状态**（✅/🟡/⛔/⚪ + 待拍板清单） | 想确认"还剩什么、为什么没做" |
+| [DECISIONS.md](DECISIONS.md) | **决策记录**：哪些看起来该合并/该删的，为什么不那样做 | 想改某块之前先看有没有人论证过 |
+| [DATA-DICTIONARY.md](DATA-DICTIONARY.md) | **26 张表的数据字典**：每张表用途、行数、状态、清理建议 | 要判断"哪张表能删"时 |
+| [ROADMAP.md](ROADMAP.md) | **后续路线图**：剩余待定项的可执行步骤、成本、风险 | 想决定"接下来做什么" |
+| [DEBT.md](DEBT.md) | **技术债登记册**：每条都有触发条件，量化的 4 条由测试盯 | 想加功能 / 觉得某处该重构 |
+| [ARCHITECTURE.md](../ARCHITECTURE.md) | 进程拓扑、模块地图、数据表、接口 | 想知道"这块代码在哪、谁调谁" |
+| [RUNTIME.md](RUNTIME.md) | 运行开关、审批、恢复、产物 | 部署 / 排查线上行为 |
+| [WORK-MODE.md](WORK-MODE.md) | **工作模式协作机制**：角色、六个阶段、七条通道、失败与恢复、事实来源 | 想知道"一轮活怎么派下去、怎么收回来"时 |
+| [ADR-plan-mode.md](ADR-plan-mode.md) | 为什么规划轮用 DSH plan mode、旧计划卡为什么删 | 动审批流之前 |
+| [PROGRESS.md](../PROGRESS.md) | 变更日志（最新在上） | 想知道"这轮改了什么、为什么" |
+| [backend-ts/own/README.md](../backend-ts/own/README.md) | 引擎适配层（`own/`）模块地图 | 动 DSH 接线时 |
+
+## 商务（不跟代码走，别外发）
+
+| 文档 | 内容 |
+|---|---|
+| [SELLING.md](SELLING.md) | 发单 / 授权 / 定价手册：安装包、签授权、收款流程 |
+
+## 归档（只读，别再往里写）
+
+- [archive/DEVELOPMENT.md](archive/DEVELOPMENT.md) —— 2026-11 之前的开发长文，
+  包含大量已被删除的通道（own 引擎 / inproc / headless / C# 后端）与失效数据。
+- [archive/backend-ts-PROGRESS.md](archive/backend-ts-PROGRESS.md) —— DSH 接入阶段的
+  逐日进度（1,600+ 行），结论已并入根 `PROGRESS.md`。
+- [archive/CONSOLIDATION-PLAN.md](archive/CONSOLIDATION-PLAN.md) —— 2026-11-24 的去重分期方案
+  （P0–P4 已完成、P5/P6 做完能机械证明的部分），含当时的行级清单；
+  现役状态在 [AUDIT-STATUS.md](AUDIT-STATUS.md)，剩余待办在 [HANDOFF.md](HANDOFF.md)。
+
+## 怎么跑验证
+
+```bash
+node backend-ts/verify-all.mjs            # 全跑：后端 63 + 前端 5 = 68 个（含真后端慢用例，约 2 分钟）
+node backend-ts/verify-all.mjs --fast     # 跳过起真后端的两个（66 个，约 40 秒）
+node backend-ts/verify-all.mjs planmode   # 只跑文件名含它的（前后端一起过滤）
+node backend-ts/verify-all.mjs --list     # 只列不跑
+```
+
+- 用例分两处，**一个入口全跑**：`backend-ts/verify-*.mjs`（63）和 `ui-react/verify-*.mjs`（5）；
+- 其中 **21 道是"结构防线"**（不是测业务逻辑，是守住重构成果不倒退），清单和"红了意味着什么"在
+  [HANDOFF.md](HANDOFF.md) 第二节；
+- 新写用例请用 `backend-ts/verify-lib/mock-llm.mjs` 的 `startMockLlm()` 起假网关，
+  别再复制一遍 SSE 拼包代码（`verify-test-hygiene` 会拦）；
+- 退出码 2 表示缺前置条件（比如没有 `Release/data/agentteams.db`），runner 按"跳过"算。
+
+## 写文档的规矩
+
+1. **一份事实只写一处**：模块地图进 ARCHITECTURE，开关进 RUNTIME，决策进 DECISIONS，
+   变更进 PROGRESS；别在四处各写一遍。
+2. **带数字就要能被验证**：写行数/表行数之前先量一次（`node -e` 或 sqlite）。
+   四份"现状文档"的关键数字由 `verify-docs-facts.mjs` 盯着，改了代码不更新会红。
+3. **删功能时顺手删文档**：旧通道删了，提到它的段落要么删、要么移进 `archive/`。
+4. **分清"历史"和"现状"，用不同策略**（2026-11-25 补）：
+
+   | 类型 | 有哪些 | 怎么维护 |
+   |---|---|---|
+   | **现状**：描述"现在是什么样" | HANDOFF / ARCHITECTURE / SUMMARY / RUNTIME / DEBT / ROADMAP | **必须有守卫**，否则一定烂。数字交给 `verify-docs-facts`，链接交给 `verify-docs-links`，开关交给 `verify-env-docs` |
+   | **历史**：记录"当时发生了什么" | PROGRESS / DECISIONS / `archive/` | **标注时间点就行，不追着改**。把旧数字刷成新值反而会自相矛盾（"降到 1,840"却被改成"2,016"） |
+
+   判断标准：读这句话的人需要的是"现在按它做"还是"知道当时怎么想"。
+5. **写不了"何时该改"的文档，就别写**：一条建议若没有触发条件（阈值、事件），
+   它只是愿望，会变成下一个腐烂源 —— 需要的话登记进 [DEBT.md](DEBT.md) 并给出触发条件。
