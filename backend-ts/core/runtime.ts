@@ -88,22 +88,6 @@ export function stopRequestedSince(gid: string, sinceMs: number): boolean {
   return t > 0 && t >= sinceMs
 }
 
-/** 登记一个可中止的引擎调用，返回注销函数 */
-export function trackActiveRun(gid: string, abort: () => void): () => void {
-  let set = ACTIVE_RUNS.get(gid)
-  if (!set) {
-    set = new Set()
-    ACTIVE_RUNS.set(gid, set)
-  }
-  set.add(abort)
-  return () => {
-    const s = ACTIVE_RUNS.get(gid)
-    if (!s) return
-    s.delete(abort)
-    if (!s.size) ACTIVE_RUNS.delete(gid)
-  }
-}
-
 /** 中止一个组所有在跑的引擎调用 */
 export function killActiveRuns(gid: string): number {
   const set = ACTIVE_RUNS.get(gid)

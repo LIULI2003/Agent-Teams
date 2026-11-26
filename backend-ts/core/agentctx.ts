@@ -36,8 +36,8 @@
  */
 
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 /** 工作目录级说明文件（harness 的指令候选名之一） */
 export const AGENTS_FILE = 'AGENTS.md'
@@ -117,14 +117,6 @@ export function agentsMdPath(ws: string): string {
   return join(ws, AGENTS_FILE)
 }
 
-export function cardDirOf(ws: string): string {
-  return join(ws, CARD_DIR)
-}
-
-export function manifestPathOf(ws: string): string {
-  return join(ws, MANIFEST_FILE)
-}
-
 /** 身份卡文件名（不含目录） */
 export function cardFileName(m: { name: string; agentId?: string }): string {
   return `${slugFor(m.name, m.agentId ?? '')}.md`
@@ -172,7 +164,7 @@ export function buildAgentsBlock(members: RosterMember[], facts: WorkspaceFacts)
       '要动手就直接调工具，不要先用思考把方案写完。' +
       '**要写的文件一次全部写完**：一条响应里把该写的都发出来，不要写一个等一次结果。' +
       '不要为了确认存在性去 ls/glob —— 项目快照已经给你了。' +
-      '不要自己跑 build/测试：那是阶段测试任务的事，你只管把文件写对。',
+      '默认不自己跑 build/测试；但任务卡/验收命令明确要求你执行时，**以任务卡为准**，必须真的跑并把真实输出写进产物。',
   )
   lines.push(
     '**并行批处理**：同一轮里能做几件事就一起做 —— 读多个文件、写多个文件、跑多条互不依赖的命令，' +
@@ -180,7 +172,7 @@ export function buildAgentsBlock(members: RosterMember[], facts: WorkspaceFacts)
       '每多分一轮，就多付一次完整上下文的钱、多写一段思维链。',
   )
   lines.push('')
-  lines.push('### 团队名册与身份卡')
+  lines.push('### 团队名册与角色')
   if (members.length === 0) {
     lines.push('- （暂无成员）')
   } else {
@@ -191,15 +183,22 @@ export function buildAgentsBlock(members: RosterMember[], facts: WorkspaceFacts)
       if (sum) lines.push(`  角色要点：${sum}`)
     }
     for (const m of noCard) {
-      lines.push(`- ${m.name}（未绑定身份卡）—— 按负责人指派行事即可`)
+      lines.push(
+        m.role
+          ? `- ${m.name}（${m.role}）—— 在本项目里担任这个角色，跨任务不变`
+          : `- ${m.name}（角色未指定）—— 按负责人指派行事即可`,
+      )
     }
   }
   lines.push('')
   lines.push('### 两条硬规矩')
-  if (withCard.length) {
-    lines.push('1. 开工前先 read **属于你自己**的那份身份卡（名册里对应你名字的那一行），按里面的技术栈与流程做事；不要读别人的卡。')
+  if (withCard.length || members.some((m) => String(m.role ?? '').trim())) {
+    lines.push(
+      '1. 按名册里**你自己**那一行的角色做事，不要越界改别人的职责范围；' +
+        '任务卡只是你当前要做的事，你的角色在整个项目周期里不变。',
+    )
   } else {
-    lines.push('1. 本组没有绑定身份卡，直接按负责人指派做事。')
+    lines.push('1. 本组还没给成员定角色，直接按负责人指派做事。')
   }
   lines.push(`2. 已经读过的文件记在 \`${MANIFEST_FILE}\`（按成员分节）。你那一节里已有的文件不必重复读；确实需要内容时自己再 read 一次。`)
   lines.push('')
@@ -257,38 +256,6 @@ export function ensureAgentsMd(
   }
 }
 
-/**
- * 落盘某个成员的身份卡（SHA-1 去重：内容没变就不动文件）。
- */
-export function ensureCardFile(
-  ws: string,
-  m: RosterMember,
-): { path: string; rel: string; written: boolean } {
-  const dir = cardDirOf(ws)
-  const rel = cardRelPath(m)
-  const path = join(dir, cardFileName(m))
-  const head = `# 身份卡：${m.role || m.name}\n\n> 本文件由 Agent Teams 从「设置 → 身份卡」自动导出，内容与设置里的一致。\n\n`
-  const content = `${head}${String(m.body ?? '').trim()}\n`
-  let current = ''
-  try {
-    if (existsSync(path)) current = readFileSync(path, 'utf8')
-  } catch {
-    current = ''
-  }
-  if (current === content) return { path, rel, written: false }
-  try {
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(path, content, 'utf8')
-    return { path, rel, written: true }
-  } catch {
-    return { path, rel, written: false }
-  }
-}
-
-/** 我们在 .read-manifest 里维护的机器区块（模型的自由笔记原样保留） */
-export const READS_BEGIN = '<!-- agentteams:reads:begin -->'
-export const READS_END = '<!-- agentteams:reads:end -->'
-
 /** 从一行笔记里取出文件路径（模型会写成 "- todo.html — 覆盖前已读（旧版 254 行）"） */
 function pathOfNote(line: string): string {
   const t = line.trim().replace(/^[-*]\s*/, '')
@@ -298,131 +265,6 @@ function pathOfNote(line: string): string {
   const m = /^([^—–]+?)(?:\s+[—–]\s+.*)?$/.exec(t)
   const p = (m ? m[1] : t).trim()
   return p
-}
-
-/**
- * 读已读清单：返回 { 成员名: [文件…] }
- *
- * ★ 两种格式都认
- *   ① 我们写的机器区块：  [成员名] / 路径
- *   ② 模型自己写的笔记：  ## 成员名 / - 路径 — 说明
- * 实测：模型会主动往 .read-manifest 里写自己的阅读笔记（写得比我们细），
- * 所以**绝不能把它覆盖掉** —— 那是模型自己的上下文。
- */
-export function readManifest(ws: string): Record<string, string[]> {
-  const out: Record<string, string[]> = {}
-  let raw = ''
-  try {
-    const p = manifestPathOf(ws)
-    if (existsSync(p)) raw = readFileSync(p, 'utf8')
-  } catch {
-    raw = ''
-  }
-  let cur = ''
-  for (const line of raw.split(/\r?\n/)) {
-    const t = line.trim()
-    const mBracket = /^\[(.+)\]$/.exec(t)
-    const mHash = /^##\s+(.+)$/.exec(t)
-    if (mBracket) {
-      cur = mBracket[1].trim()
-      out[cur] = out[cur] ?? []
-      continue
-    }
-    if (mHash) {
-      cur = mHash[1].trim()
-      out[cur] = out[cur] ?? []
-      continue
-    }
-    if (!t || !cur) continue
-    if (t.startsWith('#')) continue
-    if (t.startsWith(READS_BEGIN) || t.startsWith(READS_END)) continue
-    const p = pathOfNote(t)
-    if (!p) continue
-    if (!out[cur].includes(p)) out[cur].push(p)
-  }
-  return out
-}
-
-/**
- * 记一次"读过了哪个文件"。
- *
- * ★ 为什么要记
- *   重复读同一批大文件是团队最常见的浪费之一（每个成员都把同一堆源码读一遍）。
- *   把"谁读过什么"落到工作目录，提示词里就能直接告诉模型"这几个不用再读"。
- *
- * ★ 为什么按成员分节
- *   别的成员读过 ≠ 你读过。你没读过的文件你手里没有内容，
- *   所以清单必须是"你自己读过"的，才可以据此跳过。
- *
- * ★ 为什么用标记块包起来
- *   模型自己也会往这个文件里写阅读笔记（实测它写得比我们细）。
- *   我们的机器清单放在标记块里，其余内容**一个字都不动**。
- */
-export function noteReads(ws: string, who: string, paths: string[]): number {
-  const list = paths.map((p) => String(p ?? '').trim()).filter(Boolean)
-  if (!list.length) return 0
-  const manifest = readManifest(ws)
-  const mine = manifest[who] ?? []
-  const seen = new Set(mine)
-  let added = 0
-  for (const p of list) {
-    if (seen.has(p)) continue
-    seen.add(p)
-    mine.push(p)
-    added++
-  }
-  // 单个成员最多留 200 条，超了丢最旧的
-  while (mine.length > 200) mine.shift()
-  manifest[who] = mine
-
-  // 只重写我们的标记块，别人的内容原样保留
-  let raw = ''
-  try {
-    const p = manifestPathOf(ws)
-    if (existsSync(p)) raw = readFileSync(p, 'utf8')
-  } catch {
-    raw = ''
-  }
-  const a = raw.indexOf(READS_BEGIN)
-  const b = raw.indexOf(READS_END)
-  let head = raw
-  if (a >= 0 && b > a) head = raw.slice(0, a) + raw.slice(b + READS_END.length)
-  const blockLines: string[] = [READS_BEGIN]
-  for (const [name, files] of Object.entries(manifest)) {
-    if (!files.length) continue
-    blockLines.push(`[${name}]`)
-    for (const f of files) blockLines.push(f)
-    blockLines.push('')
-  }
-  blockLines.push(READS_END)
-  const next = `${head.replace(/\s+$/, '')}\n\n${blockLines.join('\n')}\n`
-  try {
-    writeFileSync(manifestPathOf(ws), next, 'utf8')
-  } catch {
-    /* 写不了就算了，不影响主流程 */
-  }
-  return added
-}
-
-/** 提示词里的一行"你已读过什么"（相对工作目录的路径） */
-export function manifestHint(ws: string, who: string, max = 6): string {
-  const mine = readManifest(ws)[who] ?? []
-  if (!mine.length) return ''
-  const recent = mine.slice(-max)
-  const names = recent.map((p) => p.split(/[\\/]/).pop() ?? p)
-  const more = mine.length > recent.length ? `（共 ${mine.length} 个）` : ''
-  return `（你已读过：${names.join('、')}${more} —— 这些别重复读，需要内容再自己 read 一次。）`
-}
-
-/** 把绝对路径转成相对工作目录的路径（清单里存相对路径，换机器也不会失效） */
-export function relIn(ws: string, p: string): string {
-  try {
-    const abs = resolve(p)
-    const rel = relative(resolve(ws), abs)
-    return rel && !rel.startsWith('..') ? rel : abs
-  } catch {
-    return String(p ?? '')
-  }
 }
 
 /**
@@ -441,131 +283,6 @@ const MEMBER_CORE_RE = /分层|红线|请求封装|自检|交付|流程|检查�
 
 /** 负责人必读段 —— 它才是技术栈/工程结构/职责/分派/闸门的所有者 */
 const LEAD_CORE_RE = /技术栈|工程结构|职责|分派|闸门|检查清单|契约|里程碑|交付|自检/
-
-/**
- * 把 skill 正文按 "## 章节" 拆成两半：
- *   core（必读段）—— 内联进提示；负责人和成员的必读范围不同
- *   appendix（附录：接口/JWT/数据库/示例/错误自查等）—— 留文件按需 read
- */
-export function splitSkillSections(body: string, isLead = false): { core: string; appendix: string } {
-  const re = isLead ? LEAD_CORE_RE : MEMBER_CORE_RE
-  const text = String(body ?? '')
-  const parts = text.split(/^## /m)
-  const head = (parts.shift() ?? '').trim()
-  const core: string[] = []
-  const appendix: string[] = []
-  if (head) core.push(head)
-  for (const p of parts) {
-    const seg = p.trim()
-    if (!seg) continue
-    const title = seg.split('\n')[0] ?? ''
-    if (re.test(title)) core.push(`## ${seg}`)
-    else appendix.push(`## ${seg}`)
-  }
-  return { core: core.join('\n\n').trim(), appendix: appendix.join('\n\n').trim() }
-}
-
-export function roleLine(
-  role: string,
-  cardRel: string,
-  ruleText: string,
-  skillCore: string,
-  fresh: boolean,
-  fixMode = false,
-  /**
-   * ★ 这一轮要不要重发【技术必读】（2026-11-07）
-   *
-   * 用户问："kimi 每次都要读一下 skill 吗，他没有记忆吗？"
-   * 查下来确实每次都发 —— 会话历史里明明已经有了，还每轮重发 3~6 KB，
-   * 等于把一个任务里每一次工具调用都多付一次输入费。
-   *
-   * 现在：新会话发一次；之后每 3 轮补一次（防 compaction 把开头那段压掉）。
-   */
-  skillRefresh = fresh,
-): string {
-  const r = String(role ?? '').trim()
-  const rel = String(cardRel ?? '').trim()
-  const rule = String(ruleText ?? '').trim()
-  const blocks: string[] = []
-  if (r) blocks.push(`（你是本团队的「${r}」。` + (rule ? '规则文档如下，请严格遵守：' : '按你的身份卡行事。') + ')')
-  // 规则文档 + Skill 必读段（技术栈/结构/红线/自检）直接内联
-  if (rule) blocks.push(`【规则文档】
-${rule}`)
-  // ★ 修缺陷时不注入技术必读（2026-11-06）
-  //
-  // 用户的原话：测试失败就把失败内容直接交给开发，开发按报错改就行，修的时候不用再带 skill。
-  // 理由很实在：修 bug 需要的是**报错原文 + 相关文件**，不是整套技术栈规范；
-  // 把几千字 skill 再灌一遍，纯属让每一轮返工都多付一次输入费。
-  if (fixMode) {
-    blocks.push(
-      `（这一轮是**修缺陷**：技术必读不再注入 —— 直接按下面【测试失败原文】定位、改完自测即可；` +
-        `确实需要查规范时再 read 身份卡附录。）`,
-    )
-  } else if (String(skillCore ?? '').trim()) {
-    if (skillRefresh) {
-      blocks.push(`【技术必读】
-${String(skillCore).trim()}`)
-    } else {
-      blocks.push(`（【技术必读】本会话开头已给过，这里不重复；需要细节时 read 身份卡附录。）`)
-    }
-  }
-  // Skill 技术参考仍留在文件里，写代码/测试/计划书前按需 read
-  if (rel) {
-    blocks.push(
-      fresh
-        ? `（附录（接口/JWT/数据库/事务/示例/错误自查等细节）在工作区 \`${rel}\` —— 真写到那一块时再 read，必读段已在上方。）`
-        : `（附录（技术细节）在工作区 \`${rel}\`，需要时 read。）`,
-    )
-  }
-  return blocks.join('\n')
-}
-
-/**
- * 把提示词片段拼成最终提示（server.ts 与离线测试共用同一份逻辑）。
- *
- * 片段顺序：角色提醒 → 环境动态状态 → 已读清单 → 记忆增量 → 任务
- */
-export function assemblePrompt(parts: string[], task: string): string {
-  const head = parts
-    .map((p) => String(p ?? '').trim())
-    .filter(Boolean)
-    .join('\n\n')
-  return head ? `${head}\n\n【当前任务】\n${task}` : task
-}
-
-/** 组装成员提示词所需的全部输入 */
-export interface MemberPromptInput {
-  /** 成员名（没绑身份卡时靠它告诉模型"你叫什么"） */
-  name?: string
-  /** 身份卡角色名（空 = 该成员没绑身份卡） */
-  role: string
-  /** 身份卡文件相对路径（空 = 没有可读的卡） */
-  cardRel: string
-  /** 规则文档全文（几十~几百字，直接内联） */
-  ruleText: string
-  /** 修缺陷模式：不注入技术必读，只给报错原文（省输入费） */
-  fixMode?: boolean
-  /** Skill 必读段（技术栈/结构/红线/自检，~1K，直接内联）；附录留文件 */
-  skillCore: string
-  /** 是不是新会话（新会话要提醒它先 read 一次身份卡） */
-  fresh: boolean
-  /** 这一轮要不要重发【技术必读】（默认 = fresh） */
-  skillRefresh?: boolean
-  /** 动态环境状态一行 */
-  envLine: string
-  /** 已读文件清单一行 */
-  manifestLine: string
-  /** 记忆池增量一段 */
-  memoryLine: string
-  /** 共享任务板 + 信箱一段（别人给我留的话、还能领的活） */
-  boardLine: string
-  /** 开工快照：目录结构 + 关键文件是否存在（省掉它自己 glob 的轮次） */
-  snapshotLine?: string
-  /** 主路径兜底：组内最近的对话（P2） */
-  contextBlock: string
-  /** 本轮任务 */
-  task: string
-}
 
 /**
  * 开工快照：一次把"项目长什么样"告诉它，省掉它自己 glob/read 的 2~3 轮。
@@ -629,43 +346,4 @@ export function snapshotHint(ws: string, maxEntries = 40): string {
     lines.join('\n') +
     (marks.length ? `\n已存在的关键文件：${marks.join('、')}（要用直接 read，不用先 ls 确认）` : '')
   )
-}
-
-/**
- * ★ 组装成员的最终提示词（server.ts 的 withIdentity 与离线测试共用这一份）
- *
- * 目标：提示词里**只有一行角色提醒**（~60 字符），
- * 身份卡正文（4~7KB）、工作目录静态规则（~600B）、成本约束（~120B）
- * 全部搬到工作目录的 AGENTS.md —— 由 harness 的 agent-instructions
- * 插件作为**会话基线**注入一次，N 轮只付一次钱。
- */
-export function buildMemberPrompt(i: MemberPromptInput): string {
-  const parts: string[] = []
-  const role = roleLine(
-    i.role,
-    i.cardRel,
-    i.ruleText,
-    i.skillCore,
-    i.fresh,
-    i.fixMode === true,
-    i.skillRefresh ?? i.fresh,
-  )
-  if (role) {
-    parts.push(role)
-  } else if (String(i.name ?? '').trim()) {
-    // ★ 没绑身份卡也要知道自己在团队里叫什么（2026-11-05）：
-    //   否则它会从名册里随便挑一个名字认领（实测 Qwen/GLM 都自称"deepseek 到列"）。
-    parts.push(
-      `（你是本团队的成员「${String(i.name).trim()}」。别人叫你时用这个名字；` +
-        `你没有绑定身份卡，就按负责人的任务描述干活。）`,
-    )
-  }
-  if (i.envLine?.trim()) parts.push(i.envLine)
-  if (i.snapshotLine?.trim()) parts.push(i.snapshotLine)
-  if (i.manifestLine?.trim()) parts.push(i.manifestLine)
-  if (i.memoryLine?.trim()) parts.push(i.memoryLine)
-  if (i.boardLine?.trim()) parts.push(i.boardLine)
-  const head = parts.join('\n\n')
-  const task = i.contextBlock?.trim() ? `${i.contextBlock.trim()}\n\n【当前任务】\n${i.task}` : i.task
-  return assemblePrompt(parts, task)
 }

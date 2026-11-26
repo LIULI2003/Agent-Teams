@@ -18,7 +18,7 @@
  *   · 工具名加前缀（`mcp__<server>__<tool>`），避免和内置工具撞名
  */
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import type { AgentTool } from './agent.ts'
+import type { AgentTool } from './toolTypes.ts'
 
 export interface McpServerConfig {
   /** 给这个 server 起个短名（会进工具名前缀） */
@@ -217,36 +217,57 @@ export async function connectMcp(cfg: McpServerConfig): Promise<McpConnection> {
   }
 }
 
+/** 和 connectMcp 里生成工具前缀的规则保持一致。 */
+function toolPrefix(name: string): string {
+  return `mcp__${String(name).replace(/[^A-Za-z0-9_-]+/g, '_')}__`
+}
+
 /**
- * 连一批 server，返回所有工具 + 一个统一的 close。
- * 单个 server 失败不影响其它（记进 errors，让调用方决定要不要提示用户）。
+ * 只列工具（设置面板的「测试」按钮用）——拉完就断开。
+ *
+ * 2026-11-25：以前 server.ts 里另有一份 mcpSession / mcpHandshake / mcpCallTool
+ * （约 150 行），和这个文件重复实现了同一套 JSON-RPC 握手。现在两处都走这里。
  */
-export async function connectMcpServers(
-  configs: McpServerConfig[],
-): Promise<{ tools: AgentTool[]; close: () => void; errors: Array<{ name: string; error: string }> }> {
-  const tools: AgentTool[] = []
-  const closers: Array<() => void> = []
-  const errors: Array<{ name: string; error: string }> = []
-  for (const cfg of configs) {
-    try {
-      const conn = await connectMcp(cfg)
-      tools.push(...conn.tools)
-      closers.push(conn.close)
-    } catch (e) {
-      errors.push({ name: cfg.name, error: String((e as Error)?.message ?? e).slice(0, 300) })
-    }
-  }
-  return {
-    tools,
-    close: () => {
-      for (const c of closers) {
-        try {
-          c()
-        } catch {
-          /* ignore */
-        }
+export async function listMcpTools(
+  cfg: McpServerConfig,
+): Promise<Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>> {
+  const conn = await connectMcp(cfg)
+  try {
+    const prefix = toolPrefix(cfg.name)
+    return conn.tools.map((t) => {
+      const full = String(t.def.name ?? '')
+      return {
+        // 面板展示用的是"原始工具名"（不带 mcp__server__ 前缀），这里还原回去
+        name: full.startsWith(prefix) ? full.slice(prefix.length) : full,
+        description: String(t.def.description ?? ''),
+        inputSchema: (t.def.parameters ?? { type: 'object', properties: {} }) as Record<string, unknown>,
       }
-    },
-    errors,
+    })
+  } finally {
+    conn.close()
+  }
+}
+
+/**
+ * 调一次远端工具（设置面板的「调用」用）——调完就断开。
+ *
+ * @throws 服务器起不来 / 没有这个工具 / 工具执行失败
+ */
+export async function callMcpTool(
+  cfg: McpServerConfig,
+  tool: string,
+  args: Record<string, unknown> = {},
+): Promise<string> {
+  const conn = await connectMcp(cfg)
+  try {
+    const prefix = toolPrefix(cfg.name)
+    const want = String(tool ?? '')
+    const hit =
+      conn.tools.find((t) => String(t.def.name) === `${prefix}${want}`) ??
+      conn.tools.find((t) => String(t.def.name) === want)
+    if (!hit) throw new Error(`这个 MCP 服务器没有工具 ${want}`)
+    return await hit.run(args)
+  } finally {
+    conn.close()
   }
 }

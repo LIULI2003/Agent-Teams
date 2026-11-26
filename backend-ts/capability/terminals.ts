@@ -323,8 +323,3 @@ function requireOwned(gid: string, agent: string, sessionId: string): TermSessio
   }
   return s
 }
-
-/** 给诊断用：当前所有会话数 */
-export function terminalCount(): number {
-  return SESSIONS.size
-}

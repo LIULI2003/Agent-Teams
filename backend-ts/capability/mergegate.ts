@@ -431,11 +431,6 @@ export function applyRound(stage: RoundStage): MergeApplyResult {
   }
 }
 
-/** 丢弃暂存区（用户选择"不要这轮改动"） */
-export function discardRound(stage: RoundStage): void {
-  stage.cleanup()
-}
-
 // ─────────────────────────── 待合并记录（DB） ───────────────────────────
 
 export interface PendingMerge {
@@ -674,11 +669,6 @@ export function decideMerge(
   }
 }
 
-/** 本轮是不是还在等人工确认（用于新消息进来时提醒"先处理上一轮"） */
-export function hasPendingMerge(db: MergeDb, gid: string): boolean {
-  return Boolean(latestPendingMerge(db, gid))
-}
-
 /** DB 里记的暂存目录还在不在（服务器重启后可能被手动清掉） */
 export function stageAlive(rec: PendingMerge): boolean {
   try {
@@ -749,23 +739,4 @@ export function applyPendingMerge(db: MergeDb, rec: PendingMerge): MergeApplyRes
 export function discardPendingMerge(db: MergeDb, rec: PendingMerge): void {
   removeStageDir(rec.stageDir)
   decideMerge(db, rec.id, 'discarded', '用户选择丢弃')
-}
-
-/** 从 diff JSON 里取文件数（给 UI/摘要用，坏 JSON 返回 0） */
-export function diffFileCount(raw: string): number {
-  try {
-    const d = JSON.parse(String(raw ?? '{}')) as { files?: unknown[] }
-    return Array.isArray(d.files) ? d.files.length : 0
-  } catch {
-    return 0
-  }
-}
-
-/** 供测试/调试：返回暂存区文件数 */
-export function stageFileCount(dir: string): number {
-  try {
-    return listFiles(dir).length
-  } catch {
-    return 0
-  }
 }

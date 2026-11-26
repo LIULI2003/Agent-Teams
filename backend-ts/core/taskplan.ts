@@ -24,6 +24,8 @@ export interface PlannedTask {
   deliverable: string[]
   deps: string[]
   verify?: string
+  /** 计划里给这个成员定的角色（后端 / 前端 / 测试…）。批准后写进 group_agents.role，成员每轮都带着 */
+  role?: string
   /** 里程碑（M1/M2…）。同一里程碑内并行，跨里程碑串行（闸门：上一阶段不全过，下一阶段不开工） */
   milestone?: string
   /** 阶段内的角色：dev=开发（默认） / test=测试。同一里程碑内先全开发，再测试 */
@@ -32,6 +34,21 @@ export interface PlannedTask {
 
 /** 文件级依赖的前缀：file:xxx 表示"等这个文件落盘就行"，不必等上游整个任务跑完 */
 export const FILE_DEP_PREFIX = 'file:'
+
+/**
+ * 这个任务是不是"验收步骤"而不是开发（2026-11-26）
+ *
+ * 识别"起后端 → 登录取 token → POST → 期望 200"这类纯验证任务，
+ * 让调度器把它当 phase='test' 走系统 runSmoke，而不是再派一个模型去手工起服务。
+ * 有"实现/开发/修复"等动词的任务不判验收，避免把开发任务误吞。
+ */
+export function isVerificationAsk(ask: string): boolean {
+  const s = String(ask ?? '')
+  const verify =
+    /(启动后端|起后端|启动服务|起服务|登录.{0,12}(token|拿|获取)|拿\s*token|获取\s*token|POST\s+\/|GET\s+\/|发请求|curl|访问\s*https?:|期望.{0,8}200|确认.{0,8}(返回|状态码)|冒烟|smoke|接口.{0,4}(通|可用)|回归验证|跑一遍接口)/i
+  const dev = /(实现|开发|编写|新增|修改|修复|创建|重构|设计|调整|优化|改造)/i
+  return verify.test(s) && !dev.test(s)
+}
 
 /** 从一句描述里抠出像路径的词（模型没写 deliverable 时的兜底） */
 export function extractPaths(text: string): string[] {
@@ -85,6 +102,8 @@ export function planTasks(
     const deliverable = Array.isArray(decl) || (decl && String(decl).trim())
       ? asList(decl)
       : extractPaths(ask)
+    const roleRaw = String(raw.role ?? raw.tag ?? raw.identity ?? '').trim()
+    const role = /^(?:-|—|无|没有|none|n\/a)$/i.test(roleRaw) ? '' : roleRaw.slice(0, 20)
     tasks.push({
       id: String(raw.id ?? raw.task_id ?? `t${tasks.length + 1}`),
       owner,
@@ -92,10 +111,14 @@ export function planTasks(
       deliverable,
       deps: asList(raw.deps ?? raw.depends_on ?? raw.dependsOn),
       verify: String(raw.verify ?? raw.accept ?? '').trim() || undefined,
+      role: role || undefined,
       milestone: String(raw.milestone ?? raw.stage ?? '').trim() || undefined,
       phase: (() => {
         const v = String(raw.phase ?? raw.role ?? raw.kind ?? '').trim().toLowerCase()
         if (v === 'test' || v === 'testing' || v === '测试') return 'test' as const
+        // 没写阶段、但任务本身是"起服务/登录/POST/期望 200"这类验收步骤：
+        // 交给系统 runSmoke，不再派模型手工跑（2026-11-26）
+        if (isVerificationAsk(ask)) return 'test' as const
         return 'dev' as const
       })(),
     })

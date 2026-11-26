@@ -12,7 +12,8 @@
  *   · 每个任务的 handoff（产物清单 + 摘要）写进记忆池，并注入下游任务的提示
  */
 
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { walkFiles } from './walk.ts'
+import { existsSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { runVerifyCommand } from '../capability/verify.ts'
 import { recipeInfo, runSmoke, type SmokeResult } from '../capability/smoke.ts'
@@ -27,6 +28,8 @@ export interface GraphTask {
   deliverable: string[]
   /** 可选：验收命令（在工作区里跑，退出码 0 视为通过） */
   verify?: string
+  /** 计划里给这个 owner 定的角色（后端/前端/测试…）；只用于记账与身份，不参与调度 */
+  role?: string
   /** 里程碑（M1/M2…），用于阶段级测试与看板标记 */
   milestone?: string
   /** 阶段内角色：dev（默认）/ test */
@@ -121,6 +124,8 @@ export interface OrchestratorDeps {
   concurrency: number
   /** 负责人定稿的契约正文：每个任务开跑都带着同一份基准 */
   contract?: string
+  /** 快速通道（直接修/直接指派）：没有显式 verify 时跳过起服务探针，交给整轮构建门兜底 */
+  skipSmoke?: boolean
   /** 整轮的时间上限（毫秒）：超过就不再启动新任务，排队中的直接判超时 */
   deadlineMs?: number
   /**
@@ -321,33 +326,18 @@ export function parseTestVerdict(report: string): boolean {
  */
 function snapshotWorkspace(workspace: string, depth = 4): Map<string, string> {
   const out = new Map<string, string>()
-  const walk = (dir: string, level: number): void => {
-    if (level > depth) return
-    let entries: Array<{ name: string; isDirectory(): boolean }>
-    try {
-      entries = readdirSync(dir, { withFileTypes: true }) as unknown as Array<{
-        name: string
-        isDirectory(): boolean
-      }>
-    } catch {
-      return
-    }
-    for (const e of entries) {
-      if (SNAPSHOT_SKIP.has(e.name)) continue
-      const abs = join(dir, e.name)
-      if (e.isDirectory()) {
-        walk(abs, level + 1)
-        continue
-      }
+  walkFiles(workspace, {
+    skip: SNAPSHOT_SKIP,
+    depth,
+    onFile: (abs) => {
       try {
         const st = statSync(abs)
         out.set(abs.startsWith(workspace) ? abs.slice(workspace.length + 1) : abs, `${st.mtimeMs}:${st.size}`)
       } catch {
         /* 文件刚好被删了：忽略 */
       }
-    }
-  }
-  walk(workspace, 0)
+    },
+  })
   return out
 }
 
@@ -381,6 +371,35 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
   /** 正在跑的成员：同一个成员不能并发调 */
   const runningOwners = new Set<string>()
   const blocked = new Set<string>()
+  /**
+   * 任务没跑就判"跳过"（取消 / 整轮超时 / 上游未完成）。
+   *
+   * 以前这段"构造对象 + 记账 + 回调 try/catch"在 runTaskGraph 里抄了三遍，
+   * 改一个字段要同步改三处。产物一样：blocked=true、零耗时、不给文件。
+   */
+  const markSkipped = (t: GraphTask, text: string): TaskOutcome => {
+    const o: TaskOutcome = {
+      id: t.id,
+      title: t.title,
+      owner: t.owner,
+      ok: false,
+      verified: false,
+      verifyUnknown: false,
+      blocked: true,
+      attempt: 0,
+      elapsedMs: 0,
+      files: [],
+      text,
+    }
+    outcomes.set(t.id, o)
+    blocked.add(t.id)
+    try {
+      deps.onTaskEnd?.(o)
+    } catch (e) {
+      log(`[orchestrator] ${t.id} 结果回调失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
+    }
+    return o
+  }
   /**
    * ★ 已经换过人重派的任务（2026-11-22）：只换一次，防无限循环。
    *
@@ -556,6 +575,14 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       `· 数据库默认用内置的（Spring Boot 用 H2，Node 用 better-sqlite3），` +
       `**不要引入 MySQL / Redis**，除非任务卡明确要求；\n` +
       `· 拿不准又没人可问时，选"能跑起来"的那个方案，并在汇报里写一句你选了哪个。\n` +
+      // ★ 能力/信息不足时的退出口（2026-11-26）
+      //
+      // 用户明确要求"靠模型自觉"：不预先给每个 AI 打专长分，让成员按契约自判。
+      // 那就必须给一个**可观测的出口** —— 做不了要明说，不能硬写占位交差。
+      `【能力/信息不足时（不要硬做）】\n` +
+      `· 如果你判断自己无法按契约完成（缺技术栈 / 缺依赖 / 缺权限 / 缺字段定义），` +
+      `立刻用 ask_coordinator 说明"卡在哪、需要谁或什么"，然后结束本轮；\n` +
+      `· 不要写占位代码、不要写 TODO 空壳、不要假装完成 —— 验收门会判未交付，返工更贵。\n` +
       // ★ 必须用工具写文件（2026-11-07）
       //
       // 实测：Qwen 一次调用生成 8437 个输出 token，把整份代码当正文吐在回复里，
@@ -858,6 +885,29 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       let verifyOk = false
       const verifyCmd = String(t.verify ?? '').trim()
       if (t.phase === 'test') {
+        // ★ 验收步骤带显式命令：系统直接执行，不再派模型（2026-11-26）
+        //   "起后端/登录/POST/期望 200"这类任务如果已经写成 verify_cmd，
+        //   跑命令比叫一个 AI 去手工起服务快且确定；
+        //   没有命令时才走 runSmoke / 测试员兜底。
+        if (verifyCmd) {
+          try {
+            const vr = await runVerifyCommand(
+              deps.workspace,
+              verifyCmd,
+              Number(process.env.AT_TASK_VERIFY_TIMEOUT_MS ?? 5 * 60 * 1000),
+            )
+            verifyRan = true
+            verifyOk = vr.ok
+            verifyOutput =
+              `$ ${verifyCmd} → exit ${vr.code}${vr.timedOut ? '（超时）' : ''}` +
+              (vr.tail ? `\n${vr.tail}` : '')
+            if (!vr.ok && (vr.missing || vr.environmental)) verifyUnknown = true
+            log(`[orchestrator] ${t.id} 验收命令 ${vr.ok ? 'ok' : 'fail'}：${verifyCmd}`)
+          } catch (e) {
+            verifyUnknown = true
+            verifyOutput = `验收命令执行异常：${String((e as Error)?.message ?? e).slice(0, 300)}`
+          }
+        } else {
         // ★ 测试任务必须真的跑了命令（2026-11-09）
         //   实测：测试员（GLM）只写了 playwright 测试文件，没跑 npx playwright test 就 task_complete。
         //   提示词里说了"要跑"它也不跑，所以这里做系统侧硬校验：
@@ -904,6 +954,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
             verifyOutput = '测试任务没有运行任何测试（缺 tests/last-run.log）'
           }
         }
+        }
       } else if (filesOk && verifyCmd) {
         try {
           const vr = await runVerifyCommand(
@@ -929,7 +980,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
           verifyUnknown = true
           verifyOutput = `验收命令执行异常：${String((e as Error)?.message ?? e).slice(0, 300)}`
         }
-      } else if (filesOk && !verifyCmd && t.phase !== 'test') {
+      } else if (filesOk && !verifyCmd && t.phase !== 'test' && !deps.skipSmoke) {
         // ★ 2026-11-22：开发任务没写 verify 时，由系统跑一次「起服务 + 打探针」。
         //
         //   以前条件只有 `filesOk && verifyCmd` —— 计划里 verify 留空（模型偷懒时很常见）
@@ -1187,26 +1238,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
     if (cancelled() && queue.length) {
       log('[orchestrator] 已被终止，剩余任务不再启动')
       for (const t of queue) {
-        const o: TaskOutcome = {
-          id: t.id,
-          title: t.title,
-          owner: t.owner,
-          ok: false,
-          verified: false,
-          verifyUnknown: false,
-          blocked: true,
-          attempt: 0,
-          elapsedMs: 0,
-          files: [],
-          text: '已停止，任务未启动',
-        }
-        outcomes.set(t.id, o)
-        blocked.add(t.id)
-        try {
-          deps.onTaskEnd?.(o)
-        } catch (e) {
-          log(`[orchestrator] ${t.id} 结果回调失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
-        }
+        markSkipped(t, '已停止，任务未启动')
       }
       queue.length = 0
     }
@@ -1215,26 +1247,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
     if (deadline && Date.now() > deadline && queue.length) {
       log('[orchestrator] 整轮超时，剩余任务不再启动')
       for (const t of queue) {
-        const o: TaskOutcome = {
-          id: t.id,
-          title: t.title,
-          owner: t.owner,
-          ok: false,
-          verified: false,
-          verifyUnknown: false,
-          blocked: true,
-          attempt: 0,
-          elapsedMs: 0,
-          files: [],
-          text: '整轮超时，任务未启动',
-        }
-        outcomes.set(t.id, o)
-        blocked.add(t.id)
-        try {
-          deps.onTaskEnd?.(o)
-        } catch (e) {
-          log(`[orchestrator] ${t.id} 结果回调失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
-        }
+        markSkipped(t, '整轮超时，任务未启动')
       }
       queue.length = 0
     }
@@ -1266,26 +1279,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       if (deadDeps.length) {
         queue.splice(i, 1)
         i--
-        const o: TaskOutcome = {
-          id: t.id,
-          title: t.title,
-          owner: t.owner,
-          ok: false,
-          verified: false,
-          verifyUnknown: false,
-          blocked: true,
-          attempt: 0,
-          elapsedMs: 0,
-          files: [],
-          text: `上游 ${deadDeps.join('、')} 未完成，本任务跳过`,
-        }
-        outcomes.set(t.id, o)
-        blocked.add(t.id)
-        try {
-          deps.onTaskEnd?.(o)
-        } catch (e) {
-          log(`[orchestrator] ${t.id} 结果回调失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
-        }
+        markSkipped(t, `上游 ${deadDeps.join('、')} 未完成，本任务跳过`)
         continue
       }
       if (!ready) continue

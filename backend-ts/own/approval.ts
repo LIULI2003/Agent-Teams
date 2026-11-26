@@ -17,7 +17,8 @@
  * 和 DSH 的对应关系：DSH 有 `@deepseek-ai/dsh-user-approval` 插件 +
  * `approvalRequests` 选项。它也是"工具执行前问一次"，语义一致。
  */
-import type { AgentTool } from './agent.ts'
+
+import { isAbsolute as pathIsAbsolute, relative as pathRelative, resolve as pathResolve } from 'node:path'
 
 export type RiskLevel = 'safe' | 'sensitive' | 'destructive'
 
@@ -45,16 +46,6 @@ export interface ApprovalRequest {
  */
 export interface ApprovalGate {
   ask(req: ApprovalRequest): Promise<boolean>
-}
-
-/** 永远放行（测试 / 用户明确关掉审批时用） */
-export const allowAllGate: ApprovalGate = {
-  ask: async () => true,
-}
-
-/** 永远拒绝（最保守） */
-export const denyAllGate: ApprovalGate = {
-  ask: async () => false,
 }
 
 // ── 危险判定 ───────────────────────────────────────────────────────────
@@ -87,7 +78,7 @@ const SENSITIVE: Array<{ re: RegExp; why: string }> = [
 ]
 
 /** 只读工具永远安全（哪怕参数里带奇怪字样） */
-const ALWAYS_SAFE = new Set(['read', 'glob', 'grep', 'board_list', 'mail_read', 'ask_coordinator'])
+const ALWAYS_SAFE = new Set(['read', 'glob', 'grep', 'board_list', 'mail_read', 'ask_coordinator', 'exit_plan_mode'])
 
 /** 把参数里所有字符串摊平（判定要看命令文本） */
 function flattenStrings(v: unknown, out: string[], depth = 0): void {
@@ -109,9 +100,22 @@ function flattenStrings(v: unknown, out: string[], depth = 0): void {
  * 判定一次工具调用有多危险。
  *
  * 纯函数、不联网、可单测。
+ *
+ * `opts.root`（2026-11-25 加）：agent 的工作区根目录。传了就会额外做**路径判定** ——
+ * 之前只看命令字符串，所以 `write ../Release/data/agentteams.db` 这种"写到工作区外
+ * 甚至写到应用数据库"的操作会被判成 safe，一路放行。
  */
-export function assessRisk(toolName: string, args: Record<string, unknown>): RiskVerdict {
+export function assessRisk(
+  toolName: string,
+  args: Record<string, unknown>,
+  opts?: { root?: string },
+): RiskVerdict {
   const name = String(toolName ?? '')
+  // ① 读类工具：读工作区外 / 应用数据目录 → sensitive（2026-11-25 补）
+  //    背景：chatCwd() 的注释写着"不能读项目文件"，但读取类工具原来没有任何路径限制 ——
+  //    注释和实际行为不一致。这里把它变成"会问你一声"，而不是静默放行。
+  const readRisk = assessReadPath(name, args, opts?.root)
+  if (readRisk) return readRisk
   // 只读工具永远 safe
   if (ALWAYS_SAFE.has(name)) return { level: 'safe', reason: '' }
 
@@ -119,7 +123,11 @@ export function assessRisk(toolName: string, args: Record<string, unknown>): Ris
   flattenStrings(args, parts)
   const text = parts.join('\n')
 
-  // 写类工具的"路径"参数也要当文本看（write 一个 .env 是敏感的）
+  // ① 写类工具的目标路径：出工作区 / 落到应用数据目录 → 高危
+  const pathRisk = assessWritePath(name, args, opts?.root)
+  if (pathRisk) return pathRisk
+
+  // ② 命令/参数文本里的破坏性模式
   for (const rule of DESTRUCTIVE) {
     const m = text.match(rule.re)
     if (m) return { level: 'destructive', reason: rule.why, hit: String(m[0]).slice(0, 120) }
@@ -131,67 +139,86 @@ export function assessRisk(toolName: string, args: Record<string, unknown>): Ris
   return { level: 'safe', reason: '' }
 }
 
+/** 写类工具名（会落盘的那些） */
+const WRITE_TOOLS = new Set([
+  'write',
+  'write_file',
+  'edit',
+  'str_replace_editor',
+  'apply_patch',
+  'create_file',
+  'notebook_edit',
+])
+
+/** 读类工具名（不会落盘，但会泄露内容） */
+const READ_TOOLS = new Set(['read', 'read_file', 'list_dir', 'view', 'cat'])
+
 /**
- * 给工具集套上审批：危险调用先过 gate。
- *
- * @param tools 原工具集
- * @param gate  审批闸门（不传 = 全放行）
- * @param opts.askSensitive  敏感级是否也要确认（默认 false：只拦 destructive）
- * @param opts.agent         当前成员名（展示给用户）
+ * 读类工具的路径判定：
+ *   · 读 **应用数据目录**（`Release/data`：数据库 / 别的团队会话库 / 备份）→ sensitive
+ *   · 传了 root 且路径解析后**跑出 root** → sensitive
+ * 返回 null 表示"看不出来"，交给后续规则。
  */
-export function withApproval(
-  tools: AgentTool[],
-  gate: ApprovalGate | undefined,
-  opts: { askSensitive?: boolean; agent?: string } = {},
-): AgentTool[] {
-  if (!gate) return tools
-  const askSensitive = opts.askSensitive === true
-  /**
-   * 本轮内已被拒绝的操作（key = 工具名 + 命中片段）。
-   *
-   * 为什么需要：实测模型被拒后会换着法子重试同一种操作
-   * （`Remove-Item dist -Recurse` 被拒 → 换成 `rmdir /s /q dist`），
-   * 每次都弹一次审批，用户会被轰炸到烦。同一轮里拒绝过的操作直接告知"别重试"，
-   * 不再打扰用户。
-   */
-  const denied = new Set<string>()
+function assessReadPath(name: string, args: Record<string, unknown>, root?: string): RiskVerdict | null {
+  if (!READ_TOOLS.has(name)) return null
+  const raw = targetPath(args)
+  if (!raw) return null
+  const lower = raw.replace(/\\/g, '/').toLowerCase()
+  if (/(^|\/)release\/data(\/|$)/.test(lower)) {
+    return { level: 'sensitive', reason: '读应用数据目录（含数据库与别的团队会话库）', hit: raw.slice(0, 120) }
+  }
+  if (!root) return null
+  if (!/^([a-zA-Z]:[\\/]|[\\/]|.*\.\.)/.test(raw)) return null
+  try {
+    const resolved = pathResolve(root, raw)
+    const rel = pathRelative(root, resolved)
+    if (rel.startsWith('..') || pathIsAbsolute(rel)) {
+      return { level: 'sensitive', reason: '读工作区之外的文件', hit: raw.slice(0, 120) }
+    }
+  } catch {
+    /* 解析失败就不判定 */
+  }
+  return null
+}
 
-  return tools.map((t) => ({
-    def: t.def,
-    run: async (args) => {
-      const verdict = assessRisk(t.def.name, args)
-      const needAsk =
-        verdict.level === 'destructive' || (askSensitive && verdict.level === 'sensitive')
-      if (!needAsk) return t.run(args)
+/** 从 args 里抠目标路径 */
+function targetPath(args: Record<string, unknown>): string {
+  for (const k of ['path', 'file_path', 'filePath', 'file', 'target', 'filename']) {
+    const v = args[k]
+    if (typeof v === 'string' && v.trim()) return v.trim()
+  }
+  return ''
+}
 
-      const key = `${t.def.name}::${verdict.level}::${verdict.hit ?? verdict.reason}`
-      if (denied.has(key)) {
-        return [
-          `【已拒绝过】${t.def.name}：${verdict.reason}`,
-          '这一轮里同类操作已经被用户拒绝，不要换个写法再试。',
-          '请停下来，把情况告诉用户，让用户决定下一步。',
-        ].join('\n')
-      }
+/**
+ * 写类工具的路径判定：
+ *   · 解析后落在**应用数据目录**（`Release/data`）里 → destructive（可能是数据库/别的团队数据）
+ *   · 传了 root 且路径解析后**跑出 root** → destructive（越界写）
+ * 只看"能不能证明危险"，证明不了就返回 null 交给后续规则。
+ */
+function assessWritePath(name: string, args: Record<string, unknown>, root?: string): RiskVerdict | null {
+  if (!WRITE_TOOLS.has(name)) return null
+  const raw = targetPath(args)
+  if (!raw) return null
+  const norm = raw.replace(/\\/g, '/')
+  const lower = norm.toLowerCase()
 
-      let allowed = false
-      try {
-        allowed = await gate.ask({ tool: t.def.name, args, verdict, agent: opts.agent })
-      } catch {
-        // ★ 闸门出错 = 拒绝（安全默认值）
-        allowed = false
-      }
-      if (!allowed) {
-        denied.add(key)
-        return [
-          `【审批拒绝】${t.def.name}：${verdict.reason}`,
-          verdict.hit ? `命中：${verdict.hit}` : '',
-          '用户没有批准这次操作。请换一种不破坏现有内容的方式，或者先问清楚再动手。',
-          '**同类的破坏性操作这一轮不要再试**，会被直接拒绝。',
-        ]
-          .filter(Boolean)
-          .join('\n')
-      }
-      return t.run(args)
-    },
-  }))
+  // 应用自己的数据目录：数据库、头像、备份、各团队会话库都在这里
+  if (/(^|\/)release\/data(\/|$)/.test(lower) || /(^|\/)data\/agentteams\.db$/.test(lower)) {
+    return { level: 'destructive', reason: '写应用数据目录（可能覆盖数据库或别的团队数据）', hit: raw.slice(0, 120) }
+  }
+
+  if (!root) return null
+  // 绝对路径 / 含 .. 的路径才需要解析，避免把普通相对路径算错
+  if (!/^([a-zA-Z]:[\\/]|[\\/]|.*\.\.)/.test(raw)) return null
+  try {
+    const resolved = pathResolve(root, raw)
+    const rel = pathRelative(root, resolved)
+    if (rel.startsWith('..') || pathIsAbsolute(rel)) {
+      return { level: 'destructive', reason: '写到工作区之外', hit: raw.slice(0, 120) }
+    }
+  } catch {
+    /* 解析失败就不判定 */
+  }
+  return null
 }

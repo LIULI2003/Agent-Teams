@@ -600,9 +600,3 @@ export async function dispatch(
 
   throw new Error(`未知 action: ${action}`)
 }
-
-/** 关闭所有语言服务器（进程退出时用） */
-export function shutdownAll(): void {
-  for (const [, c] of sessions) c.shutdown()
-  sessions.clear()
-}

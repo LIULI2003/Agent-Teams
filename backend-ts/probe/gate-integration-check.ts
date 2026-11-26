@@ -1,6 +1,6 @@
 /**
  * 测试关卡端到端集成验证（对数据库副本跑，不碰真库）
- * 用法：node --experimental-strip-types backend-ts/_selftest-integration.ts
+ * 用法：node --experimental-strip-types backend-ts/probe/gate-integration-check.ts
  */
 import { DatabaseSync } from 'node:sqlite'
 import { copyFileSync, existsSync, mkdtempSync } from 'node:fs'
@@ -46,8 +46,9 @@ function createDispatchTicket(hostName: string, memberName: string, ask: string,
     JSON.stringify([]), JSON.stringify(['src/app.ts']), taskKey, id,
   )
   db.prepare(
-    'INSERT INTO ticket_events (ticket_id,from_status,to_status,by_who,ts) VALUES (?1,?2,?3,?4,?5)',
-  ).run(id, 'new', 'assigned', memberName, now())
+    `INSERT INTO run_events (run_id,gid,type,task_id,payload,created_at)
+     VALUES ('',?1,'ticket',?2,?3,?4)`,
+  ).run(GID, id, JSON.stringify({ from: 'new', to: 'assigned', by: memberName }), now())
   return id
 }
 
@@ -59,16 +60,25 @@ function moveTicket(id: string, to: string, actor: string, evidence = ''): void 
   if (!ticketStatusOk(from, to)) throw new Error(`不允许的状态流转：${from} → ${to}`)
   db.prepare('UPDATE tickets SET status=?1, evidence=?2, updated_at=?3 WHERE id=?4').run(to, evidence, now(), id)
   db.prepare(
-    'INSERT INTO ticket_events (id, ticket_id, from_status, to_status, by_who, ts) VALUES (?1,?2,?3,?4,?5,?6)',
-  ).run(nid(), id, from, to, actor, now())
+    `INSERT INTO run_events (run_id,gid,type,task_id,payload,created_at)
+     VALUES ('',?1,'ticket',?2,?3,?4)`,
+  ).run(GID, id, JSON.stringify({ from, to, by: actor }), now())
 }
 
 const show = (id: string) => {
   const t = db.prepare('SELECT no,title,status,created_by,assignee,evidence FROM tickets WHERE id=?1').get(id) as any
-  const ev = db.prepare('SELECT from_status,to_status,by_who FROM ticket_events WHERE ticket_id=?1 ORDER BY rowid').all(id) as any[]
+  const ev = (
+    db.prepare("SELECT payload FROM run_events WHERE type='ticket' AND task_id=?1 ORDER BY id").all(id) as any[]
+  ).map((r) => {
+    try {
+      return JSON.parse(String(r.payload ?? '{}'))
+    } catch {
+      return {}
+    }
+  })
   console.log(`  工单 #${t.no} ${t.title}`)
   console.log(`  状态=${t.status}  创建人=${t.created_by}  经手人=${t.assignee}`)
-  console.log(`  流转链：${ev.map((e) => `${e.from_status}→${e.to_status}(${e.by_who})`).join(' | ')}`)
+  console.log(`  流转链：${ev.map((e) => `${e.from}→${e.to}(${e.by})`).join(' | ')}`)
   console.log(`  证据：${String(t.evidence).slice(0, 90)}`)
   return t
 }

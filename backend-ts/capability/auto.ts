@@ -170,20 +170,6 @@ export function parseGoal(raw: unknown): GoalState {
   }
 }
 
-/** 标这一轮是不是自动跑的（自动轮次会在聊天里以负责人身份说明） */
-export function markRunAuto(db: AutoDb, runId: string, auto: boolean, round: number): void {
-  try {
-    db.prepare('UPDATE work_runs SET auto=?1, round=?2, updated_at=?3 WHERE id=?4').run(
-      auto ? 1 : 0,
-      Math.max(0, Math.round(round)),
-      nowIso(),
-      runId,
-    )
-  } catch {
-    /* 老库没有这些列 */
-  }
-}
-
 /** 记停止原因（写进这一轮的账本，界面和重启恢复都靠它） */
 export function markRunStop(db: AutoDb, runId: string, reason: string): void {
   try {
@@ -194,16 +180,6 @@ export function markRunStop(db: AutoDb, runId: string, reason: string): void {
     )
   } catch {
     /* ignore */
-  }
-}
-
-/** 这一轮是不是自动模式发起的 */
-export function runIsAuto(db: AutoDb, runId: string): boolean {
-  try {
-    const row = db.prepare('SELECT auto FROM work_runs WHERE id=?1').get(runId) as { auto?: number } | undefined
-    return Number(row?.auto ?? 0) === 1
-  } catch {
-    return false
   }
 }
 

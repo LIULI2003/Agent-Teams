@@ -186,51 +186,6 @@ export function getApproval(
   }
 }
 
-/** 计划/合并内容被修改时同步 pending 审批的展示内容。 */
-export function updateApproval(
-  db: ApprovalDb | null,
-  gid: string,
-  kind: ApprovalKind,
-  refId: string,
-  payload: string,
-  title?: string,
-): boolean {
-  if (!db || !gid || !refId) return false
-  ensureApprovalTable(db)
-  try {
-    const res = db
-      .prepare(
-        "UPDATE approvals SET payload=?1, title=COALESCE(?2,title) WHERE gid=?3 AND kind=?4 AND ref_id=?5 AND status='pending'",
-      )
-      .run(String(payload ?? '').slice(0, 20000), title ? String(title).slice(0, 300) : null, gid, kind, refId)
-    return Number(res.changes ?? 0) > 0
-  } catch {
-    return false
-  }
-}
-
-/** 记录计划风险审查结果；只影响 pending 审批的展示。 */
-export function updateApprovalReview(
-  db: ApprovalDb | null,
-  gid: string,
-  refId: string,
-  review: string,
-  kind: ApprovalKind = 'plan',
-): boolean {
-  if (!db || !gid || !refId) return false
-  ensureApprovalTable(db)
-  try {
-    const res = db
-      .prepare(
-        "UPDATE approvals SET review=?1 WHERE gid=?2 AND kind=?3 AND ref_id=?4 AND status='pending'",
-      )
-      .run(String(review ?? '').slice(0, 12000), gid, kind, refId)
-    return Number(res.changes ?? 0) > 0
-  } catch {
-    return false
-  }
-}
-
 /** 决定一个 pending 审批；只有 pending 能改，过期/已决定会返回错误。 */
 export function decideApproval(
   db: ApprovalDb | null,
@@ -264,9 +219,34 @@ export function decideApproval(
   }
 }
 
+/**
+ * 停止时批量拒掉 pending 审批（2026-11-26）
+ *
+ * 只用于 kind='destructive'：用户点了停止，后台不该再弹"批准？"。
+ * plan/merge 不动（计划走 pending_questions，合并不该被停止顺手取消）。
+ */
+export function rejectPendingApprovals(
+  db: ApprovalDb | null,
+  gid: string,
+  who = 'stop',
+  kind: ApprovalKind = 'destructive',
+): number {
+  if (!db || !gid) return 0
+  ensureApprovalTable(db)
+  try {
+    const res = db
+      .prepare(
+        "UPDATE approvals SET status='rejected', decided_by=?1, decided_at=?2 WHERE gid=?3 AND kind=?4 AND status='pending'",
+      )
+      .run(String(who), nowIso(), gid, kind)
+    return Number(res.changes ?? 0)
+  } catch {
+    return 0
+  }
+}
+
 /** 把过期的 pending 标成 expired；thread/列表读取前调用。 */
-export function expireApprovals(db: ApprovalDb | null, gid?: string): number {
-  if (!db) return 0
+export function expireApprovals(db: ApprovalDb | null, gid?: string): number {  if (!db) return 0
   ensureApprovalTable(db)
   try {
     const now = nowIso()

@@ -82,7 +82,7 @@ export function createTeamRpc(deps: TeamRpcDeps) {
         .all() as Array<Record<string, unknown>>
 
       const memberStmt = db.prepare(
-        `SELECT a.id AS id, a.name AS name, COALESCE(a.avatar,'') AS avatar
+        `SELECT a.id AS id, a.name AS name, COALESCE(a.avatar,'') AS avatar, COALESCE(ga.role,'') AS role
          FROM group_agents ga JOIN agents a ON a.id=ga.agent_id
          WHERE ga.group_id=?1 ORDER BY a.name`,
       )
@@ -101,6 +101,7 @@ export function createTeamRpc(deps: TeamRpcDeps) {
         const memberList = members.map((m) => ({
           id: m.id,
           name: m.name ?? '',
+          role: String(m.role ?? ''),
           isHost: m.id === hostId,
         }))
         const memberNames = members.map((m) =>
@@ -172,10 +173,11 @@ export function createTeamRpc(deps: TeamRpcDeps) {
       if (!g) return { id: '', name: '', members: [] }
       const members = db
         .prepare(
-          `SELECT a.id AS id, a.name AS name FROM group_agents ga JOIN agents a ON a.id=ga.agent_id
+          `SELECT a.id AS id, a.name AS name, COALESCE(ga.role,'') AS role
+           FROM group_agents ga JOIN agents a ON a.id=ga.agent_id
            WHERE ga.group_id=?1 ORDER BY a.name`,
         )
-        .all(gid) as Array<{ id: string; name: string }>
+        .all(gid) as Array<{ id: string; name: string; role: string }>
       const available = db.prepare('SELECT id, name FROM agents ORDER BY name').all() as Array<{
         id: string
         name: string
@@ -363,12 +365,6 @@ export function createTeamRpc(deps: TeamRpcDeps) {
           deps.runTrace(`deleteWorkspace detach ${t.id} purged=${purged}`)
         }
         for (const t of teams) deps.clearCurrentGroup(t.id)
-        // 工作区级的身份/知识（persona / knowledge / skills）也一起清掉
-        try {
-          db.prepare('DELETE FROM workspace_identities WHERE lower(workspace_path) = lower(?1)').run(ws)
-        } catch {
-          /* 老库没有这张表 */
-        }
         deps.auditLog('deleteWorkspace.detach', `path=${ws} teams=${names.join(',')}`)
         return { ok: true, path: ws, detached: teams.length, teams: 0, files: 0, names, mode: 'detach' }
       }
@@ -392,11 +388,6 @@ export function createTeamRpc(deps: TeamRpcDeps) {
         }
         deletedTeams += 1
       }
-      try {
-        db.prepare('DELETE FROM workspace_identities WHERE lower(workspace_path) = lower(?1)').run(ws)
-      } catch {
-        /* 老库没有这张表 */
-      }
       deps.auditLog('deleteWorkspace.hard', `path=${ws} deleted=${names.join(',')}`)
       return { ok: true, path: ws, teams: deletedTeams, files: deletedFiles, names }
     },
@@ -416,6 +407,7 @@ export function createTeamRpc(deps: TeamRpcDeps) {
           : members.length === 1
             ? 'direct'
             : 'group'
+      console.log(`[trace] createGroup name=${name || '(empty)'} kind=${kind} members=${members.join(',')}`)
       const id = deps.newId()
       const nm = name === '' ? '新群组' : name
       db.prepare(
@@ -632,5 +624,3 @@ export function createTeamRpc(deps: TeamRpcDeps) {
   }
 }
 
-/** 这些 handler 用到了 getDb 的"必须存在"语义 */
-export const TEAM_NEED_DB = [] as const

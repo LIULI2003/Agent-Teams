@@ -17,7 +17,7 @@
  *   · 编码：固定 UTF-8 输出，前置语句钉死编码（对齐 DSH 的 ENCODING_PREAMBLE 目的）
  */
 import { spawn, spawnSync } from 'node:child_process'
-import { closeSync, createWriteStream, existsSync, mkdtempSync, openSync, readSync, rmSync, statSync } from 'node:fs'
+import { closeSync, createWriteStream, existsSync, mkdtempSync, openSync, readSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 

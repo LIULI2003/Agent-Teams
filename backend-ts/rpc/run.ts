@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { appendRunEvent, listCheckpoints, listRunEvents, loadRun } from '../core/runledger.ts'
 import { ACTIVE_RUNS, LAST_STOP, SESSIONS, killActiveRuns, rt } from '../core/runtime.ts'
-import { listApprovals } from '../capability/approvals.ts'
+import { listApprovals, rejectPendingApprovals } from '../capability/approvals.ts'
 
 type Row = Record<string, unknown>
 type Db = {
@@ -25,24 +25,9 @@ type Db = {
   }
 }
 
-/** decision_gates 表的一行（和 server.ts 里的 GateRow 保持一致） */
-export type GateRow = {
-  id: string
-  gid: string
-  run_id: string
-  task_id: string
-  question: string
-  options: string
-  status: string
-  resolution: string
-  created_at: string
-  resolved_at: string
-}
-
 export type RunRpcDeps = {
   currentGroupId: (body: Row) => string
   getDb: () => Db | null
-  ensureGatesTable: () => void
   findLatestRun: (db: Db, gid: string) => { runId?: string } | undefined
   /** 这个组的工作区绝对路径（写报告用） */
   workspaceFor: (gid: string, prefer?: string) => string
@@ -52,10 +37,6 @@ export type RunRpcDeps = {
   /** 把还开着的账本 run 收尾（标记为已停止） */
   settleOpenRuns: (gid: string, reason?: string) => void
   runTrace: (msg: string) => void
-  /** 通知引擎"别跑了"（cancel） */
-  inprocAbort: (sessionId: string) => void
-  /** 硬停：直接丢弃引擎会话（下次调用会重建） */
-  inprocDropSession: (sessionId: string) => void
 }
 
 export function createRunRpc(deps: RunRpcDeps) {
@@ -66,64 +47,6 @@ export function createRunRpc(deps: RunRpcDeps) {
   }
 
   return {
-    // ── 决策闸门（成员卡住时开的"等人工拍板"） ──────────────────
-    gateCreate: (body: Row) => {
-      const db = needDb()
-      const gid = deps.currentGroupId(body)
-      const taskId = String(body.taskId ?? '').trim()
-      const question = String(body.question ?? '').trim()
-      if (!taskId || !question) throw new Error('taskId 与 question 都不能为空')
-      deps.ensureGatesTable()
-      const id = `gate-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-      const runId = String(body.runId ?? deps.findLatestRun(db, gid)?.runId ?? '')
-      const options = JSON.stringify(Array.isArray(body.options) ? body.options.map(String) : [])
-      db.prepare(
-        "INSERT INTO decision_gates (id,gid,run_id,task_id,question,options,status,resolution,created_at,resolved_at) VALUES (?1,?2,?3,?4,?5,?6,'pending','',?7,'')",
-      ).run(id, gid, runId, taskId, question, options, new Date().toISOString())
-      try {
-        appendRunEvent(db as never, runId, gid, 'gate_open', taskId, question.slice(0, 200))
-      } catch {
-        /* 事件写失败不影响开闸 */
-      }
-      return { ok: true, id, taskId, runId }
-    },
-
-    gateList: (body: Row) => {
-      const db = deps.getDb()
-      if (!db) return { items: [] }
-      const gid = deps.currentGroupId(body)
-      deps.ensureGatesTable()
-      const runId = String(body.runId ?? '').trim()
-      const items = runId
-        ? (db
-            .prepare('SELECT * FROM decision_gates WHERE gid=?1 AND run_id=?2 ORDER BY created_at DESC LIMIT 100')
-            .all(gid, runId) as GateRow[])
-        : (db.prepare('SELECT * FROM decision_gates WHERE gid=?1 ORDER BY created_at DESC LIMIT 100').all(gid) as GateRow[])
-      return { items }
-    },
-
-    gateResolve: (body: Row) => {
-      const db = needDb()
-      const gid = deps.currentGroupId(body)
-      const id = String(body.gateId ?? '').trim()
-      const resolution = String(body.resolution ?? '').trim()
-      if (!id) throw new Error('缺少 gateId')
-      deps.ensureGatesTable()
-      const row = db.prepare('SELECT * FROM decision_gates WHERE id=?1 AND gid=?2').get(id, gid) as GateRow | undefined
-      if (!row) throw new Error('找不到这个闸门')
-      db.prepare("UPDATE decision_gates SET status='resolved', resolution=?1, resolved_at=?2 WHERE id=?3").run(
-        resolution,
-        new Date().toISOString(),
-        id,
-      )
-      try {
-        appendRunEvent(db as never, row.run_id, gid, 'gate_resolved', row.task_id, resolution.slice(0, 200))
-      } catch {
-        /* ignore */
-      }
-      return { ok: true, id, resolution }
-    },
-
     // ── 运行账本的查询与导出 ─────────────────────────────────────
     /** 本轮检查点（每次 verify / merge 的阶段快照） */
     runCheckpoints: (body: Row) => {
@@ -240,33 +163,26 @@ export function createRunRpc(deps: RunRpcDeps) {
       const gid = deps.currentGroupId(body)
       if (!gid) return { ok: false, note: '当前没有在跑的引擎进程' }
       const gids = new Set<string>([gid, ...ACTIVE_RUNS.keys(), ...SESSIONS.keys()])
+      const db = deps.getDb()
       for (const g of gids) {
         LAST_STOP.set(g, Date.now())
+        // 2026-11-24：引擎只剩 DSH 一条。killActiveRuns 会调 callMember 注册的 kill，
+        // 也就是 dshRuntime.cancelDshTurn —— 不再需要按会话逐个 inprocAbort / dropSession。
         killActiveRuns(g)
+        // 停止后不要再弹"批准高危操作"/计划卡：把 pending 的破坏性审批拒掉，
+        // 未回答的计划/提问标成 cancelled（2026-11-26）
+        try {
+          rejectPendingApprovals(db as never, g, 'stop', 'destructive')
+        } catch {
+          /* 审批表不存在时忽略 */
+        }
+        try {
+          db?.prepare("UPDATE pending_questions SET status='cancelled' WHERE gid=?1 AND status='pending'").run(g)
+        } catch {
+          /* pending_questions 不存在时忽略 */
+        }
         const rr = rt(g)
         rr.busy = false
-        try {
-          for (const sess of (SESSIONS.get(g) ?? new Map()).values()) {
-            deps.inprocAbort(`ip-${sess.id}`)
-          }
-        } catch {
-          /* 引擎没起来就算了 */
-        }
-        // 硬停：cancel 只是示意，工具循环可能还在跑（实测停止后成员仍在 write）
-        try {
-          const gidHard = g
-          setTimeout(() => {
-            try {
-              for (const sess of (SESSIONS.get(gidHard) ?? new Map()).values()) {
-                deps.inprocDropSession(`ip-${sess.id}`)
-              }
-            } catch {
-              /* ignore */
-            }
-          }, 600)
-        } catch {
-          /* ignore */
-        }
         deps.settleOpenRuns(g, '已停止')
         rr.streams.clear()
       }

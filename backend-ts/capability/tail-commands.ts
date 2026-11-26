@@ -111,17 +111,6 @@ export function telemetryRecord(dataDir: string, event: string): number {
   }
 }
 
-/** 计数遥测事件（对应 Rust telemetry_count） */
-export function telemetryCount(dataDir: string): number {
-  try {
-    return readFileSync(telemetryPath(dataDir), 'utf8')
-      .split('\n')
-      .filter((l) => l.trim() !== '').length
-  } catch {
-    return 0
-  }
-}
-
 /** 把破坏性操作写进 data/ops.log（对应 Rust ops_log） */
 export function opsLog(dataDir: string, action: string, detail: string): void {
   const path = join(dataDir, 'ops.log')

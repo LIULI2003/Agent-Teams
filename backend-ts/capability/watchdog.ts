@@ -40,17 +40,16 @@ const EVENT_CAP = 60
 
 /**
  * 卡死判定阈值（毫秒）。
- * 关键区别：sdk 通道不会推送 token 进度，只有整段消息，所以"没有产出"是常态，
- * 阈值必须给足；headless 会有 thinking/工具事件，可以用更短的阈值。
+ *
+ * 2026-11-25：这里原本是"按通道给不同阈值"的三档表（sdk 120s / headless 90s / inproc 300s）。
+ * 通道合并成 DSH 之后那三档**全部失效** —— 调用方 `beginRun(..., 'dsh')` 传的通道名已经不在表里，
+ * 于是每次判定都落到兜底值（恰好是 headless 的 90s）。也就是说阈值是"碰巧"生效的，
+ * 而且 DSH 实际拿到的是旧 headless 的值，比旧 sdk 的 120s 更激进。
+ *
+ * 现在只留一个阈值：`AT_STALL_MS`（默认 120s，沿用旧 sdk 的保守值）。
  */
-const STALL_BY_CHANNEL: Record<string, number> = {
-  sdk: Number(process.env.AT_STALL_SDK_MS ?? process.env.AT_STALL_MS ?? 120000),
-  headless: Number(process.env.AT_STALL_HEADLESS_MS ?? process.env.AT_STALL_MS ?? 90000),
-  // 同进程通道：首个 text-delta 之前完全没有进度信号，推理模型可能思考 60~120s，
-  // 阈值必须给足，否则会把"正在思考"误判成卡死（实测 GLM 就吃过这个亏）
-  inproc: Number(process.env.AT_STALL_INPROC_MS ?? 300000),
-}
-let stallMs = STALL_BY_CHANNEL.headless
+const DEFAULT_STALL_MS = 120000
+let stallMs = Number(process.env.AT_STALL_MS ?? DEFAULT_STALL_MS) || DEFAULT_STALL_MS
 let checkMs = 5000
 let onStall: ((gid: string, member: string, state: RunState) => void) | null = null
 let timer: NodeJS.Timeout | null = null
@@ -110,30 +109,13 @@ export function endRun(gid: string, member: string, ok: boolean): void {
   runs.delete(k)
 }
 
-/** 取走一次"卡死"标记（调用方据此决定是否重试） */
-export function consumeStall(gid: string, member: string): boolean {
-  const state = runs.get(key(gid, member))
-  if (!state) return false
-  if (!state.stalled) return false
-  state.stalled = false
-  state.lastProgressAt = Date.now()
-  return true
-}
-
 /** 记录一次"重试"事件（调用方在重试前调用） */
 export function markRetry(gid: string, member: string, reason: string): void {
   pushEvent({ ts: Date.now(), gid, member, kind: 'retry', detail: reason })
 }
 
-/** 记录一次"恢复"事件（重试后正常产出） */
-export function markRecover(gid: string, member: string): void {
-  pushEvent({ ts: Date.now(), gid, member, kind: 'recover', detail: '重试后恢复产出' })
-}
-
 /** 当前某个会话的在跑列表（给 UI 看） */
-export function snapshot(
-  gid: string,
-): { runs: RunState[]; events: WatchEvent[]; stallMs: number; stallMsByChannel: Record<string, number> } {
+export function snapshot(gid: string): { runs: RunState[]; events: WatchEvent[]; stallMs: number } {
   const now = Date.now()
   const list = [...runs.values()]
     .filter((r) => r.gid === gid)
@@ -141,14 +123,8 @@ export function snapshot(
   return {
     runs: list,
     events: [...(events.get(gid) ?? [])].slice(-30),
-    stallMs: STALL_BY_CHANNEL.headless,
-    stallMsByChannel: { ...STALL_BY_CHANNEL },
+    stallMs,
   }
-}
-
-/** 全局快照（所有会话） */
-export function snapshotAll(): { runs: RunState[]; stallMs: number; checkMs: number } {
-  return { runs: [...runs.values()], stallMs, checkMs }
 }
 
 /** 手动清空某个会话的事件（UI 上的"清空日志"） */
@@ -166,11 +142,11 @@ export function startWatchdog(options: {
   if (options.checkMs) checkMs = options.checkMs
   onStall = options.onStall
   if (timer) clearInterval(timer)
-  timer = setInterval(() => {
-    const now = Date.now()
+  timer = setInterval(() => {    const now = Date.now()
     for (const [k, state] of runs) {
       const idle = now - state.lastProgressAt
-      const limit = STALL_BY_CHANNEL[state.channel] ?? stallMs
+      // 只有一条通道，不再按 state.channel 查表
+      const limit = stallMs
       // 到 60% 还没产出：只提示"还在生成"，不打断（避免把慢模型误判为卡死）
       if (!state.warned && idle >= limit * 0.6 && idle < limit) {
         state.warned = true
@@ -204,7 +180,7 @@ export function startWatchdog(options: {
   if (timer.unref) timer.unref()
 }
 
-/** 停掉巡检（进程退出用） */
+/** 停掉巡检循环（进程退出 / 测试收尾用；停掉后 startWatchdog 可再启动） */
 export function stopWatchdog(): void {
   if (timer) clearInterval(timer)
   timer = null

@@ -80,12 +80,3 @@ export function createTerminalRpc(deps: TerminalRpcDeps) {
   }
 }
 
-/** 这个 RPC 域的名字（给日志/诊断用） */
-export const TERMINAL_RPC_NAMES = [
-  'terminalOpen',
-  'terminalSend',
-  'terminalRead',
-  'terminalSignal',
-  'terminalClose',
-  'terminalList',
-] as const

@@ -44,46 +44,14 @@
  *     （"假成果"、"活干一半就停"）的同一个原则。
  */
 
+import { HEAVY_DIRS } from '../core/ignoreDirs.ts'
 import { execFileSync } from 'node:child_process'
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { walkFiles } from '../core/walk.ts'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 
 /** 不进影子目录的目录（重且只读，复制一遍要几分钟几个 G） */
-const HEAVY_DIRS = new Set([
-  'node_modules',
-  '.git',
-  '.m2',
-  '.npm-cache',
-  '.pnpm-store',
-  '.pnpm',
-  'dist',
-  'build',
-  'target',
-  'out',
-  'coverage',
-  '.next',
-  '.nuxt',
-  '.venv',
-  'venv',
-  '__pycache__',
-  '.pytest_cache',
-  '.gradle',
-  '.idea',
-  '.vscode',
-  'test-results',
-  'playwright-report',
-  '.agentctx',
-])
 
 /** 一次收割的结果 */
 export interface HarvestResult {
@@ -136,32 +104,16 @@ export function fingerprint(abs: string): string {
 }
 
 /** 递归列出目录下的所有文件（相对路径，跳过重目录） */
-export function listFiles(root: string, skip: Set<string> = HEAVY_DIRS, depth = 8): string[] {
+export function listFiles(root: string, skip: ReadonlySet<string> = HEAVY_DIRS, depth = 8): string[] {
   const out: string[] = []
-  const walk = (dir: string, level: number): void => {
-    if (level > depth) return
-    let entries: Array<{ name: string; isDirectory(): boolean }>
-    try {
-      entries = readdirSync(dir, { withFileTypes: true }) as unknown as Array<{
-        name: string
-        isDirectory(): boolean
-      }>
-    } catch {
-      return
-    }
-    for (const e of entries) {
-      if (skip.has(e.name)) continue
-      const abs = join(dir, e.name)
-      if (e.isDirectory()) {
-        walk(abs, level + 1)
-        continue
-      }
-      out.push(relative(root, abs).split(sep).join('/'))
-    }
-  }
-  walk(root, 0)
+  walkFiles(root, {
+    skip,
+    depth,
+    onFile: (abs) => out.push(relative(root, abs).split(sep).join('/')),
+  })
   return out
 }
+
 
 /** 给主目录拍一张基线快照 */
 export function takeBaseline(workspace: string): Baseline {
@@ -170,11 +122,6 @@ export function takeBaseline(workspace: string): Baseline {
     base.set(rel, fingerprint(join(workspace, rel)))
   }
   return base
-}
-
-/** 工作区是不是 git 仓库 */
-export function isGitRepo(workspace: string): boolean {
-  return !!gitTopLevel(workspace)
 }
 
 /** git 仓库根；不在仓库里返回空。用于区分“工作区就是仓库根”和“工作区是仓库子目录”。 */

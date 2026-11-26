@@ -12,7 +12,7 @@
  * 用户正在跑的服务）。集中到一个模块后，作用域限制只需在这里做一次。
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve as resolvePath } from 'node:path'
 
 /** 应用根目录（和 server.ts 同一套解析：AT_ROOT 优先，否则上一级） */
@@ -42,10 +42,6 @@ export function getRunPids(): Array<{ pid: number; label: string }> {
 export function setRunPids(list: Array<{ pid: number; label: string }>): void {
   runPids = list
   runPid = null
-}
-
-export function getRunLogs(): Map<string, string> {
-  return runLogs
 }
 
 export function getRunUrls(): Map<string, string> {
@@ -196,24 +192,10 @@ export function runLogDir(): string {
   return DATA_DIR
 }
 
-/** App 根目录（fileRun 建日志路径用） */
-export function appRoot(): string {
-  return ROOT_DIR
-}
-
 /** 判断某个目录是否在允许清理的根之内（给 fileRun 传 allowRoot 用） */
 export function insideRoot(dir: string, root: string): boolean {
   const r = String(root ?? '').replace(/[\\/]+$/, '').toLowerCase()
   const d = String(dir ?? '').replace(/[\\/]+$/, '').toLowerCase()
   if (!r) return false
   return d === r || d.startsWith(r + '\\') || d.startsWith(r + '/')
-}
-
-/** 这个目录看起来像不像一个项目（给上层判断要不要起服务） */
-export function looksLikeProject(dir: string): boolean {
-  return (
-    existsSync(join(dir, 'package.json')) ||
-    existsSync(join(dir, 'pom.xml')) ||
-    existsSync(join(dir, 'Cargo.toml'))
-  )
 }

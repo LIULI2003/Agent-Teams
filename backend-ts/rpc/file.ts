@@ -1,7 +1,7 @@
 /**
  * 文件浏览 / 读写 / 构建 / 运行 RPC（从 server.ts 拆出，2026-11-22）
  *
- * 第一批：文件树 + 代码区（files / readFile / fileOpen / fileSave / mdRender）
+ * 第一批：文件树 + 代码区（files / readFile / fileOpen / fileSave）
  * 第二批：构建与诊断（fileBuild / problems / exec / highlight）
  * 第三批：项目进程（fileRun / fileStop / runStatus）
  *
@@ -49,8 +49,6 @@ export type FileRpcDeps = {
   resolvePath: (base: string, name: string) => string
   /** 读文本（>512KB 置 tooBig，不返回正文） */
   readTextFile: (body: Row) => unknown
-  /** Markdown → HTML */
-  mdHtml: (text: string) => string
   // ── 构建与诊断（第二批） ──────────────────────────────────────
   /** 从 body 里解析出要构建的目录 */
   buildDirPath: (body: Row) => string
@@ -83,8 +81,6 @@ export type FileRpcDeps = {
 
 export function createFileRpc(deps: FileRpcDeps) {
   return {
-    mdRender: (body: Row) => ({ html: deps.mdHtml(String(body.text ?? '')) }),
-
     /** 无窗口模式没有系统对话框（保留给前端做能力探测） */
     dialogs: () => ({ items: [] }),
     pickFolder: () => ({ ok: false, headless: true, error: '无窗口模式拿不到系统对话框' }),

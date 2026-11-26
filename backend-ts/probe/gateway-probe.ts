@@ -2,7 +2,7 @@
  * 直连探针：绕开引擎，用真实 key 直接打 GLM / Qwen 网关，
  * 对比「我们引擎发的参数」与「网关实际接受什么」。
  *
- * 用法：node --experimental-strip-types backend-ts/gateway-probe.ts
+ * 用法：node --experimental-strip-types backend-ts/probe/gateway-probe.ts
  */
 import { DatabaseSync } from 'node:sqlite'
 import { existsSync } from 'node:fs'

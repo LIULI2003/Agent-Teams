@@ -19,6 +19,7 @@
  *   环境问题就会被误判成代码问题。所以先按 GBK 解，替换符太多再退回 UTF-8。
  */
 
+import { SKIP_DIRS } from '../core/ignoreDirs.ts'
 import { spawn } from 'node:child_process'
 import {
   closeSync,
@@ -73,25 +74,6 @@ export interface VerifyReport {
 }
 
 /** 这些目录里的 package.json / pom.xml 不参与探测 */
-const SKIP_DIRS = new Set([
-  'node_modules',
-  '.git',
-  'dist',
-  'build',
-  'target',
-  'out',
-  'coverage',
-  '.next',
-  '.nuxt',
-  '.venv',
-  'venv',
-  '__pycache__',
-  '.gradle',
-  '.idea',
-  '.vscode',
-  '.cache',
-  '.agentteams-worktrees',
-])
 
 /** 去掉 ANSI 颜色码：日志要进聊天，带控制符很难看 */
 function stripAnsi(s: string): string {

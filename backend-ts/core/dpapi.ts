@@ -102,11 +102,6 @@ export async function agentKeys(
   return cache
 }
 
-/** 取单个 agent 的明文 key（已在缓存里则直接返回） */
-export function cachedKey(agentId: string): string | undefined {
-  return cache.get(agentId)
-}
-
 /** key 落库变了以后清缓存，避免继续用旧 key */
 export function invalidateKeys(): void {
   cache.clear()

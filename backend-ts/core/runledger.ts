@@ -377,6 +377,17 @@ export function closeRun(db: LedgerDb, runId: string, status: 'done' | 'interrup
       nowIso(),
       runId,
     )
+    // 2026-11-25：这一轮结束了，但它下面还挂着 `status='running'` 的检查点
+    // （进程崩在 markTask 之前、或被中断）。留着会让人误以为任务还在跑，
+    // 也让"running"这个状态失去意义。收尾成 interrupted。
+    try {
+      db.prepare("UPDATE run_checkpoints SET status='interrupted', updated_at=?1 WHERE run_id=?2 AND status='running'").run(
+        nowIso(),
+        runId,
+      )
+    } catch {
+      /* 老库没有 run_checkpoints */
+    }
   } catch (e) {
     console.warn('[ledger] 结束轮次失败：', String(e))
   }

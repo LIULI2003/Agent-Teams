@@ -38,6 +38,12 @@
  *
  * 任务/消息变化会写 board_events 并唤醒进程内等待者；成员可以
  * `board_wait(after, timeout)` 等下一次变化，不用自己 sleep 轮询。
+ *
+ * ★ board_events 不是"第三套日志"（2026-11-24 澄清）
+ *
+ * 它是 board_wait 的**唤醒游标**：自增 id 当 lastEventId、进程内 EventEmitter 负责即时唤醒。
+ * 真正的审计日志统一在 `run_events`（工单流转也是 type='ticket' 写那边）。
+ * 两者语义不同，所以这张表保留，不和 run_events 合并。
  */
 
 import { EventEmitter } from 'node:events'
@@ -122,22 +128,9 @@ const BOARD_WAIT_MAX_MS = 30_000
 export function ensureBoardTables(db: BoardDb | null): void {
   if (!db) return
   try {
-    db.exec(`CREATE TABLE IF NOT EXISTS board_tasks (
-      id TEXT PRIMARY KEY,
-      gid TEXT NOT NULL,
-      title TEXT NOT NULL DEFAULT '',
-      detail TEXT NOT NULL DEFAULT '',
-      status TEXT NOT NULL DEFAULT 'open',
-      claimed_by TEXT NOT NULL DEFAULT '',
-      claimed_at TEXT NOT NULL DEFAULT '',
-      deps TEXT NOT NULL DEFAULT '[]',
-      deliverable TEXT NOT NULL DEFAULT '[]',
-      result TEXT NOT NULL DEFAULT '',
-      created_by TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS idx_bt_gid ON board_tasks(gid, status);
+    // 2026-11-24：`board_tasks` 已停止创建 —— 它只建表/删行、从来没写过，
+    // 唯一真相是 `tickets`。老库里残留的空表不再维护（迁移脚本见 docs）。
+    db.exec(`
     CREATE TABLE IF NOT EXISTS board_msgs (
       id TEXT PRIMARY KEY,
       gid TEXT NOT NULL,
@@ -331,7 +324,7 @@ export function touchConflicts(
  *
  * 现在：board.ts 只做「tickets 的视图层」——
  *   · publishTask / claimTask / updateTask / listBoard / tasksOf 全部读写 tickets
- *   · board_tasks 不再写入（历史数据由迁移脚本并进 tickets）
+ *   · board_tasks 已停止创建（2026-11-24：它只建表/删行，从没写过）
  *   · board_msgs / board_cursor（信箱）保持原样：那是通信，不是任务
  */
 

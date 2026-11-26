@@ -6,7 +6,7 @@
  * 需要拿到**上游的 HTTP 状态码和响应正文**，才能判断到底是欠费、
  * 模型名不对、还是别的。
  *
- * 用法：node --expose-internals --experimental-strip-types backend-ts/kimi-probe.ts
+ * 用法：node --expose-internals --experimental-strip-types backend-ts/probe/kimi-probe.ts
  */
 import { DatabaseSync } from 'node:sqlite'
 import { existsSync } from 'node:fs'
