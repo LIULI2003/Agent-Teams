@@ -2,40 +2,35 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "build",
-            "command": "dotnet",
-            "type": "process",
-            "args": [
-                "build",
-                "${workspaceFolder}/AgentTeams/AgentTeams.csproj",
-                "/property:GenerateFullPaths=true",
-                "/consoleloggerparameters:NoSummary;ForceNoAlign"
-            ],
-            "problemMatcher": "$msCompile"
+            "label": "启动应用（Electron）",
+            "type": "shell",
+            "command": "${workspaceFolder}\\启动应用.cmd",
+            "problemMatcher": []
         },
         {
-            "label": "publish",
-            "command": "dotnet",
-            "type": "process",
-            "args": [
-                "publish",
-                "${workspaceFolder}/AgentTeams/AgentTeams.csproj",
-                "/property:GenerateFullPaths=true",
-                "/consoleloggerparameters:NoSummary;ForceNoAlign"
-            ],
-            "problemMatcher": "$msCompile"
+            "label": "构建前端并同步 electron/ui",
+            "type": "shell",
+            "command": "npm --prefix ui-react run build:electron",
+            "problemMatcher": []
         },
         {
-            "label": "watch",
-            "command": "dotnet",
-            "type": "process",
-            "args": [
-                "watch",
-                "run",
-                "--project",
-                "${workspaceFolder}/AgentTeams/AgentTeams.csproj"
-            ],
-            "problemMatcher": "$msCompile"
+            "label": "验证（快，跳过起真后端的用例）",
+            "type": "shell",
+            "command": "node backend-ts/verify-all.mjs --fast",
+            "problemMatcher": []
+        },
+        {
+            "label": "验证（全量）",
+            "type": "shell",
+            "command": "node backend-ts/verify-all.mjs",
+            "problemMatcher": []
+        },
+        {
+            "label": "启动后端（独立调试）",
+            "type": "shell",
+            "command": "node --experimental-strip-types backend-ts/server.ts",
+            "problemMatcher": [],
+            "isBackground": true
         }
     ]
 }

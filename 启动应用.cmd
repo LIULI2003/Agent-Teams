@@ -1,14 +1,32 @@
 @echo off
-set ELECTRON_RUN_AS_NODE=
-cd /d "%~dp0electron"
-echo [Agent Teams] ÕıÔÚÆô¶¯£¨Electron / Chromium ´°¿Ú£©...
-start "AgentTeams" /wait "%~dp0electron\node_modules\electron\dist\electron.exe" "%~dp0electron" --no-sandbox --enable-gpu-rasterization --ignore-gpu-blocklist
-if not errorlevel 1 goto :eof
-echo [1/3] ´ø GPU Æô¶¯Ê§°Ü£¬¸ÄÓÃÈí¼şäÖÈ¾ÖØÊÔ...
-start "AgentTeams" /wait "%~dp0electron\node_modules\electron\dist\electron.exe" "%~dp0electron" --no-sandbox --disable-gpu --disable-dev-shm-usage
-if not errorlevel 1 goto :eof
-echo [2/3] Electron ²»¿ÉÓÃ£¬¸ÄÓÃä¯ÀÀÆ÷Ä£Ê½£¨ºó¶ËÎŞ´°¿Ú + Edge£©...
-start "" /min "%~dp0Release\AgentTeams.exe" --serve
-timeout /t 5 >nul
-start "" msedge "http://127.0.0.1:47821/"
-:echo done
+chcp 65001 >nul
+setlocal
+set "ELECTRON_RUN_AS_NODE="
+set "ROOT=%~dp0"
+set "EXE=%ROOT%electron\node_modules\electron\dist\electron.exe"
+set "APPDIR=%ROOT%electron"
+
+if not exist "%EXE%" (
+  echo [Agent Teams] æ‰¾ä¸åˆ° Electronï¼š%EXE%
+  echo                è¯·å…ˆåœ¨ electron ç›®å½•æ‰§è¡Œ npm install
+  pause
+  exit /b 1
+)
+
+echo [Agent Teams] æ­£åœ¨å¯åŠ¨ï¼ˆElectron / Chromium çª—å£ï¼‰...
+start "AgentTeams" /wait "%EXE%" "%APPDIR%" --no-sandbox --enable-gpu-rasterization --ignore-gpu-blocklist
+if not errorlevel 1 goto :done
+
+echo [1/2] å¸¦ GPU å¯åŠ¨å¤±è´¥ï¼Œæ”¹ç”¨è½¯ä»¶æ¸²æŸ“é‡è¯•...
+start "AgentTeams" /wait "%EXE%" "%APPDIR%" --no-sandbox --disable-gpu --disable-dev-shm-usage
+if not errorlevel 1 goto :done
+
+echo [2/2] Electron å¯åŠ¨å¤±è´¥ã€‚
+echo        - ç¡®è®¤ electron\node_modules å·²å®‰è£…
+echo        - æˆ–è·‘ scripts\start-admin.cmd ä»¥ç®¡ç†å‘˜èº«ä»½å¯åŠ¨
+echo        - å‰ç«¯/åç«¯æ—¥å¿—ï¼šRelease\electron-boot.err.log
+pause
+exit /b 1
+
+:done
+exit /b 0

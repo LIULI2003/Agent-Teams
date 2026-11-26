@@ -7,18 +7,17 @@ obj/
 payload.zip
 *.exe
 *.dll
-# 第三方与本机运行时
+# 第三方与本机运行时（claw-code 源码 2026-11-26 已从 third_party/ 并入 vendor/claw-code-source/）
 vendor/
-refs/
 Release/
-third_party/
-backups/
 .run/
 screenshots/
 .claw/
 .workbuddy/
 electron/userdata/
 electron/ui/
+# 安装包产物：便携版 zip 曾以 78MB 误入库（.git 91MB 基本是它），2026-11-26 移出版本库
+安装包/
 # 数据与日志
 *.log
 *.zstd
