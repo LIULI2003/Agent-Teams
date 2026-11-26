@@ -1,7 +1,7 @@
 // 前端热部署：改 ui-react/src → 自动重建 dist → 自动同步到 electron/ui
 // Electron 的 main.js 已在监听 electron/ui，文件一变就 reload 窗口，所以界面自己就更新了，不用重启 app。
 //
-// 用法（由 .run\dev-ui.cmd 调用）：
+// 用法（由 scripts\dev-hot-reload.cmd 调用）：
 //   node dev-ui.js <vite.js 路径>
 
 const { spawn } = require("child_process");

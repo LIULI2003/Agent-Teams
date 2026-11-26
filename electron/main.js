@@ -112,53 +112,6 @@ const { spawn } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 
-// 后端可执行文件：优先同级目录，其次开发目录
-function backendPath() {
-  // ★ 优先用 Release（发布版、也是用户数据目录），Debug 只做开发兜底，
-  //   否则 Electron 起的后端会读另一套 data（会话/身份卡/记忆都对不上）
-  const candidates = [
-    path.join(process.resourcesPath || "", "backend", "AgentTeams.exe"),
-    path.join(__dirname, "..", "Release", "AgentTeams.exe"),
-    path.join(__dirname, "..", "AgentTeams", "bin", "Debug", "net8.0-windows", "AgentTeams.exe"),
-  ];
-  return candidates.find((p) => fs.existsSync(p));
-}
-
-function readBridgeInfo(exe) {
-  const dir = path.dirname(exe);
-  const candidates = [
-    path.join(dir, "data", "agentteams-bridge.json"),
-    path.join(require("os").tmpdir(), "agentteams-bridge.json"),
-  ];
-  for (const p of candidates) {
-    try {
-      if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, "utf8"));
-    } catch {
-      /* ignore */
-    }
-  }
-  return null;
-}
-
-async function waitForBridge(exe, timeoutMs = 20000) {
-  const started = Date.now();
-  while (Date.now() - started < timeoutMs) {
-    const info = readBridgeInfo(exe);
-    // ★ 桥文件可能是上一次运行留下的（端口/令牌都对不上）——必须真发一次 ping 才算就绪
-    if (info?.port && info?.token) {
-      try {
-        const r = await invoke(info, "ping");
-        if (r?.data?.ok === true) return info;
-        log("桥文件存在但 ping 不通，继续等…");
-      } catch (e) {
-        log("桥文件存在但连接失败：", String(e));
-      }
-    }
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  return null;
-}
-
 async function invoke(info, cmd, payload = {}) {
   const res = await fetch(`http://127.0.0.1:${info.port}/cmd`, {
     method: "POST",
@@ -181,7 +134,6 @@ async function invoke(info, cmd, payload = {}) {
 }
 
 let win = null;
-let backend = null;
 let tsBackend = null;
 
 // Win11：给无边框窗口上 DWM 圆角 —— Electron 33 的 roundedCorners 是 macOS 专属，
@@ -347,47 +299,17 @@ async function startTsBackend(db) {
   return r.port;
 }
 async function createWindow() {
-  const exe = backendPath();   // C# 后端（--classic 回退用）
-
-  // ── 后端选择：只走 TypeScript（backend-ts/server.ts）──
-  // Rust 的 at-server 已彻底移除：它把输出预算硬编码成 4096 / 800，
-  // 与 TS 侧按模式分预算（工作 16384 / 聊天 4096）不一致，
-  // 而且同一份库里还留着第二套命令实现，容易出现"两套后端行为不同"的坑。
-  // --classic / AT_BACKEND=csharp 仍可回退到 C# 后端。
-  let info;
-
-  {
-    const db = resolveDbPath();
-    const tsPort = await startTsBackend(db);
-    if (tsPort) {
-      info = { port: tsPort, token: "", exe: "typescript" };
-    } else {
-      log("TS 后端启动失败，回退 C# 后端");
-    }
+  // ── 后端：只有 TypeScript（backend-ts/server.ts）──
+  // 2026-11-24：C# 旧后端（AgentTeams/）已删除，Rust 的 at-server 更早就没了。
+  // 现在没有任何回退后端：TS 起不来就明确报错退出，不再偷偷起一套行为不同的实现。
+  const db = resolveDbPath();
+  const tsPort = await startTsBackend(db);
+  if (!tsPort) {
+    log("TS 后端启动失败（见 Release/data/ts-backend.log）");
+    app.quit();
+    return;
   }
-
-  if (!info) {
-    // C# 后端（无窗口模式）
-    if (!exe) {
-      log("找不到任何后端（没有 AgentTeams.exe）");
-      app.quit();
-      return;
-    }
-    log("backend exe =", exe);
-    backend = spawn(exe, ["--serve"], {
-      cwd: path.dirname(exe),
-      windowsHide: true,
-      env: Object.assign({}, process.env, { AGENTTEAMS_MULTI: "1" }),
-    });
-    backend.on("exit", (code) => console.log("后端退出", code));
-
-    info = await waitForBridge(exe);
-    if (!info) {
-      log("后端桥没有起来（20s 超时）"); console.error("后端桥没有起来");
-      app.quit();
-      return;
-    }
-  }
+  const info = { port: tsPort, token: "", exe: "typescript" };
   global.__bridge = info;
   log("后端就绪 port =", info.port, info.exe === "typescript" ? "(TypeScript)" : "(C#)");
 
@@ -479,139 +401,6 @@ ipcMain.handle("fs:pickFolder", async () => {
   return r.canceled ? null : r.filePaths[0];
 });
 
-// 选文件（默认文本/文档类），返回绝对路径数组
-ipcMain.handle("fs:pickFile", async (_e, opts) => {
-  const { dialog } = require("electron");
-  const filters = (opts && opts.filters) || [
-    { name: "文档", extensions: ["md", "txt", "json", "yaml", "yml", "csv", "log"] },
-    { name: "全部", extensions: ["*"] },
-  ];
-  const r = await dialog.showOpenDialog(win, {
-    properties: opts && opts.multi ? ["openFile", "multiSelections"] : ["openFile"],
-    filters,
-  });
-  return r.canceled ? [] : r.filePaths;
-});
-
-// 读文本文件（限制 2MB）
-ipcMain.handle("fs:readText", async (_e, target) => {
-  try {
-    const st = fs.statSync(target);
-    // 不限长度：整份读入（用户要求不截断）
-    return { ok: true, text: fs.readFileSync(target, "utf8"), name: path.basename(target), size: st.size };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  }
-});
-
-// 扫描本机 skill 目录（每个 skill = 含 SKILL.md 的子目录）
-ipcMain.handle("skills:list", async (_e, extraRoots) => {
-  const home = process.env.USERPROFILE || process.env.HOME || "";
-  const roots = [
-    path.join(app.getPath("userData"), "skills"),   // 应用自己的（导入的 skill 落这里，一定可写）
-    path.join(home, ".dsh", "skills"),
-    path.join(home, ".claude", "skills"),
-    path.join(home, ".codex", "skills"),
-    path.join(home, ".claw", "skills"),
-  ];
-  // 调用方（前端）可以额外传目录进来（例如工作区路径）
-  for (const p of Array.isArray(extraRoots) ? extraRoots : []) {
-    if (p) roots.push(p);
-  }
-  // 各磁盘根下找名字里带 skill 的目录（深度 2，带数量上限，避免扫盘卡顿）
-  const SKIP = new Set(["Windows", "Program Files", "Program Files (x86)", "ProgramData", "$Recycle.Bin", "node_modules", "System Volume Information"]);
-  const cap = { n: 0 };
-  const looksLikeSkills = (dir) => {
-    let ents = [];
-    try { ents = fs.readdirSync(dir, { withFileTypes: true });
-
- } catch { return false; }
-    let skillMd = 0, sub = 0;
-    for (const e of ents.slice(0, 300)) {
-      if (e.isFile() && e.name.toLowerCase() === "skill.md") skillMd++;
-      if (e.isDirectory()) {
-        sub++;
-        if (fs.existsSync(path.join(dir, e.name, "SKILL.md"))) skillMd++;
-      }
-    }
-    return skillMd > 0 && (skillMd >= 1 && sub >= 1);
-  };
-  try {
-    for (const d of fs.readdirSync("D:\\", { withFileTypes: true })) {
-      if (!d.isDirectory() || SKIP.has(d.name) || cap.n > 250) continue;
-      const lvl1 = path.join("D:\\", d.name);
-      cap.n++;
-      if (/skill/i.test(d.name) && looksLikeSkills(lvl1)) { roots.push(lvl1); continue; }
-      let subs = [];
-      try { subs = fs.readdirSync(lvl1, { withFileTypes: true }); } catch { continue; }
-      for (const sd of subs) {
-        if (!sd.isDirectory() || cap.n > 250) continue;
-        if (!/skill/i.test(sd.name)) continue;
-        const lvl2 = path.join(lvl1, sd.name);
-        cap.n++;
-        if (looksLikeSkills(lvl2)) roots.push(lvl2);
-      }
-    }
-  } catch { /* ignore */ }
-
-  const out = [];
-  const seen = new Set();
-  for (const root of roots) {
-    let dirs = [];
-    try { dirs = fs.readdirSync(root, { withFileTypes: true }); } catch { continue; }
-    for (const d of dirs) {
-      if (!d.isDirectory()) continue;
-      const md = path.join(root, d.name, "SKILL.md");
-      if (!fs.existsSync(md)) continue;
-      const key = d.name.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      let meta = {};
-      try {
-        const head = fs.readFileSync(md, "utf8").slice(0, 4000);
-        const fm = head.match(/^---\n([\s\S]*?)\n---/);
-        if (fm) {
-          for (const line of fm[1].split("\n")) {
-            const kv = line.match(/^([a-zA-Z_-]+):\s*(.+)$/);
-            if (kv) meta[kv[1].toLowerCase()] = kv[2].trim();
-          }
-        }
-      } catch { /* ignore */ }
-      out.push({ name: meta.name || d.name, description: (meta.description || "").slice(0, 160), path: md, root });
-    }
-  }
-  return out;
-});
-
-// 导入一个 skill 文件：读 front matter 的 name → ~/.dsh/skills/<name>/SKILL.md
-ipcMain.handle("skills:import", async (_e, files) => {
-  const list = Array.isArray(files) ? files : files ? [files] : [];
-  const root = path.join(app.getPath("userData"), "skills");
-  const out = [];
-  for (const file of list) {
-    try {
-      const text = fs.readFileSync(file, "utf8");
-      const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-      let name = "";
-      if (fm) {
-        const hit = fm[1].match(/^name:\s*(.+)$/m);
-        if (hit) name = hit[1].trim().replace(/^["']|["']$/g, "");
-      }
-      if (!name) name = path.basename(file).replace(/\.md$/i, "").replace(/\.skill$/i, "");
-      name = name.replace(/[\\/:*?"<>|]/g, "-").trim();
-      if (!name) { out.push({ ok: false, file, error: "读不到 skill 名字" }); continue; }
-      const dir = path.join(root, name);
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, "SKILL.md"), text, "utf8");
-      out.push({ ok: true, name, path: path.join(dir, "SKILL.md") });
-    } catch (err) {
-      out.push({ ok: false, file, error: String((err && err.message) || err) });
-    }
-  }
-  return out;
-});
-
-
 ipcMain.handle("fs:reveal", async (_e, target) => {
   try {
     if (!target) return { ok: false };
@@ -627,16 +416,6 @@ ipcMain.handle("fs:reveal", async (_e, target) => {
   }
 });
 
-ipcMain.handle("fs:openPath", async (_e, target) => {
-  try {
-    if (!target) return { ok: false };
-    const err = await shell.openPath(target);
-    return { ok: !err, error: err || "" };
-  } catch (e) {
-    return { ok: false, error: String(e) };
-  }
-});
-
 // 渲染进程 → 后端
 ipcMain.handle("at:invoke", async (_e, cmd, payload) => {
   const info = global.__bridge;
@@ -646,11 +425,6 @@ ipcMain.handle("at:invoke", async (_e, cmd, payload) => {
   } catch {
     return null;
   }
-});
-
-ipcMain.handle("at:bridge", () => {
-  const info = global.__bridge;
-  return info ? { url: `http://127.0.0.1:${info.port}`, token: info.token } : null;
 });
 
 // 每 90ms 推一次会话流：300ms 会让流式文字一跳一跳，看起来“卡顿”
@@ -680,11 +454,7 @@ app.on("window-all-closed", () => {
   } catch {
     /* ignore */
   }
-  try {
-    backend?.kill();
-  } catch {
-    /* ignore */
-  }
+
   app.quit();
 });
 app.on("before-quit", () => {
@@ -697,9 +467,5 @@ app.on("before-quit", () => {
   } catch {
     /* ignore */
   }
-  try {
-    backend?.kill();
-  } catch {
-    /* ignore */
-  }
+
 });

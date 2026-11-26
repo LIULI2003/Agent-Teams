@@ -6,41 +6,32 @@ on:
   pull_request:
 
 jobs:
-  build-and-test:
+  verify:
     runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          dotnet-version: '8.0.x'
+          node-version: '24'
 
-      - name: Restore
-        run: dotnet restore AgentTeams/AgentTeams.csproj
+      # 后端只有 TypeScript 一套（C# 旧后端 2026-11-24 已删）。
+      - name: 安装后端依赖
+        run: npm --prefix backend-ts install --omit=dev
 
-      - name: Build (Debug)
-        run: dotnet build AgentTeams/AgentTeams.csproj -c Debug --no-restore
+      - name: 静态自检（语法 + 相对 import 落盘）
+        run: node backend-ts/verify-imports.mjs
 
-      - name: Publish (Release, win-x64, single file)
-        run: >
-          dotnet publish AgentTeams/AgentTeams.csproj -c Release -r win-x64 --self-contained true
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false -o out
-
-      - name: Self test (--selftest)
+      # 产品级 e2e：起真 server.ts + 假网关，跑「规划轮 = DSH plan mode」13 项。
+      # 退出码 2 = 本机没有测试库（seed），按跳过处理。
+      - name: 产品级 e2e（DSH plan mode）
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath "out/AgentTeams.exe" -ArgumentList "--selftest" -PassThru -Wait
-          Get-Content "out/selftest-result.txt" -ErrorAction SilentlyContinue
-          if ($p.ExitCode -ne 0) {
-            Write-Error "自检失败（退出码 $($p.ExitCode)）"
-            exit 1
+          node --experimental-strip-types backend-ts/verify-dsh-planmode-server.mjs
+          if ($LASTEXITCODE -eq 2) {
+            Write-Host "缺少 Release/data/agentteams.db，跳过 e2e"
+            exit 0
           }
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: AgentTeams-win-x64
-          path: out/AgentTeams.exe
-          if-no-files-found: error
+          exit $LASTEXITCODE

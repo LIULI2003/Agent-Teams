@@ -12,14 +12,12 @@
  *   runtime/                 Electron runtime
  *   app/electron/            main.js + preload.js + ui
  *   app/backend-ts/          TS 后端
- *   app/vendor/deepseek-harness/
  *   app/vendor/node/node.exe
  *   app/Release/data/agentteams.db  可写数据库种子
  *   start.cmd
  */
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 
 const args = process.argv.slice(2)
 const dry = args.includes('--dry-run')
@@ -34,7 +32,6 @@ const req = [
   ['preload.js', 'electron/preload.js'],
   ['ui', 'electron/ui/index.html'],
   ['backend-ts', 'backend-ts/server.ts'],
-  ['dsh vendor', 'vendor/deepseek-harness'],
   ['node', 'vendor/node/node.exe'],
   ['seed db', 'Release/data/agentteams.db'],
 ]
@@ -64,98 +61,12 @@ function copy(from, to) {
   console.log('复制', from, '→', to)
 }
 
-/** vendor 里有 pnpm junction；cpSync 遇到绝对 junction 会失败，robocopy 跟随复制。 */
-function copyVendor(from, to) {
-  const src = join(root, from)
-  const dst = join(out, to)
-  mkdirSync(dst, { recursive: true })
-  if (process.platform === 'win32') {
-    const r = spawnSync(
-      'robocopy',
-      [src, dst, '/E', '/XJ', '/R:1', '/W:1', '/NFL', '/NDL', '/NJH', '/NJS', '/NP'],
-      { encoding: 'utf8', windowsHide: true, timeout: 30 * 60 * 1000 },
-    )
-    if ((r.status ?? 99) > 7) {
-      console.error('robocopy 失败', r.status, (r.stdout || '').slice(-2000), (r.stderr || '').slice(-1000))
-      process.exit(1)
-    }
-    console.log('复制', from, '→', to, '(robocopy)')
-    return
-  }
-  copy(from, to)
-}
-
-/**
- * /XJ 会跳过 junction；pnpm 的 node_modules 几乎全靠 junction。
- * 复制完真实目录后，把源里的 reparse point 按相对位置重建到目标，
- * 指向目标内部对应的真实目录（不再指向旧电脑路径）。
- */
-function restoreJunctions(srcRoot, dstRoot) {
-  const links = []
-  const walk = (dir) => {
-    let entries
-    try {
-      entries = readdirSync(dir, { withFileTypes: true })
-    } catch {
-      return
-    }
-    for (const e of entries) {
-      const p = join(dir, e.name)
-      let st
-      try {
-        st = lstatSync(p)
-      } catch {
-        continue
-      }
-      if (st.isSymbolicLink()) {
-        try {
-          links.push({ path: p, target: readlinkSync(p) })
-        } catch {
-          /* ignore */
-        }
-        continue
-      }
-      if (st.isDirectory()) walk(p)
-    }
-  }
-  walk(srcRoot)
-  let made = 0
-  let skipped = 0
-  for (const l of links) {
-    const target = resolve(dirname(l.path), l.target)
-    const relTarget = relative(srcRoot, target)
-    if (relTarget.startsWith('..') || relTarget === '') {
-      skipped += 1
-      continue
-    }
-    const dstTarget = join(dstRoot, relTarget)
-    if (!existsSync(dstTarget)) {
-      skipped += 1
-      continue
-    }
-    const dstLink = join(dstRoot, relative(srcRoot, l.path))
-    try {
-      mkdirSync(dirname(dstLink), { recursive: true })
-      if (!existsSync(dstLink)) {
-        symlinkSync(dstTarget, dstLink, 'junction')
-        made += 1
-      }
-    } catch (e) {
-      console.warn('junction 重建失败', relative(dstRoot, dstLink), String(e).slice(0, 120))
-      skipped += 1
-    }
-  }
-  console.log(`重建 junction：${made} 个，跳过 ${skipped} 个`)
-}
-
 copy('electron/node_modules/electron/dist', 'runtime')
 copy('electron/main.js', 'app/electron/main.js')
 copy('electron/preload.js', 'app/electron/preload.js')
 copy('electron/package.json', 'app/electron/package.json')
 copy('electron/ui', 'app/electron/ui')
 copy('backend-ts', 'app/backend-ts')
-copyVendor('vendor/deepseek-harness', 'app/vendor/deepseek-harness')
-restoreJunctions(join(root, 'vendor/deepseek-harness'), join(out, 'app/vendor/deepseek-harness'))
 mkdirSync(join(out, 'app', 'vendor', 'node'), { recursive: true })
 cpSync(join(root, 'vendor/node/node.exe'), join(out, 'app/vendor/node/node.exe'))
 mkdirSync(join(out, 'app', 'Release', 'data'), { recursive: true })
