@@ -1,75 +1,11 @@
 /* chat.css —— 原 styles.css 第 11994~15195 行（搬家，不改规则） */
 
-body[data-ds-dark-theme] .id-skill.on {
-  background: rgba(52, 199, 89, 0.16) !important;
-  color: var(--dsw-alias-state-success-primary) !important;
-  border-color: rgba(52, 199, 89, 0.38) !important;
-}
-
-/* 身份卡弹窗：深色下是 8% 白半透明，底下的看板/聊天全透上来 —— 改成实心 */
-body[data-ds-dark-theme] .idz-card {
-  background: var(--dsw-alias-bg-layer-1) !important;
-  background-image: none !important;
-}
-body[data-ds-dark-theme] .idz-mask {
-  background: rgba(0, 0, 0, 0.55) !important;
-}
-
-
-/* ============================================================================
- * 终端面板（2026-11-06）
- *
- * 左边进程列表，右边 tail -f 的输出。深色下就是一块终端，
- * 浅色下用同一套中性表面（不跟主题打架）。
- * ========================================================================== */
-
-.term-sheet {
-  width: min(1080px, 92vw);
-  height: min(680px, 82vh);
-  display: flex;
-  flex-direction: column;
-}
-
-.term-wrap {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  gap: 10px;
-  padding: 10px 14px 0;
-}
-
-.term-list {
-  min-height: 0;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-right: 4px;
-}
-
 .term-empty {
   font-size: 12px;
   line-height: 1.7;
   color: var(--subtle);
   padding: 10px 4px;
 }
-
-.term-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 9px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text);
-  font-size: 12.5px;
-  text-align: left;
-  cursor: pointer;
-  transition: background 140ms var(--ease), border-color 140ms var(--ease);
-}
-.term-item:hover { background: var(--accent-soft); }
 .term-item.on {
   background: var(--card-2);
   border-color: var(--line-strong);
@@ -89,19 +25,6 @@ body[data-ds-dark-theme] .idz-mask {
   box-shadow: 0 0 6px rgba(34, 197, 94, 0.55);
 }
 
-.term-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.term-pid {
-  font-size: 11px;
-  color: var(--subtle);
-  font-family: ui-monospace, Consolas, monospace;
-}
-
 .term-out {
   margin: 0;
   min-height: 0;
@@ -117,27 +40,6 @@ body[data-ds-dark-theme] .idz-mask {
   white-space: pre-wrap;
   word-break: break-word;
 }
-
-.term-foot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px 14px;
-}
-.term-auto {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--subtle);
-  cursor: pointer;
-}
-.term-msg {
-  font-size: 12px;
-  color: var(--subtle);
-  margin-left: auto;
-}
-
 
 /* ============================================================================
  * Markdown 表格：别再"挤成一坨"（2026-11-06）
@@ -190,92 +92,6 @@ body[data-ds-dark-theme] .idz-mask {
   word-break: break-word;
 }
 
-
-/* ============================================================================
- * 内嵌终端（2026-11-06）
- *
- * 用户要求：终端不是弹窗，贴在「文件 / 代码」区域下方。
- * 结构：stage-pane（纵向 flex）→ pane-split（占满剩余）→ dock-term（固定高度）
- * ========================================================================== */
-
-.dock-term {
-  flex: none;
-  height: 220px;
-  display: flex;
-  flex-direction: column;
-  border-top: 1px solid var(--line);
-  background: var(--card-2);
-  min-height: 0;
-}
-
-.dock-term-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--line);
-}
-
-.dock-term-title {
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--text);
-  letter-spacing: 0.3px;
-}
-
-.dock-term-tabs {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.dock-term-tabs::-webkit-scrollbar { display: none; }
-
-.dock-term-tab {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--subtle);
-  font-size: 11.5px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.dock-term-tab:hover { background: var(--accent-soft); color: var(--text); }
-.dock-term-tab.on {
-  background: var(--card);
-  border-color: var(--line-strong);
-  color: var(--text);
-}
-
-.dock-term-empty {
-  font-size: 11.5px;
-  color: var(--subtle);
-}
-
-.dock-term-out {
-  flex: 1;
-  margin: 0;
-  min-height: 0;
-  overflow: auto;
-  padding: 8px 12px 10px;
-  background: #0d1117;
-  color: #d6deeb;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11.5px;
-  line-height: 1.55;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
 /* stage-pane 必须是纵向布局，终端才能落在下方；
    再加 overflow:hidden + 明确高度，避免 dock-term 把面板撑出窗口外 */
 .stage-pane {
@@ -286,203 +102,62 @@ body[data-ds-dark-theme] .idz-mask {
   overflow: hidden;
 }
 .stage-pane .pane-split {;
-  min-height: 0;
+
   overflow: hidden;
-}
-.dock-term {
-  height: 180px; /* 比原来的 220 矮一点，给文件树留空间 */
-}
-
-
-/* ============================================================================
- * 终端美化（2026-11-06 二版）
- *
- * 用户反馈："这个终端框做的也不好看"。第一版的问题：
- *   · 头部和输出区没有分隔感，挤在一起
- *   · 输出区没有内边距层次、行高偏挤、滚动条是系统默认
- *   · 整块与文件区之间没有视觉分隔
- * ========================================================================== */
-
-.dock-term {
-  flex: none;
-  height: 200px;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: #0b0f16;
-  border-top: 1px solid var(--line-strong);
-}
-
-/* 头部：浅色条，和深色输出区形成对比 */
-.dock-term-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 8px 0 12px;
-  background: var(--card-2);
-  border-bottom: 1px solid var(--line);
 }
 
 .dock-term-title {
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.6px;
-  color: var(--subtle);
+
   text-transform: uppercase;
 }
 
-.dock-term-tabs {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.dock-term-tabs::-webkit-scrollbar { display: none; }
-
 .dock-term-tab {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+
   height: 24px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--subtle);
-  font-size: 11.5px;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
+
 }
-.dock-term-tab:hover { background: var(--accent-soft); color: var(--text); }
 .dock-term-tab.on {
-  background: var(--card);
+
   border-color: var(--line-strong);
-  color: var(--text);
-  font-weight: 600;
-}
 
-.dock-term-empty {
-  font-size: 11.5px;
-  color: var(--subtle);
-  padding-left: 2px;
-}
-
-/* 输出区：终端感 */
-.dock-term-out {
-  flex: 1;
-  margin: 0;
-  min-height: 0;
-  overflow: auto;
-  padding: 12px 16px 14px;
-  background: #0b0f16;
-  color: #c8d3e0;
-  font-family: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
-  line-height: 1.65;
-  white-space: pre-wrap;
-  word-break: break-word;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
-}
-.dock-term-out::-webkit-scrollbar { width: 10px; height: 10px; }
-.dock-term-out::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
-  border-radius: 8px;
-  border: 2px solid transparent;
-  background-clip: content-box;
-}
-.dock-term-out::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); background-clip: content-box; }
-
-
-/* 终端头部里的"本地地址"链接 */
-.dock-term-url {
-  flex: none;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: rgba(47, 107, 255, 0.10);
-  border: 1px solid rgba(47, 107, 255, 0.28);
-  color: #2f6bff;
-  font-size: 11.5px;
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
 }
 .dock-term-url:hover {
-  background: rgba(47, 107, 255, 0.18);
+
   border-color: rgba(47, 107, 255, 0.45);
 }
 body[data-ds-dark-theme] .dock-term-url {
   background: rgba(91, 124, 250, 0.16);
   border-color: rgba(91, 124, 250, 0.36);
-  color: #9db6ff;
-}
 
-
-/* ============================================================================
- * 终端头部按钮 + 边框，按当前主题（2026-11-06 三版）
- *
- * 之前用的是 .ws-pick.sm —— 那是列表里的胶囊按钮，放进终端头部后
- * 高度/圆角/字号都和旁边的小圆按钮对不上，看着像三个不同系统的东西。
- * 这里统一成 24px 高、统一圆角、统一字号，颜色全走主题变量。
- * ========================================================================== */
-
-.dock-term-btn {
-  flex: none;
-  height: 24px;
-  padding: 0 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 8px;
-  border: 1px solid var(--line-strong);
-  background: var(--card);
-  color: var(--text);
-  font-size: 11.5px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-  transition: background 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
 }
 .dock-term-btn:hover {
-  background: var(--card-strong);
+
   border-color: var(--line-strong);
 }
 .dock-term-btn:active { transform: translateY(0.5px); }
 
 /* 停止：只把字和描边染红，底色保持中性（和卡片上的危险按钮一致） */
 .dock-term-btn.danger {
-  color: #c0342e;
+
   border-color: rgba(192, 52, 46, 0.28);
   background: var(--card);
 }
 .dock-term-btn.danger:hover {
-  background: rgba(192, 52, 46, 0.08);
+
   border-color: rgba(192, 52, 46, 0.42);
 }
 body[data-ds-dark-theme] .dock-term-btn.danger {
-  color: #f26a6a;
+
   border-color: rgba(242, 106, 106, 0.32);
 }
 body[data-ds-dark-theme] .dock-term-btn.danger:hover {
-  background: rgba(242, 106, 106, 0.14);
+
   border-color: rgba(242, 106, 106, 0.5);
 }
 
 /* 关闭：方形图标按钮，和另外两个等高 */
 .dock-term-btn.icon {
-  width: 24px;
-  padding: 0;
-  font-size: 12px;
+
   color: var(--subtle);
 }
 .dock-term-btn.icon:hover { color: var(--text); }
@@ -494,10 +169,6 @@ body[data-ds-dark-theme] .dock-term-btn.danger:hover {
   border-top-right-radius: 10px;
   overflow: hidden;
 }
-.dock-term-head {
-  border-bottom: 1px solid var(--line);
-}
-
 
 /* ============================================================================
  * 终端：白底直接铺在窗口上（2026-11-06 五版）
@@ -508,7 +179,7 @@ body[data-ds-dark-theme] .dock-term-btn.danger:hover {
 
 .dock-term {
   flex: none;
-  height: 220px;
+
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -640,26 +311,18 @@ body[data-ds-theme] .dock-term-url:hover { background: rgba(91, 124, 250, 0.16);
   min-height: 0;
   overflow: auto;
   padding: 10px 14px 12px;
-  background: #0b0f16;
+
   border-radius: 10px;
-  color: #cbd5e1;
-  font-family: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
-  font-size: 12px;
-  line-height: 1.72;
-  white-space: pre-wrap;
-  word-break: break-word;
+
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+
 }
 .dock-term-out::-webkit-scrollbar { width: 10px; height: 10px; }
 .dock-term-out::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.16);
-  border-radius: 8px;
-  border: 2px solid transparent;
-  background-clip: content-box;
-}
-.dock-term-out::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.3); background-clip: content-box; }
 
+  border-radius: 8px;
+
+}
 
 /* ============================================================================
  * 终端输出区跟随主题（2026-11-06 六版）
@@ -700,7 +363,6 @@ body[data-ds-dark-theme] .dock-term-out::-webkit-scrollbar-thumb:hover {
   background-clip: content-box;
 }
 
-
 /* ============================================================================
  * 终端输出：真终端排版（2026-11-06 七版）
  *
@@ -732,7 +394,6 @@ body[data-ds-dark-theme] .dock-term-out::-webkit-scrollbar-thumb:hover {
   letter-spacing: 0;
 }
 
-
 /* 终端可拖拽的顶部把手 + 默认更高 */
 .dock-term-grip {
   flex: none;
@@ -746,7 +407,6 @@ body[data-ds-dark-theme] .dock-term-out::-webkit-scrollbar-thumb:hover {
 .dock-term-grip:hover { background: var(--line-strong); }
 .dock-term { height: 300px; }   /* 默认值；实际高度由内联 style 覆盖 */
 
-
 /* 已退出的进程：标签上补一行小字 */
 .dock-term-dead {
   margin-left: 4px;
@@ -758,7 +418,6 @@ body[data-ds-dark-theme] .dock-term-out::-webkit-scrollbar-thumb:hover {
   font-weight: 600;
   line-height: 15px;
 }
-
 
 /* 正在写入、还没落盘的文件（2026-11-07） */
 .tree-pending {
@@ -776,7 +435,6 @@ body[data-ds-dark-theme] .tree-pending {
   background: rgba(91, 124, 250, 0.18);
   color: #9db6ff;
 }
-
 
 /* ============================================================================
  * 行内代码改成中性小胶囊（2026-11-07）
@@ -806,7 +464,6 @@ body[data-ds-dark-theme] .bubble-text.md code {
   border: 0 !important;
   padding: 0 !important;
 }
-
 
 /* ============================================================================
  * 下拉选择（替代原生 select，2026-11-07）
@@ -844,9 +501,7 @@ body[data-ds-dark-theme] .bubble-text.md code {
   min-width: 100%;
   padding: 4px;
   border-radius: 10px;
-  border: 1px solid var(--line-strong);
-  background: var(--card);
-  box-shadow: 0 10px 28px rgba(16, 24, 40, 0.16);
+
 }
 .menu-select-item {
   width: 100%;
@@ -856,18 +511,15 @@ body[data-ds-dark-theme] .bubble-text.md code {
   padding: 7px 8px;
   border: 0;
   border-radius: 7px;
-  background: transparent;
-  color: var(--text);
+
   font: inherit;
   font-size: 12.5px;
   text-align: left;
   cursor: pointer;
 }
-.menu-select-item:hover { background: var(--accent-soft); }
 .menu-select-item.on { font-weight: 600; }
 .menu-select-check { width: 12px; color: var(--accent); font-size: 11px; }
 body[data-ds-dark-theme] .menu-select-pop { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5); }
-
 
 /* 设置里内嵌「模型」面板（2026-11-07）：去掉它自己的弹层外观，融进设置页 */
 .set-embed { margin: 0; }
@@ -882,7 +534,6 @@ body[data-ds-dark-theme] .menu-select-pop { box-shadow: 0 10px 28px rgba(0, 0, 0
   overflow: visible !important;
 }
 .set-embed .panel-head { display: none; }
-
 
 /* 设置内嵌 AI 管理（2026-11-07）：不要弹层，直接铺满设置右侧 */
 .agent-embed { height: 100%; min-height: 0; display: flex; }
@@ -909,7 +560,6 @@ body[data-ds-dark-theme] .menu-select-pop { box-shadow: 0 10px 28px rgba(0, 0, 0
 .agent-embed .agent-body { flex: 1; min-height: 0; display: flex; gap: 14px; }
 .agent-embed .agent-list { width: 190px; flex: none; }
 .agent-embed .agent-form { flex: 1; min-width: 0; overflow: auto; }
-
 
 /* ============================================================================
  * 巡检条配色修正（2026-11-07）
@@ -941,7 +591,6 @@ body[data-ds-dark-theme] .menu-select-pop { box-shadow: 0 10px 28px rgba(0, 0, 0
 body[data-ds-dark-theme] .wd-run { background: rgba(255, 255, 255, 0.10) !important; }
 body[data-ds-dark-theme] .wd-run.bad { background: rgba(248, 113, 113, 0.16) !important; }
 
-
 /* ============================================================================
  * 流式光标与同色标签修正（2026-11-07）
  *
@@ -966,39 +615,25 @@ body[data-ds-dark-theme] .wd-run.bad { background: rgba(248, 113, 113, 0.16) !im
   border-radius: 6px;
   padding: 1px 5px;
 }
-.mode-chip {
-  background: rgba(37, 99, 235, 0.10) !important;
-  color: var(--dsw-alias-state-business-primary) !important;
-}
 body[data-ds-dark-theme] .stream-tag,
 body[data-ds-dark-theme] .mode-chip {
   background: rgba(96, 165, 250, 0.18) !important;
   color: #93b7ff !important;
 }
 
-
 /* ============================================================================
  * AI 群聊 / 单聊：像微信一样，每句话都装进气泡（2026-11-07）
  * 工作区保持原样（报告是整段文字，不套气泡），聊天页签才套。
  * ========================================================================== */
 .thread-body.chat-mode .bubble.ai {
-  align-self: flex-start;
-  max-width: 78%;
-  margin: 10px 0;
-  padding: 9px 13px;
+
   border-radius: 14px 14px 14px 4px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+
 }
 .thread-body.chat-mode .bubble.me {
-  align-self: flex-end;
-  max-width: 78%;
-  margin: 10px 0;
-  padding: 9px 13px;
+
   border-radius: 14px 14px 4px 14px;
-  background: rgba(37, 99, 235, 0.10);
-  border: 1px solid rgba(37, 99, 235, 0.16);
+
 }
 .thread-body.chat-mode .bubble .bubble-who { margin-bottom: 4px; }
 .thread-body.chat-mode .bubble .bubble-time { margin-top: 4px; }
@@ -1012,47 +647,29 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me {
   border-color: rgba(96, 165, 250, 0.24);
 }
 
-
 /* ============================================================================
  * 群聊气泡：改成微信那种排版（2026-11-07）
  *   头像在气泡外（左/右），名字小字在气泡上方，气泡本身是圆角小方块
  *   自己的消息靠右、绿底；别人的靠左、浅灰底
  * ========================================================================== */
 .thread-body.chat-mode .bubble.ai {
-  display: grid;
-  grid-template-columns: 36px 1fr;
+
   grid-template-rows: auto auto;
-  column-gap: 9px;
+
   row-gap: 3px;
   align-self: stretch;
-  max-width: 100%;
-  margin: 14px 0;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  box-shadow: none;
+
 }
 .thread-body.chat-mode .bubble.ai .bubble-who {
-  grid-row: 1 / span 2;
-  grid-column: 1;
+
   align-self: start;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  font-size: 10.5px;
+
   color: var(--subtle);
 }
-.thread-body.chat-mode .bubble.ai .bubble-who .avatar { width: 34px; height: 34px; border-radius: 7px; }
-.thread-body.chat-mode .bubble.ai .bubble-who > span {
-  max-width: 52px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .thread-body.chat-mode .bubble.ai .bubble-text {
-  grid-column: 2;
+
   justify-self: start;
-  max-width: 78%;
+
   padding: 9px 13px;
   border-radius: 4px 12px 12px 12px;
   background: var(--card);
@@ -1061,24 +678,10 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me {
   line-height: 1.66;
 }
 .thread-body.chat-mode .bubble.ai .bubble-time { display: none; }
-
-.thread-body.chat-mode .bubble.me {
-  display: flex;
-  justify-content: flex-end;
-  align-self: stretch;
-  max-width: 100%;
-  margin: 14px 0;
-  padding: 0;
-  background: transparent;
-  border: 0;
-}
 .thread-body.chat-mode .bubble.me .bubble-text {
-  max-width: 78%;
+
   padding: 9px 13px;
-  border-radius: 12px 4px 12px 12px;
-  background: #95ec69;
-  color: #10331a;
-  border: 1px solid rgba(0, 0, 0, 0.05);
+
   line-height: 1.66;
 }
 .thread-body.chat-mode .bubble.me .bubble-time { display: none; }
@@ -1086,30 +689,12 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.ai .bubble-text {
   background: rgba(255, 255, 255, 0.07);
   border-color: rgba(255, 255, 255, 0.10);
 }
-body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
-  background: #3f7d33;
-  color: #eaf7e4;
-}
-
-
-/* 群聊头像放大一点（2026-11-07 用户反馈"头像有点小"）：34 → 42px */
-.thread-body.chat-mode .bubble.ai { grid-template-columns: 44px 1fr; column-gap: 10px; }
 .thread-body.chat-mode .bubble.ai .bubble-who .avatar {
-  width: 42px !important;
-  height: 42px !important;
+
   border-radius: 8px !important;
 }
-.thread-body.chat-mode .bubble.ai .bubble-who { font-size: 11.5px; gap: 3px; }
+.thread-body.chat-mode .bubble.ai .bubble-who { font-size: 11.5px;  }
 .thread-body.chat-mode .bubble.ai .bubble-who > span { max-width: 60px; }
-
-
-/* ============================================================================
- * 群聊头像：去掉蓝框、整体左移（2026-11-07 用户反馈）
- *   · 蓝框来自焦点环/描边继承 —— 一律清掉，只保留图像本身的圆角
- *   · 头像列和气泡列整体往左收 6px，别贴着边
- * ========================================================================== */
-.thread-body.chat-mode { padding-left: 6px; }
-.thread-body.chat-mode .bubble.ai { grid-template-columns: 40px 1fr; column-gap: 8px; margin: 12px 0; }
 .thread-body.chat-mode .bubble.ai .bubble-who .avatar,
 .thread-body.chat-mode .bubble.ai .bubble-who .avatar img,
 .thread-body.chat-mode .bubble.ai .bubble-who img {
@@ -1123,8 +708,6 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   object-fit: cover;
 }
 .thread-body.chat-mode .bubble.ai .bubble-who .avatar { padding: 0 !important; }
-.thread-body.chat-mode .bubble.ai .bubble-who > span { font-size: 11px; }
-
 
 /* ============================================================================
  * 头像统一处理（2026-11-07 最后一刀）
@@ -1151,8 +734,6 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   height: 44px !important;
   border-radius: 10px !important;
 }
-.thread-body.chat-mode .bubble.ai { grid-template-columns: 48px 1fr !important; column-gap: 10px !important; }
-
 
 /* ============================================================================
  * 头像裁切修正（2026-11-07）
@@ -1184,40 +765,12 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   width: 40px !important;
   height: 40px !important;
 }
-.thread-body.chat-mode .bubble.ai .bubble-who .avatar img {
-  width: 100% !important;
-  height: 100% !important;
-}
 .thread-body.chat-mode .bubble.ai {
   grid-template-columns: 44px 1fr !important;
   column-gap: 9px !important;
 }
-
-
-/* ============================================================================
- * 群聊消息排版：改用 flex 列（2026-11-07 最终版）
- *
- * 之前用 grid（头像跨两行 + 气泡第二行），头像被行高裁切，改了几次都没根治。
- * 现在改成最朴素的结构，不再依赖行高：
- *     [头像] 名字        ← 一行 flex
- *     [气泡]             ← 独占一行
- * ========================================================================== */
-.thread-body.chat-mode .bubble.ai {
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: flex-start !important;
-  gap: 5px !important;
-  padding: 0 !important;
-  margin: 14px 0 !important;
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-}
 .thread-body.chat-mode .bubble.ai .bubble-who {
-  display: flex !important;
-  flex-direction: row !important;
-  align-items: center !important;
-  gap: 6px !important;
+
   grid-row: auto !important;
   grid-column: auto !important;
 }
@@ -1251,9 +804,8 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
 }
 .thread-body.chat-mode .bubble.ai .bubble-text {
   grid-column: auto !important;
-  max-width: 78% !important;
-}
 
+}
 
 /* ============================================================================
  * 群聊排版：头像在左，名字在头像下面，气泡在头像右边（2026-11-07 定稿）
@@ -1266,7 +818,7 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   display: flex !important;
   flex-direction: row !important;
   align-items: flex-start !important;
-  gap: 8px !important;
+
   max-width: 100% !important;
   padding: 0 !important;
   margin: 16px 0 !important;
@@ -1295,11 +847,10 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   color: var(--subtle) !important;
 }
 .thread-body.chat-mode .bubble.ai .bubble-text {
-  max-width: calc(100% - 60px) !important;
+
   align-self: flex-start !important;
   margin-top: 2px !important;
 }
-
 
 /* ============================================================================
  * 气泡内边距统一（2026-11-07）
@@ -1325,9 +876,6 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
 .thread-body.chat-mode .bubble .bubble-text li { margin: 2px 0 !important; }
 .thread-body.chat-mode .bubble .bubble-text > *:first-child { margin-top: 0 !important; }
 .thread-body.chat-mode .bubble .bubble-text > *:last-child { margin-bottom: 0 !important; }
-/* 头像列不要贴到窗口最左边 */
-.thread-body.chat-mode { padding-left: 10px !important; }
-
 
 /* ============================================================================
  * 自己的消息必须靠右（2026-11-07）
@@ -1350,17 +898,9 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
 }
 .thread-body.chat-mode .bubble.me .bubble-text {
   margin-left: auto !important;
-  margin-right: 0 !important;
-  max-width: 78% !important;
-  background: #95ec69 !important;
-  color: #10331a !important;
+
   border-radius: 12px 4px 12px 12px !important;
 }
-body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
-  background: #3f7d33 !important;
-  color: #eaf7e4 !important;
-}
-
 
 /* 我的气泡：浅蓝色（2026-11-07 用户要求，不要微信绿） */
 .thread-body.chat-mode .bubble.me .bubble-text {
@@ -1373,29 +913,6 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   color: #dbeafe !important;
   border-color: rgba(96, 165, 250, 0.35) !important;
 }
-
-
-/* 两侧贴边（2026-11-07）：AI 靠左、我的靠右，中间留出更多空白 */
-.thread-body.chat-mode {
-  padding-left: 2px !important;
-  padding-right: 2px !important;
-}
-.thread-body.chat-mode .bubble.ai {
-  margin-left: 0 !important;
-  margin-right: auto !important;
-}
-.thread-body.chat-mode .bubble.ai .bubble-text {
-  max-width: 82% !important;
-}
-.thread-body.chat-mode .bubble.me {
-  margin-left: auto !important;
-  margin-right: 0 !important;
-}
-.thread-body.chat-mode .bubble.me .bubble-text {
-  margin-right: 0 !important;
-  max-width: 82% !important;
-}
-
 
 /* 继续贴边（2026-11-07 第二轮）：内边距归零、头像与气泡间距收窄、气泡更宽 */
 .thread-body.chat-mode {
@@ -1418,7 +935,6 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   margin-right: 0 !important;
   max-width: 86% !important;
 }
-
 
 /* ============================================================================
  * 会话卡片：放大 + 文字不再出框（2026-11-07）
@@ -1482,7 +998,6 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
 .pick-card .pick-sub,
 .pick-card .pick-meta { font-size: 11.5px !important; opacity: .85; }
 
-
 /* ============================================================================
  * 会话卡片：去掉绿底/蓝框（2026-11-07 用户要求）
  * 选中用"中性底 + 加粗 + 勾"，未选用细灰边；不再用彩色表示状态。
@@ -1511,7 +1026,8 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   font-size: 11px;
   color: var(--subtle);
 }
-.pick-card { position: relative; }
+/* .pick-card 的 position: relative 由 styles.css 的 team-picker-v1 段提供，
+   这里不再重复声明（2026-11-25 去重）。 */
 
 /* 身份卡标签：之前 color 和 background 用了同一个绿色 token（--success），
    结果文字和底色一样 → 只剩一个看不出内容的绿块（2026-11-09 用户反馈）。
@@ -1523,7 +1039,6 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   border-radius: 6px;
   padding: 0 6px;
 }
-
 
 /* 卡片上的"所属工作区"标签（2026-11-08）
    后端本来就给了 g.ws，但样式太弱看不清；这里明确显示成小徽标 */
@@ -1550,14 +1065,13 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   opacity: .8;
 }
 
-
 /* ============================================================================
  * 选择会话弹窗：卡片加宽、文字不出框、去掉绿底（2026-11-08 修正版）
  * 上一轮我写错类名了（写成 .pick-card），实际是 .pick-tile —— 所以没生效。
  * ========================================================================== */
 .pick-cols {
   display: grid !important;
-  grid-template-columns: repeat(3, minmax(260px, 1fr)) !important;
+
   gap: 18px !important;
   align-items: start !important;
 }
@@ -1615,7 +1129,6 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   white-space: nowrap !important;
 }
 
-
 /* 选团队弹窗（2026-11-08）：只显示团队一列，背景不虚化不变暗 */
 .pick-mask {
   background: transparent !important;
@@ -1625,7 +1138,6 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
 .pick-cols { grid-template-columns: 1fr !important; }
 .pick-cols > .pick-col:not(:first-child) { display: none !important; }
 .pick-col h4 { margin-bottom: 8px !important; }
-
 
 /* ============================================================================
  * 团队面板 / 会话卡片：去掉蓝底和绿块（2026-11-08 用户要求）
@@ -1637,13 +1149,6 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me .bubble-text {
   color: var(--text) !important;
   border: 1px solid var(--line) !important;
   box-shadow: none !important;
-}
-.ws-card-count,
-.sh-count,
-[class*="count"] {
-  background: var(--inner) !important;
-  color: var(--subtle) !important;
-  border: 1px solid var(--line) !important;
 }
 .kid-row,
 .side-item.team-item.kid-row,
@@ -1871,22 +1376,6 @@ body[data-ds-dark-theme] .sh-inline {
   box-shadow: none !important;
 }
 
-/* 输入框外围那圈淡紫 = 蓝调投影 + 毛玻璃 + 主题色边框。
-   改成纯白底 + 中性灰投影 + 细灰边（2026-11-08 用户要求黑白主题） */
-.composer-wrap .dock-box,
-.dock-box {
-  background: #ffffff !important;
-  border: 1px solid #e5e7eb !important;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.05) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-.composer-wrap .dock-box:focus-within,
-.dock-box:focus-within {
-  border-color: #d1d5db !important;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.10), 0 1px 3px rgba(0, 0, 0, 0.06) !important;
-}
-
 /* 输入框 = 悬浮卡片（2026-11-08 重做）
    静止：淡淡抬起；悬停：抬更高 + 边框加深；聚焦：再深一点。
    注意：不要再写 .dock * { box-shadow: none } —— 那会把卡片自己的阴影清掉。 */
@@ -2097,28 +1586,10 @@ body[data-ds-dark-theme] .composer-wrap .dock-box:focus-within::after {
 /* 深色输入框：只留一层磨砂卡片 + 真正会呼吸的光晕（2026-11-08）
    问题来源：我之前写的 .dock-box { background:#fff } 是全局的，
    深色下白底卡片压在外面 → 看起来"两层"、边缘一条白线。 */
-body[data-ds-dark-theme] .composer,
-body[data-ds-dark-theme] .composer-wrap,
-body[data-ds-dark-theme] .dock {
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-}
 body[data-ds-dark-theme] .dock-box {
   position: relative;
   overflow: visible !important;
-  background: rgba(23, 26, 32, 0.72) !important;
-  border: 1px solid rgba(255, 255, 255, 0.10) !important;
-  border-radius: 16px !important;
-  backdrop-filter: blur(14px) saturate(120%) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(120%) !important;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45) !important;
-}
-body[data-ds-dark-theme] .dock-box:focus-within {
-  border-color: rgba(167, 139, 250, 0.55) !important;
-  box-shadow:
-    0 10px 26px rgba(0, 0, 0, 0.45),
-    0 0 24px rgba(139, 92, 246, 0.30) !important;
+
 }
 body[data-ds-dark-theme] .dock-box:focus-within::after {
   content: "" !important;
@@ -2134,15 +1605,6 @@ body[data-ds-dark-theme] .dock-box:focus-within::after {
   0%   { opacity: 0.18; }
   50%  { opacity: 0.85; }
   100% { opacity: 0.18; }
-}
-
-/* 去掉输入框的磨砂玻璃（2026-11-08 用户要求）
-   深色下改成实心深卡片，不再做背景模糊。 */
-body[data-ds-dark-theme] .dock-box {
-  background: #1b1f27 !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  border: 1px solid rgba(255, 255, 255, 0.10) !important;
 }
 /* 其它残留的毛玻璃也一并关掉（输入区范围内） */
 .composer-wrap .dock-box,
@@ -2166,12 +1628,6 @@ body[data-ds-dark-theme] .dock-box {
   content: none !important;            /* 删掉伪元素光晕 */
   animation: none !important;
   box-shadow: none !important;
-}
-/* 深色聚焦：只让外发光明暗变化 */
-body[data-ds-dark-theme] .dock-box:focus-within,
-body[data-ds-dark-theme] .composer-wrap .dock-box:focus-within {
-  border-color: rgba(167, 139, 250, 0.55) !important;
-  animation: dock-glow 2.6s ease-in-out infinite !important;
 }
 @keyframes dock-glow {
   0%, 100% {
@@ -2197,16 +1653,11 @@ body[data-ds-dark-theme] .dock .dock-box {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45) !important;
-  transform: none !important;
-  transition: border-color 200ms ease, box-shadow 200ms ease !important;
+
 }
 body[data-ds-dark-theme] .dock-box:hover {
   border-color: rgba(255, 255, 255, 0.16) !important;
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5) !important;
-}
-body[data-ds-dark-theme] .dock-box:focus-within {
-  border-color: rgba(167, 139, 250, 0.55) !important;
-  animation: dock-glow-dark 2.6s ease-in-out infinite !important;
 }
 @keyframes dock-glow-dark {
   0%, 100% {
@@ -2401,29 +1852,6 @@ body[data-ds-dark-theme] .team-del:hover {
 }
 .tag-input:focus { border-color: var(--line-strong); }
 
-/* == tag-chip-del-v1 (2026-11-09) == */
-/* 自定义标签也是按钮；鼠标移上去，右上角出现删除按钮 */
-.tag-chip-wrap { position: relative; display: inline-flex; }
-.tag-chip-del {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  width: 15px;
-  height: 15px;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: var(--card);
-  color: var(--subtle);
-  font-size: 9px;
-  line-height: 1;
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 120ms ease, color 120ms ease;
-}
-.tag-chip-wrap:hover .tag-chip-del { opacity: 1; }
-.tag-chip-del:hover { color: #dc2626; border-color: #dc2626; }
-
 /* == group-avatar-neutral-v2 (2026-11-09) == */
 /* 群/团队头像以前用 --dsw-alias-state-business-primary 当底（那是 DeepSeek 蓝），
    26px 的小拼图里整块发蓝、格子又小，看着脏。改成中性底 + 细边 + 更圆的角。 */
@@ -2456,44 +1884,13 @@ body[data-ds-dark-theme] .g-cell { background: rgba(255, 255, 255, 0.04) !import
   border-radius: 10px;
 }
 .ticket.t-task { background: var(--inner) !important; }
-.ticket-no { color: var(--subtle) !important; }
-.ticket-title { color: var(--text) !important; }
-.ticket-side { color: var(--subtle) !important; }
-.ticket-assignee { color: var(--subtle) !important; }
-
-/* 「任务 / 缺陷」小标签：以前 color 与 background 同色（紫底紫字），只剩一块色块 */
-.ticket-kind-tag {
-  color: var(--text) !important;
-  background: var(--inner) !important;
-  border: 1px solid var(--line) !important;
-  border-radius: 4px;
-}
-
-/* 严重度：同色底同色字的也一起修 */
-.ticket-sev { background: var(--inner) !important; color: var(--text) !important; border: 1px solid var(--line); }
-.ticket-sev.sev-blocker, .ticket-sev.sev-critical {
-  background: rgba(220, 38, 38, 0.10) !important;
-  color: #b91c1c !important;
-  border-color: rgba(220, 38, 38, 0.35) !important;
-}
-.ticket-sev.sev-major {
-  background: rgba(234, 179, 8, 0.12) !important;
-  color: #92400e !important;
-  border-color: rgba(234, 179, 8, 0.40) !important;
-}
-
-/* 操作按钮 */
-.ticket-btn { background: var(--inner) !important; color: var(--text) !important; border: 1px solid var(--line) !important; }
-.ticket-btn:hover { background: var(--card) !important; border-color: var(--line-strong) !important; }
 
 body[data-ds-dark-theme] .ticket { background: #20242c !important; border-color: rgba(255,255,255,.10) !important; }
 body[data-ds-dark-theme] .ticket.t-task { background: rgba(255,255,255,.04) !important; }
-body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !important; border-color: rgba(255,255,255,.14) !important; color: #e5e7eb !important; }
 
 /* == same-color-fix-v1 (2026-11-09) == */
 /* 这些规则把同一个语义色同时当前景和背景 → 文字等于隐形。
-   token 都是饱和色（blue500/green500/red600/violet600），统一改成白字。 */
-.live-badge,
+   token 都是饱和色（blue500/green500/red600/violet600），统一改成白字。 */.live-badge,
 .act-item.error,
 .act-item.think,
 .stream-tag,
@@ -2502,8 +1899,6 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .ws-pick.del,
 .dlg-btn.danger,
 .send.danger,
-.id-import,
-.id-skill.on,
 .ov-think,
 .flow-entry,
 .flow-back:hover,
@@ -2525,19 +1920,9 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .kind-bug,
 .kind-task,
 .mo-cur,
-.dag-status.s-done,
-.dag-status.s-partial,
-.dag-node.s-running .dn-seq,
-.dag-node.s-done .dn-seq,
-.dag-node.s-failed .dn-seq,
-.dag-node.s-running .dn-badge,
-.dag-node.s-done .dn-badge,
-.dag-node.s-failed .dn-badge,
-.working-chip,
 .code-write-error,
 .sync-desk,
 .kid-row .side-tag.ok,
-.idz-skill,
 .pane-toggle.on,
 .wd-run,
 .wd-run.bad,
@@ -2545,7 +1930,7 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .wd-ev.k-retry,
 .wd-ev.k-end,
 .thread-clear:hover,
-.flow-rail-btn.closed {
+.flow-rail-btn.closed{
   color: #ffffff !important;
 }
 
@@ -2560,7 +1945,6 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
   color: var(--subtle) !important;
   border-radius: 8px 8px 0 0 !important;
 }
-.fr-tab:hover { background: var(--inner) !important; }
 .fr-tab.on {
   background: var(--text) !important;
   color: var(--card) !important;
@@ -2572,13 +1956,6 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
   color: inherit !important;
   border-color: transparent !important;
 }
-
-.fr-chip,
-.fr-chip i {
-  color: var(--subtle) !important;
-  background: var(--inner) !important;
-  border: 1px solid var(--line) !important;
-}
 .fr-chip.on {
   background: var(--text) !important;
   color: var(--card) !important;
@@ -2587,11 +1964,6 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .fr-chip.on i { color: var(--card) !important; background: transparent !important; border: 0 !important; }
 
 /* 分类标签（任务 / 缺陷 / AI / 状态）也不再抢眼：中性底 + 深字 */
-.fr-tag {
-  background: var(--inner) !important;
-  color: var(--text) !important;
-  border: 1px solid var(--line) !important;
-}
 
 /* == pty-terminal-v1 (2026-11-09) == */
 /* 真终端（xterm.js + node-pty）：深色永远是深色，像 IDE 内嵌终端那样 */
@@ -2607,20 +1979,6 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .dock-term-pty { flex: 1 1 auto; min-height: 0; display: flex; }
 .dock-term-pty > .pty-wrap { flex: 1 1 auto; }
 
-/* == pane-board-v1 (2026-11-09) == */
-/* 任务图搬到原代码区位置后，不再以"弹窗"形态出现，而是填满右侧面板。
-   覆盖 .flow-board 的弹窗尺寸限制。 */
-.pane-board { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.pane-board .flow-board {
-  flex: 1 1 auto; min-height: 0;
-  max-width: none; max-height: none;
-  border-radius: 0; box-shadow: none; padding: 8px 12px;
-  display: flex; flex-direction: column; overflow: hidden;
-  background: transparent;
-}
-.pane-board .flow-body { flex: 1 1 auto; min-height: 0; }
-.pane-board .flow-canvas { flex: 1 1 auto; min-height: 0; }
-
 /* == pane-board 承载看板 (2026-11-10) ============================
    右侧面板里的「看板」直接用 FlowBoard 自己的样式（贴合主题），
    这里只负责让它铺满面板，不再套一层深色霓虹外壳。
@@ -2631,38 +1989,14 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--dsw-alias-bg-base);
+
 }
 .pane-board .flow-board {
   flex: 1 1 auto;
   min-height: 0;
   max-width: none !important;
   max-height: none !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  padding: 8px 10px 0 !important;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: transparent;
-}
-.pane-board .flow-body { flex: 1 1 auto; min-height: 0; }
-.pane-board .flow-canvas { flex: 1 1 auto; min-height: 0; }
 
-/* == PANEL-TOGGLE-EXPAND-CHAT (2026-11-10) ========================
-   关闭右侧面板时，聊天区应该铺满整个宽度（和 DSH 桌面端一致）。
-   以前这里渲染了一个 560px 的「占位块」，故意让聊天区宽度恒定不变 ——
-   所以点按钮看着毫无反应。现在占位块不再占空间。
-   ================================================================ */
-.grid > .stage-pane-spacer {
-  display: none !important;
-  flex: 0 0 0 !important;
-  width: 0 !important;
-  min-width: 0 !important;
-  max-width: 0 !important;
-}
-.grid > .stage-main {
-  transition: flex-basis .18s ease, width .18s ease;
 }
 
 /* ================================================================
@@ -2677,24 +2011,15 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 
 /* 1. 外层：聊天弹性 + 面板固定宽 */
 .grid > .stage-main {
-  flex: 1 1 auto !important;
+
   width: auto !important;
-  min-width: 0 !important;
+
   max-width: none !important;
   transition: flex-basis .18s ease, width .18s ease;
 }
 .grid > .stage-pane {
-  flex: 0 0 var(--pane-w, 560px) !important;
-  width: var(--pane-w, 560px) !important;
-  min-width: 320px !important;
-  max-width: 780px !important;
+
   position: relative !important;
-}
-.grid > .stage-pane.code-closed {
-  flex: 0 0 260px !important;
-  width: 260px !important;
-  min-width: 260px !important;
-  max-width: 260px !important;
 }
 /* 面板关闭：不再留占位，聊天铺满 */
 .grid > .stage-pane-spacer {
@@ -2703,14 +2028,6 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
   width: 0 !important;
   min-width: 0 !important;
   max-width: 0 !important;
-}
-
-/* 2. 面板内：代码区 / 分隔条 / 文件区 */
-.stage-pane .pane-split {
-  position: relative !important;
-  display: block !important;
-  height: 100% !important;
-  min-height: 0 !important;
 }
 .stage-pane .pane-code {
   position: absolute !important;
@@ -2722,12 +2039,9 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
   flex: none !important;
   margin: 0 !important;
   min-width: 0 !important;
-  overflow: hidden !important;
-  display: flex !important;
-  flex-direction: column !important;
+
   z-index: 1 !important;
 }
-.stage-pane .pane-code.is-hidden { display: none !important; }
 .stage-pane .pane-files {
   position: absolute !important;
   top: 0 !important;
@@ -2735,7 +2049,7 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
   right: 0 !important;
   left: auto !important;
   width: auto;
-  
+
   min-width: 140px !important;
   max-width: 70% !important;
   flex: none !important;
@@ -2785,7 +2099,7 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .stage-pane .fp-rootbar,
 .stage-pane .pane-tools {
   display: flex !important;
-  flex-wrap: wrap !important;
+
   align-items: center !important;
   gap: 4px !important;
   margin: 0 0 6px !important;
@@ -2799,8 +2113,7 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
   flex: 1 1 100% !important;
 }
 .stage-pane .fp-rootinput {
-  flex: 1 1 auto !important;
-  min-width: 0 !important;
+
   height: 28px !important;
   line-height: 28px !important;
   padding: 0 10px !important;
@@ -2817,9 +2130,7 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
   background: var(--card) !important;
 }
 .stage-pane .fp-btn {
-  width: 28px !important;
-  height: 28px !important;
-  min-width: 28px !important;
+
   padding: 0 !important;
   display: inline-grid !important;
   place-items: center !important;
@@ -2848,18 +2159,6 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
 .stage-pane .fp-btn:focus-visible {
   outline: 2px solid rgba(63,126,245,.55) !important;
   outline-offset: 1px !important;
-}
-
-/* == CODE-CLOSED-FULL-FILES (2026-11-10) =========================
-   关闭代码区后，文件区必须铺满整个面板 —— 否则它还按 25% 算，
-   只剩几十像素宽，工具栏被挤成三行（截图里的样子）。
-   同时把两行工具栏钉成「不换行」，窄面板下也不会断行。
-   =============================================================== */
-.grid > .stage-pane.code-closed {
-  flex: 0 0 300px !important;
-  width: 300px !important;
-  min-width: 300px !important;
-  max-width: 300px !important;
 }
 .grid > .stage-pane.code-closed .pane-files {
   width: 100% !important;
@@ -2914,25 +2213,14 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
    =============================================================== */
 .stage-pane .pane-split {
   position: relative !important;
-  display: block !important;
-  height: 100% !important;
-  min-height: 0 !important;
+
 }
 .stage-pane .pane-code,
 .stage-pane .pane-files {
-  position: absolute !important;
-  top: 0 !important;
-  right: 0 !important;
-  bottom: 0 !important;
-  left: 0 !important;
-  width: 30%;
-  max-width: none !important;
-  min-width: 0 !important;
+
   flex: none !important;
-  margin: 0 !important;
+
 }
-.stage-pane .pane-code { display: flex !important; flex-direction: column !important; overflow: hidden !important; z-index: 1; }
-.stage-pane .pane-files { display: flex !important; flex-direction: column !important; overflow: auto !important; z-index: 2; }
 .stage-pane .pane-code.is-hidden { display: none !important; }
 .stage-pane .pane-files.is-hidden { display: none !important; }
 .stage-pane .pane-files.is-closed { display: none !important; }
@@ -3006,28 +2294,6 @@ body[data-ds-dark-theme] .ticket-kind-tag { background: rgba(255,255,255,.08) !i
   min-width: 420px !important;
   max-width: 900px !important;
 }
-
-/* ============================================================================
-   BOARD-PANE-V2 (2026-11-10)
-   工作流程看板放进右侧面板：
-   `.flow-full` 原来是「整窗浮层」（position:fixed + inset:0），
-   搬进面板后它仍然按视口定位 → 把聊天区整个盖住，只留输入框浮在下面。
-   这里把它还原成普通流式容器，铺满面板；顺带把面板内的留白收紧。
-   ========================================================================== */
-.pane-board { position: relative; }
-.pane-board .flow-full {
-  position: relative !important;
-  inset: auto !important;
-  width: 100% !important;
-  height: 100% !important;
-  min-height: 0;
-  flex: 1 1 auto;
-  z-index: auto !important;
-  overflow: hidden;
-  background: var(--dsw-alias-bg-base) !important;
-}
-.pane-board .flow-full::before { display: none !important; }
-.pane-board .flow-board { padding: 0 10px 8px !important; }
 
 /* ============================================================================
    BOARD-PANE-V3 (2026-11-10)
@@ -3202,3 +2468,59 @@ body[data-ds-dark-theme] .pane-board .flow-canvas {
 /* 交接弧线：细一点，彗星别太抢 */
 .pane-board .flow-thread { stroke-width: 1.4 !important; }
 .pane-board .flow-comet { stroke-width: 2 !important; }
+
+/* 运行时生成 class（highlight.js / 行号）用的样式；源码里 grep 不到，别当死代码删 */
+/* == same-color-fix-v1 (2026-11-09) == */
+/* 这些规则把同一个语义色同时当前景和背景 → 文字等于隐形。
+   token 都是饱和色（blue500/green500/red600/violet600），统一改成白字。 */
+.live-badge,
+.act-item.error,
+.act-item.think,
+.stream-tag,
+.mode-chip,
+.dock-dir.sb:hover,
+.ws-pick.del,
+.dlg-btn.danger,
+.send.danger,
+.ov-think,
+.flow-entry,
+.flow-back:hover,
+.flow-toggle:hover,
+.pick-card-chip.on,
+.side-tag,
+.side-tag.ok,
+.fr-tab.on .fr-badge,
+.fr-tag.tag-ai,
+.fr-tag.tag-ok,
+.fr-tag.tag-run,
+.fr-tag.tag-err,
+.fr-tag.tag-code,
+.fr-tag.tag-reproduced,
+.fr-tag.tag-assigned,
+.fr-tag.tag-fixing,
+.fr-tag.tag-closed,
+.fr-chip.on,
+.kind-bug,
+.kind-task,
+.mo-cur,
+.dag-status.s-done,
+.dag-status.s-partial,
+.dag-node.s-running .dn-seq,
+.dag-node.s-done .dn-seq,
+.dag-node.s-failed .dn-seq,
+.dag-node.s-running .dn-badge,
+.dag-node.s-done .dn-badge,
+.dag-node.s-failed .dn-badge,
+.code-write-error,
+.sync-desk,
+.kid-row .side-tag.ok,
+.pane-toggle.on,
+.wd-run,
+.wd-run.bad,
+.wd-ev.k-stall,
+.wd-ev.k-retry,
+.wd-ev.k-end,
+.thread-clear:hover,
+.flow-rail-btn.closed {
+  color: #ffffff !important;
+}

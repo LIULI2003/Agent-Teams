@@ -1,0 +1,248 @@
+/*
+ * 计划审批 · 输入框接管（2026-11-23）
+ *
+ * 对齐 DSH 的 composer takeover：有待批准计划时，普通输入框不显示，
+ * 这张卡占住输入框的座位；内容精简为
+ *   状态条 + 目标 + 范围摘要 + 任务/验收数量 + 底部动作。
+ */
+
+.plan-dock-takeover {
+  width: 100%;
+}
+
+.plan-takeover-seat {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.plan-takeover {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  overflow: hidden;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  background: #fff;
+  color: #0f172a;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, .04),
+    0 16px 40px rgba(16, 24, 40, .08);
+}
+
+.plan-takeover-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  background: #fff8e8;
+  color: #a16207;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.plan-takeover-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, .14);
+}
+
+.plan-takeover-kicker {
+  font-weight: 600;
+}
+
+.plan-takeover-review > b.safe { color: #15803d; }
+.plan-takeover-review > b.unsafe { color: #b42318; }
+
+.plan-takeover-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.plan-takeover-secondary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plan-takeover-secondary > button {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.plan-takeover-secondary > button:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.plan-takeover-primary {
+  height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.plan-takeover-primary:hover {
+  background: #1e293b;
+}
+
+body[data-ds-dark-theme] .plan-takeover {
+  border-color: #2a3446;
+  background: #171e2b;
+  color: #e5edf9;
+  box-shadow: 0 16px 44px rgba(0, 0, 0, .36);
+}
+
+body[data-ds-dark-theme] .plan-takeover-strip {
+  background: #2a2416;
+  color: #e0b15a;
+}
+
+body[data-ds-dark-theme] .plan-takeover-foot {
+  border-top-color: #2a3446;
+}
+
+body[data-ds-dark-theme] .plan-takeover-secondary > button {
+  border-color: #344256;
+  background: #1d2636;
+  color: #c2cddd;
+}
+
+body[data-ds-dark-theme] .plan-takeover-primary {
+  background: #eef4ff;
+  color: #0f172a;
+}
+
+@media (max-width: 720px) {
+  .plan-takeover {
+    max-width: none;
+  }
+
+  .plan-takeover-foot {
+    padding: 9px 12px 11px;
+  }
+}
+
+/* ── 计划评审（DSH plan mode 的 Approve / Keep planning）2026-11-24 ── */
+
+.plan-review .plan-takeover-strip {
+  gap: 8px;
+}
+
+.plan-review-hint {
+  margin-left: 2px;
+  color: #b45309;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  opacity: .85;
+}
+
+.plan-review-cancel {
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #a16207;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.plan-review-cancel:hover {
+  background: rgba(161, 98, 7, .1);
+}
+
+.plan-review-scroll {
+  max-height: 46vh;
+  overflow: auto;
+  padding: 12px 18px 14px;
+  border-top: 1px solid #f8fafc;
+  color: #1f2937;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.plan-review-scroll > *:first-child { margin-top: 0; }
+.plan-review-scroll > *:last-child { margin-bottom: 0; }
+
+.plan-review-foot {
+  align-items: center;
+  gap: 10px;
+}
+
+.plan-review-feedback {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.plan-review-feedback:focus {
+  border-color: #94a3b8;
+  box-shadow: 0 0 0 3px rgba(148, 163, 184, .14);
+}
+
+.plan-review-actions {
+  flex: none;
+}
+
+.plan-review-actions > button:disabled,
+.plan-review-feedback:disabled,
+.plan-review-cancel:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+body[data-ds-dark-theme] .plan-review-hint {
+  color: #e0b15a;
+}
+
+body[data-ds-dark-theme] .plan-review-scroll {
+  border-top-color: #232d3d;
+  color: #dbe4f0;
+}
+
+body[data-ds-dark-theme] .plan-review-feedback {
+  border-color: #344256;
+  background: #1d2636;
+  color: #e5edf9;
+}
+
+body[data-ds-dark-theme] .plan-review-feedback:focus {
+  border-color: #5b6b84;
+}
+
+body[data-ds-dark-theme] .plan-review-cancel {
+  color: #e0b15a;
+}

@@ -11,7 +11,7 @@
  * 内容逐字复制，只加了 export。
  */
 
-export const TICKET_MARK_RE = /^【([^】]{1,12})】\s*/;
+const TICKET_MARK_RE = /^【([^】]{1,12})】\s*/;
 
 /** 拆标题：{ mark, rest, isTest } —— mark 拿去当徽标，rest 才是任务正文 */
 export function parseTicketMark(title) {
@@ -198,4 +198,16 @@ export function ticketActions(t) {
     return [["testing", "提交测试"]];
   }
   return acts;
+}
+
+/**
+ * 按工单的「前端 / 后端」标签挑一个成员（2026-11-25 从 ticket-board.jsx 搬来）。
+ *
+ * 以前这个纯函数住在组件文件里，详情弹窗为了用它反过来 import 组件 —— 依赖方向反了。
+ */
+export function pickMember(members, side) {
+  const list = members || [];
+  const kw = side === "frontend" ? /前端|vue|front|ui/i : /后端|java|spring|back|api/i;
+  const hit = list.find((m) => kw.test(String(m.name || "")));
+  return hit ? hit.name : "";
 }

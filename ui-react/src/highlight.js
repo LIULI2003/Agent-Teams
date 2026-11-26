@@ -127,18 +127,12 @@ const ALIAS = {
 };
 
 /** 归一化语言名：认扩展名，也认 hljs 的语言名/别名本身 */
-export function normalizeLang(raw) {
+function normalizeLang(raw) {
   const s = String(raw || '').trim().toLowerCase().replace(/^\./, '');
   if (!s) return '';
   if (ALIAS[s]) return ALIAS[s];
   if (hljs.getLanguage(s)) return s;
   return '';
-}
-
-/** 这个语言有没有被注册（没注册就不能高亮，只能转义） */
-export function canHighlight(lang) {
-  const n = normalizeLang(lang);
-  return Boolean(n) && Boolean(hljs.getLanguage(n));
 }
 
 /**

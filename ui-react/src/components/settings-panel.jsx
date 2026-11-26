@@ -71,10 +71,6 @@ export function SettingsPanel({ onClose, from }) {
   const [perm, setPerm] = useState("workspace-write");
   const [memList, setMemList] = useState([]);
   const [memText, setMemText] = useState("");
-  const [kbCard, setKbCard] = useState("");
-  const [kbDocs, setKbDocs] = useState([]);
-  const [kbText, setKbText] = useState("");
-  const [kbName, setKbName] = useState("");
   const [backs, setBacks] = useState([]);
   const [doctorOut, setDoctorOut] = useState("");
   const [mods, setMods] = useState(null);   // v47：模块状态
@@ -190,35 +186,6 @@ export function SettingsPanel({ onClose, from }) {
     flash("记忆已清空");
   };
 
-  const loadKb = async (cardId) => {
-    setKbCard(cardId);
-    if (!cardId) { setKbDocs([]); return; }
-    const r = await ask("kdocs", { cardId });
-    setKbDocs(r?.data?.items || []);
-  };
-
-  const ingestKb = async () => {
-    const text = kbText.trim();
-    if (!kbCard) { flash("先选一张身份卡"); return; }
-    if (!text) { flash("粘贴文档内容"); return; }
-    const r = await ask("kIngest", { cardId: kbCard, name: kbName || "手写文档", text });
-    if (r?.data?.ok) { setKbText(""); setKbName(""); await loadKb(kbCard); flash("已入库 " + r.data.chunks + " 段"); }
-    else flash("入库失败");
-  };
-
-  const delKb = async (docId) => {
-    await ask("kDelete", { docId });
-    await loadKb(kbCard);
-  };
-
-  const clearKb = async () => {
-    if (!kbCard) return;
-    if (!(await appConfirm("清空这张身份卡的知识库？"))) return;
-    await ask("kClear", { cardId: kbCard });
-    await loadKb(kbCard);
-    flash("已清空");
-  };
-
   const runDoctor = async () => {
     setDoctorOut("诊断中…");
     const r = await ask("doctor");
@@ -233,11 +200,6 @@ export function SettingsPanel({ onClose, from }) {
     } else flash("备份失败");
   };
 
-  const switchEngine = async (name) => {
-    const r = await ask("engine", { useLocal: name === "local" });
-    setEngine(r?.data?.engine || name);
-    flash(name === "claw" ? "已切到 claw 引擎" : "已切回本地客户端");
-  };
 
   const doIngest = async () => {
     setBusy("ingest");
@@ -347,8 +309,8 @@ export function SettingsPanel({ onClose, from }) {
             <>
             <section>
               {/* 引擎选择器 / claw 就绪状态 / 模块状态列表已移除（2026-11-08）
-                  原因：claw 是早期 Rust 引擎，包里根本没有 claw.exe；
-                  真正跑的是 inproc（DSH 引擎），这些条目只会误导。
+                  原因：claw 是早期 Rust 引擎，包里根本没有 claw.exe。
+                  2026-11-24 起引擎只剩 DSH 一条，这一页也不再给"选引擎"的错觉。
                   下面只保留真正有效的两块：MCP 服务器 + 插件。 */}
               <h4>MCP 服务器</h4>
               <textarea
@@ -624,57 +586,6 @@ export function SettingsPanel({ onClose, from }) {
               </div>
             </section>
 
-            {/* 身份卡知识库已下线（2026-11-09 去身份卡）：角色用「项目技能 + 负责人派活」，
-               知识库功能合并到下面的「知识库」节。保留代码块，需要时放开即可。 */}
-            {false ? (
-            <section>
-              <h4>身份卡知识库</h4>
-              <label className="row">
-                <span>身份卡</span>
-                <select value={kbCard} onChange={(e) => loadKb(e.target.value)}>
-                  <option value="">（选择一张卡）</option>
-                  {(cfg.identity_cards || []).map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
-              </label>
-              {kbCard ? (
-                <>
-                  <div className="row">
-                    <input
-                      type="text"
-                      placeholder="文档名（可选）"
-                      value={kbName}
-                      onChange={(e) => setKbName(e.target.value)}
-                    />
-                    <button className="send ghost tiny" onClick={clearKb}>清空这张卡</button>
-                  </div>
-                  <textarea
-                    className="prompt-area"
-                    style={{ minHeight: 70 }}
-                    placeholder="把文档内容粘进来，点「入库」→ 分块 + 向量化，之后提问会检索到这里"
-                    value={kbText}
-                    onChange={(e) => setKbText(e.target.value)}
-                  />
-                  <div className="row">
-                    <button className="send tiny" onClick={ingestKb}>入库</button>
-                    <span className="hint">已有 {kbDocs.length} 份文档</span>
-                  </div>
-                  <div className="memo-list">
-                    {kbDocs.map((d) => (
-                      <div className="memo" key={d.id}>
-                        <span style={{ flex: 1 }}>{d.name} · {d.chunks} 段</span>
-                        <button className="send ghost tiny" onClick={() => delKb(d.id)}>删除</button>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <p className="hint">先选一张身份卡，再往它的知识库里放文档</p>
-              )}
-            </section>
-            ) : null}
-
             <section>
               <h4>知识库（他的 claw-rag-service）</h4>
               <label className="row">
@@ -746,20 +657,11 @@ export function SettingsPanel({ onClose, from }) {
 
             <section>
               <h4>引擎</h4>
-              <label className="row">
-                <span>使用自有引擎（Agent Teams 自研）</span>
-                <input
-                  type="checkbox"
-                  checked={cfg.own_engine === true}
-                  onChange={(e) => save("own_engine", e.target.checked ? "1" : "0")}
-                />
-              </label>
+              {/* 2026-11-24：自有引擎 / inproc / headless 已删除，产品只有 DSH 一条通道，
+                  所以这里不再提供「用哪个引擎」的开关 —— 有开关就等于暗示还有第二条路。 */}
               <p className="hint">
-                {cfg.own_engine_env
-                  ? "⚠ 当前被环境变量 AT_OWN_ENGINE=1 强制开启，这里的开关不生效。"
-                  : cfg.own_engine
-                    ? "正在使用自研引擎：17 个工具、持久 shell（cwd/环境变量跨命令保留）、危险操作需要你批准。"
-                    : "当前使用内置引擎。开启后切到自研引擎 —— 下一轮对话生效，不用重启。"}
+                AI 通道固定为 DSH 引擎（engine/）：工具、流式、用量、审批都走它。
+                引擎诊断见「查看引擎状态」。
               </p>
             </section>
             </>

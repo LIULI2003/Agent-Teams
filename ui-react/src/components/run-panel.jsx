@@ -5,6 +5,7 @@
  * 内容逐字复制，只加了 export。
  */
 import { useMemo, useEffect, useRef, useState } from "react";
+import { handoffPairs } from "../flowEvents.js";
 import { ask } from "../bridge.js";
 import { EVENT_LABEL } from "../lib/constants.js";
 import { fmtMs, hhmm } from "../lib/format.js";
@@ -19,13 +20,6 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
   const [taskReviews, setTaskReviews] = useState({});
   const [taskEvidence, setTaskEvidence] = useState(null);
   const [agentFilter, setAgentFilter] = useState("");
-  const [planProbeMsg, setPlanProbeMsg] = useState("");
-  const [planCap, setPlanCap] = useState(false);
-  useEffect(() => {
-    ask("planReviewCapability")
-      .then((r) => setPlanCap(r?.data?.enabled === true))
-      .catch(() => setPlanCap(false));
-  }, []);
   const [replay, setReplay] = useState(null);
   const [replayPaused, setReplayPaused] = useState(false);
   const replayRef = useRef(null);
@@ -271,31 +265,6 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
     return out;
   }, [toolsByTask]);
 
-  // ★ 2026-11-21 决策闸门（A 档第 5 条）：从事件流里还原"还开着的闸门"——
-  //   gate_open 之后没有对应的 gate_resolved 就是未决的。用现成的 runEvents 接口读，
-  //   不用等后端新命令就能展示；只有"回答"需要 gateResolve。
-  const openGates = useMemo(() => {
-    const seen = new Set();
-    const open = new Map();
-    for (const e of events || []) {
-      const type = String(e.type || "");
-      if (type !== "gate_open" && type !== "gate_resolved") continue;
-      const key = `${String(e.taskId || "")}|${String(e.payload || "")}`;
-      if (type === "gate_open" && !seen.has(key)) {
-        seen.add(key);
-        open.set(String(e.id), { taskId: String(e.taskId || ""), question: String(e.payload || "") });
-      } else if (type === "gate_resolved") {
-        // 简化：同任务同问题的 resolved 直接关掉最早那条 open
-        for (const [id, g] of open) {
-          if (g.taskId === String(e.taskId || "")) {
-            open.delete(id);
-            break;
-          }
-        }
-      }
-    }
-    return [...open.values()];
-  }, [events]);
   // 每个成员的工具用量（状态卡用）—— 必须定义在 toolsByTask 之后（useMemo 回调渲染期就执行）
   const toolsByAgent = useMemo(() => {
     const m = new Map();
@@ -313,24 +282,17 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
   }, [toolsByTask]);
 
   // ★ 2026-11-21 B 档第 4 条（照 Orca 的 needsYou/working/idle/failed 四组）：
-  //   状态由"有没有等你决定的闸门 → 有没有在跑 → 有没有失败的工具 → 空闲"依次判定。
+  //   状态由"有没有在跑 → 有没有失败的工具 → 空闲"依次判定。
+  //   （2026-11-25：决策闸门下线，原来的 needsYou 分支随 openGates 一起删了）
   const agentStatus = useMemo(() => {
     const m = new Map();
     for (const a of agents) {
-      const tids = tasks.filter((t) => String(t.who || "待指派") === a.name).map((t) => String(t.id));
-      const waiting = openGates.some((g) => tids.includes(String(g.taskId)));
       const fails = toolsByAgent.get(a.name)?.fails ?? 0;
-      const status = waiting
-        ? "needsYou"
-        : busy && a.current
-          ? "working"
-          : fails
-            ? "failed"
-            : "idle";
+      const status = busy && a.current ? "working" : fails ? "failed" : "idle";
       m.set(a.name, status);
     }
     return m;
-  }, [agents, tasks, openGates, toolsByAgent, busy]);
+  }, [agents, busy, toolsByAgent]);
   const agentGroupCounts = useMemo(() => {
     const c = { needsYou: 0, working: 0, idle: 0, failed: 0 };
     for (const [, s] of agentStatus) c[s] += 1;
@@ -338,32 +300,8 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
   }, [agentStatus]);
   const AGENT_STATUS_LABEL = { needsYou: "需要你", working: "运行中", idle: "空闲", failed: "有失败" };
 
-  // ★ 2026-11-21：成员之间的交活（后端测试关卡写的 run_events type='handoff'）。
-  //   负责人→成员那条线是从任务列表推的；这条是"开发 → 测试 → 负责人"。
-  const handoffEdges = useMemo(() => {
-    const m = new Map();
-    for (const e of events || []) {
-      if (String(e.type) !== "handoff") continue;
-      let p = null;
-      try {
-        p = JSON.parse(e.payload || "{}");
-      } catch {
-        p = null;
-      }
-      const from = String(p?.from || "").trim();
-      const to = String(p?.to || "").trim();
-      if (!from || !to || from === to) continue;
-      const k = from + "\u0000" + to;
-      if (!m.has(k)) m.set(k, { from, to, count: 0, fails: 0 });
-      const v = m.get(k);
-      v.count += 1;
-      if (p?.ok === false) v.fails += 1;
-    }
-    return [...m.values()].sort((a, b) => b.count - a.count);
-  }, [events]);
-  const planReview = (thread?.approvals || []).find(
-    (a) => String(a.refId || "").startsWith("plan-review:") && a.status === "pending",
-  );
+  // 成员之间的交活（后端测试关卡写的 run_events type=handoff）：聚合实现在 flowEvents.js
+  const handoffEdges = useMemo(() => handoffPairs(events), [events]);
   const autoReviewBlocked = (events || []).some((e) => e.type === "task_review_blocked");
   return (
     <div className="tk-mask run-mask" onClick={onClose} role="presentation">
@@ -414,25 +352,10 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
           >
             导出报告
           </button>
-          {thread?.pendingPlan && planCap ? (
-            <button
-              className="run-plan-start"
-              onClick={() => {
-                setPlanProbeMsg("DSH 评审已发起，等待计划评审卡…");
-                void ask("planProbe", { text: JSON.stringify(thread.pendingPlan) })
-                  .then((r) => setPlanProbeMsg(r?.data?.ok ? "DSH 评审已返回" : `DSH 评审失败：${r?.data?.error || "未知错误"}`))
-                  .catch((e) => setPlanProbeMsg(`DSH 评审失败：${String(e?.message || e)}`));
-              }}
-              title="用 DSH 原生 plan mode 评审当前计划（需 AT_PLAN_PROBE=1 与 AT_PLAN_HUMAN_REVIEW=1）"
-            >
-              DSH 评审
-            </button>
-          ) : null}
           {!busy && tasks.length && tasks.every((t) => t.done) && !thread?.pendingMerge && phase !== "done" ? (
             <button className="run-verify" onClick={onVerify}>重跑验证</button>
           ) : null}
         </div>
-        {planProbeMsg ? <div className="run-plan-probe-msg">{planProbeMsg}</div> : null}
         {/* 失败注解：GitHub Actions 把 error/warning 汇总在页头，不用翻日志 */}
         {failedTools.length ? (
           <div className="run-notes">
@@ -442,26 +365,6 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
               {failedTools.length > 1 ? ` 等 ${failedTools.length} 处` : ""}
             </span>
             <button onClick={() => setOpenTask(String(failedTools[0].tid))}>定位到任务 {String(failedTools[0].tid)}</button>
-          </div>
-        ) : null}
-        {/* ★ 决策闸门：任务被卡住等一个结论时才出现（A 档第 5 条，照 Orca 的 decision gate） */}
-        {openGates.length ? (
-          <div className="run-gates">
-            {openGates.map((g) => (
-              <div className="run-gate" key={g.taskId + g.question}>
-                <b>需要你决定</b>
-                <code>{g.taskId}</code>
-                <span>{g.question}</span>
-                <button
-                  onClick={async () => {
-                    await ask("gateResolve", { gateId: g.taskId, resolution: "已确认" });
-                  }}
-                  title="回答后这个任务才能继续"
-                >
-                  已确认
-                </button>
-              </div>
-            ))}
           </div>
         ) : null}
         {agents.length ? (
@@ -568,7 +471,7 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
                     {agents.map((a) => (
                       <button
                         key={"rc-" + a.name}
-                        className={"rc-link" + (agentFilter === a.name ? " on" : "")}
+                        className={"rc-link" + (agentFilter === a.name ? " on" : "") + (busy ? " live" : "")}
                         onClick={() => setAgentFilter((v) => (v === a.name ? "" : a.name))}
                         title={`只看 ${a.name} 的任务`}
                       >
@@ -594,9 +497,13 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
                   <div className="rc-cap">交接</div>
                   <div className="rc-handoffs">
                     {handoffEdges.map((h, i) => (
-                      <span className={"rc-handoff" + (h.fails ? " bad" : "")} key={"h" + i}>
+                      <span className={"rc-handoff" + (h.fails ? " bad" : "") + (busy ? " live" : "")} key={"h" + i}>
                         <b>{h.from}</b>
-                        <i className="rc-arrow" aria-hidden="true">→</i>
+                        <span className="rc-handoff-line" aria-hidden="true">
+                          <i className="rc-handoff-track" />
+                          <i className="rc-handoff-dot" />
+                          <i className="rc-handoff-head">›</i>
+                        </span>
                         <b>{h.to}</b>
                         <em>×{h.count}</em>
                         {h.fails ? <i className="bad">{h.fails} 次打回</i> : null}
@@ -629,34 +536,6 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
               {thread.pendingMerge.status === "blocked" ? "验证未过 · 待处理" : "待合并"}
             </span>
             <em>{String(thread.pendingMerge.summary || "").split("\n")[0]}</em>
-          </div>
-        ) : null}
-        {planReview ? (
-          <div className="run-plan-review">
-            <div className="run-plan-review-head">
-              <b>DSH 计划评审</b>
-              <span>plan mode 正在等待人工决定</span>
-            </div>
-            <pre>{String(planReview.payload || "").slice(0, 6000)}</pre>
-            <div className="run-plan-review-act">
-              <button
-                className="ok"
-                onClick={async () => {
-                  await ask("approvalDecide", { kind: planReview.kind, refId: planReview.refId, decision: "approved" });
-                  onClose?.();
-                }}
-              >
-                批准计划
-              </button>
-              <button
-                onClick={async () => {
-                  await ask("approvalDecide", { kind: planReview.kind, refId: planReview.refId, decision: "rejected" });
-                  onClose?.();
-                }}
-              >
-                继续规划
-              </button>
-            </div>
           </div>
         ) : null}
         {results ? (

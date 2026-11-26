@@ -38,6 +38,9 @@ export function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated })
   const [agentAvatar, setAgentAvatar] = useState({});
   const [picked, setPicked] = useState({});     // agentId -> true（只记"选没选"）
   const [tags, setTags] = useState({});         // agentId -> 标签（后端="角色"，派活用）
+  // 组队方式（2026-11-26）：auto = 只指定负责人，其他人由负责人按项目拉；
+  // manual = 建团队时就把成员和角色选好（老流程）。
+  const [organize, setOrganize] = useState("auto");
   // ★ 去身份卡（2026-11-09）：成员只记录"选了谁"；负责人/技能在左侧选
   const [skill, setSkill] = useState("");       // 项目技能（单选，只给负责人）
   const [skills, setSkills] = useState([]);     // 技能库清单
@@ -138,27 +141,36 @@ export function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated })
 
   const create = async () => {
     if (!name.trim()) { setMsg("先给团队起个名字"); return; }
-    // 成员 = 选中的人 + 各自标签（后端存到 group_agents.role，派活/测试关卡都用它）
-    const members = Object.keys(picked).map((agentId) => ({
-      agentId,
-      tag: String(tags[agentId] || "").trim(),
-    }));
-    if (!members.length) { setMsg("至少选择一个 AI"); return; }
+    const isAuto = organize === "auto";
+    // auto：团队里只放负责人，其他成员由负责人规划时按项目拉；
+    // manual：成员 = 选中的人 + 各自标签（后端存到 group_agents.role）。
+    const members = isAuto
+      ? (hostId ? [{ agentId: hostId, tag: "负责人" }] : [])
+      : Object.keys(picked).map((agentId) => ({
+          agentId,
+          tag: String(tags[agentId] || "").trim(),
+        }));
+    if (!members.length) {
+      setMsg(isAuto ? "先选一个负责人（其他人由他按项目拉）" : "至少选择一个 AI");
+      return;
+    }
+    const finalHost = hostId || members[0].agentId;
     const r = await ask("createTeam", {
       name: name.trim(),
       avatar: avatar.trim() || "👥",
       prompt: prompt.trim(),
       members,
-      hostAgentId: hostId || "",
-      testerAgentId: testerId || "",
+      hostAgentId: finalHost,
+      testerAgentId: isAuto ? "" : (testerId || ""),
       projectSkill: skill || "",
+      mode: "Work",
     });
     if (r?.data?.ok) {
       onCreated?.();
       await loadTeams();
       setMsg("团队「" + name.trim() + "」已创建");
       setName(""); setAvatar("👥"); setPrompt(""); setPicked({}); setChooseFor(null);
-      setTags({}); setSkill(""); setHostId(""); setTesterId("");
+      setTags({}); setSkill(""); setHostId(""); setTesterId(""); setOrganize("auto");
       closeMorph();
       setTimeout(() => setMsg(""), 2400);
     } else setMsg(r?.error || r?.data?.error || "创建失败");
@@ -321,7 +333,7 @@ export function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated })
                               >
                                 <option value="">自动</option>
                                 {(g.memberList || []).map((m) => (
-                                  <option key={m.id} value={m.id}>{m.name}</option>
+                                  <option key={m.id} value={m.id}>{m.name}{m.role ? `（${m.role}）` : ""}</option>
                                 ))}
                               </select>
                             </span>
@@ -384,7 +396,7 @@ export function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated })
               })()}
               </section>
             <div className="nt-add-row">
-              <p className="hint">新增团队：选 AI 组队 → 指定负责人与项目技能；不设测试员则跳过功能测试</p>
+              <p className="hint">新增团队：可以只指定一个负责人，由他按项目拉人；也可以先选好成员和角色。项目技能只发给负责人。</p>
                 {/* 占位：保留按钮布局尺寸；真正的按钮由常驻元素扮演 */}
                 {!creating ? (
                   <button ref={btnRef} className="ws-pick new-team-btn" onClick={startCreate}>＋ 新增团队</button>
@@ -411,6 +423,26 @@ export function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated })
               <div className={"nt-body" + (creating ? " on" : "")}>
               <div className="team-split">
                 <div className="ts-left">
+                  <label className="row">
+                    <span>组队方式</span>
+                    <select
+                      className="sh-select"
+                      value={organize}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setOrganize(v);
+                        setMsg("");
+                        // 从"只指定负责人"切回手工选人时，负责人必须也是被选中的成员
+                        if (v === "manual" && hostId && !Object.prototype.hasOwnProperty.call(picked, hostId)) {
+                          setHostId("");
+                        }
+                      }}
+                      style={{ flex: 1, minWidth: 0 }}
+                    >
+                      <option value="auto">只指定负责人（负责人按项目拉人）</option>
+                      <option value="manual">先选好成员（可填角色）</option>
+                    </select>
+                  </label>
                   <div className="row">
                     <span>头像</span>
                     <input type="text" value={avatar} maxLength={4} style={{ width: 64 }} onChange={(e) => setAvatar(e.target.value)} />
@@ -433,29 +465,48 @@ export function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated })
                       ))}
                     </select>
                   </label>
-                  {/* 负责人：从已勾选的成员里挑 */}
+                  {/* 负责人：auto 从全部 AI 里选；manual 从已勾选的成员里挑 */}
                   <label className="row">
                     <span>负责人</span>
                     <select className="sh-select" value={hostId} onChange={(e) => setHostId(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
-                      <option value="">第一个成员</option>
-                      {agents.filter((a) => Object.prototype.hasOwnProperty.call(picked, a.id)).map((a) => (
+                      <option value="">{organize === "auto" ? "选一个负责人" : "第一个成员"}</option>
+                      {(organize === "auto" ? agents : agents.filter((a) => Object.prototype.hasOwnProperty.call(picked, a.id))).map((a) => (
                         <option key={a.id} value={a.id}>{a.name}</option>
                       ))}
                     </select>
                   </label>
-                  {/* 测试员：可选；不指定时跳过固定测试关卡（由负责人派的测试任务承担） */}
-                  <label className="row">
-                    <span>测试员</span>
-                    <select className="sh-select" value={testerId} onChange={(e) => setTesterId(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
-                      <option value="">不指定（跳过固定测试）</option>
-                      {agents.filter((a) => Object.prototype.hasOwnProperty.call(picked, a.id)).map((a) => (
-                        <option key={a.id} value={a.id}>{a.name}</option>
-                      ))}
-                    </select>
-                  </label>
+                  {organize === "auto" ? (
+                    <p className="hint" style={{ margin: "2px 0 0" }}>
+                      测试员：负责人拉人时把成员角色写成「测试」即可，系统会自动把它当测试员。
+                    </p>
+                  ) : (
+                    /* 测试员：可选；不指定时跳过固定测试关卡（由负责人派的测试任务承担） */
+                    <label className="row">
+                      <span>测试员</span>
+                      <select className="sh-select" value={testerId} onChange={(e) => setTesterId(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
+                        <option value="">不指定（跳过固定测试）</option>
+                        {agents.filter((a) => Object.prototype.hasOwnProperty.call(picked, a.id)).map((a) => (
+                          <option key={a.id} value={a.id}>{a.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                 </div>
 
                 <div className="ts-right">
+                  {organize === "auto" ? (
+                    <>
+                      <h4>负责人按项目组队</h4>
+                      <p className="hint">
+                        创建后团队里只有负责人。负责人在规划时会看到本机所有 AI（含模型名），
+                        按项目缺什么角色就拉谁；计划批准后自动入队并带上角色。
+                      </p>
+                      <p className="hint">
+                        之后也能在「会话设置 → 成员角色」里改角色；身份在整个项目周期不变。
+                      </p>
+                    </>
+                  ) : (
+                    <>
                   <h4>选择 AI 成员（选中后可填标签；负责人与测试员在左边指定）</h4>
                   <div className="pick-grid vert">
                 {agents.map((a) => {
@@ -502,6 +553,8 @@ export function TeamPanel({ onClose, workspaces, teams, onOpenTeam, onCreated })
                 })}
                 {!agents.length && <p className="hint">还没有 AI</p>}
                   </div>
+                    </>
+                  )}
                 </div>
               </div>
 

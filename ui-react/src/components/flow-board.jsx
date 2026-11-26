@@ -9,7 +9,7 @@ import { ask } from "../bridge.js";
 import { appConfirm } from "../lib/confirm.js";
 import { boardStat } from "../lib/format.js";
 import { foldTickets, parseTicketMark, ticketState } from "../lib/tickets.js";
-import { dedupeFlowRows } from "../flowEvents.js";
+import { buildHandoffRows } from "../flowEvents.js";
 import { MemberBoard } from "./member-board.jsx";
 import { EvidenceDialog } from "./evidence-dialog.jsx";
 import { TaskGraph } from "./task-graph.jsx";
@@ -144,84 +144,11 @@ export function FlowBoard({ gid, focusTask, members, messages, steps, tickets, b
     if (edges.some((e) => e.from === pair.from && e.to === pair.to)) return;
     setPairState(null);
   }, [pair, edges]);
-  // 交互流水：谁把哪张工单交给了谁（created_by → assignee），按工单号倒序
-  const flows = useMemo(() => {
-    const rows = (tickets || []).map((t) => {
-      const st = ticketState(t);
-      const raw = String(t.created_at || t.createdAt || '');
-      const m = /(\d{2}):(\d{2})/.exec(raw);
-      return {
-        key: String(t.id || t.no),
-        no: Number(t.no) || 0,
-        // ★ 2026-11-19：带上工单 id，delegate 那条（detail 里的 tk:<id>:<no>）才能
-        //   跟这条并成一行。否则「派活」和「已接取」各占一行，同一件事看起来像两件。
-        ticket: String(t.id || ""),
-        // 兜底成"负责人"：界面一直这么显示，筛选时 from 才能对上
-        from: String(t.created_by || '').replace(/（负责人）$/, '') || '负责人',
-        to: String(t.assignee || '').trim() || '待指派',
-        title: parseTicketMark(t.title).rest,
-        cls: st.cls,
-        text: st.text,
-        time: m ? m[1] + ':' + m[2] : '',
-        rep: t,
-        via: 'ticket',
-      };
-    });
-    // 派活事件：负责人把活交给某人（steps 里的 delegate）
-    let seq = 0;
-    for (const st of steps || []) {
-      if (String(st?.name ?? '') !== 'delegate') continue;
-      const label = String(st.label ?? '');
-      const to = label.includes('→') ? label.split('→').pop().trim() : '';
-      const raw = String(st.at ?? st.time ?? '');
-      const m = /(\d{2}):(\d{2})/.exec(raw);
-      // 派活这一步的 detail 是 tk:<工单id>:<工单号>（见后端 pushAssignStep）。
-      // 带上它，dedupeEvents 才能用 t:<id>|<人> 把「派活」和工单的「已接取」合成一条。
-      const tk = /^tk:([^:]+):/.exec(String(st.detail ?? ''));
-      rows.push({
-        key: 'd' + seq++,
-        no: 1e9 - seq,
-        ticket: tk ? tk[1] : '',
-        from: String(st.agent ?? ''),
-        to: to || '成员',
-        title: String(st.target ?? '派活'),
-        cls: 'run',
-        text: '派活',
-        time: m ? m[1] + ':' + m[2] : '',
-        rep: null,
-        via: 'delegate',
-      });
-    }
-    // 消息里的 @队友 也算一次交接（否则看板"交互"比"动态"少一截）
-    const names = (members || []).map((m) => m.name).filter(Boolean).sort((a, b) => b.length - a.length);
-    let mseq = 0;
-    for (const msg of msgs || []) {
-      const from = String(msg.author || "");
-      const text = String(msg.text || "");
-      for (let i = 0; i < text.length; i++) {
-        if (text[i] !== "@" && text[i] !== "＠") continue;
-        const rest = text.slice(i + 1, i + 25).replace(/^\s+/, "");
-        const hit = names.find((n) => rest.startsWith(n));
-        if (!hit || hit === from) continue;
-        const raw = String(msg.time || "");
-        const tm = /(\d{2}):(\d{2})/.exec(raw);
-        rows.push({
-          key: "m" + mseq++,
-          no: 1e9 - mseq,
-          from,
-          to: hit,
-          title: text.slice(0, 120),
-          cls: "run",
-          text: "提及",
-          time: tm ? tm[1] + ":" + tm[2] : "",
-          rep: null,
-          via: "mention",
-        });
-        i += hit.length;
-      }
-    }
-    return dedupeFlowRows(rows).sort((a, b) => b.no - a.no);
-  }, [tickets, steps, members, msgs]);
+  // 交接流水：工单 / 派活步骤 / @提及 三个来源合并去重（实现见 flowEvents.js）
+  const flows = useMemo(
+    () => buildHandoffRows({ tickets, steps, messages: msgs, members }),
+    [tickets, steps, msgs, members],
+  );
 
   const bugs = useMemo(
     () => (tickets || []).filter((t) => String(t.kind) === "bug" && !["closed", "rejected"].includes(String(t.status))),

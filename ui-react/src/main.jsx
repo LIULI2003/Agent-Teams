@@ -3,7 +3,6 @@ import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
 import { ask, connectEvents, isHosted, onPush, bindPush } from "./bridge.js";
 import { findProvider, modelsOf, normalizeBase } from "./providers.js";
-import GenBackdrop from "./GenBackdrop.jsx";
 import FilePanel from "./FilePanel.jsx";
 import { highlightCode, highlightHtmlBlocks } from "./highlight.js";
 // ★ 2026-11-22：Markdown 渲染换成 DSH 的组件（shiki + mdast + GFM + katex）
@@ -12,26 +11,22 @@ import { highlightCode, highlightHtmlBlocks } from "./highlight.js";
 //   能力对齐 DSH（流式增量解析、TextMate 级高亮、GFM、KaTeX）。
 import { MarkdownText } from "./markdown/MarkdownText.tsx";
 import PtyTerminal from "./pty.jsx";
-import TaskFlow from "./taskflow.jsx";
 import { dedupeFlowRows } from "./flowEvents.js";
 // 头像组件（2026-11-22 从本文件抽出，见 components/avatar.jsx）
 import { Avatar, GroupAvatar } from "./components/avatar.jsx";
 import { DialParticles } from "./components/dial-particles.jsx";
 import { EvidenceDialog } from "./components/evidence-dialog.jsx";
-import { StepTimeline } from "./components/step-timeline.jsx";
-import { TicketBoard, pickMember } from "./components/ticket-board.jsx";
-import { WorkerCards } from "./components/worker-cards.jsx";
 import { DARCULA, FileGlyph, FpIcon, TreeRows } from "./components/file-tree.jsx";
 import { FilesPane } from "./components/files-pane.jsx";
 import { RunPanel } from "./components/run-panel.jsx";
 import { Composer } from "./components/composer.jsx";
+import { PlanReviewCard } from "./components/plan-approval-card.jsx";
 import { MemberBoard } from "./components/member-board.jsx";
 import { OverviewCard } from "./components/overview-card.jsx";
 import { ConfirmHost, PromptHost } from "./components/confirm-host.jsx";
 import { appConfirm, appPrompt } from "./lib/confirm.js";
-import { TICKET_ACTIONS, foldTickets, parseTicketMark, ticketActions, ticketFingerprint, ticketState } from "./lib/tickets.js";
+import { TICKET_ACTIONS, foldTickets, parseTicketMark, pickMember, ticketActions, ticketFingerprint, ticketState } from "./lib/tickets.js";
 import { applyTheme } from "./lib/theme.js";
-import { IdentityPanel } from "./components/identity-panel.jsx";
 import { GroupPanel } from "./components/group-panel.jsx";
 import { TaskGraph } from "./components/task-graph.jsx";
 import { TeamPanel } from "./components/team-panel.jsx";
@@ -51,9 +46,11 @@ import "./flow.css";
 import "./plan.css";
 import "./files.css";
 import "./browser.css";
+import "./markdown/typography.css";
+// 计划审批卡 · DSH 风格（最后 import，覆盖 plan.css 里的历史样式）
+import "./plan-dsh.css";
 
 // 侧边栏标题随页签切换
-const SIDE_TITLES = { home: "工作区", ai: "会话", chat: "会话" };
 /**
  * Markdown 组件的界面文案（DSH 的 MarkdownText 要求必传 labels）。
  *
@@ -73,93 +70,15 @@ const PERM_LABEL = {
 };
 
 
-const FALLBACK = [
-  { id: "a1", name: "deepseek", role: "推理 / 架构", status: "待命", output: "", color: "#6E8BFF" },
-  { id: "a2", name: "kimi", role: "长文档 / 检索", status: "待命", output: "", color: "#111827" },
-  { id: "a3", name: "GLM", role: "通用 / 代码", status: "待命", output: "", color: "#2F6BFF" },
-];
 
 // Avatar / GroupAvatar 已抽到 components/avatar.jsx
 
 
 
 
-
-function PlanEditDialog({ plan, onClose, onSaved }) {
-  const [goal, setGoal] = useState(plan?.goal || "");
-  const [scope, setScope] = useState(plan?.scope || "");
-  const [assumptions, setAssumptions] = useState((plan?.assumptions || []).join("\n"));
-  const [acceptance, setAcceptance] = useState((plan?.acceptance || []).join("\n"));
-  const [tasksJson, setTasksJson] = useState(JSON.stringify(plan?.tasks || [], null, 2));
-  const [err, setErr] = useState("");
-  const [saving, setSaving] = useState(false);
-  const split = (s) => String(s || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
-  return (
-    <div className="dlg-mask on" onClick={onClose}>
-      <div className="dlg plan-edit" role="dialog" aria-label="修改计划" onClick={(e) => e.stopPropagation()}>
-        <div className="plan-edit-head">
-          <b>修改计划</b>
-          <span>只改计划，不重新规划；任务图 JSON 可直接改。</span>
-        </div>
-        <label>目标</label>
-        <input value={goal} onChange={(e) => setGoal(e.target.value)} />
-        <label>范围</label>
-        <textarea rows={2} value={scope} onChange={(e) => setScope(e.target.value)} />
-        <label>假设（一行一条）</label>
-        <textarea rows={3} value={assumptions} onChange={(e) => setAssumptions(e.target.value)} />
-        <label>验收标准（一行一条）</label>
-        <textarea rows={3} value={acceptance} onChange={(e) => setAcceptance(e.target.value)} />
-        <label>任务图 JSON</label>
-        <textarea
-          rows={7}
-          className="plan-edit-tasks"
-          value={tasksJson}
-          onChange={(e) => { setTasksJson(e.target.value); setErr(""); }}
-          spellCheck={false}
-        />
-        {err ? <div className="plan-edit-err">{err}</div> : null}
-        <div className="plan-edit-foot">
-          <button onClick={onClose}>取消</button>
-          <button
-            className="plan-edit-save"
-            disabled={saving}
-            onClick={async () => {
-              let tasks;
-              try {
-                tasks = JSON.parse(tasksJson);
-                if (!Array.isArray(tasks)) throw new Error("任务图必须是数组");
-              } catch (e) {
-                setErr(`任务 JSON 不合法：${String(e?.message || e)}`);
-                return;
-              }
-              setSaving(true);
-              try {
-                await ask("planRevise", {
-                  goal,
-                  scope,
-                  assumptions: split(assumptions),
-                  acceptance: split(acceptance),
-                  tasks,
-                });
-                await onSaved?.();
-                onClose();
-              } finally {
-                setSaving(false);
-              }
-            }}
-          >
-            {saving ? "保存中…" : "保存修改"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ApprovalInbox({ items, history, onClose, onViewPlan, onApprovePlan, onApproveMerge, onViewMerge, onContinue, onDecide }) {
+function ApprovalInbox({ items, history, onClose, onApproveMerge, onViewMerge, onContinue, onDecide }) {
   const label = { plan: "计划", merge: "合并", blocked: "阻塞", destructive: "高危操作" };
   const statusLabel = { approved: "已批准", rejected: "已拒绝", expired: "已过期", pending: "待确认" };
-  const planHistory = (history || []).filter((a) => a.kind === "plan");
   const riskOf = (raw) => {
     try {
       const v = JSON.parse(String(raw || ""));
@@ -175,19 +94,6 @@ function ApprovalInbox({ items, history, onClose, onViewPlan, onApprovePlan, onA
       return [p.taskId ? `任务 ${p.taskId}` : "", risks].filter(Boolean).join("\n");
     } catch {
       return String(raw || "").slice(0, 300);
-    }
-  };
-  const planText = (raw) => {
-    try {
-      const p = JSON.parse(String(raw || "{}"));
-      return [
-        `目标：${p.goal || ""}`,
-        `范围：${p.scope || ""}`,
-        `验收：${(Array.isArray(p.acceptance) ? p.acceptance : []).join("；")}`,
-        `任务：${(Array.isArray(p.tasks) ? p.tasks : []).map((t) => `${t.id}→${t.to}`).join("、")}`,
-      ].join("\n");
-    } catch {
-      return String(raw || "").slice(0, 800);
     }
   };
   return (
@@ -210,12 +116,7 @@ function ApprovalInbox({ items, history, onClose, onViewPlan, onApprovePlan, onA
                   {a.kind === "destructive" ? <div className="approval-risk-detail">{riskyText(a.payload)}</div> : null}
                 </div>
                 <div className="approval-row-act">
-                  {a.kind === "plan" ? (
-                    <>
-                      <button className="ok" onClick={onApprovePlan}>批准</button>
-                      <button onClick={onViewPlan}>查看计划</button>
-                    </>
-                  ) : a.kind === "merge" ? (
+                  {a.kind === "merge" ? (
                     <>
                       <button className="ok" onClick={() => onApproveMerge(a.refId)}>合并</button>
                       <button onClick={() => onViewMerge(a.refId)}>查看</button>
@@ -249,23 +150,6 @@ function ApprovalInbox({ items, history, onClose, onViewPlan, onApprovePlan, onA
                   <span className={"approval-h-status s-" + a.status}>{statusLabel[a.status] || a.status}</span>
                   <span className="approval-h-time">{String(a.decidedAt || a.createdAt || "").slice(0, 16).replace("T", " ")}</span>
                 </div>
-              ))}
-            </div>
-          </details>
-        ) : null}
-        {planHistory.length ? (
-          <details className="approval-history plan-history">
-            <summary>计划版本（{planHistory.length}）</summary>
-            <div className="approval-history-list">
-              {planHistory.slice(0, 20).map((a) => (
-                <details key={a.id} className="plan-version">
-                  <summary>
-                    <span className="approval-title">{a.title}</span>
-                    <span className={"approval-h-status s-" + a.status}>{statusLabel[a.status] || a.status}</span>
-                    <span className="approval-h-time">{String(a.decidedAt || a.createdAt || "").slice(0, 16).replace("T", " ")}</span>
-                  </summary>
-                  <pre>{planText(a.payload)}</pre>
-                </details>
               ))}
             </div>
           </details>
@@ -395,51 +279,18 @@ function ZoomLayer({ card, from, onClose, messages }) {
 }
 
 /** 工作流程看板：方形成员卡片环绕中央的协作中枢排布 */
-const FLOW_SIDE_MAX = 104;   // 方形卡片最大边长
-const FLOW_SIDE_MIN = 84;    // 方形卡片最小边长
-const FLOW_HUB_MIN = 52;     // 中枢圆最小直径
-const FLOW_HUB_MAX = 64;     // 中枢圆最大直径
 
 // 卡片（矩形）朝向目标方向的边缘落点，避免线钻进卡片里
-function rectAnchor(c, target, hw, hh) {
-  const dx = target.x - c.x, dy = target.y - c.y;
-  const len = Math.hypot(dx, dy) || 1;
-  const ux = dx / len, uy = dy / len;
-  const t = Math.min(hw / Math.max(Math.abs(ux), 1e-6), hh / Math.max(Math.abs(uy), 1e-6));
-  return { x: c.x + ux * t, y: c.y + uy * t };
-}
 
 /**
  * 卡片朝向目标那一侧的边的中点。
  * axis: 'h' 只取左右边的中心；'v' 只取上下边的中心。
  * （发起方用左右、接活方用上下 —— 视觉上"从左侧出来、扎进上沿"）
  */
-function edgeCenter(c, target, halfW, halfH, axis) {
-  const dx = target.x - c.x;
-  const dy = target.y - c.y;
-  if (axis === "h") {
-    return { x: c.x + (dx >= 0 ? halfW : -halfW), y: c.y };
-  }
-  if (axis === "v") {
-    return { x: c.x, y: c.y + (dy >= 0 ? halfH : -halfH) };
-  }
-  if (Math.abs(dy) >= Math.abs(dx)) {
-    return { x: c.x, y: c.y + (dy >= 0 ? halfH : -halfH) };
-  }
-  return { x: c.x + (dx >= 0 ? halfW : -halfW), y: c.y };
-}
 
 /** 节点左上角 → 中心 */
-function centerOf(n, half) {
-  return { x: n.x + half, y: n.y + half };
-}
 
 // 中枢（圆）朝向目标方向的边缘落点
-function circleAnchor(c, target, r) {
-  const dx = target.x - c.x, dy = target.y - c.y;
-  const len = Math.hypot(dx, dy) || 1;
-  return { x: c.x + (dx / len) * r, y: c.y + (dy / len) * r };
-}
 
 
 /* ── 工单「标记 / 逻辑任务」解析 ────────────────────────────────────────────
@@ -469,14 +320,6 @@ function circleAnchor(c, target, r) {
 // hhmm / fmtMs 已抽到 lib/format.js（2026-11-22）
 
 /** 记忆池条目类型 → 中文短标签 */
-const MEM_KIND = {
-  plan: "计划",
-  handoff: "交接",
-  result: "结论",
-  done: "完成",
-  note: "备注",
-  memory: "记忆",
-};
 
 
 /**
@@ -703,7 +546,6 @@ function ModePicker({ groupId, mode, onSaved }) {
 /** 输入坞：固定在 AI 卡片区底部，输入直接与当前群聊的 AI 模型对话 */
 // applyTheme 已抽到 lib/theme.js（2026-11-22）
 
-const ICON_STYLE = "trae";   // trae = 线性彩色图标；idea = 字母徽标
 
 
 
@@ -752,196 +594,6 @@ function StreamBubble({ text, name, showTag = false }) {
 
 /** 思考框：内部轮次（规划书/重试）的原文只在这里出现，思考结束自动消失 */
 
-/** 输入框上方的迷你坞：执行中 / 工单收成一条，点开才展开详情 */
-function MiniDock({ thread, members, workerNames, onTicketAct }) {
-  const [open, setOpen] = useState(null); // null | 'worker' | 'ticket'
-  const [from, setFrom] = useState(null); // 卡片原位矩形（FLIP 起点）
-  const [mounted, setMounted] = useState(false); // false=停在卡片位置，true=展开到中间
-  // 展开范围 = 聊天区（.thread-pane），不是整个窗口
-  const [box, setBox] = useState({ left: 0, top: 0, width: 0, height: 0 });
-  const [anchor, setAnchor] = useState(null); // 按钮组在屏幕上的位置
-
-  const close = useCallback(() => {
-    setMounted(false);
-    // 先把面板缩回卡片，再真正卸载
-    setTimeout(() => setOpen(null), 190);
-  }, []);
-
-  // 打开时量一下视口（窗口大小变化时重新摆）
-  useEffect(() => {
-    if (!open) return undefined;
-    const read = () => {
-      const host =
-        document.querySelector(".thread-pane") ||
-        document.querySelector(".list-wrap") ||
-        document.body;
-      const r = host.getBoundingClientRect();
-      setBox({ left: r.left, top: r.top, width: r.width, height: r.height });
-      const dock = document.querySelector(".dock-cards");
-      if (dock) {
-        const d = dock.getBoundingClientRect();
-        setAnchor({ left: d.left, top: d.top, width: d.width, height: d.height });
-      }
-    };
-    read();
-    const raf = requestAnimationFrame(() => setMounted(true));
-    window.addEventListener("resize", read);
-    const onKey = (e) => {
-      if (e.key === "Escape") close();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("resize", read);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, close]);
-
-  const steps = thread?.steps || [];
-  const tickets = (thread?.tickets || []).filter((t) => t.status !== "closed" && t.status !== "rejected");
-  // 只有这一轮真的在跑，才把工单算成"执行中"；否则那只是排着的活
-  const workers = (thread?.busy ? tickets : []).filter(
-    (t) => String(t.assignee || "").trim() && ["assigned", "fixing"].includes(String(t.status)),
-  );
-  const runningNames = [...workerNames];
-  const undone = tickets.filter((t) => t.status !== "verify").length;
-  const failedSteps = steps.filter((x) => x.ok === false).length;
-  if (!tickets.length && !workers.length && !steps.length) return null;
-
-  const pick = (kind, ev) => {
-    if (open === kind) {
-      close();
-      return;
-    }
-    const r = ev.currentTarget.getBoundingClientRect();
-    // 同步量好聊天区与卡片组的位置再 setState：
-    // 只靠 useEffect 里异步写入的话，展开动画第一帧会拿到旧值，
-    // 面板就停在卡片原位不长开。
-    const pane =
-      document.querySelector(".thread-pane") ||
-      document.querySelector(".list-wrap") ||
-      document.body;
-    const pr = pane.getBoundingClientRect();
-    setBox({ left: pr.left, top: pr.top, width: pr.width, height: pr.height });
-    const dock = document.querySelector(".dock-cards");
-    if (dock) {
-      const d = dock.getBoundingClientRect();
-      setAnchor({ left: d.left, top: d.top, width: d.width, height: d.height });
-    }
-    setFrom({ left: r.left, top: r.top, width: r.width, height: r.height });
-    setOpen(kind);
-    setMounted(false);
-  };
-
-  // 目标尺寸：从卡片长大，但始终待在聊天区内部
-  const pad = 10;
-  const gap = 8; // 面板顶边离按钮的间距
-  const W = Math.max(280, Math.min(open === "worker" ? 620 : 820, box.width - pad * 2));
-  // 卡片现在挂在标题栏（聊天区顶部），面板改为向下展开：
-  // 可用高度 = 按钮下方到聊天区底部之间
-  // 注意 anchor/box 里存的是 top+height，没有 bottom 字段，要自己加出来
-  const below = anchor
-    ? box.top + box.height - (anchor.top + anchor.height) - gap - pad
-    : box.height * 0.6;
-  const H = Math.max(200, Math.min(open === "ticket" ? 520 : 420, Math.round(below)));
-  const leftBase = anchor ? anchor.left : box.left + pad;
-  const target = {
-    left: Math.round(Math.min(Math.max(box.left + pad, leftBase), box.left + box.width - W - pad)),
-    top: Math.round(anchor ? anchor.top + anchor.height + gap : box.top + pad + 36),
-    width: Math.round(W),
-    height: Math.round(H),
-    borderRadius: 16,
-  };
-  const startRect = from
-    ? { left: from.left, top: from.top, width: from.width, height: from.height, borderRadius: 12 }
-    : target;
-  const boxStyle = mounted ? target : startRect;
-
-  return (
-    <>
-      <div className="dock-host">
-        <div className="dock-cards">
-          {workers.length ? (
-            <button
-              className={"dock-card" + (open === "worker" ? " on" : "")}
-              style={open === "worker" ? { visibility: "hidden" } : undefined}
-              onClick={(e) => pick("worker", e)}
-              title="点开看执行中的成员"
-            >
-              <span className="dock-dot run" />
-              <b>执行中 {workers.length}</b>
-              <span className="dock-names">{runningNames.slice(0, 3).join("、")}</span>
-            </button>
-          ) : null}
-          {tickets.length ? (
-            <button
-              className={"dock-card" + (open === "ticket" ? " on" : "")}
-              style={open === "ticket" ? { visibility: "hidden" } : undefined}
-              onClick={(e) => pick("ticket", e)}
-              title="点开看任务清单（原「工单」）"
-            >
-              <span className="dock-dot" />
-              <b>任务 {tickets.length}</b>
-              <span className="dock-names">未完成 {undone}</span>
-            </button>
-          ) : null}
-          {steps.length ? (
-            <button
-              className={"dock-card" + (open === "flow" ? " on" : "")}
-              style={open === "flow" ? { visibility: "hidden" } : undefined}
-              onClick={(e) => pick("flow", e)}
-              title="点开看工作流程"
-            >
-              <span className="dock-dot" />
-              <b>工作流程 {steps.length}</b>
-              <span className="dock-names">{failedSteps ? `${failedSteps} 失败` : "全部成功"}</span>
-            </button>
-          ) : null}
-        </div>
-      </div>
-      {open
-        ? createPortal(
-            <div className={"dock-mask" + (mounted ? " in" : "")} onMouseDown={close}>
-              <div
-                className="dock-modal"
-                role="dialog"
-                style={{
-                  left: boxStyle.left,
-                  top: boxStyle.top,
-                  width: boxStyle.width,
-                  height: boxStyle.height,
-                  borderRadius: boxStyle.borderRadius,
-                }}
-                onMouseDown={(e) => e.stopPropagation()}
-              >
-                <div className="dock-modal-head">
-                  <span>{open === "worker" ? "执行中" : open === "ticket" ? "工单" : "工作流程"}</span>
-                  <span className="dock-modal-sub">
-                    {open === "worker"
-                      ? `${workers.length} 个成员在跑`
-                      : open === "ticket"
-                        ? `${tickets.length} 张 · 未完成 ${undone}`
-                        : `${steps.length} 步 · ${failedSteps ? `${failedSteps} 步失败` : "全部成功"}`}
-                  </span>
-                  <button className="dock-close" onClick={close} title="收起">
-                    ×
-                  </button>
-                </div>
-                <div className="dock-modal-body">
-                  {open === "worker" ? <WorkerCards thread={thread} members={members} /> : null}
-                  {open === "ticket" ? (
-                    <TicketBoard tickets={thread?.tickets} members={members} onAct={onTicketAct} />
-                  ) : null}
-                  {open === "flow" ? <StepTimeline steps={steps} busy={!!thread?.busy} /> : null}
-                </div>
-              </div>
-            </div>,
-            document.body,
-          )
-        : null}
-    </>
-  );
-}
 
 /**
  * 聊天区实时动作条（2026-11-22，照 DSH 的做法）：
@@ -1025,7 +677,6 @@ function WebBrowser({ url, onNavigate, onClose }) {
   const [loading, setLoading] = useState(true);
   const ref = useRef(null);
   /** 是否 Electron（有 <webview> 自定义元素） */
-  const hasWebview = typeof window !== "undefined" && !!window.agentTeams?.isElectron;
   /**
    * <webview> 只有在主进程开了 `webviewTag` 时才是真的 WebviewTag；
    * 否则 createElement('webview') 会退化成一个普通 HTMLElement（不加载任何东西）。
@@ -1206,7 +857,7 @@ function ThinkingBubbles({ activity }) {
           {total ? (
             <span className="think-timer">
               （{total}s{idle >= 20 ? ` · 静默 ${idle}s` : ""}
-              {idle >= 60 ? " · 长思考，超 5 分钟会自动重试" : ""}）
+              {idle >= 60 ? " · 长思考，长时间无响应会自动中断重试" : ""}）
             </span>
           ) : null}
         </div>
@@ -1369,93 +1020,6 @@ function DockTerminal({ onClose, wsPath = "" }) {
   );
 }
 
-/**
- * 终端面板（2026-11-06）
- *
- * 用户要求："做一个终端窗口页面" —— 把 Release/data/run-*.log 的内容
- * 直接在界面里看，不用去翻文件夹。
- *
- * 数据来自后端 runStatus：当前跑起来的进程（pid / 标签 / 是否存活）+ 各自动日志尾部。
- * 每 1.5 秒拉一次，相当于 tail -f。
- */
-function TerminalPanel({ onClose }) {
-  const [items, setItems] = useState([]);
-  const [sel, setSel] = useState(0);
-  const [msg, setMsg] = useState("");
-  const [auto, setAuto] = useState(true);
-
-  const pull = async () => {
-    const r = await ask("runStatus");
-    if (r?.error) {
-      // 后端还是旧版本（没有 runStatus）时别显示"没有进程"，要给可执行的提示
-      setMsg("当前后端版本较旧，重启应用后这里才能显示运行输出");
-      return;
-    }
-    const list = (r?.data?.items || []).slice();
-    setItems(list);
-  };
-
-  useEffect(() => {
-    pull();
-    if (!auto) return;
-    const t = setInterval(pull, 1500);
-    return () => clearInterval(t);
-  }, [auto]);
-
-  const cur = items[sel] || null;
-
-  const stopAll = async () => {
-    const r = await ask("fileStop");
-    setMsg(r?.data?.ok ? "已停止全部进程" : "当前没有在跑的进程");
-    setTimeout(pull, 400);
-  };
-
-  return (
-    <div className="sheet-mask" onClick={onClose}>
-      <div className="sheet term-sheet" onClick={(e) => e.stopPropagation()}>
-        <header className="sheet-head">
-          <span>终端 · 运行输出</span>
-          <button className="x" onClick={onClose}>✕</button>
-        </header>
-
-        <div className="term-wrap">
-          <aside className="term-list">
-            {items.length === 0 ? (
-              <div className="term-empty">还没有启动任何进程。<br />在「文件」面板里点「运行」，这里就会显示输出。</div>
-            ) : (
-              items.map((it, i) => (
-                <button
-                  key={it.pid + it.label}
-                  className={"term-item" + (i === sel ? " on" : "")}
-                  onClick={() => setSel(i)}
-                  title={it.log || ""}
-                >
-                  <span className={"term-dot" + (it.alive ? " live" : "")} />
-                  <span className="term-label">{it.label}</span>
-                  <span className="term-pid">{it.pid}</span>
-                </button>
-              ))
-            )}
-          </aside>
-
-          <pre className="term-out">
-            {cur ? (cur.tail || "（这个进程还没有输出）") : "选择左边的进程查看输出"}
-          </pre>
-        </div>
-
-        <footer className="term-foot">
-          <label className="term-auto">
-            <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />
-            自动刷新
-          </label>
-          <button className="ws-pick sm" onClick={pull}>刷新</button>
-          <button className="ws-pick sm del" onClick={stopAll}>停止全部</button>
-          <span className="term-msg">{msg}</span>
-        </footer>
-      </div>
-    </div>
-  );
-}
 
 function NewTeamPanel({ workspace, onClose, onCreated }) {
   const [agents, setAgents] = useState([]);
@@ -1556,7 +1120,6 @@ function NewTeamPanel({ workspace, onClose, onCreated }) {
 /** 群设置（v24.0）：名称 / 描述 / 共享提示 / 成员 */
 function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDeleted, onClose }) {
   // 团队 = kind==='work'（2026-11-09 去身份卡：不再用 hasIdentity 判断）
-  const isTeam = (g) => g.kind === "work";
   // 只列壳子（没绑工作区的模板）：已绑定的实例不出现，避免同一个团队重复显示
   // 团队壳子 = 工作区/群组里没绑工作区、也不是克隆实例的
   // 不再要求"必须有身份卡"——否则刚建好还没发卡的团队在弹窗里根本看不到
@@ -1579,13 +1142,6 @@ function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDelete
   }
   const teamGroups = [...byName.values()];
 
-  const Row = ({ id, name, sub, onPick: pick, isCur }) => (
-    <button className={"pick-row" + (isCur ? " on" : "")} onClick={() => pick(id)}>
-      <span className="pick-name">{name}</span>
-      {sub ? <span className="pick-sub">{sub}</span> : null}
-      {isCur ? <span className="pick-cur">当前</span> : null}
-    </button>
-  );
 
   return (
     <div className="sheet-mask pick-mask" onClick={onClose}>
@@ -1760,7 +1316,6 @@ function App() {
   // 自动模式 / 目标 / 触发器（2026-11-11）
   const [auto, setAuto] = useState(null);
   const [autoPop, setAutoPop] = useState(false);
-  const autoBtnRef = useRef(null);
   const [autoPos, setAutoPos] = useState({ left: Math.max(8, window.innerWidth - 392), top: 72 });
   // 下拉用 portal 渲染到 body（线程面板里有层叠/裁剪，直接放在头部会被气泡盖住）
   const sessBtnRef = useRef(null);
@@ -1892,7 +1447,6 @@ function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showFiles, setShowFiles] = useState(false);
   const [showTeam, setShowTeam] = useState(false);
-  const [showIdentity, setShowIdentity] = useState(false); // 身份库独立面板
   // ★ 布局诊断（2026-11-10）：每 2 秒把真实测量值发回后端 trace，
   //   连续 30 次（约 1 分钟），覆盖"打开面板 / 点代码"等各种状态。
   useEffect(() => {
@@ -1972,22 +1526,37 @@ function App() {
   // 文件区宽度（px；null = 用默认 25%）。可拖动代码区/文件区之间的分隔条。
   const [filesW, setFilesW] = useState(null);
   const filesDragRef = useRef(null);
-  const onFilesResizeDown = (e) => {
+  const paneSplitRef = useRef(null);
+  const filesPaneRef = useRef(null);
+  const beginFilesResize = (e, filesEl) => {
+    if (!filesEl) return;
+    const split = filesEl.parentElement;
+    if (!split) return;
     e.preventDefault();
-    const filesEl = e.currentTarget.parentElement?.querySelector(".pane-files");
-    const startW = filesEl ? filesEl.getBoundingClientRect().width : 260;
-    filesDragRef.current = { x: e.clientX, w: startW };
+    const startX = e.clientX;
+    const startW = filesEl.getBoundingClientRect().width;
+    const total = split.getBoundingClientRect().width || 1;
     const move = (ev) => {
-      const d = filesDragRef.current;
-      if (!d) return;
-      const next = Math.round(Math.min(560, Math.max(140, d.w - (ev.clientX - d.x))));
-      setFilesW(next);
+      const nextPx = Math.round(Math.min(560, Math.max(120, startW - (ev.clientX - startX))));
+      const nextPct = Math.min(62, Math.max(16, (nextPx / total) * 100));
+      filesEl.style.flex = `0 0 ${nextPct}%`;
+      filesEl.style.width = `${nextPct}%`;
+      split.style.setProperty("--tree-pct", `${nextPct}%`);
+      split.style.setProperty("--files-w", `${nextPct}%`);
+      filesDragRef.current = { x: startX, w: startW, lastPct: nextPct };
     };
     const up = () => {
+      const d = filesDragRef.current;
+      if (d && typeof d.lastPct === "number") setTreePct(Math.round(d.lastPct));
       filesDragRef.current = null;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
     };
+    filesDragRef.current = { x: startX, w: startW };
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
   };
@@ -2016,7 +1585,6 @@ function App() {
   const [codeFile, setCodeFile] = useState(null);
   const [showTree, setShowTree] = useState(true);    // 代码模式默认并排显示文件树（占 1/3）
   const [treePct, setTreePct] = useState(33);        // 文件栏占比（可拖动调整）
-  const splitDragRef = useRef(null);                 // 拖动中：{ startX, startPct, total }
   const splitterRef = useRef(null);                  // 分隔条 DOM（用原生事件绑定拖动）
   const [writeError, setWriteError] = useState("");   // 最近一次写文件失败的原因
   const lastLivePathRef = useRef("");                 // 实时写入：上次渲染的文件
@@ -2077,13 +1645,10 @@ function App() {
   const [wsMenu, setWsMenu] = useState(null); // 当前打开「⋯」菜单的工作区 id
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [approvalHistory, setApprovalHistory] = useState([]);
-  const [planEditOpen, setPlanEditOpen] = useState(false);
-  const [planReview, setPlanReview] = useState(null);
-  // 待批准计划：2026-11-22 用户要求**默认展开**整张卡（以前默认收成一条横幅，要点「详情」）。
-  // 收起后仍回到横幅，右上角「收起」可切。
-  const [planOpen, setPlanOpen] = useState(true);
-  // 换了新计划（planId 变了）：同样直接展开，别让用户再点一次
-  useEffect(() => { setPlanOpen(true); }, [thread?.pendingPlan?.planId]);
+  // 2026-11-24：DSH plan mode 的计划评审（pending_questions.kind = 'plan-review'）。
+  // 规划轮在 exit_plan_mode 里等这个回答；答完当轮就继续（批准 → 直接派活）。
+  const [planReviewQuestion, setPlanReviewQuestion] = useState(null);
+  const [planReviewSending, setPlanReviewSending] = useState(false);
   const [runPanelOpen, setRunPanelOpen] = useState(false);
   const [focusTask, setFocusTask] = useState("");
   const [ralphObjective, setRalphObjective] = useState("");
@@ -2110,6 +1675,53 @@ function App() {
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, [wsMenu]);
+
+  // 计划评审：轮询 pending_questions 里 kind=plan-review 的那条。
+  // 规划轮（DSH plan mode）正卡在 exit_plan_mode 等这个回答，所以必须主动轮询，
+  // 不能等用户点开运行面板。切会话/会话结束都会把卡片收掉。
+  useEffect(() => {
+    let alive = true;
+    const gid = sidebar?.current || "";
+    if (!gid) {
+      setPlanReviewQuestion(null);
+      return undefined;
+    }
+    const tick = async () => {
+      try {
+        const r = await ask("questionList", { groupId: gid, status: "pending" });
+        if (!alive) return;
+        const items = Array.isArray(r?.data?.items) ? r.data.items : [];
+        const hit = items.find((q) => String(q.kind || "") === "plan-review") || null;
+        // 同一张卡不要每 1.2s 换一个新对象，否则整块 Markdown 会白重渲染
+        setPlanReviewQuestion((prev) => (prev?.id === hit?.id ? prev : hit));
+      } catch {
+        /* 轮询失败忽略，下一拍再试 */
+      }
+    };
+    void tick();
+    const timer = setInterval(tick, 1200);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [sidebar?.current]);
+
+  const answerPlanReview = useCallback(
+    async (answer) => {
+      const q = planReviewQuestion;
+      if (!q || planReviewSending) return;
+      setPlanReviewSending(true);
+      try {
+        await ask("questionAnswer", { questionId: q.id, answer, by: "负责人" });
+        setPlanReviewQuestion(null);
+      } catch {
+        /* 回答失败：卡片留在原地，让人再点一次 */
+      } finally {
+        setPlanReviewSending(false);
+      }
+    },
+    [planReviewQuestion, planReviewSending]
+  );
   const addWorkspace = async () => {
     // 新建工作区 = 让用户选一个真实文件夹（AI 之后就在这个文件夹里干活）
     let picked = null;
@@ -2280,8 +1892,19 @@ function App() {
 
   const selectGroup = useCallback(
     async (gid) => {
-      await ask("select", { groupId: gid });
-      await pull();
+      // 2026-11-24：先乐观切 current，别让界面在 ask/pull 往返期间
+      // 退回到“点左侧任意群聊”的空状态（用户看到会闪几秒）。
+      setSidebar((s) => (s ? { ...s, current: gid } : s));
+      try {
+        await ask("select", { groupId: gid });
+      } finally {
+        await pull();
+        // pull 拿回的是后端 current；如果后端这次没落库，别把用户刚点的项
+        // 又冲回空状态 —— 只要这条会话还在列表里，就保持本地选中。
+        setSidebar((s) =>
+          s && (s.items || []).some((g) => g.id === gid) ? { ...s, current: gid } : s
+        );
+      }
     },
     [pull]
   );
@@ -2369,32 +1992,38 @@ function App() {
   }, []);
 
   // 点 AI 行：打开它已有的单聊，没有就用这个 AI 建一个（成员的 name 匹配）
+  const [openingName, setOpeningName] = useState("");
   const openDirect = useCallback(
     async (agent) => {
+      setOpeningName(agent.name);
       suppressAutoPickRef.current = Date.now() + 4000;
-      // 先切到 AI 页签，避免 selectGroup 拉回数据时被工作区页的兜底逻辑当成“非团队”清掉
-      setSidePage("ai");
-      setChatSel(false);
-      const hit = (sidebar?.items || []).find(
-        (g) => g.kind === "direct" && (g.name === agent.name || g.name.indexOf(agent.name) === 0)
-      );
-      if (hit) {
-        tabSelRef.current.ai = hit.id;
-        await selectGroup(hit.id);
-        setListSel(hit.id);
-        setSelKind("direct");
+      try {
+        // 先切到 AI 页签，避免 selectGroup 拉回数据时被工作区页的兜底逻辑当成“非团队”清掉
         setSidePage("ai");
-        return;
-      }
-      const r = await ask("createGroup", { name: agent.name, members: [agent.id], kind: "direct" });
-      const gid = r?.data?.id;
-      if (gid) {
-        tabSelRef.current.ai = gid;
-        await ask("select", { groupId: gid });
-        await pull();
-        setListSel(gid);
-        setSelKind("direct");
-        setSidePage("ai");
+        setChatSel(false);
+        const hit = (sidebar?.items || []).find(
+          (g) => g.kind === "direct" && (g.name === agent.name || g.name.indexOf(agent.name) === 0)
+        );
+        if (hit) {
+          tabSelRef.current.ai = hit.id;
+          await selectGroup(hit.id);
+          setListSel(hit.id);
+          setSelKind("direct");
+          setSidePage("ai");
+          return;
+        }
+        const r = await ask("createGroup", { name: agent.name, members: [agent.id], kind: "direct" });
+        const gid = r?.data?.id;
+        if (gid) {
+          tabSelRef.current.ai = gid;
+          await ask("select", { groupId: gid });
+          await pull();
+          setListSel(gid);
+          setSelKind("direct");
+          setSidePage("ai");
+        }
+      } finally {
+        setOpeningName("");
       }
     },
     [sidebar, selectGroup, pull]
@@ -2461,11 +2090,13 @@ function App() {
     const onDown = (e) => {
       const handle = e.target.closest && e.target.closest(".pane-splitter");
       if (!handle) return;
-      const parent = handle.parentElement;
-      if (!parent) return;
-      const total = parent.getBoundingClientRect().width || 1;
-      const files = parent.querySelector(".pane-files");
-      const code = parent.querySelector(".pane-code");
+      // 分隔条现在渲染在 .pane-files 内部（贴文件树左边缘），
+      // 所以 parent 是文件树本身，不是 .pane-split；要找它外面的分栏容器算总宽度。
+      const files = handle.closest(".pane-files") || handle.parentElement?.querySelector(".pane-files");
+      const split = files?.parentElement || handle.parentElement;
+      if (!split) return;
+      const total = split.getBoundingClientRect().width || 1;
+      const code = split.querySelector(".pane-code");
       drag = {
         startX: e.clientX,
         startPct: files ? (files.getBoundingClientRect().width / total) * 100 : 33,
@@ -2523,6 +2154,32 @@ function App() {
     const host = document.querySelector(".stage-pane .pane-split");
     if (host) host.style.setProperty("--tree-pct", `${treePct}%`);
   }, [treePct, stagePane]);
+
+  // 2026-11-24：分隔线不再用百分比猜位置。
+  // 文件树可能被 min-width / flex 撑得和 --tree-pct 不一致，
+  // 这里直接量文件树的真实左边缘，把线钉在它左侧 4px。
+  useLayoutEffect(() => {
+    const syncSplitter = () => {
+      const pane = paneSplitRef.current;
+      const files = filesPaneRef.current;
+      const splitter = splitterRef.current;
+      if (!pane || !files || !splitter) return;
+      const paneRect = pane.getBoundingClientRect();
+      const filesRect = files.getBoundingClientRect();
+      const left = Math.round(filesRect.left - paneRect.left - 16);
+      splitter.style.setProperty("left", `${Math.max(0, left)}px`, "important");
+      splitter.style.setProperty("right", "auto", "important");
+    };
+    const raf = requestAnimationFrame(syncSplitter);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncSplitter) : null;
+    if (ro && paneSplitRef.current) ro.observe(paneSplitRef.current);
+    window.addEventListener("resize", syncSplitter);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (ro) ro.disconnect();
+      window.removeEventListener("resize", syncSplitter);
+    };
+  }, [stagePane, codeOpen, filesRev, filesOpen]);
 
   // 拖动时读取最新占比（避免闭包拿到旧值）
   const splitPctRef = useRef(33);
@@ -2625,19 +2282,6 @@ function App() {
     }
   };
 
-  // 待批准计划：横幅上的「批准」和展开卡片里的「批准并开始」共用这一套动作。
-  // 审查过并且发现风险时，照旧二次确认一次再放行。
-  const approvePendingPlan = async (plan) => {
-    if (!plan) return;
-    const review = planReview?.review;
-    let acceptRisk = false;
-    if (review && review.safe === false) {
-      const risks = (review.risks || []).slice(0, 5).join("\n");
-      if (!(await appConfirm(`计划风险检查未通过：\n${risks || "（未列出原因）"}\n\n仍要批准并开始？`))) return;
-      acceptRisk = true;
-    }
-    send(plan.request, null, { __approvePlan: plan.planId, __acceptRisk: acceptRisk || undefined });
-  };
 
   // ★ 终止所有任务（2026-11-05）
   //
@@ -2707,6 +2351,10 @@ function App() {
   useEffect(() => {
     // 名单还没加载完时别做判断：否则会把"暂时查不到"当成"已删除"，误清会话
     if (!sidebar || !(sidebar.items || []).length) return;
+    // 正在切换 AI/群聊时不要做页签匹配清理：
+    // 旧 current 还是上一个会话，这里若清掉 thread/current，会闪回空页，
+    // 还会发 select("") 把后端刚选中的会话又清空。
+    if (openingName) return;
     const activeGid = thread?.gid || sidebar?.current || listSel;
     if (!activeGid) return;
     const item = (sidebar?.items || []).find((x) => x.id === activeGid);
@@ -2721,7 +2369,7 @@ function App() {
       setListSel(null);
       ask("select", { groupId: "" }).catch(() => {});
     }
-  }, [sidePage, sidebar, thread?.gid, listSel]);
+  }, [sidePage, sidebar, thread?.gid, listSel, openingName]);
 
   // ★ 团队已从工作区解绑（工作区被删）：右栏不该继续挂着旧看板/旧文件。
   //   后端 thread 已经不再返回 tickets/ledger/steps，这里把面板也收掉（2026-11-14）。
@@ -2813,10 +2461,6 @@ function App() {
   );
   // 只有"有成员"的团队才算数：0 人的空壳不显示，也不计数
   const wsLiveTeams = useMemo(() => wsTeams.filter((g) => (g.members || 0) > 0), [wsTeams]);
-  const otherWs = useMemo(
-    () => workspaces.filter((w) => !curWs || w.id !== curWs.id),
-    [workspaces, curWs],
-  );
   // 当前会话的权限模式（danger-full-access / workspace-write / read-only）
   const perm = thread?.permission || (thread?.sandbox ? "workspace-write" : "danger-full-access");
   // 点空白处 / 按 Esc 收起弹层
@@ -2900,66 +2544,10 @@ function App() {
     const hit = workspaces.find((w) => String(w.path || "").toLowerCase() === p);
     return hit ? hit.id : null;
   };
-  const directChats = allGroups.filter((g) => g.kind === "direct");
   const groupChats = allGroups.filter((g) => g.kind !== "work" && g.kind !== "direct");
 
-  const groupItem = (g) => (
-    <button
-      key={g.id}
-      className={"side-item" + (sidebar.current === g.id ? " on" : "")}
-      style={
-        sidebar.current === g.id
-          ? { background: "rgba(47,107,255,0.05)", borderColor: "rgba(47,107,255,0.22)" }
-          : undefined
-      }
-      onClick={() => openChat(g.id)}
-      title={g.name}
-    >
-      {g.kind === "direct" ? (
-        <span className="side-badge">单</span>
-      ) : (
-        <GroupAvatar members={g.avatars || []} size={30} />
-      )}
-      <span className="side-name">{g.name}</span>
-      <span className="side-count">{g.members}</span>
-      <span
-        className="side-del"
-        title="从工作区移除（清空这个团队的对话/工单/计划/记忆，团队本身保留）"
-        onClick={async (e) => {
-          e.stopPropagation();
-          const msg =
-            `从工作区移除「${g.name}」？\n\n` +
-            `这个工作区的聊天记录、工单、看板、运行账本、计划和记忆都会被清空，不可恢复。\n` +
-            `团队本身还在「团队」里，重新加入就是一个干净的团队。`;
-          if (await appConfirm(msg)) {
-            // ★ 2026-11-21 按用户要求：这里以前是"只解绑、数据全留"，
-            //   结果"移除"之后重新加入又看到旧计划。现在走 removeTeamFromWorkspace（解绑 + 清记忆）。
-            //   后端 purgeTeamData 会连会话库文件、账本、工单、记忆一起清掉。
-            ask("removeTeamFromWorkspace", { groupId: g.id }).then(() => {
-          // 删除后立刻把聊天区清空，别等下一次刷新还显示旧对话
-          setThread(null);
-          setListSel(null);
-          // 右栏面板也一起收掉：团队都删了，看板不该还挂着
-          setStagePane(null);
-          return pull();
-        });
-          }
-        }}
-      >
-        ✕
-      </span>
-    </button>
-  );
 
   // 删除 AI：单聊行的名字就是 AI 名，先查 agents 拿到真实 id 再删
-  const deleteCard = async (c) => {
-    if (!(await appConfirm(`删除 AI「${c.name}」？`))) return;
-    const r = await ask("agents");
-    const found = (r?.data || []).find((a) => a.name === c.name);
-    if (found) await ask("deleteAgent", { agentId: found.id });
-    setAiEditOpen(null);
-    pull();
-  };
 
   // 运行面板：模态入口和「工作流程 → 运行」内嵌页共用同一套实现
   const renderRunPanel = (embedded = false, onClose = () => setRunPanelOpen(false)) => (
@@ -3034,8 +2622,9 @@ function App() {
     />
   )
 
-  // 「汇流」背景：以当前会话 id 为种子 → 每个会话拥有独一无二的场。
-  // 黑白单色体系：不传 colors，GenBackdrop 使用主题各自的灰阶丝迹带（纸上墨 / 暗夜银）
+  // 2026-11-23：去掉 GenBackdrop 动态背景（用户反馈背景会慢慢发绿/发灰）。
+  // 它每帧在 canvas 上叠加低透明度墨迹，长时间运行会让整块底色的观感漂移；
+  // 现在统一用 --bg 纯色底，稳定、也更省 CPU。
   return (
     <div className="app" onMouseDown={onChromeMouseDown} onDoubleClick={onChromeDoubleClick}>
       {!sidebar ? (
@@ -3044,7 +2633,7 @@ function App() {
           <b>正在加载工作区…</b>
         </div>
       ) : null}
-      <GenBackdrop seedKey={sidebar?.current || "app"} />
+      {/* 2026-11-23：GenBackdrop 已移除，背景固定用 --bg 纯色。 */}
       {/* 赛博底纹（2026-11-04）：数字网格 + 渐变暗纹 + 呼吸光斑 + 扫描线。
           只在暗色主题出现（浅色主题下 display:none）——
           深色界面若只有纯色底就会读作「屏幕坏了」，得给底子加纹理。 */}
@@ -3061,28 +2650,6 @@ function App() {
           items={thread?.approvals || []}
           history={approvalHistory}
           onClose={() => setApprovalOpen(false)}
-          onViewPlan={() => setApprovalOpen(false)}
-          onApprovePlan={async () => {
-            const p = thread?.pendingPlan;
-            if (!p) return;
-            let acceptRisk = false;
-            const ap = (thread?.approvals || []).find((a) => a.kind === "plan" && a.refId === p.planId);
-            try {
-              const rv = ap?.review ? JSON.parse(ap.review) : null;
-              if (rv?.safe === false) {
-                const risks = Array.isArray(rv.risks) ? rv.risks.slice(0, 5).join("\n") : "";
-                if (!(await appConfirm(`计划风险检查未通过：\n${risks || "（未列出原因）"}\n\n仍要批准？`))) return;
-                acceptRisk = true;
-              }
-            } catch {
-              /* 旧审批没有 review */
-            }
-            setApprovalOpen(false);
-            send(p.request, null, {
-              __approvePlan: p.planId,
-              __acceptRisk: acceptRisk || undefined,
-            });
-          }}
           onApproveMerge={async (mergeId) => {
             setApprovalOpen(false);
             await ask("mergeApply", { mergeId });
@@ -3105,9 +2672,6 @@ function App() {
             await pull();
           }}
         />
-      ) : null}
-      {planEditOpen && thread?.pendingPlan ? (
-        <PlanEditDialog plan={thread.pendingPlan} onClose={() => setPlanEditOpen(false)} onSaved={pull} />
       ) : null}
       {runPanelOpen ? renderRunPanel() : null}
       {/* 悬浮控制簇：功能行（向左生长）+ 箭头 + 窗口控制（无边框壳的标题栏职责），卡片区域直通到顶 */}
@@ -3133,13 +2697,6 @@ function App() {
                     <path d="M11.7 9.8c1.4.5 2.3 1.7 2.6 3.4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
                   </svg>团队
                 </button>
-                {/* 身份库已下线（2026-11-09 标签制）：角色改用「标签」，规范改用「项目技能 + 契约」。
-                    组件代码保留，需要时把这一行放开即可恢复入口。 */}
-                {false ? (
-                  <button className="send ghost" onClick={() => setShowIdentity(true)}>
-                    身份库
-                  </button>
-                ) : null}
               </div>
             </div>
           </div>
@@ -3287,7 +2844,7 @@ function App() {
                 <button
                   className="talk-row"
                   key={"a" + a.id}
-                  onClick={() => { switchTab("ai"); openDirect(a); }}
+                  onClick={() => { setOpeningName(a.name); switchTab("ai"); openDirect(a); }}
                   title={a.name}
                 >
                   <Avatar name={a.name} src={a.avatar} />
@@ -3299,7 +2856,16 @@ function App() {
                 <button
                   className="talk-row group"
                   key={"g" + g.id}
-                  onClick={() => { switchTab("chat"); setChatSel(true); openChat(g.id); }}
+                  onClick={async () => {
+                    setOpeningName(g.name);
+                    switchTab("chat");
+                    setChatSel(true);
+                    try {
+                      await openChat(g.id);
+                    } finally {
+                      setOpeningName("");
+                    }
+                  }}
                   title={g.name}
                 >
                   {g.avatar ? (
@@ -3601,7 +3167,9 @@ function App() {
               {!sidebar?.current && (
                 <div className="empty" style={{ padding: 40, textAlign: "center" }}>
                   <p style={{ fontSize: 15, marginBottom: 8 }}>
-                    {sidePage === "home"
+                    {openingName
+                      ? `正在打开「${openingName}」…`
+                      : sidePage === "home"
                       ? curWs
                         ? wsLiveTeams.length
                           ? `工作区「${curWs.name}」还没有选中团队`
@@ -3612,7 +3180,9 @@ function App() {
                         : "点左侧任意群聊，或从右上角 ＋ 新建群聊"}
                   </p>
                   <p className="hint">
-                    {sidePage === "home"
+                    {openingName
+                      ? "首次打开需要创建会话，请稍候"
+                      : sidePage === "home"
                       ? curWs
                         ? wsLiveTeams.length
                           ? "点左侧的团队进入；也可以从工作区卡片上的「添加团队」把其他团队加进来"
@@ -3676,6 +3246,20 @@ function App() {
                               </span>
                             ) : null}
                             <ModelCheck />
+                            {/* 工作区团队如果是并行/串行/主持人模式，不会规划派活：给一键切换提示（2026-11-26） */}
+                            {curKind === "work" && curMode !== "Work" ? (
+                              <button
+                                className="chip"
+                                style={{ border: 0, cursor: "pointer" }}
+                                title="当前不是工作模式，不会规划派活；点一下切到工作模式"
+                                onClick={async () => {
+                                  await ask("saveTeam", { groupId: sidebar?.current, mode: "Work" });
+                                  await pull();
+                                }}
+                              >
+                                切到工作模式
+                              </button>
+                            ) : null}
                             <ModePicker
                               groupId={sidebar?.current}
                               mode={curMode}
@@ -4082,11 +3666,13 @@ function App() {
                           if (sidePage !== "home") return null;
                           const wd = thread?.watchdog;
                           if (!wd) return null;
-                          const runs = wd.runs || [];
-                          // 巡检条只在「真的卡住」时才显示（2026-11-07）
-                          // 平时它是纯噪音：一排绿块用户看不懂，还挡视线。
-                          if (!runs.some((r) => r.phase === 'stalled')) return null;
-                          const evs = (wd.events || []).slice(-3).reverse();
+                          // 只展示"真卡住"的成员；开始/结束事件不再刷屏（2026-11-26）
+                          const runs = (wd.runs || []).filter((r) => r.phase === 'stalled');
+                          if (!runs.length) return null;
+                          const evs = (wd.events || [])
+                            .filter((e) => e.kind === 'stall' || e.kind === 'retry' || e.kind === 'recover')
+                            .slice(-2)
+                            .reverse();
                           const now = Date.now();
                           if (!runs.length && !evs.length) return null;
                           return (
@@ -4180,7 +3766,7 @@ function App() {
                                       }
                                     }}
                                   >
-                                    <MarkdownText text={m.text} labels={MD_LABELS} variant="compact" />
+                                    <MarkdownText text={m.text} labels={MD_LABELS} />
                                   </div>
                                 ) : (
                                   <div className="bubble-text">{m.text}</div>
@@ -4273,151 +3859,24 @@ function App() {
                 {thread?.activity && thread.activity.length ? (
                   <ActivityStrip items={thread.activity} busy={!!thread?.busy} />
                 ) : null}
-                {/* 待批准的计划卡：从聊天正文里挪到输入框上方的浮层。
-                    .chat-overlay 是绝对定位层（bottom: 100% + 6px），
-                    所以卡片浮在输出内容上层、始终贴在输入框上沿，
-                    不会随消息列表滚走，也不会被输入框盖住。 */}
-                {thread?.pendingPlan ? (
-                  planOpen ? (
-                  <div
-                    className="plan-card"
-                    role="region"
-                    aria-label="待批准的项目计划"
-                    onPointerMove={(e) => {
-                      const el = e.currentTarget;
-                      const r = el.getBoundingClientRect();
-                      el.style.setProperty("--gx", `${((e.clientX - r.left) / r.width) * 100}%`);
-                      el.style.setProperty("--gy", `${((e.clientY - r.top) / r.height) * 100}%`);
-                    }}
-                  >
-                    <div className="plan-card-head">
-                      <span className="plan-card-kicker">待批准</span>
-                      <b>{thread.pendingPlan.goal || "项目计划"}</b>
-                      <button
-                        className="plan-card-fold"
-                        onClick={() => setPlanOpen(false)}
-                        title="收起成一条横幅"
-                      >
-                        收起
-                      </button>
-                    </div>
-                    {thread.pendingPlan.scope ? (
-                      <p className="plan-card-line">
-                        <em>范围</em>
-                        {thread.pendingPlan.scope}
-                      </p>
-                    ) : null}
-                    {thread.pendingPlan.assumptions?.length ? (
-                      <div className="plan-card-line">
-                        <em>假设</em>
-                        <span>
-                          {thread.pendingPlan.assumptions.map((x, i) => (
-                            <span key={i} className="plan-card-chip">{x}</span>
-                          ))}
-                        </span>
-                      </div>
-                    ) : null}
-                    {thread.pendingPlan.acceptance?.length ? (
-                      <div className="plan-card-line">
-                        <em>验收</em>
-                        <span>
-                          {thread.pendingPlan.acceptance.map((x, i) => (
-                            <span key={i} className="plan-card-chip ok">{x}</span>
-                          ))}
-                        </span>
-                      </div>
-                    ) : null}
-                    {thread.pendingPlan.tasks?.length ? (
-                      <div className="plan-card-tasks">
-                        {thread.pendingPlan.tasks.map((t) => (
-                          <div key={t.id} className="plan-card-task">
-                            <b>{t.id}</b>
-                            <span>{t.to}</span>
-                            <span>{t.ask}</span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
-                    <div className="plan-card-foot">
-                      <button
-                        className="plan-approve"
-                        onClick={() => approvePendingPlan(thread.pendingPlan)}
-                      >
-                        批准并开始
-                      </button>
-                      <button className="plan-edit-btn" onClick={() => setPlanEditOpen(true)}>
-                        修改计划
-                      </button>
-                      <button
-                        className="plan-edit-btn"
-                        onClick={async () => {
-                          setPlanReview({ loading: true });
-                          const r = await ask("reviewPlan", { groupId: thread.pendingPlan ? undefined : undefined });
-                          setPlanReview(r?.data || { error: r?.error || "审查失败" });
-                        }}
-                      >
-                        审查计划
-                      </button>
-                      <span>要改计划，直接在下面说哪里要改；发送后会重新规划。</span>
-                    </div>
-                    {planReview ? (
-                      <div className="plan-review">
-                        {planReview.loading ? "审查中…" : planReview.error ? `审查失败：${planReview.error}` : (
-                          <>
-                            <b className={planReview.review?.safe ? "safe" : "unsafe"}>
-                              {planReview.review?.safe ? "风险检查通过" : "发现风险"}
-                            </b>
-                            {(planReview.review?.risks || []).map((x, i) => <span key={"r" + i}>⚠ {x}</span>)}
-                            {(planReview.review?.suggestions || []).map((x, i) => <span key={"s" + i}>建议：{x}</span>)}
-                            {!planReview.review ? <span>{String(planReview.raw || "").slice(0, 500)}</span> : null}
-                          </>
-                        )}
-                      </div>
-                    ) : null}
-                  </div>
-                  ) : (
-                    /* 默认态：一条横幅 —— 待批准 + 一句话目标 + 批准 / 详情 */
-                    <div
-                      className="plan-banner"
-                      role="region"
-                      aria-label="待批准的项目计划"
-                      onPointerMove={(e) => {
-                        // 液体玻璃的跟随高光：把鼠标位置写进 CSS 变量，由 ::before 的
-                        // radial-gradient 跟着亮 —— 静态斜光 + 跟随光叠加才有"流动"感
-                        const el = e.currentTarget;
-                        const r = el.getBoundingClientRect();
-                        el.style.setProperty("--gx", `${((e.clientX - r.left) / r.width) * 100}%`);
-                        el.style.setProperty("--gy", `${((e.clientY - r.top) / r.height) * 100}%`);
-                      }}
-                    >
-                      <span className="plan-card-kicker">待批准</span>
-                      <b className="plan-banner-goal" title={thread.pendingPlan.goal || "项目计划"}>
-                        {thread.pendingPlan.goal || "项目计划"}
-                      </b>
-                      <button
-                        className="plan-banner-approve"
-                        onClick={() => approvePendingPlan(thread.pendingPlan)}
-                        title="批准并开始"
-                      >
-                        批准
-                      </button>
-                      <button
-                        className="plan-banner-detail"
-                        onClick={() => setPlanOpen(true)}
-                        aria-expanded="false"
-                        title="展开整张计划卡"
-                      >
-                        详情 ›
-                      </button>
-                    </div>
-                  )
-                ) : null}
+
               </div>
 
               <Composer
+                planTakeover={
+                  planReviewQuestion ? (
+                    <PlanReviewCard
+                      question={planReviewQuestion}
+                      busy={planReviewSending}
+                      onAnswer={answerPlanReview}
+                    />
+                  ) : null
+                }
                 busy={!!thread?.busy}
                 onSend={send}
                 onStop={stopAll}
+                workMode={sidePage === "home"}
+                members={thread?.members || []}
                 mode={stageMode}
                 onMode={setStageMode}
                 workDir={thread?.workDir}
@@ -4442,23 +3901,34 @@ function App() {
                   </button>
                 }
                 permBtn={
-                  <button
-                    className={"perm-pill" + (perm === "danger-full-access" ? " full" : "") + (permPop ? " on" : "")}
-                    onClick={() => { setWsPop(false); setWsClosing(false); setPermPop((v) => !v); }}
-                    title="当前会话的权限模式（点开可改）"
-                    aria-expanded={permPop}
-                  >
-                    <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
-                      <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.3" />
-                      <path d="M8 4.6v4.2M8 11.2v.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                    </svg>
-                    <span>{PERM_LABEL[perm] || "权限"}</span>
-                    <i className="ws-chip-caret" aria-hidden="true">
-                      <svg viewBox="0 0 10 10" width="9" height="9">
-                        <path d="M2 6.5 5 3.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                  // 聊天页签（AI / 群聊）固定只读：不给一个"能点但改了不生效"的权限弹层
+                  sidePage === "home" ? (
+                    <button
+                      className={"perm-pill" + (perm === "danger-full-access" ? " full" : "") + (permPop ? " on" : "")}
+                      onClick={() => { setWsPop(false); setWsClosing(false); setPermPop((v) => !v); }}
+                      title="当前会话的权限模式（点开可改）"
+                      aria-expanded={permPop}
+                    >
+                      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                        <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.3" />
+                        <path d="M8 4.6v4.2M8 11.2v.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                       </svg>
-                    </i>
-                  </button>
+                      <span>{PERM_LABEL[perm] || "权限"}</span>
+                      <i className="ws-chip-caret" aria-hidden="true">
+                        <svg viewBox="0 0 10 10" width="9" height="9">
+                          <path d="M2 6.5 5 3.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      </i>
+                    </button>
+                  ) : (
+                    <span className="perm-pill" title="聊天页签固定只读：要写文件请切到工作区">
+                      <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                        <circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" strokeWidth="1.3" />
+                        <path d="M8 4.6v4.2M8 11.2v.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                      </svg>
+                      <span>{PERM_LABEL["read-only"]}</span>
+                    </span>
+                  )
                 }
                 mergeBtn={
                   thread?.pendingMerge ? (
@@ -4695,7 +4165,19 @@ function App() {
                   </div>
                 ) : (
                   <>
-                <div className={"pane-split" + (codeOpen ? "" : " no-code")}>
+                <div
+                  className={"pane-split" + (codeOpen ? "" : " no-code")}
+                  ref={paneSplitRef}
+                  onMouseDown={(e) => {
+                    // 2026-11-24：不依赖那条线本身，只要按在文件树左边界附近
+                    // （±24px）就进入拖拽。线被旧样式/内容盖住也能拖。
+                    const filesEl = e.currentTarget.querySelector(".pane-files");
+                    if (!filesEl) return;
+                    const boundary = filesEl.getBoundingClientRect().left;
+                    if (Math.abs(e.clientX - boundary) > 24) return;
+                    beginFilesResize(e, filesEl);
+                  }}
+                >
                   <div className="pane-code">
                     <div className="code-tabs" style={codeTabs.length ? undefined : { display: "none" }}>
                       {codeTabs.map((t) => (
@@ -4758,13 +4240,14 @@ function App() {
     />
                   </div>
 
-                  {/* ★ 2026-11-22：分隔条以前根本没渲染（CSS 写了一堆样式，DOM 里没有）。
-                      现在放进文件树内部、贴它左边缘 —— 放在外面要按百分比算位置，
-                      和文件树实际宽度对不上（实测偏 35px）。 */}
+                  {/* 2026-11-24：分隔条回到 .pane-split 里，作为文件树的兄弟节点。
+                      在文件树内部会被文件内容/滚动层影响，拖拽和定位都不稳；
+                      放在外面用 right: var(--tree-pct) 精确贴住分栏边界。 */}
+                  <div className="pane-splitter" ref={splitterRef} title="拖动调整文件区宽度" />
                   <div
                     className="pane-files"
+                    ref={filesPaneRef}
                   >
-                    <div className="pane-splitter" title="拖动调整文件区宽度" />
                     <FilesPane
         rev={filesRev}
         workDir={filesRoot}
@@ -4833,7 +4316,6 @@ function App() {
           onClose={() => setShowTeam(false)}
         />
       ) : null}
-      {showIdentity ? <IdentityPanel onClose={() => setShowIdentity(false)} onRefresh={pull} /> : null}
       {newTeamFor ? (
         <NewTeamPanel
           workspace={newTeamFor}

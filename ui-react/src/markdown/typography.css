@@ -1,0 +1,44 @@
+/*
+ * Markdown 排版 token（2026-11-23 从 DSH ui-theme/gradient-shadow-text.css 移植）
+ *
+ * DSH 的 MarkdownText.module.css 只引用 --dsw-font-markdown-* / --ds-font-family-code；
+ * 这些变量定义在主题层。产品之前只抄了组件、没抄 token，导致 font: var(...) 整条失效，
+ * 标题/正文/表格/行内代码都退回浏览器默认字体。
+ *
+ * 这里只补 Markdown 用到的排版 token，不动产品自己的主题变量。
+ */
+:root {
+  --dsh-content-font-size: 14px;
+  --dsh-content-font-delta: calc(var(--dsh-content-font-size) - 14px);
+  --dsh-content-font-size-secondary: min(
+    calc(var(--dsh-content-font-size) - 1px),
+    max(13px, calc(var(--dsh-content-font-size) - 2px))
+  );
+  --dsh-content-font-delta-secondary: calc(var(--dsh-content-font-size-secondary) - 13px);
+  --dsh-code-font-size: 11px;
+  --dsh-code-font-delta: calc(var(--dsh-code-font-size) - 11px);
+
+  /* 跟随产品现有正文字体；代码用等宽栈 */
+  --dsw-font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --ds-font-family-code: "Cascadia Mono", "SF Mono", "JetBrains Mono", Consolas, monospace;
+
+  --dsw-font-markdown-h1: 700 calc(21px + var(--dsh-content-font-delta)) / calc(30px + var(--dsh-content-font-delta)) var(--dsw-font-family);
+  --dsw-font-markdown-h2: 700 calc(19px + var(--dsh-content-font-delta)) / calc(28px + var(--dsh-content-font-delta)) var(--dsw-font-family);
+  --dsw-font-markdown-h3: 700 calc(18px + var(--dsh-content-font-delta)) / calc(26px + var(--dsh-content-font-delta)) var(--dsw-font-family);
+  --dsw-font-markdown-h4: 600 var(--dsh-content-font-size) / calc(24px + var(--dsh-content-font-delta)) var(--dsw-font-family);
+
+  --dsw-font-markdown-base: var(--dsh-content-font-size) / calc(24px + var(--dsh-content-font-delta)) var(--dsw-font-family);
+  --dsw-font-markdown-base-strong: 600 var(--dsh-content-font-size) / calc(24px + var(--dsh-content-font-delta)) var(--dsw-font-family);
+  --dsw-font-markdown-base-italic: italic var(--dsh-content-font-size) / calc(24px + var(--dsh-content-font-delta)) var(--dsw-font-family);
+  --dsw-font-markdown-base-strong-italic: italic 600 var(--dsh-content-font-size) / calc(24px + var(--dsh-content-font-delta)) var(--dsw-font-family);
+
+  --dsw-font-markdown-table: var(--dsh-content-font-size-secondary) / calc(22px + var(--dsh-content-font-delta-secondary)) var(--dsw-font-family);
+  --dsw-font-markdown-table-head: 500 var(--dsh-content-font-size-secondary) / calc(22px + var(--dsh-content-font-delta-secondary)) var(--dsw-font-family);
+
+  --dsw-font-markdown-small: 12px / 20px var(--dsw-font-family);
+  --dsw-font-markdown-small-strong: 600 12px / 20px var(--dsw-font-family);
+
+  --dsw-font-markdown-code: calc(12px + var(--dsh-code-font-delta)) / calc(19px + var(--dsh-code-font-delta)) var(--ds-font-family-code);
+  --dsw-font-markdown-code-block: var(--dsh-code-font-size) / calc(19px + var(--dsh-code-font-delta)) var(--ds-font-family-code);
+  --dsw-font-markdown-code-block-small: var(--dsh-code-font-size) / calc(16px + var(--dsh-code-font-delta)) var(--ds-font-family-code);
+}

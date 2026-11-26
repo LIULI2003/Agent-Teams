@@ -7,8 +7,7 @@
 import { useEffect } from "react";
 import { SIDE_LABEL, TICKET_STATES } from "../lib/constants.js";
 import { hhmm } from "../lib/format.js";
-import { ticketActions, ticketState } from "../lib/tickets.js";
-import { pickMember } from "./ticket-board.jsx";
+import { pickMember, ticketActions, ticketState } from "../lib/tickets.js";
 
 export function TicketDialog({ t, members, onClose, onAct, onEvidence }) {
   const isTask = (t.kind || "bug") === "task" || (!t.repro && !t.expected && !t.actual);

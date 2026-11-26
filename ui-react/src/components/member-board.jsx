@@ -135,6 +135,11 @@ export function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps,
                 <div className="mb-mmain">
                   <div className="mb-mtop">
                     <b title={name}>{name}</b>
+                    {info.role ? (
+                      <span className="mb-mrole" title={`角色：${info.role}（整个项目周期不变）`}>
+                        {info.role}
+                      </span>
+                    ) : null}
                     <span className={"mb-mlive" + (stateCls ? " " + stateCls : "")}>
                       {liveAct || (st.run ? `${st.run} 进行中` : st.wait ? `${st.wait} 待接取` : st.pending ? `${st.pending} 待验收` : cards.length ? "已完成" : "空闲")}
                     </span>
@@ -270,7 +275,7 @@ export function MemberBoard({ lanes, cardsByName, members, onOpen, edges, steps,
                     : false;
                 return (
                   <button
-                    className={"mb-flow" + (hasFocus ? (rel ? " rel" : " dim") : "")}
+                    className={"mb-flow" + (hasFocus ? (rel ? " rel" : " dim") : "") + (f.cls === "run" ? " live" : "")}
                     key={f.key}
                     style={{ animationDelay: `${Math.min(fi, 8) * 32}ms` }}
                     onMouseEnter={() => setHoverFlow(f)}

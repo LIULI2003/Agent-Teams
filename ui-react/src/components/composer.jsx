@@ -7,11 +7,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ask } from "../bridge.js";
 
-export function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandbox, wsTab, permBtn, mergeBtn, approvalBtn }) {
+export function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandbox, wsTab, permBtn, mergeBtn, approvalBtn, planTakeover, workMode = false, members = [] }) {
   const taRef = useRef(null);
   const [text, setText] = useState("");
   const [models, setModels] = useState(null);
   const [model, setModel] = useState("");
+  const [assignTo, setAssignTo] = useState("");
   const [slashItems, setSlashItems] = useState([]);
   const [slashResult, setSlashResult] = useState("");
   // ★ 正在停止：点了终止之后、后端确认之前，按钮显示"停止中"并禁用。
@@ -42,10 +43,6 @@ export function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir
     });
   }, []);
 
-  const pickModel = async (value) => {
-    setModel(value);
-    await ask("setModel", { model: value });
-  };
 
   // 自适应高度（1 行起，最高 140px）；抽成 fit 供宽度变化时复用
   const fit = useCallback(() => {
@@ -72,12 +69,17 @@ export function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir
     return () => ro.disconnect();
   }, [fit]);
 
-  const send = async () => {
+  const send = async (fastFix = false) => {
     const t = text.trim();
     if (!t || busy) return;
+    // @成员：跳过负责人，直接指派（2026-11-26）
+    const mention = /^@([^\s]+)\s+/.exec(t);
+    const mentioned = mention ? members.find((m) => m.name === mention[1]) : null;
+    const body = mentioned ? t.slice(mention[0].length).trim() : t;
+    if (!body) return;
     // 斜杠命令：交给后端执行，不发给 AI
-    if (t.startsWith("/") && !t.includes("\n")) {
-      const r = await ask("slashRun", { command: t });
+    if (body.startsWith("/") && !body.includes("\n")) {
+      const r = await ask("slashRun", { command: body });
       const d = r?.data || {};
       setSlashResult(
         d.kind === "list" ? (d.items || []).join("\n") : (d.text || d.error || "没有输出"),
@@ -86,11 +88,17 @@ export function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir
       setSlashItems([]);
       return;
     }
-    onSend(t, model);
+    const target = assignTo || mentioned?.name || "";
+    onSend(body, model, target ? { directTo: target } : fastFix ? { fastFix: true } : undefined);
     setText("");
   };
 
   return (
+    planTakeover ? (
+      <div className="dock plan-dock-takeover">
+        <div className="plan-takeover-seat">{planTakeover}</div>
+      </div>
+    ) : (
     <div className="dock">
       {/* 停止提示条：告诉用户"已经全部停了"，而不是让按钮静默变回箭头 */}
       {stopNote ? (
@@ -169,7 +177,7 @@ export function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir
           ref={taRef}
           value={text}
           rows={1}
-          placeholder="输入消息 · Enter 发送 / Shift+Enter 换行"
+          placeholder="输入消息 · Enter 发送 / Shift+Enter 换行 · @成员 可直接指派"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
@@ -178,6 +186,32 @@ export function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir
             }
           }}
         />
+
+        {workMode && !busy && members.length ? (
+          <select
+            className="dock-assign"
+            value={assignTo}
+            onChange={(e) => setAssignTo(e.target.value)}
+            title="直接指派给某个成员（跳过负责人规划）"
+          >
+            <option value="">负责人分派</option>
+            {members.map((m) => (
+              <option key={m.id || m.name} value={m.name}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        ) : null}
+
+        {workMode && !busy && !assignTo && text.trim() ? (
+          <button
+            className="dock-quickfix"
+            onClick={() => send(true)}
+            title="跳过计划，直接修（适合一句话小问题）"
+          >
+            直接修
+          </button>
+        ) : null}
 
         {busy ? (
           <button
@@ -219,25 +253,8 @@ export function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir
         </div>
       </div>
     </div>
+    )
   );
 }
 
 
-/** 设置面板（v38.0）：外观 / 引擎 / 知识库 / 身份库 / 授权 / 关于 */
-/**
- * 应用主题偏好：light / dark / system。
- *
- * 写三处：body[data-at-theme]（CSS 令牌切换）、html.colorScheme（原生控件配色）、
- * localStorage（首屏脚本读它，避免深色模式下白闪）。
- * system 时监听系统切换，跟随变化。
- */
-/**
- * 应用主题偏好 —— 语义照 DeepSeek Harness 的 theme 插件：
- *   · 偏好三档 light / dark / system，默认 system
- *   · <html data-ds-theme-source> 记录"偏好来源"（调试与样式区分用）
- *   · <body data-ds-dark-theme>   是唯一的深色开关（令牌表靠它切层）
- *   · 再补 html 的 color-scheme，让原生控件/滚动条跟着变
- *   · system 时监听系统切换
- *   · localStorage 镜像给首屏脚本用（DB 是异步的，赶不上首屏）
- */
-let themeMedia = null;
