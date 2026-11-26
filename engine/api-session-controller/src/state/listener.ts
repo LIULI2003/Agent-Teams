@@ -1,7 +1,7 @@
 /** Coalesced Session state observations with Host-local revisions. */
 
-import type { Context } from '../../cordis/src/index.ts'
-import type { SessionId } from '../../core-session/src/index.ts'
+import type { Context } from '../../../cordis/src/index.ts'
+import type { SessionId } from '../../../core-session/src/index.ts'
 import type { SessionState } from '../types.ts'
 
 /** One complete state with its listener-local revision. */

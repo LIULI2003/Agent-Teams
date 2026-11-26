@@ -4,7 +4,7 @@
  * `RemoteMock` bound to that client's Connection plugin instance.
  * @module @deepseek-ai/dsh-client-test-runtime/src/assembly/test-client
  */
-import { Context, type Plugin } from '../../cordis/src/index.ts'
+import { Context, type Plugin } from '../../../cordis/src/index.ts'
 import type { Entry } from '@deepseek-ai/cordis-plugin-loader'
 import { tearDownEntryFiber } from '@deepseek-ai/dsh-client-modules/client'
 import {
@@ -13,7 +13,7 @@ import {
 } from '@deepseek-ai/dsh-client-connection/client'
 import { bootClient } from '@deepseek-ai/dsh-client-web/src/boot-client.ts'
 import { mountClient } from '@deepseek-ai/dsh-client-web/src/mount.ts'
-import type { RemoteMock } from '../../test-support-remote-mock/src/index.ts'
+import type { RemoteMock } from '../../../test-support-remote-mock/src/index.ts'
 import { act } from '@testing-library/react'
 import { createInProcessModules, loadPluginModules } from './modules.ts'
 import { assertPlan, graphFromRoster, type AssemblyPlan } from './roster.ts'

@@ -1,8 +1,8 @@
 /** Web opening aggregation over one observation and a shared transforming buffer. */
 
-import type { Context } from '../../cordis/src/index.ts'
-import { remoteErrorOf } from '../../typert-protocol/src/index.ts'
-import type { SessionObservation } from '../../session-query-session-query/src/index.ts'
+import type { Context } from '../../../cordis/src/index.ts'
+import { remoteErrorOf } from '../../../typert-protocol/src/index.ts'
+import type { SessionObservation } from '../../../session-query-session-query/src/index.ts'
 import type { HistoryController } from '../history/controller.ts'
 import { addressId, rejectNotFound } from '../history.ts'
 import { EventListener, ListenerBuffer } from '../history/listener.ts'

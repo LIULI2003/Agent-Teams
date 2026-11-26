@@ -1,5 +1,5 @@
 /** Select one child evaluator without process-lifetime policy. */
-import type { PtcProgramFormat } from '../../ptc-runtime-ptc-runtime/src/index.ts'
+import type { PtcProgramFormat } from '../../../ptc-runtime-ptc-runtime/src/index.ts'
 import { createAsyncFunctionEvaluator } from './async-function.ts'
 import { createReplEvaluator } from './repl.ts'
 import { createVmScriptEvaluator } from './vm-script.ts'

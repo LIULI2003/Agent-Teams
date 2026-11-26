@@ -6,7 +6,7 @@
  * `RemoteMock`.
  * @module @deepseek-ai/dsh-client-test-runtime/src/assembly/remote-default-responses
  */
-import { ok, openStream, type RemoteTable } from '../../test-support-remote-mock/src/index.ts'
+import { ok, openStream, type RemoteTable } from '../../../test-support-remote-mock/src/index.ts'
 
 /** Default responses of the boot-time Remote endpoints; a spec loads it first and layers its own table on top. */
 export const remoteDefaultResponses: RemoteTable = {

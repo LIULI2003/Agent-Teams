@@ -5,7 +5,7 @@
  * files; a spec may also build one inline with {@link ClientRoster.of}.
  * @module @deepseek-ai/dsh-client-test-runtime/src/assembly/roster
  */
-import type { Context } from '../../cordis/src/index.ts'
+import type { Context } from '../../../cordis/src/index.ts'
 import type { WebBootEntry, WebBootGraph } from '@deepseek-ai/dsh-client-modules/client'
 import { PLATFORM_MODULES } from '@deepseek-ai/dsh-client-web/src/platform.ts'
 

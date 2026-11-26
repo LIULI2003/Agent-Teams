@@ -12,10 +12,10 @@
  * items and failures pass through as the stream yields them.
  * @module @deepseek-ai/dsh-client-test-runtime/src/assembly/remote-proxies
  */
-import type { Context } from '../../cordis/src/index.ts'
+import type { Context } from '../../../cordis/src/index.ts'
 import { cancelledFailure, carrierFailure } from '@deepseek-ai/dsh-api-gateway/client'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
-import type { RemoteMock } from '../../test-support-remote-mock/src/index.ts'
+import type { RemoteMock } from '../../../test-support-remote-mock/src/index.ts'
 import type { ClientPluginModule } from './roster.ts'
 
 /** The assembly row the proxies stand in for; its generated clients exist only in built `lib/`. */

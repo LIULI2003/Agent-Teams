@@ -1,10 +1,10 @@
 /** Independent Session snapshots and passive event subscriptions. */
 
-import type { Context } from '../../cordis/src/index.ts'
-import { SessionLogOffset, SessionSeq, isAppendSurfaceEvent } from '../../core-session/src/index.ts'
-import type { SessionId, SessionEvent } from '../../core-session/src/index.ts'
-import type { SessionObservation } from '../../session-query-session-query/src/index.ts'
-import { RemoteError, remoteErrorOf } from '../../typert-protocol/src/index.ts'
+import type { Context } from '../../../cordis/src/index.ts'
+import { SessionLogOffset, SessionSeq, isAppendSurfaceEvent } from '../../../core-session/src/index.ts'
+import type { SessionId, SessionEvent } from '../../../core-session/src/index.ts'
+import type { SessionObservation } from '../../../session-query-session-query/src/index.ts'
+import { RemoteError, remoteErrorOf } from '../../../typert-protocol/src/index.ts'
 import {
   DEFAULT_MAX_MESSAGES, paginate, pageRecords, entryFor, addressId,
   validateHistoryWindow, validateAddress, rejectNotFound,

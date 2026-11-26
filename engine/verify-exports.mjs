@@ -32,6 +32,9 @@ const KNOWN_UNAVAILABLE = new Set([
   'subagent-subagent-codex',
   'subagent-subagent-dsh-sdk',
   'subagent-subagent-claude-code',
+  // 纯浏览器测试支撑包：import 的是 @deepseek-ai/dsh-client-ui-renderer 的 src/*.tsx
+  // （React DOM / testing-library），Node 进程里没有 DOM，也没有编译产物可加载。
+  'test-support-client-runtime',
 ])
 
 /** 检查一个导出值的健康状况 */

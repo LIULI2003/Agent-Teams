@@ -3,8 +3,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { Service, type Context } from '../../cordis/src/index.ts'
-import type { PluginLocalizedMeta } from '../../util-package-manifest/src/index.ts'
+import { Service, type Context } from '../../../cordis/src/index.ts'
+import type { PluginLocalizedMeta } from '../../../util-package-manifest/src/index.ts'
 import {
   barePackageName,
   installRuntimeInterception,

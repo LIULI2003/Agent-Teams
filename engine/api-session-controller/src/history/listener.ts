@@ -1,11 +1,11 @@
 /** Passive per-Session streams; subscriptions never acquire Session observations. */
 
-import type { Context } from '../../cordis/src/index.ts'
-import { Deque } from '../../util-deque/src/index.ts'
-import { SessionLogOffset } from '../../core-session/src/index.ts'
-import type { Session, SessionEvent, SessionId } from '../../core-session/src/index.ts'
-import { RemoteError } from '../../typert-protocol/src/index.ts'
-import type { JsonValue } from '../../util-values/src/index.ts'
+import type { Context } from '../../../cordis/src/index.ts'
+import { Deque } from '../../../util-deque/src/index.ts'
+import { SessionLogOffset } from '../../../core-session/src/index.ts'
+import type { Session, SessionEvent, SessionId } from '../../../core-session/src/index.ts'
+import { RemoteError } from '../../../typert-protocol/src/index.ts'
+import type { JsonValue } from '../../../util-values/src/index.ts'
 import { entryFor } from '../history.ts'
 import type { SessionProjectionChange, SessionEventEntry } from '../types.ts'
 
