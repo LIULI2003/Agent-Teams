@@ -47,7 +47,7 @@ Electron main (electron/main.js)
 
 | 目录 | 内容 | 规模 |
 |---|---|---|
-| `backend-ts/server.ts` | 进程启动、DB 初始化、`runMode`（编排主循环）、`callMember`（DSH 单通道调用）、`handlers` 对象（**76 个内联 RPC + 20 个从 rpc/ 展开**） | 10,663 行 |
+| `backend-ts/server.ts` | 进程启动、DB 初始化、`runMode`（编排主循环）、`callMember`（DSH 单通道调用）、`handlers` 对象（**76 个内联 RPC + 20 个从 rpc/ 展开**） | 10,690 行 |
 | `backend-ts/rpc/` | 按域拆出的 RPC 工厂：`createXxxRpc(deps)` | **20 个 / 4,987 行** |
 | `backend-ts/core/` | 领域内核（不依赖 server）：调度、账本、工单、DSH 会话状态 | 28 个 / 8,588 行 |
 | `backend-ts/capability/` | 能力模块（LSP / 验收 / 合并 / 终端 / 故障分类…） | 25 个 / 6,607 行 |

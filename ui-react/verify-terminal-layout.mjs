@@ -10,6 +10,8 @@ import path from 'node:path'
 const root = import.meta.dirname
 const main = fs.readFileSync(path.join(root, 'src/main.jsx'), 'utf8')
 const pty = fs.readFileSync(path.join(root, 'src/pty.jsx'), 'utf8')
+const bridge = fs.readFileSync(path.join(root, 'src/bridge.js'), 'utf8')
+const server = fs.readFileSync(path.join(root, '../backend-ts/server.ts'), 'utf8')
 const css = fs.readFileSync(path.join(root, 'src/chat.css'), 'utf8')
 
 let failures = 0
@@ -24,6 +26,39 @@ check('终端操作收进右侧图标组', main.includes('className="dock-term-a
 check('终端标签显示当前工作区', main.includes('className="dock-term-tab-label"') && main.includes('const shellLabel'))
 check('浅色终端主题随应用主题切换', pty.includes('terminalTheme(document.body.hasAttribute("data-ds-dark-theme"))') && pty.includes('new MutationObserver'))
 check('终端正文区域可填满剩余高度', /\.pty-wrap\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;/s.test(css))
+check('PTY 只由 onOpen 发送一次 open', bridge.includes('if (s !== "pty")') && !bridge.includes('for (const s of streams) send({ type: "open", stream: s'))
+check('后端拒绝并发的重复 PTY open', server.includes('let ptyStarting = false') && server.includes('if (term || ptyStarting) return'))
+
+class MockWebSocket {
+  static last = null
+  constructor() {
+    MockWebSocket.last = this
+    this.readyState = 1
+    this.sent = []
+    setTimeout(() => this.onopen?.(), 0)
+  }
+  send(raw) {
+    this.sent.push(JSON.parse(raw))
+  }
+  close() {
+    this.readyState = 3
+  }
+}
+globalThis.window = { __AT_BRIDGE__: null }
+globalThis.WebSocket = MockWebSocket
+const { connectEvents } = await import('./src/bridge.js')
+let conn = null
+conn = connectEvents('', {
+  streams: ['pty'],
+  onOpen() {
+    conn.ptyOpen({ cwd: 'D:\\Agent Project', cols: 100, rows: 30, shell: 'powershell' })
+  },
+})
+await new Promise((resolve) => setTimeout(resolve, 10))
+const ptyOpens = MockWebSocket.last.sent.filter((m) => m.type === 'open' && m.stream === 'pty')
+check('一次连接只创建一个 PTY 会话', ptyOpens.length === 1, JSON.stringify(ptyOpens))
+check('PTY open 带上真实工作区', ptyOpens[0]?.cwd === 'D:\\Agent Project', JSON.stringify(ptyOpens[0]))
+conn.close()
 
 console.log(`\n${failures === 0 ? '终端布局验收通过' : `${failures} 项失败`}`)
 process.exitCode = failures === 0 ? 0 : 1

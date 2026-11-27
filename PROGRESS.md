@@ -34,14 +34,17 @@
 - **终端外观**：文件模式此前会重复挂两个 `DockTerminal`，且 PTY 上方还有一条独立连接状态栏。
   现在只保留一个终端；顶部改成单层紧凑标签栏，正文铺满剩余高度，刷新/停止/收起收进右侧图标组，
   正常连接不再额外占一行。xterm 配色跟随应用明暗主题，Shell 标签显示当前工作区名。
+  同时修掉双 PowerShell：`connectEvents` 先自动 open pty、`onOpen` 又 open 一次；
+  后端在异步导入 `node-pty` 期间也没有启动锁。现在前端每次只发一个带 cwd 的 open，
+  后端用 `ptyStarting` + generation 防并发和取消竞态。
   新增 `verify-terminal-layout.mjs` 守住单实例、单层头部和主题切换。
 - **质量门清理**：删掉旧会话下拉、旧文件路径栏和旧工作区初始会话共 203 行无引用 CSS。
   CSS 21,316 → 21,166，`!important` 3,304 → 3,305，死 CSS 规则 37 → 0，D-2 预算恢复通过。
 - **文档与入口**：同步 107 个用例、27 张表、20 个 RPC 模块、真实 CSS/`handlers` 数字；
   删除未被启动链引用的根目录 `main.js`。发布说明统一为 zip，direct `--portable` 现在会明确拒绝。
 
-**验收**：`npm run build:electron` 通过并同步；终端、头像、文件工作台、CSS 完整性、死 CSS、
-文档数字/链接、技术债预算专项全通过。
+**验收**：`npm run build:electron` 通过并同步；完整快速回归通过；
+终端、头像、文件工作台、CSS 完整性、死 CSS、文档数字/链接、技术债预算专项全通过。
 
 ---
 

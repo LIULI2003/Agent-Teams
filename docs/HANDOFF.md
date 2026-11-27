@@ -84,7 +84,7 @@ cd ui-react && npm run build:electron   # 前端构建 + 同步到 electron/ui
 | MCP 协议实现 | 2 份 | **1 份** |
 | 计划 JSON 解析 | 2 份 | **1 份** |
 | 递归 walk / 忽略目录清单 | 各 2 份 | **各 1 份** |
-| `server.ts` | 14,347 行 | **10,663 行** |
+| `server.ts` | 14,347 行 | **10,690 行** |
 | `handlers` 对象 | 3,487 行 | **1,837 行 / 76 个成员**（+ 20 个 `rpc/` 模块展开） |
 | `backend-ts` 生产代码 | 45,343 行 | **约 29,500 行**（测试另计） |
 | CSS（八个主文件） | 25,355 行 | **21,166 行** |
@@ -98,7 +98,7 @@ cd ui-react && npm run build:electron   # 前端构建 + 同步到 electron/ui
 
 ## 五、代码现在长什么样
 
-- 入口：`backend-ts/server.ts`（10,663 行）——只留三块大函数：`send` / `runMode` / `callMember`，
+- 入口：`backend-ts/server.ts`（10,690 行）——只留三块大函数：`send` / `runMode` / `callMember`，
   为什么留写在 [DECISIONS.md](DECISIONS.md) D12；
 - 业务：`backend-ts/rpc/` **20 个模块**，每个都是 `createXxxRpc(deps)` 工厂；
 - 领域内核：`core/`（28 个）、能力：`capability/`（25 个）、DSH 相关：`own/`（9 个 TS）；

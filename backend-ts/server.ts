@@ -10134,6 +10134,8 @@ function attachEvents(ws: import('ws').WebSocket, url: URL): void {
   const lastJson = new Map<string, string>()
   const seqs = new Map<string, number>()
   let term: import('node-pty').IPty | null = null
+  let ptyStarting = false
+  let ptyGeneration = 0
 
   const beat = setInterval(() => {
     try {
@@ -10223,12 +10225,19 @@ function attachEvents(ws: import('ws').WebSocket, url: URL): void {
   }
 
   const startPty = async (msg: Record<string, unknown>) => {
-    if (term) return
+    if (term || ptyStarting) return
+    ptyStarting = true
+    const generation = ++ptyGeneration
     let ptyMod: typeof import('node-pty')
     try {
       ptyMod = (await import('node-pty')) as typeof import('node-pty')
     } catch (e) {
+      ptyStarting = false
       send({ type: 'error', stream: 'pty', code: 'pty-unavailable', message: String((e as Error)?.message ?? e) })
+      return
+    }
+    if (generation !== ptyGeneration) {
+      ptyStarting = false
       return
     }
     const cwd = String(msg.cwd ?? '') || process.cwd()
@@ -10245,9 +10254,21 @@ function attachEvents(ws: import('ws').WebSocket, url: URL): void {
         env: { ...process.env, TERM: 'xterm-256color' } as Record<string, string>,
       })
     } catch (e) {
+      ptyStarting = false
       send({ type: 'error', stream: 'pty', code: 'pty-spawn', message: String((e as Error)?.message ?? e) })
       return
     }
+    if (generation !== ptyGeneration) {
+      try {
+        term?.kill()
+      } catch {
+        /* ignore */
+      }
+      term = null
+      ptyStarting = false
+      return
+    }
+    ptyStarting = false
     runTrace(`pty-open(events) ${file} cwd=${cwd}`)
     term.onData((d) => send({ type: 'item', stream: 'pty', value: { data: d } }))
     term.onExit(({ exitCode }) => {
@@ -10277,6 +10298,10 @@ function attachEvents(ws: import('ws').WebSocket, url: URL): void {
           /* ignore */
         }
         term = null
+      }
+      if (stream === 'pty') {
+        ptyGeneration += 1
+        ptyStarting = false
       }
       send({ type: 'end', stream })
       return
@@ -10349,6 +10374,8 @@ function attachEvents(ws: import('ws').WebSocket, url: URL): void {
       }
       term = null
     }
+    ptyGeneration += 1
+    ptyStarting = false
   }
   ws.on('close', done)
   ws.on('error', done)

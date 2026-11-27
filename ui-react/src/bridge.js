@@ -140,7 +140,11 @@ export function connectEvents(gid, handlers = {}) {
     }
     ws.onopen = () => {
       retry = 0;
-      for (const s of streams) send({ type: "open", stream: s, gid, seq: seqs[s] || 0 });
+      // PTY 需要 cwd/cols/rows/shell，由 onOpen 里的 ptyOpen() 发；
+      // 这里不能再提前发裸 open，否则会同时创建两个 shell。
+      for (const s of streams) {
+        if (s !== "pty") send({ type: "open", stream: s, gid, seq: seqs[s] || 0 });
+      }
       if (handlers.onOpen) handlers.onOpen();
     };
     ws.onmessage = (e) => {
