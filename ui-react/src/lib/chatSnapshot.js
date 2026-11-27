@@ -581,46 +581,65 @@ export function chatSnapshotFromThread(thread, options = {}) {
       turn.processNode = processNode
       turnKeys.get(turn.index)?.push(processNode.key)
       turn.topNodes = [userNode, processNode, finalAssistant, ...afterAnswer].filter(Boolean)
-    } else if (status === 'open' && content.length > 6) {
-      // 照 DSH Desktop 默认的 standard 模式：运行中的过程也收成一个「step group」，
-      // 默认收起，只显示一行活动摘要；点开才铺开每一项工具/思考。
-      // 小轮次（≤6 行）保持直接可见，避免一个工具也藏起来。
-      const children = content
-      const firstChild = children[0]
-      const runningTool = children.some((node) => node.kind === 'tool-call' && node.state === 'running')
-      const hasReasoning = children.some((node) => node.kind === 'reasoning')
-      const label = `${runningTool ? '正在调用工具…' : hasReasoning ? '正在思考…' : '本轮过程'} · ${children.length} 步`
-      const processNode = makeNode(
-        {
-          key: `process:${turn.index}`,
-          kind: 'turn-process',
-          anchorSeq: firstChild.anchorSeq - 5,
-          location: { kind: 'turn', turn: turnLoc },
-        },
-        {
-          children: children.map((node) => node.key),
-          messageCount: children.filter((node) => node.kind === 'assistant-step').length,
-          toolCallCount: children.filter((node) => node.kind === 'tool-call').length,
-          subagentCount: 0,
-          foldable: true,
-          hasContent: true,
-          open: false,
-          status: 'closed',
-          live: true,
-          label,
-          durationMs: null,
-          turn: turn.index,
-          controlAnchorSeq: firstChild.anchorSeq - 5,
-          processStartSeq: firstChild.anchorSeq,
-          answerAnchorSeq: null,
-          answerStep: null,
-          inlineReasoning: hasReasoning,
-        },
-      )
-      nodes[processNode.key] = processNode
-      turn.processNode = processNode
-      turnKeys.get(turn.index)?.push(processNode.key)
-      turn.topNodes = [userNode, processNode].filter(Boolean)
+    } else if (status === 'open') {
+      // 照 DSH Desktop 默认的 standard 模式：运行中的「工具/思考」按连续的 step 收成
+      // 一个可展开的 step group，默认收起；连 1 步也收，组头写当前活动 + 步数。
+      // assistant 正文不并进组里（它是对用户说的话，不是过程），仍单独显示。
+      const top = []
+      let buffer = []
+      let groupIndex = 0
+      turn.processNodes = []
+      const flush = () => {
+        if (!buffer.length) return
+        const children = buffer.slice()
+        buffer = []
+        const firstChild = children[0]
+        const runningTool = children.some((node) => node.kind === 'tool-call' && node.state === 'running')
+        const hasReasoning = children.some((node) => node.kind === 'reasoning')
+        const label = `${runningTool ? '正在调用工具…' : hasReasoning ? '正在思考…' : '本轮过程'} · ${children.length} 步`
+        const processNode = makeNode(
+          {
+            key: `process:${turn.index}:${groupIndex++}`,
+            kind: 'turn-process',
+            anchorSeq: firstChild.anchorSeq - 5,
+            location: { kind: 'turn', turn: turnLoc },
+          },
+          {
+            children: children.map((node) => node.key),
+            messageCount: 0,
+            toolCallCount: children.filter((node) => node.kind === 'tool-call').length,
+            subagentCount: 0,
+            foldable: true,
+            hasContent: true,
+            open: false,
+            status: 'closed',
+            live: true,
+            label,
+            durationMs: null,
+            turn: turn.index,
+            controlAnchorSeq: firstChild.anchorSeq - 5,
+            processStartSeq: firstChild.anchorSeq,
+            answerAnchorSeq: null,
+            answerStep: null,
+            inlineReasoning: hasReasoning,
+          },
+        )
+        nodes[processNode.key] = processNode
+        turn.processNodes.push(processNode)
+        turn.processNode = processNode
+        turnKeys.get(turn.index)?.push(processNode.key)
+        top.push(processNode)
+      }
+      for (const node of content) {
+        if (node.kind === 'tool-call' || node.kind === 'reasoning') {
+          buffer.push(node)
+        } else {
+          flush()
+          top.push(node)
+        }
+      }
+      flush()
+      turn.topNodes = [userNode, ...top].filter(Boolean)
     } else {
       turn.processNode = null
       turn.topNodes = [userNode, ...content].filter(Boolean)

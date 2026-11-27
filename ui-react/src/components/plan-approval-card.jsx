@@ -117,10 +117,15 @@ export function PlanReviewCard({ question, busy, onAnswer, onCancel }) {
           disabled={busy}
         />
         <div className="plan-takeover-secondary plan-review-actions">
-          <button type="button" onClick={keepPlanning} disabled={busy}>
+          <button type="button" className="plan-review-action" onClick={keepPlanning} disabled={busy}>
             继续规划
           </button>
-          <button type="button" className="plan-takeover-primary" onClick={() => send("Approve")} disabled={busy}>
+          <button
+            type="button"
+            className="plan-review-action plan-takeover-primary"
+            onClick={() => send("Approve")}
+            disabled={busy}
+          >
             {busy ? "提交中…" : "批准并开始"}
           </button>
         </div>

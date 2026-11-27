@@ -726,3 +726,270 @@ body[data-ds-dark-theme] .plan-review .plan-takeover-primary {
 body[data-ds-dark-theme] .plan-review .plan-takeover-primary:hover {
   background: #78a1ff;
 }
+
+/* ── Plan review monochrome floating-card theme（2026-11-28）──────────── */
+.plan-review.plan-takeover {
+  border: 1px solid #e5e7eb;
+  color: #111;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, .04),
+    0 28px 80px -36px rgba(0, 0, 0, .38);
+}
+
+.plan-review .plan-takeover-strip {
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid #ededed;
+  background: #fff;
+  color: #111;
+}
+
+.plan-review .plan-takeover-dot {
+  margin-top: 0;
+  background: #111;
+  box-shadow: 0 0 0 4px rgba(0, 0, 0, .07);
+}
+
+.plan-review .plan-takeover-kicker {
+  margin-top: 0;
+  color: #111;
+}
+
+.plan-review .plan-review-hint {
+  color: #6b7280;
+  line-height: 1.5;
+}
+
+.plan-review .plan-review-cancel,
+.plan-review .plan-review-action,
+.plan-review .plan-review-full > summary {
+  border: 1px solid #dedede;
+  background: #fff;
+  color: #111;
+  box-shadow:
+    0 1px 1px rgba(0, 0, 0, .04),
+    0 7px 18px -10px rgba(0, 0, 0, .34);
+  transition: transform .14s ease, box-shadow .14s ease, border-color .14s ease;
+}
+
+.plan-review .plan-review-cancel {
+  padding: 5px 10px;
+  border-radius: 9px;
+}
+
+.plan-review .plan-review-cancel:hover,
+.plan-review .plan-review-action:hover,
+.plan-review .plan-review-full > summary:hover {
+  border-color: #b8b8b8;
+  background: #fff;
+  color: #000;
+  transform: translateY(-1px);
+  box-shadow:
+    0 2px 3px rgba(0, 0, 0, .05),
+    0 10px 22px -10px rgba(0, 0, 0, .42);
+}
+
+.plan-review .plan-review-cancel:active,
+.plan-review .plan-review-action:active,
+.plan-review .plan-review-full > summary:active {
+  transform: translateY(0);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .12);
+}
+
+.plan-review .plan-review-scroll {
+  color: #111;
+}
+
+.plan-review .plan-rows-head {
+  color: #111;
+}
+
+.plan-review .plan-rows-head em {
+  padding: 2px 8px;
+  border: 1px solid #dedede;
+  background: #fff;
+  color: #555;
+}
+
+.plan-review .plan-row {
+  border: 1px solid #e5e5e5;
+  border-left: 1px solid #e5e5e5;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, .035),
+    0 10px 24px -20px rgba(0, 0, 0, .32);
+}
+
+.plan-review .plan-row:hover {
+  border-color: #bdbdbd;
+  border-left-color: #bdbdbd;
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, .05),
+    0 14px 30px -20px rgba(0, 0, 0, .38);
+}
+
+.plan-review .plan-row-main b {
+  color: #111;
+}
+
+.plan-review .plan-row-owner {
+  border: 1px solid #d4d4d4;
+  background: #fff;
+  color: #222;
+}
+
+.plan-review .plan-row-meta {
+  border-top-color: #ededed;
+}
+
+.plan-review .plan-row-meta dt {
+  color: #999;
+}
+
+.plan-review .plan-row-meta dd {
+  color: #555;
+}
+
+.plan-review .plan-review-full > summary {
+  display: inline-flex;
+  width: auto;
+  padding: 4px 9px;
+  border-radius: 8px;
+  color: #444;
+  list-style: none;
+}
+
+.plan-review .plan-review-full > summary::-webkit-details-marker {
+  display: none;
+}
+
+.plan-review .plan-takeover-foot {
+  border-top: 1px solid #ededed;
+  background: #fff;
+}
+
+.plan-review .plan-review-feedback {
+  border-color: #dedede;
+  color: #111;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .025);
+}
+
+.plan-review .plan-review-feedback::placeholder {
+  color: #9a9a9a;
+}
+
+.plan-review .plan-review-feedback:focus {
+  border-color: #111;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, .08);
+}
+
+.plan-review .plan-review-actions {
+  gap: 8px;
+}
+
+.plan-review .plan-review-action {
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.plan-review .plan-review-action.plan-takeover-primary {
+  border-color: #111;
+  background: #111;
+  color: #fff;
+  box-shadow:
+    0 2px 3px rgba(0, 0, 0, .16),
+    0 10px 22px -10px rgba(0, 0, 0, .58);
+}
+
+.plan-review .plan-review-action.plan-takeover-primary:hover {
+  border-color: #000;
+  background: #000;
+  color: #fff;
+  transform: translateY(-1px);
+  box-shadow:
+    0 3px 5px rgba(0, 0, 0, .18),
+    0 12px 26px -10px rgba(0, 0, 0, .64);
+}
+
+body[data-ds-dark-theme] .plan-review.plan-takeover {
+  border-color: #303030;
+  background: #0f0f0f;
+  color: #f7f7f7;
+}
+
+body[data-ds-dark-theme] .plan-review .plan-takeover-strip,
+body[data-ds-dark-theme] .plan-review .plan-review-scroll,
+body[data-ds-dark-theme] .plan-review .plan-takeover-foot {
+  border-color: #2b2b2b;
+  background: #0f0f0f;
+}
+
+body[data-ds-dark-theme] .plan-review .plan-takeover-dot {
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, .09);
+}
+
+body[data-ds-dark-theme] .plan-review .plan-takeover-kicker,
+body[data-ds-dark-theme] .plan-review .plan-rows-head,
+body[data-ds-dark-theme] .plan-review .plan-row-main b {
+  color: #fff;
+}
+
+body[data-ds-dark-theme] .plan-review .plan-review-hint,
+body[data-ds-dark-theme] .plan-review .plan-row-meta dd {
+  color: #a9a9a9;
+}
+
+body[data-ds-dark-theme] .plan-review .plan-rows-head em,
+body[data-ds-dark-theme] .plan-review .plan-row-owner,
+body[data-ds-dark-theme] .plan-review .plan-review-cancel,
+body[data-ds-dark-theme] .plan-review .plan-review-action,
+body[data-ds-dark-theme] .plan-review .plan-review-full > summary {
+  border-color: #3a3a3a;
+  background: #151515;
+  color: #f5f5f5;
+  box-shadow:
+    0 1px 1px rgba(0, 0, 0, .4),
+    0 8px 20px -10px rgba(0, 0, 0, .9);
+}
+
+body[data-ds-dark-theme] .plan-review .plan-row {
+  border-color: #303030;
+  background: #171717;
+  box-shadow: 0 12px 28px -22px rgba(0, 0, 0, .9);
+}
+
+body[data-ds-dark-theme] .plan-review .plan-row:hover {
+  border-color: #555;
+}
+
+body[data-ds-dark-theme] .plan-review .plan-row-meta,
+body[data-ds-dark-theme] .plan-review .plan-row-meta dt {
+  border-color: #2d2d2d;
+  color: #888;
+}
+
+body[data-ds-dark-theme] .plan-review .plan-review-feedback {
+  border-color: #3a3a3a;
+  background: #151515;
+  color: #f5f5f5;
+}
+
+body[data-ds-dark-theme] .plan-review .plan-review-feedback:focus {
+  border-color: #fff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, .1);
+}
+
+body[data-ds-dark-theme] .plan-review .plan-review-action.plan-takeover-primary {
+  border-color: #fff;
+  background: #fff;
+  color: #111;
+}
+
+body[data-ds-dark-theme] .plan-review .plan-review-action.plan-takeover-primary:hover {
+  border-color: #e5e5e5;
+  background: #e5e5e5;
+  color: #000;
+}

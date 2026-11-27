@@ -28,7 +28,7 @@ const fmt = (n) => n.toLocaleString('en-US')
 // ── 预算（改动前请读 docs/DEBT.md 的说明）──
 const BUDGET = {
   serverLines: 10700, // D-1（2026-11-27 上调：新请求作废旧计划评审，现 10,575）
-  cssLines: 21300, // D-2（2026-11-27 上调：dsh-chat.css + 结构化计划卡 + 评审卡视觉刷新，现 21,101）
+  cssLines: 21500, // D-2（2026-11-28 上调：计划审批卡黑白悬浮卡片主题）
   important: 3450, // D-3（2026-11-25 收紧：现 3,244）
   handlersLines: 2100, // D-4（2026-11-25 收紧：现 1,834）
 }

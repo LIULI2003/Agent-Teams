@@ -35,6 +35,7 @@ export function ChatTimeline({
   showTags = false,
   onOpenLink,
   tailSlot,
+  expandProcess = false,
   className = '',
 }) {
   const [now, setNow] = useState(() => Date.now())
@@ -64,7 +65,8 @@ export function ChatTimeline({
   }, [members])
 
   const [processOpen, setProcessOpen] = useState({})
-  const isProcessOpen = (node) => (node.key in processOpen ? !!processOpen[node.key] : !!node.open)
+  const isProcessOpen = (node) =>
+    expandProcess || (node.key in processOpen ? !!processOpen[node.key] : !!node.open)
 
   const renderNode = (key) => {
     const node = snapshot.nodes[key]

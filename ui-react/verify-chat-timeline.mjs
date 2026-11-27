@@ -103,11 +103,23 @@ const nodeOf = (kind) => snapshot.entries.map((entry) => snapshot.nodes[entry.ke
 const nodesOf = (kind) => snapshot.entries.map((entry) => snapshot.nodes[entry.key]).filter((n) => n.kind === kind)
 const allNodes = Object.values(snapshot.nodes)
 const allOf = (kind) => allNodes.filter((n) => n.kind === kind)
+const topOf = (snap, kind) => snap.entries.map((entry) => snap.nodes[entry.key]).filter((n) => n.kind === kind)
+const childrenOf = (snap, group) => (group.children || []).map((key) => snap.nodes[key]).filter(Boolean)
 
 // ── L2 投影器 ────────────────────────────────────────────────────
 check('投影出 user / assistant 节点', kinds.includes('user') && kinds.includes('assistant-step'), kinds.join(','))
 check('第一轮（已结算）折成 turn-process', kinds.includes('turn-process'), kinds.join(','))
-check('第二轮（进行中）把思考/工具直接摊开', allOf('reasoning').length === 2 && nodesOf('tool-call').some((n) => n.state === 'running'))
+const liveGroups = nodesOf('turn-process').filter((n) => n.live)
+check('第二轮（进行中）收成 step group', liveGroups.length > 0)
+check(
+  'step group 里装着运行中的工具',
+  liveGroups.some((group) => childrenOf(snapshot, group).some((n) => n.kind === 'tool-call' && n.state === 'running')),
+  liveGroups.map((group) => childrenOf(snapshot, group).map((n) => `${n.kind}:${n.state}`).join(',')).join(' | '),
+)
+check(
+  'step group 里装着思考',
+  liveGroups.some((group) => childrenOf(snapshot, group).filter((n) => n.kind === 'reasoning').length === 2),
+)
 check('turn-process 子节点数 = 本轮工具数', (nodeOf('turn-process')?.children || []).length === 2, String(nodeOf('turn-process')?.children?.length))
 check('turn-process 记了工具数与过程消息数', nodeOf('turn-process')?.toolCallCount === 2 && nodeOf('turn-process')?.messageCount === 0)
 check('工具状态区分 ok / error / running', allOf('tool-call').map((n) => n.state).join(',') === 'ok,ok,error,running', allOf('tool-call').map((n) => n.state).join(','))
@@ -120,7 +132,7 @@ check(
 check('thinking 也进时间线', allOf('reasoning').some((n) => n.text === '内部规划书正文'))
 check('计划草稿投影成 context 节点', nodeOf('context')?.summary.includes('计划'), nodeOf('context')?.summary)
 check('提问节点合并 pending + answered', nodeOf('question')?.total === 2 && nodeOf('question')?.answered === 1, JSON.stringify(nodeOf('question')))
-check('运行中节点带起始时间与工具文案', nodeOf('running')?.label === '正在调用工具…' && nodeOf('running')?.startTime === todayAt(10, 6, 0), JSON.stringify(nodeOf('running')))
+check('运行中节点带起始时间与工具文案', nodeOf('running')?.label === '正在处理…' && nodeOf('running')?.startTime === todayAt(10, 6, 0), JSON.stringify(nodeOf('running')))
 const staleStepTurn = projector.chatSnapshotFromThread(
   {
     ...thread,
@@ -153,10 +165,11 @@ const thinkingOnly = projector.chatSnapshotFromThread(
   { now, questions },
 )
 check(
-  '工具结束后运行状态改成「正在思考…」',
-  thinkingOnly.nodes.running?.label === '正在思考…',
-  thinkingOnly.nodes.running?.label,
+  '工具结束后 step group 改成「正在思考…」',
+  topOf(thinkingOnly, 'turn-process').some((n) => n.live && n.label?.startsWith('正在思考…') && n.label?.includes('2 步')),
+  JSON.stringify(topOf(thinkingOnly, 'turn-process').filter((n) => n.live).map((n) => n.label)),
 )
+check('step group 已显示活动时底部只留「正在处理…」', thinkingOnly.nodes.running?.label === '正在处理…', thinkingOnly.nodes.running?.label)
 const idleNoReason = projector.chatSnapshotFromThread(
   { ...thread, steps: thread.steps.map((step) => ({ ...step, ok: true })), reasoning: {}, thinking: {} },
   { now, questions },
@@ -228,8 +241,7 @@ check(
 )
 check(
   'user 是 turn 级位置，tool 是 step 级位置',
-  snapshot.nodes['user:0']?.location?.kind === 'turn' &&
-    snapshot.order.map((k) => snapshot.nodes[k]).find((n) => n.kind === 'tool-call')?.location?.kind === 'step',
+  snapshot.nodes['user:0']?.location?.kind === 'turn' && allOf('tool-call').every((n) => n.location?.kind === 'step'),
 )
 const turn0Keys = snapshot.locations.getTurn(0)
 check(
@@ -293,6 +305,7 @@ const html = renderToStaticMarkup(
     members: thread.members,
     liveStreams: [{ name: 'Kimi', text: '我在补测试用例' }],
     showTags: true,
+    expandProcess: true,
     tailSlot: h('span', { className: 'worker-streams' }, 'WORKER-CARD'),
   }),
 )
