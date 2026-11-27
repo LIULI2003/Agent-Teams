@@ -576,11 +576,13 @@ body .grid > .stage-pane.mode-files.fws-mode {
 .fws-tabs {
   flex: none;
   height: 40px;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 2px;
   padding: 0 6px;
   background: transparent;
+  overflow: hidden;
 }
 .fws-tab {
   display: inline-flex;
@@ -602,26 +604,22 @@ body .grid > .stage-pane.mode-files.fws-mode {
   background: var(--dsw-alias-bg-layer-1);
 }
 .fws-tab-scroll {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 2px;
   overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
 .fws-tab-scroll::-webkit-scrollbar {
   display: none;
 }
-.fws-tab-empty {
-  padding: 0 8px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 28px;
-  user-select: none;
-}
 .fws-tab {
-  flex: 0 1 200px;
+  flex: 0 0 180px;
+  width: 180px;
   max-width: 220px;
   padding: 0 6px 0 8px;
 }
@@ -659,126 +657,6 @@ body .grid > .stage-pane.mode-files.fws-mode {
   color: var(--dsw-alias-state-error-primary);
   background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
 }
-.fws-icon-btn {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  align-self: center;
-  display: inline-grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  color: var(--dsw-alias-label-secondary);
-  background: transparent;
-  cursor: pointer;
-}
-.fws-icon-btn:hover {
-  color: var(--dsw-alias-label-primary);
-  background: color-mix(in srgb, var(--dsw-alias-bg-base) 62%, transparent);
-}
-.fws-icon-btn.on {
-  color: var(--dsw-alias-state-business-primary);
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
-}
-.fws-close {
-  margin-left: 2px;
-}
-.fws-close:hover {
-  color: var(--dsw-alias-state-error-primary);
-  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
-}
-.fws-expand svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.fws-pathbar {
-  flex: none;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 10px 0 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--dsw-alias-border-l2) 55%, transparent);
-  background: transparent;
-}
-.fws-breadcrumb {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  overflow: hidden;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-}
-.fws-breadcrumb > svg {
-  flex: none;
-  color: var(--dsw-alias-label-tertiary);
-}
-.fws-crumb {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-}
-.fws-crumb.on {
-  color: var(--dsw-alias-label-primary);
-  font-weight: 600;
-}
-.fws-crumb-sep {
-  flex: none;
-  color: var(--dsw-alias-label-tertiary);
-  opacity: 0.7;
-}
-.fws-actions {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
-}
-.fws-mode-select {
-  position: relative;
-  height: 28px;
-  display: flex;
-  align-items: center;
-}
-.fws-mode-select select {
-  height: 28px;
-  padding: 0 24px 0 8px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  color: var(--dsw-alias-label-secondary);
-  background: transparent;
-  font: inherit;
-  font-size: 12px;
-  appearance: none;
-  cursor: pointer;
-}
-.fws-mode-select select:hover {
-  color: var(--dsw-alias-label-primary);
-  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 80%, transparent);
-}
-.fws-select-caret {
-  position: absolute;
-  right: 7px;
-  pointer-events: none;
-  color: var(--dsw-alias-label-tertiary);
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.fws-diff-icon {
-  font: 600 15px/1 ui-monospace, Consolas, monospace;
-}
 .fws-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -786,19 +664,8 @@ body .grid > .stage-pane.mode-files.fws-mode {
   overflow: hidden;
 }
 .fws:not(.expanded) .fws-tab {
-  flex-basis: 160px;
-}
-.fws:not(.expanded) .fws-mode-select select {
-  max-width: 96px;
-  padding-right: 22px;
-}
-.fws:not(.expanded) .fws-actions {
-  gap: 1px;
-}
-/* 分栏模式下路径栏很窄：有打开的文件时省掉根目录名，只留图标 + 文件名/相对路径。 */
-.fws:not(.expanded) .fws-breadcrumb:has(.fws-crumb.on) .fws-crumb.root,
-.fws:not(.expanded) .fws-breadcrumb:has(.fws-crumb.on) .fws-crumb.root + .fws-crumb-sep {
-  display: none;
+  flex-basis: 140px;
+  width: 140px;
 }
 .fws-editor {
   height: 100%;
@@ -1266,9 +1133,6 @@ body .grid > .stage-pane.mode-files.fws-mode {
 @media (max-width: 900px) {
   .fws-sidebar {
     width: 220px;
-  }
-  .fws-pathbar {
-    gap: 6px;
   }
 }
 body .stage-pane .pane-splitter::after {

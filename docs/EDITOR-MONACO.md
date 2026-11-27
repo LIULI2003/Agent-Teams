@@ -258,7 +258,7 @@ Ctrl+S、`onOpenFile` 定义跳转入口、`tooBig` 提示（走 CodePane 回退
   `engine` + `engine/node_modules`），并实际启动验证：**TS LSP 就绪**，Java LSP 也能
   起 jdtls 并完成 Maven 导入；`resources/ls`、`vendor/node`、`app.asar` 都在。
   剩余问题：Windows 260 字符限制；已加 [electron/build-short.mjs](../electron/build-short.mjs)
-  （`npm run pack:dir` / `pack:zip` / `pack:portable`），从短路径 junction 构建并输出到
+  （`npm run pack:dir` / `pack:zip`），从短路径 junction 构建并输出到
   `C:\at-build\out`。**正式 target 是 zip**：`npm run dist` / `pack:zip` 实测打出
   **692MB zip（解压约 1.67GB）**，含 `ls/jdtls131` 和 `ls/jdk21`，不再需要外部 JDK。
   portable target 已移除（NSIS launcher 卡住，zip 已覆盖便携需求）。启动崩溃的根因是

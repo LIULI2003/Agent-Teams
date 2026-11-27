@@ -1,4 +1,6 @@
-/** 文件工作台纯函数校验（无需浏览器 / 网关）。 */
+/** 文件工作台纯函数与标签栏结构校验（无需浏览器 / 网关）。 */
+import fs from 'node:fs'
+import path from 'node:path'
 import { buildPathTree, parseGitStatus, parseUnifiedDiff, statusLabel } from './src/lib/fileWorkspace.js'
 
 let failures = 0
@@ -32,6 +34,13 @@ const diff = parseUnifiedDiff([
 ].join('\n'))
 check('diff 行号', diff.find((x) => x.text === 'old')?.oldNo === 2 && diff.find((x) => x.text === 'new')?.newNo === 2, JSON.stringify(diff))
 check('diff 类型', diff.map((x) => x.type).join(',') === 'meta,meta,meta,hunk,del,add,context', diff.map((x) => x.type).join(','))
+
+const component = fs.readFileSync(path.join(import.meta.dirname, 'src/components/file-workspace.jsx'), 'utf8')
+const css = fs.readFileSync(path.join(import.meta.dirname, 'src/files.css'), 'utf8')
+check('标签条有独立滚动容器', component.includes('className="fws-tab-scroll"') && component.includes('ref={tabScrollRef}'))
+check('当前标签会滚入可视区', component.includes('querySelector(".fws-tab.on")') && component.includes('scrollIntoView'))
+check('标签保持可读宽度，不被压成 0', /\.fws-tab\s*\{[\s\S]*?flex:\s*0 0 180px/.test(css) && css.includes('width: 180px'))
+check('标签过多时横向滚动而非撑开整行', /\.fws-tab-scroll\s*\{[\s\S]*?overflow-x:\s*auto/.test(css))
 
 console.log(`\n${failures === 0 ? '文件工作台校验通过' : `${failures} 项失败`}`)
 process.exitCode = failures === 0 ? 0 : 1

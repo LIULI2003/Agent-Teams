@@ -10,9 +10,8 @@ node --expose-internals --experimental-strip-types backend-ts/server.ts
 cd ui-react
 npm run build:electron
 
-# 便携版
-cd dist/AgentTeams-portable
-start.cmd
+# 正式 zip
+# 解压后在程序目录启动 AgentTeams.exe；打包见 scripts/README.md
 ```
 
 端口：直接跑 `node backend-ts/server.ts` 默认 **47900**（`AT_TS_PORT` 覆盖）；
@@ -174,7 +173,8 @@ execute → verify → merge → done|interrupted|paused
 - 运行面板：暂停/继续/重试/验证/合并/风险放行/导出报告。
 - 任务图节点 → 工单证据；连线 → 应用依赖；拖动 → 撤销；按成员/按阶段折叠。
 - 运行面板：重试、回放、暂停/继续、进度拖拽。
-- 便携 UI 冒烟：`node scripts/e2e-portable-ui.mjs --cdp=9222`（先运行 `node scripts/sync-portable-ui.mjs`）。
+- 安装包 UI 冒烟：用真实 Electron 窗口开放 CDP 后运行
+  `node scripts/e2e-portable-ui.mjs --cdp=9222`；脚本名来自旧目录结构，连接方式仍是 CDP。
 
 ## 交互与许可证
 

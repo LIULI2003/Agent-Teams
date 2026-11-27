@@ -223,6 +223,7 @@ export function FileWorkspace({
   const [ntBusy, setNtBusy] = useState(false);
   const filterRef = useRef(null);
   const autoOpenedRef = useRef("");
+  const tabScrollRef = useRef(null);
 
   const markDirty = useCallback((path, dirty) => {
     setDirtyPaths((prev) => {
@@ -248,6 +249,14 @@ export function FileWorkspace({
       return changed ? next : prev;
     });
   }, [tabs]);
+
+  // 标签多到超出可视区后，当前标签可能刚打开就在滚动区外。
+  useEffect(() => {
+    const active = tabScrollRef.current?.querySelector(".fws-tab.on");
+    if (active && typeof active.scrollIntoView === "function") {
+      active.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }, [file?.path, newTab, tabs.length]);
 
   const tool = useCallback(
     async (name, input = {}) => (await ask("tool", { name, root: base || root, input }))?.data || {},
@@ -472,7 +481,7 @@ export function FileWorkspace({
     <div className={"fws" + (expanded ? " expanded" : "") + (newTab ? " newtab" : "")}>
       <div className="fws-main">
       <header className="fws-tabs">
-        <div className="fws-tab-scroll">
+        <div className="fws-tab-scroll" ref={tabScrollRef}>
           {tabs.map((tab) => {
             const meta = fileMeta(tab.name);
             const changed = changedMap.has(relOf(tab.path));

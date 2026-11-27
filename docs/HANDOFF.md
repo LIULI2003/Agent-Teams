@@ -1,4 +1,4 @@
-# 交接说明（2026-11-25）
+# 交接说明（2026-11-27）
 
 这份文件给"第一次接手 / 隔几周回来"的人看：**现在是什么状态、怎么验证、还剩什么、从哪继续**。
 详细过程在 [PROGRESS.md](../PROGRESS.md)，决策理由在 [DECISIONS.md](DECISIONS.md)。
@@ -17,10 +17,10 @@
 
 ```bash
 # 全新机器（没有 Release/data/agentteams.db）先建库：
-node backend-ts/init-db.mjs             # 用 backend-ts/schema.sql 建 26 张空表
+node backend-ts/init-db.mjs             # 用 backend-ts/schema.sql 建 27 张空表
 
-node backend-ts/verify-all.mjs          # 68 个用例（后端 63 + 前端 5），约 2 分钟
-node backend-ts/verify-all.mjs --fast   # 跳过起真后端的两个，约 40 秒
+node backend-ts/verify-all.mjs          # 106 个用例（后端 91 + 前端 15），约 2 分钟
+node backend-ts/verify-all.mjs --fast   # 跳过起真后端的三个，约 2 分钟
 node backend-ts/verify-all.mjs --list   # 只列不跑
 cd ui-react && npm run build:electron   # 前端构建 + 同步到 electron/ui
 ```
@@ -28,13 +28,13 @@ cd ui-react && npm run build:electron   # 前端构建 + 同步到 electron/ui
 **一个入口、一份共享假网关**（`verify-lib/mock-llm.mjs`）。新增用例只管往
 `backend-ts/verify-*.mjs` 或 `ui-react/verify-*.mjs` 放，runner 自动发现。
 
-### 八道"结构防线"——失败时先看它守的是什么
+### 21 道"结构防线"——失败时先看它守的是什么
 
 这些用例不是测业务逻辑的，是**守住重构成果不倒退**。改完代码如果它们红了，看这一列就知道动到了什么：
 
 | 用例 | 守什么 | 红了通常意味着 |
 |---|---|---|
-| `verify-imports.mjs` | 语法 + 相对 import 断链（扫 122 个文件） | 删文件没改 import、拼错路径 |
+| `verify-imports.mjs` | 语法 + 相对 import 断链（当前扫 202 个文件） | 删文件没改 import、拼错路径 |
 | `verify-rpc-wiring.mjs` | `rpc/*.ts` 的工厂**都被 `server.ts` import 且展开**，且没展开不存在的 | 加了模块忘了接线（RPC 静默消失）；或删了模块忘了删 `...spread` |
 | `verify-docs-links.mjs` | 现役文档里的相对链接（45 条） | 改/删了文件没更新文档链接 |
 | `verify-docs-facts.mjs` | 四个最常被引用的数字（server 行数 / CSS 行数 / `!important` / 用例数） | 代码变了但文档没跟上 —— 它会直接告诉你"改成多少" |
@@ -43,7 +43,7 @@ cd ui-react && npm run build:electron   # 前端构建 + 同步到 electron/ui
 | `verify-probes.mjs` | `backend-ts/probe/*.ts` 语法可解析、相对 import 存在、不是空壳、都有头部说明 | 改了导出/删了模块，排查脚本悄悄烂掉 —— 真出事那天才发现它跑不起来 |
 | `verify-css-dead-rules.mjs` | CSS 里没有"选择器里的 class 源码全找不到"的规则（**运行时生成的 class 有白名单**） | 删了组件/功能却没删样式；或误把 `hljs-*` 这类运行时类当死代码 |
 | `verify-ui-sync.mjs` | `ui-react/dist` 和 `electron/ui` 的 assets 完全一致 | 改了前端、构建了，但界面跑的还是旧包（构建日志却是成功的，最难发现） |
-| `verify-schema-sql.mjs` | `backend-ts/schema.sql`（26 张表的结构快照）和真实库对得上 | 有人加了表/列却没重新导出 schema.sql —— 快照开始骗人 |
+| `verify-schema-sql.mjs` | `backend-ts/schema.sql`（27 张表的结构快照）和真实库对得上 | 有人加了表/列却没重新导出 schema.sql —— 快照开始骗人 |
 | `verify-env-docs.mjs` | 代码里读的每个 `AT_*` 开关都在 `docs/RUNTIME.md` 的自动总表里 | 加了开关没写文档（审计抱怨"配置面比功能面还大"的成因） |
 | `verify-test-hygiene.mjs` | 用例不许手写假网关、失败必须能被 runner 看见（设 exitCode 或抛错）、不许自我跳过 | 新写的用例悄悄"永远绿"，或又有人手搓一套 SSE 网关 |
 | `verify-missing-db.mjs` | 没有数据库时进程不崩、日志说清怎么办、要库的 RPC 返回结构化失败 | 新机器没有种子库 —— 现在至少能看懂日志并知道去拷库 |
@@ -53,7 +53,7 @@ cd ui-react && npm run build:electron   # 前端构建 + 同步到 electron/ui
 | `verify-no-orphan-components.mjs` | 没有"导出了但从没渲染"的组件 | 删了用法没删文件（2026-11-25 就删出过两个：`taskflow.jsx` 192 行、`GenBackdrop.jsx` 320 行） |
 | `verify-debt-budget.mjs` | 四项清理成果没长回去（server 行数 / CSS / `!important` / `handlers`） | 代码在缓慢膨胀 —— 见 [DEBT.md](DEBT.md)，要么收敛，要么调预算并说明理由 |
 | `verify-css-integrity.mjs` | CSS 结构（花括号/空规则/重复声明）+ **JSX 用到的 class 都还有样式** | 复制粘贴没删旧规则；或删样式删多了（界面会"裸奔"但不报错） |
-| `verify-rpc-contract.mjs` | **三类调用方**（前端 `ask`、团队工具 `call`）调到的 RPC 后端都存在（173 个 handler 对 108 + 24 个调用） | 删/改了 handler 但还有人在调它（运行时 404，e2e 抓不到） |
+| `verify-rpc-contract.mjs` | **三类调用方**（前端 `ask`、团队工具 `call`）调到的 RPC 后端都存在（180 个 handler 对 115 + 24 个调用） | 删/改了 handler 但还有人在调它（运行时 404，e2e 抓不到） |
 | `verify-watchdog.mjs` | 卡死阈值只有一份（`AT_STALL_MS`，默认 120s），且与通道名无关 | 又有人按"通道"分叉了阈值逻辑 |
 
 > 血泪教训：`verify-imports` 只查语法和 import 路径，**查不到运行时错误**。
@@ -69,7 +69,7 @@ cd ui-react && npm run build:electron   # 前端构建 + 同步到 electron/ui
 
 | 脚本 | 干什么 | 什么时候跑 |
 |---|---|---|
-| `backend-ts/init-db.mjs` | 用 `schema.sql` 建一个空库（26 张表） | 全新机器、库里没数据 |
+| `backend-ts/init-db.mjs` | 用 `schema.sql` 建一个空库（27 张表） | 全新机器、库里没数据 |
 | `backend-ts/export-schema.mjs` | 从真实库导出 `schema.sql` | 改了表结构之后（`verify-schema-sql` 会提醒） |
 | `backend-ts/drop-dead-tables.mjs` | 删"0 行 + 代码 0 引用"的历史表（默认 dry-run） | 清理废弃表 |
 | `backend-ts/cleanup-stale-state.mjs` | 清历史脏数据：卡住的状态 + 跨表孤儿行（默认 dry-run，动前备份） | `probe/state-audit.ts` 报红时 |
@@ -85,11 +85,11 @@ cd ui-react && npm run build:electron   # 前端构建 + 同步到 electron/ui
 | 计划 JSON 解析 | 2 份 | **1 份** |
 | 递归 walk / 忽略目录清单 | 各 2 份 | **各 1 份** |
 | `server.ts` | 14,347 行 | **10,663 行** |
-| `handlers` 对象 | 3,487 行 | **1,824 行 / 76 个成员**（+ 18 个 `rpc/` 模块展开） |
+| `handlers` 对象 | 3,487 行 | **1,837 行 / 76 个成员**（+ 20 个 `rpc/` 模块展开） |
 | `backend-ts` 生产代码 | 45,343 行 | **约 29,500 行**（测试另计） |
-| CSS（八个主文件） | 25,355 行 | **21,287 行** |
-| `!important` | 4,534 | **3,304** |
-| 测试 | 19 个脚本各写一套网关 | **68 个用例 / 1 runner / 1 网关** |
+| CSS（八个主文件） | 25,355 行 | **21,108 行** |
+| `!important` | 4,534 | **3,303** |
+| 测试 | 19 个脚本各写一套网关 | **106 个用例 / 1 runner / 1 网关** |
 | 文档 | 4 套互相矛盾 | **1 个入口 + 4 份现役 + 2 份归档** |
 
 完整清单见 [AUDIT-STATUS.md](AUDIT-STATUS.md)。
@@ -100,8 +100,8 @@ cd ui-react && npm run build:electron   # 前端构建 + 同步到 electron/ui
 
 - 入口：`backend-ts/server.ts`（10,663 行）——只留三块大函数：`send` / `runMode` / `callMember`，
   为什么留写在 [DECISIONS.md](DECISIONS.md) D12；
-- 业务：`backend-ts/rpc/` **18 个模块**，每个都是 `createXxxRpc(deps)` 工厂；
-- 领域内核：`core/`（15 个）、能力：`capability/`（19 个）、DSH 相关：`own/`（8 个）；
+- 业务：`backend-ts/rpc/` **20 个模块**，每个都是 `createXxxRpc(deps)` 工厂；
+- 领域内核：`core/`（28 个）、能力：`capability/`（25 个）、DSH 相关：`own/`（9 个 TS）；
 - 结构地图与数据表清单见 [ARCHITECTURE.md](../ARCHITECTURE.md)（本轮按实测重写）。
 
 ---
@@ -124,7 +124,7 @@ cd ui-react && npm run build:electron   # 前端构建 + 同步到 electron/ui
 
 | # | 事项 | 现状 | 影响面 |
 |---|---|---|---|
-| 3 | **`!important` 3,304** 继续降？ | 同选择器的竞争已清完（机械可证的那部分） | 剩下的跨选择器竞争只能逐条判断 + 人工看视觉 |
+| 3 | **`!important` 3,303** 继续降？ | 同选择器的竞争已清完（机械可证的那部分） | 剩下的跨选择器竞争只能逐条判断 + 人工看视觉 |
 
 另外两个"随时可做但不紧急"：
 

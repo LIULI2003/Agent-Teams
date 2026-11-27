@@ -8479,20 +8479,11 @@ body[data-ds-dark-theme] .thread-head .thread-clear.danger:hover {
   filter: none !important;
 }
 
-/* 工作区卡片：团队标题 + 初始会话（可展开） */
-.ws-card-section-label { margin: 2px 2px 4px; color: var(--subtle); font-size: 10.5px; letter-spacing: .08em; }
-.ws-initial { color: var(--subtle); }
-.ws-initial-mark { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--fg-accent); opacity: .75; }
-.ws-initial em { margin-left: auto; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-size: 10px; color: var(--subtle); }
-.ws-initial-caret { margin-left: 2px; color: var(--subtle); transition: transform .15s ease; }
-.ws-initial-caret.open { transform: rotate(180deg); }
-.ws-initial-sessions { display: flex; flex-direction: column; gap: 2px; margin: 0 0 2px 14px; padding-left: 8px; border-left: 1px solid var(--line); }
 .ws-session-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 7px; border: 0; border-radius: 6px; background: transparent; color: var(--subtle); font: inherit; font-size: 11px; text-align: left; cursor: pointer; }
 .ws-session-row:hover { background: var(--inner); color: var(--text); }
 .ws-session-row.on { background: rgba(47, 107, 255, .08); color: var(--fg-accent); }
 .ws-session-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-session-row em { margin-left: auto; flex: none; font-style: normal; font-size: 9.5px; color: var(--subtle); }
-.ws-initial-empty { padding: 5px 7px; color: var(--subtle); font-size: 10px; }
 
 .ws-team-kind { flex: none; margin-right: 2px; color: var(--subtle); font-size: 9px; font-weight: 500; }
 .ws-session-row::before { content: ""; width: 5px; height: 5px; flex: none; border-radius: 50%; background: var(--line); }

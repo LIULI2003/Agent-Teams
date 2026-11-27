@@ -5,7 +5,7 @@
  *
  * 用法：
  *   node build-short.mjs --dir        # 只打 win-unpacked，便于本地验证
- *   node build-short.mjs --portable   # 打单文件 portable exe
+ *   node build-short.mjs --zip        # 打正式分发的 zip
  *
  * 环境变量：
  *   AGENTTEAMS_BUILD_SHORT  短路径根，默认 C:\at-build
@@ -22,11 +22,11 @@ const pkg = JSON.parse(fs.readFileSync(path.join(appDir, "package.json"), "utf8"
 const product = pkg.build?.productName || "AgentTeams";
 const shortRoot = process.env.AGENTTEAMS_BUILD_SHORT || "C:\\at-build";
 const outDir = process.env.AGENTTEAMS_BUILD_OUT || path.join(shortRoot, "out");
-const target = process.argv.includes("--portable")
-  ? "portable"
-  : process.argv.includes("--zip")
-    ? "zip"
-    : "dir";
+if (process.argv.includes("--portable")) {
+  console.error("portable target 已下线；请使用 --zip 或 --dir");
+  process.exit(1);
+}
+const target = process.argv.includes("--zip") ? "zip" : "dir";
 
 if (process.platform !== "win32") {
   console.error("build-short.mjs 只支持 Windows");
@@ -68,11 +68,9 @@ try {
 
 if (r.status !== 0) process.exit(r.status || 1);
 const produced =
-  target === "portable"
-    ? path.join(outDir, `${product} ${pkg.version}.exe`)
-    : target === "zip"
-      ? path.join(outDir, `${product}-${pkg.version}-win.zip`)
-      : path.join(outDir, "win-unpacked", `${product}.exe`);
+  target === "zip"
+    ? path.join(outDir, `${product}-${pkg.version}-win.zip`)
+    : path.join(outDir, "win-unpacked", `${product}.exe`);
 if (!fs.existsSync(produced)) {
   console.error(`[build-short] 构建结束但没找到产物：${produced}`);
   process.exit(1);
