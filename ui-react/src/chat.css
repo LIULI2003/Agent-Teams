@@ -1,11 +1,5 @@
 /* chat.css —— 原 styles.css 第 11994~15195 行（搬家，不改规则） */
 
-.term-empty {
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--subtle);
-  padding: 10px 4px;
-}
 .term-item.on {
   background: var(--card-2);
   border-color: var(--line-strong);
@@ -244,14 +238,6 @@ body[data-ds-dark-theme] .dock-term-btn.danger:hover {
   color: var(--text);
   font-weight: 600;
   background: var(--accent-soft);
-}
-
-.dock-term-empty {
-  display: flex;
-  align-items: center;
-  padding-left: 4px;
-  font-size: 11.5px;
-  color: var(--subtle);
 }
 
 /* 按钮：完全无边框无底色，像窗口上那排图标 */
@@ -1935,17 +1921,26 @@ body[data-ds-dark-theme] .ticket.t-task { background: rgba(255,255,255,.04) !imp
 
 /* 分类标签（任务 / 缺陷 / AI / 状态）也不再抢眼：中性底 + 深字 */
 
-/* == pty-terminal-v1 (2026-11-09) == */
-/* 真终端（xterm.js + node-pty）：深色永远是深色，像 IDE 内嵌终端那样 */
-.pty-wrap { display: flex; flex-direction: column; height: 100%; min-height: 0; background: #1e1e1e; border-radius: 0 0 6px 6px; overflow: hidden; }
-.pty-bar { display: flex; align-items: center; gap: 8px; padding: 4px 10px; background: #252526; border-bottom: 1px solid #2b2b2b; font-size: 11.5px; color: #9da3ad; flex: 0 0 auto; }
-.pty-dot { width: 6px; height: 6px; border-radius: 50%; background: #6b7280; flex: 0 0 auto; }
-.pty-dot.on { background: #23d18b; box-shadow: 0 0 0 2px rgba(35,209,139,.16); }
-.pty-status { color: #cccccc; }
-.pty-cwd { margin-left: auto; color: #8b8b8b; font-family: Consolas, "Cascadia Mono", Menlo, monospace; font-size: 11px; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pty-box { flex: 1 1 auto; min-height: 0; padding: 6px 8px 8px; background: #1e1e1e; }
+/* == pty-terminal-v2 == */
+/* 真终端（xterm.js + node-pty）：只保留终端正文，连接状态平时不占一行 */
+.pty-wrap { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--dsw-alias-bg-base, #fff); overflow: hidden; }
+.pty-stage { position: relative; flex: 1 1 auto; min-height: 0; }
+.pty-box { height: 100%; min-height: 0; padding: 7px 10px 9px; background: var(--dsw-alias-bg-base, #fff); }
 .pty-box .xterm { height: 100%; padding: 0; }
-.pty-box .xterm-viewport { background: #1e1e1e !important; }
+.pty-box .xterm-viewport { background: var(--dsw-alias-bg-base, #fff) !important; }
+.pty-state {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  z-index: 2;
+  padding: 2px 7px;
+  border: 1px solid var(--dsw-alias-border-l2, #d0d7de);
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-base, #fff);
+  color: var(--dsw-alias-label-secondary, #57606a);
+  font-size: 10.5px;
+  pointer-events: none;
+}
 .dock-term-pty { flex: 1 1 auto; min-height: 0; display: flex; }
 .dock-term-pty > .pty-wrap { flex: 1 1 auto; }
 
@@ -2495,14 +2490,77 @@ body[data-ds-dark-theme] .pane-board .flow-canvas {
   color: #ffffff !important;
 }
 
-/* VS Code 终端外观：整块面板、标签栏、按钮都走 Dark+ */
-.dock-term:has(.dock-term-pty) { background: #1e1e1e; border-top: 1px solid #2b2b2b; padding: 0; border-radius: 0; }
-.dock-term:has(.dock-term-pty) .dock-term-grip { margin: 0; height: 4px; border-radius: 0; background: #2b2b2b; }
-.dock-term:has(.dock-term-pty) .dock-term-head { height: 30px; padding: 0 8px; background: #252526; }
-.dock-term:has(.dock-term-pty) .dock-term-title { padding-left: 2px; color: #cccccc; font-size: 12px; font-weight: 500; }
-.dock-term:has(.dock-term-pty) .dock-term-tab { height: 30px; padding: 0 8px; border-radius: 4px 4px 0 0; color: #9da3ad; }
-.dock-term:has(.dock-term-pty) .dock-term-tab:hover { background: #2a2d2e; color: #ffffff; }
-.dock-term:has(.dock-term-pty) .dock-term-tab.on { background: #1e1e1e; color: #ffffff; }
-.dock-term:has(.dock-term-pty) .dock-term-empty { color: #8b8b8b; }
-.dock-term:has(.dock-term-pty) .dock-term-btn { color: #cccccc; }
-.dock-term:has(.dock-term-pty) .dock-term-btn:hover { background: #2a2d2e; color: #ffffff; }
+/* IDE 式终端：一条紧凑标签栏 + 铺满剩余空间的正文 */
+.dock-term:has(.dock-term-pty) {
+  background: var(--dsw-alias-bg-base, #fff);
+  border-top: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, .08));
+  padding: 0;
+  border-radius: 0;
+}
+.dock-term:has(.dock-term-pty) .dock-term-grip {
+  margin: 0;
+  height: 4px;
+  border-radius: 0;
+  background: transparent;
+}
+.dock-term:has(.dock-term-pty) .dock-term-grip:hover {
+  background: var(--dsw-alias-border-l2, rgba(0, 0, 0, .12));
+}
+.dock-term:has(.dock-term-pty) .dock-term-head {
+  height: 38px;
+  padding: 0 7px;
+  gap: 4px;
+  background: var(--dsw-alias-bg-base, #fff);
+  border-bottom: 1px solid var(--dsw-alias-border-l2, rgba(0, 0, 0, .08));
+}
+.dock-term:has(.dock-term-pty) .dock-term-title {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+  color: var(--dsw-alias-label-secondary, #57606a);
+}
+.dock-term:has(.dock-term-pty) .dock-term-tabs {
+  gap: 1px;
+  align-items: center;
+}
+.dock-term:has(.dock-term-pty) .dock-term-tab {
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 7px;
+  color: var(--dsw-alias-label-secondary, #57606a);
+}
+.dock-term:has(.dock-term-pty) .dock-term-tab:hover {
+  background: var(--dsw-alias-bg-layer-1, rgba(0, 0, 0, .045));
+  color: var(--dsw-alias-label-primary, #1f2328);
+}
+.dock-term:has(.dock-term-pty) .dock-term-tab.on {
+  background: var(--dsw-alias-bg-layer-1, rgba(0, 0, 0, .055));
+  color: var(--dsw-alias-label-primary, #1f2328);
+}
+.dock-term-tab-label {
+  max-width: min(220px, 28vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dsw-alias-label-tertiary, #6e7781);
+  font-size: 11px;
+  font-weight: 400;
+}
+.dock-term-add {
+  width: 28px;
+  padding: 0 !important;
+  justify-content: center;
+  font-size: 16px !important;
+}
+.dock-term-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+}
+.dock-term:has(.dock-term-pty) .dock-term-btn {
+  color: var(--dsw-alias-label-secondary, #57606a);
+}
+.dock-term:has(.dock-term-pty) .dock-term-btn:hover {
+  background: var(--dsw-alias-bg-layer-1, rgba(0, 0, 0, .045));
+  color: var(--dsw-alias-label-primary, #1f2328);
+}

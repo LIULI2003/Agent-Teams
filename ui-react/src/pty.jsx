@@ -22,26 +22,9 @@ export default function PtyTerminal({ cwd = "", apibase = "", height = 320 }) {
   const [status, setStatus] = useState("连接中…");
   const [failed, setFailed] = useState("");
 
-  useEffect(() => {
-    if (!boxRef.current) return;
-    // ★ 初始化整体兜住（2026-11-10）：xterm 是外部编译产物，
-    //   一旦在当前环境里抛错，会顺着 React 渲染树把整个应用打白屏。
-    //   失败就降级成一行提示，其它界面照常可用。
-    let term;
-    let fit;
-    try {
-      term = new Terminal({
-        // VS Code 终端默认：13px / 1.2 行高 / 块光标 / Dark+ 调色板
-        fontSize: 13,
-        fontFamily: 'Consolas, "Cascadia Mono", "Courier New", Menlo, monospace',
-        lineHeight: 1.2,
-        letterSpacing: 0,
-        cursorBlink: true,
-        cursorStyle: "block",
-        convertEol: true,
-        scrollback: 5000,
-        drawBoldTextInBrightColors: true,
-        theme: {
+  const terminalTheme = (dark) =>
+    dark
+      ? {
           background: "#1e1e1e",
           foreground: "#cccccc",
           cursor: "#ffffff",
@@ -64,7 +47,52 @@ export default function PtyTerminal({ cwd = "", apibase = "", height = 320 }) {
           brightMagenta: "#d670d6",
           brightCyan: "#29b8db",
           brightWhite: "#e5e5e5",
-        },
+        }
+      : {
+          background: "#ffffff",
+          foreground: "#1f2328",
+          cursor: "#1f2328",
+          cursorAccent: "#ffffff",
+          selectionBackground: "#cfe2ff",
+          selectionForeground: "#1f2328",
+          black: "#1f2328",
+          red: "#cf222e",
+          green: "#116329",
+          yellow: "#7d4e00",
+          blue: "#0969da",
+          magenta: "#8250df",
+          cyan: "#1b7c83",
+          white: "#f6f8fa",
+          brightBlack: "#6e7781",
+          brightRed: "#a40e26",
+          brightGreen: "#1a7f37",
+          brightYellow: "#9a6700",
+          brightBlue: "#218bff",
+          brightMagenta: "#a475f9",
+          brightCyan: "#3192aa",
+          brightWhite: "#ffffff",
+        };
+
+  useEffect(() => {
+    if (!boxRef.current) return;
+    // ★ 初始化整体兜住（2026-11-10）：xterm 是外部编译产物，
+    //   一旦在当前环境里抛错，会顺着 React 渲染树把整个应用打白屏。
+    //   失败就降级成一行提示，其它界面照常可用。
+    let term;
+    let fit;
+    try {
+      term = new Terminal({
+        // VS Code 终端默认：13px / 1.2 行高 / 块光标 / Dark+ 调色板
+        fontSize: 13,
+        fontFamily: 'Consolas, "Cascadia Mono", "Courier New", Menlo, monospace',
+        lineHeight: 1.2,
+        letterSpacing: 0,
+        cursorBlink: true,
+        cursorStyle: "block",
+        convertEol: true,
+        scrollback: 5000,
+        drawBoldTextInBrightColors: true,
+        theme: terminalTheme(document.body.hasAttribute("data-ds-dark-theme")),
       });
       fit = new FitAddon();
       term.loadAddon(fit);
@@ -81,6 +109,10 @@ export default function PtyTerminal({ cwd = "", apibase = "", height = 320 }) {
     }
     termRef.current = term;
     fitRef.current = fit;
+    const themeObserver = new MutationObserver(() => {
+      term.options.theme = terminalTheme(document.body.hasAttribute("data-ds-dark-theme"));
+    });
+    themeObserver.observe(document.body, { attributes: true, attributeFilter: ["data-ds-dark-theme"] });
 
     // 终端也走 /events 统一协议（stream: pty），不再单开一条 /pty 连接
     const conn = connectEvents("", {
@@ -123,6 +155,11 @@ export default function PtyTerminal({ cwd = "", apibase = "", height = 320 }) {
         /* ignore */
       }
       try {
+        themeObserver.disconnect();
+      } catch {
+        /* ignore */
+      }
+      try {
         onData.dispose();
       } catch {
         /* ignore */
@@ -144,11 +181,6 @@ export default function PtyTerminal({ cwd = "", apibase = "", height = 320 }) {
 
   return (
     <div className="pty-wrap">
-      <div className="pty-bar">
-        <span className={"pty-dot" + (status === "已连接" ? " on" : "")} />
-        <span className="pty-status">{status}</span>
-        <span className="pty-cwd" title={cwd}>{cwd || "(默认目录)"}</span>
-      </div>
       {failed ? (
         <div className="pty-fail">
           <p>内置终端初始化失败，已降级为日志视图。</p>
@@ -156,7 +188,10 @@ export default function PtyTerminal({ cwd = "", apibase = "", height = 320 }) {
           <p className="pty-fail-msg">可以点上面的进程标签查看运行日志。</p>
         </div>
       ) : (
-        <div className="pty-box" ref={boxRef} style={{ height }} />
+        <div className="pty-stage" style={{ height }}>
+          <div className="pty-box" ref={boxRef} />
+          {status !== "已连接" ? <span className="pty-state" role="status">{status}</span> : null}
+        </div>
       )}
     </div>
   );

@@ -19,7 +19,7 @@
 # 全新机器（没有 Release/data/agentteams.db）先建库：
 node backend-ts/init-db.mjs             # 用 backend-ts/schema.sql 建 27 张空表
 
-node backend-ts/verify-all.mjs          # 106 个用例（后端 91 + 前端 15），约 2 分钟
+node backend-ts/verify-all.mjs          # 107 个用例（后端 91 + 前端 16），约 2 分钟
 node backend-ts/verify-all.mjs --fast   # 跳过起真后端的三个，约 2 分钟
 node backend-ts/verify-all.mjs --list   # 只列不跑
 cd ui-react && npm run build:electron   # 前端构建 + 同步到 electron/ui
@@ -87,9 +87,9 @@ cd ui-react && npm run build:electron   # 前端构建 + 同步到 electron/ui
 | `server.ts` | 14,347 行 | **10,663 行** |
 | `handlers` 对象 | 3,487 行 | **1,837 行 / 76 个成员**（+ 20 个 `rpc/` 模块展开） |
 | `backend-ts` 生产代码 | 45,343 行 | **约 29,500 行**（测试另计） |
-| CSS（八个主文件） | 25,355 行 | **21,108 行** |
-| `!important` | 4,534 | **3,303** |
-| 测试 | 19 个脚本各写一套网关 | **106 个用例 / 1 runner / 1 网关** |
+| CSS（八个主文件） | 25,355 行 | **21,166 行** |
+| `!important` | 4,534 | **3,305** |
+| 测试 | 19 个脚本各写一套网关 | **107 个用例 / 1 runner / 1 网关** |
 | 文档 | 4 套互相矛盾 | **1 个入口 + 4 份现役 + 2 份归档** |
 
 完整清单见 [AUDIT-STATUS.md](AUDIT-STATUS.md)。
@@ -124,7 +124,7 @@ cd ui-react && npm run build:electron   # 前端构建 + 同步到 electron/ui
 
 | # | 事项 | 现状 | 影响面 |
 |---|---|---|---|
-| 3 | **`!important` 3,303** 继续降？ | 同选择器的竞争已清完（机械可证的那部分） | 剩下的跨选择器竞争只能逐条判断 + 人工看视觉 |
+| 3 | **`!important` 3,305** 继续降？ | 同选择器的竞争已清完（机械可证的那部分） | 剩下的跨选择器竞争只能逐条判断 + 人工看视觉 |
 
 另外两个"随时可做但不紧急"：
 

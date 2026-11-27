@@ -44,7 +44,7 @@
 ## 怎么跑验证
 
 ```bash
-node backend-ts/verify-all.mjs            # 全跑：后端 91 + 前端 15 = 106 个（含真后端慢用例，约 2 分钟）
+node backend-ts/verify-all.mjs            # 全跑：后端 91 + 前端 16 = 107 个（含真后端慢用例，约 2 分钟）
 node backend-ts/verify-all.mjs --fast     # 跳过起真后端的两个（91 个，约 40 秒）
 node backend-ts/verify-all.mjs planmode   # 只跑文件名含它的（前后端一起过滤）
 node backend-ts/verify-all.mjs --list     # 只列不跑

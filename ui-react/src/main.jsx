@@ -634,6 +634,7 @@ function DockTerminal({ onClose, wsPath = "" }) {
   const [items, setItems] = useState([]);
   const [sel, setSel] = useState(0);
   const [showShell, setShowShell] = useState(true);   // 真终端默认打开 Shell；进程日志是旁边的页签
+  const [shellEpoch, setShellEpoch] = useState(0);
   const [msg, setMsg] = useState("");
   const [auto, setAuto] = useState(true);
   // ★ 可调高度（2026-11-06）：默认 300px，拖上边缘可以往上拉，记在 localStorage
@@ -708,12 +709,18 @@ function DockTerminal({ onClose, wsPath = "" }) {
     const hits = t.match(/https?:\/\/(?:localhost|127\.0\.0\.1):\d+\/?/g);
     return hits && hits.length ? hits[hits.length - 1] : '';
   })();
+  const shellLabel = String(wsPath || "").split(/[\\/]/).filter(Boolean).pop() || "PowerShell";
 
   return (
     <div className="dock-term" style={{ height }}>
       <div className="dock-term-grip" title="拖动调整终端高度" onMouseDown={onGripDown} />
       <div className="dock-term-head">
-        <span className="dock-term-title">终端</span>
+        <span className="dock-term-title" aria-hidden="true">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="2.5" y="3" width="11" height="10" rx="2" />
+            <path d="m5.5 6.3 2 1.9-2 1.9M9 10.1h2" />
+          </svg>
+        </span>
         <div className="dock-term-tabs">
           {/* 真终端页签：背后是 node-pty，可输入、有颜色 */}
           <button
@@ -722,7 +729,8 @@ function DockTerminal({ onClose, wsPath = "" }) {
             title="真终端（可输入命令）"
           >
             <span className={"term-dot" + (showShell ? " live" : "")} />
-            Shell
+            PowerShell
+            <span className="dock-term-tab-label">{shellLabel}</span>
           </button>
           {items.map((it, i) => (
             <button
@@ -736,45 +744,58 @@ function DockTerminal({ onClose, wsPath = "" }) {
               {!it.alive ? <span className="dock-term-dead">已退出</span> : null}
             </button>
           ))}
-          {!items.length ? <span className="dock-term-empty">还没有启动进程 —— 在「文件」里点「运行」</span> : null}
-        </div>
-        {url ? (
-          <a
-            className="dock-term-url"
-            href={url}
-            title={"在浏览器打开 " + url}
-            onClick={(e) => {
-              e.preventDefault();
-              try {
-                window.open(url, "_blank");
-              } catch {
-                /* ignore */
-              }
+          <button
+            className="dock-term-tab dock-term-add"
+            title="重新连接 Shell"
+            aria-label="重新连接 Shell"
+            onClick={() => {
+              setShellEpoch((v) => v + 1);
+              setShowShell(true);
             }}
           >
-            {url.replace(/^https?:\/\//, "").replace(/\/$/, "")} ↗
-          </a>
-        ) : null}
-        <button className="dock-term-btn" onClick={pull} title="立即刷新一次">刷新</button>
-        <button
-          className="dock-term-btn danger"
-          title="停止全部进程"
-          onClick={async () => {
-            const r = await ask("fileStop");
-            setMsg(r?.data?.ok ? "已停止全部" : "没有在跑的进程");
-            setTimeout(pull, 400);
-          }}
-        >
-          停止
-        </button>
-        <button className="dock-term-btn icon" title="收起终端" onClick={onClose}>
-          ✕
-        </button>
+            ＋
+          </button>
+        </div>
+        <div className="dock-term-actions">
+          {url ? (
+            <a
+              className="dock-term-url"
+              href={url}
+              title={"在浏览器打开 " + url}
+              onClick={(e) => {
+                e.preventDefault();
+                try {
+                  window.open(url, "_blank");
+                } catch {
+                  /* ignore */
+                }
+              }}
+            >
+              {url.replace(/^https?:\/\//, "").replace(/\/$/, "")} ↗
+            </a>
+          ) : null}
+          <button className="dock-term-btn icon" onClick={pull} title="刷新进程列表" aria-label="刷新进程列表">↻</button>
+          <button
+            className="dock-term-btn icon danger"
+            title="停止全部进程"
+            aria-label="停止全部进程"
+            onClick={async () => {
+              const r = await ask("fileStop");
+              setMsg(r?.data?.ok ? "已停止全部" : "没有在跑的进程");
+              setTimeout(pull, 400);
+            }}
+          >
+            ■
+          </button>
+          <button className="dock-term-btn icon" title="收起终端" aria-label="收起终端" onClick={onClose}>
+            ×
+          </button>
+        </div>
       </div>
       {showShell ? (
         // 真终端：背后是 node-pty 的 shell，可输入命令、有 ANSI 颜色
         <div className="dock-term-pty">
-          <PtyTerminal cwd={wsPath} height={Math.max(120, height - 70)} />
+          <PtyTerminal key={shellEpoch} cwd={wsPath} height={Math.max(120, height - 42)} />
         </div>
       ) : (
         <pre className="dock-term-out">{cur ? (cur.tail || "（等待输出…）") : msg || "选择一个进程查看输出"}</pre>
@@ -3902,7 +3923,6 @@ function App() {
                       }
                     }}
                   />
-                  {dockTerm ? <DockTerminal onClose={() => setDockTerm(false)} wsPath={filesRoot || ""} /> : null}
                   </>
                 ) : (
                   <>
