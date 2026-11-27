@@ -16,6 +16,8 @@ screenshots/
 .workbuddy/
 electron/userdata/
 electron/ui/
+# Monaco / LSP 探针的 Vite 构建产物（源码在 ui-react/src/monaco 下）
+ui-react/probe-dist/
 # 安装包产物：便携版 zip 曾以 78MB 误入库（.git 91MB 基本是它），2026-11-26 移出版本库
 安装包/
 # 数据与日志

@@ -37,6 +37,9 @@ export const SKIP_DIRS: ReadonlySet<string> = new Set([
   ...BUILD_DIRS,
   '.cache',
   '.agentteams-worktrees',
+  // 2026-11-27：产品自己的状态目录（契约/报告/变更清单）。
+  // 不能被当成"任务改了文件"，也不该被复制进影子目录/暂存区。
+  '.agentteams',
 ])
 
 /** 复制影子目录时跳过（worktree）：再加重缓存与测试产物 */
@@ -50,4 +53,5 @@ export const HEAVY_DIRS: ReadonlySet<string> = new Set([
   'test-results',
   'playwright-report',
   '.agentctx',
+  '.agentteams',
 ])

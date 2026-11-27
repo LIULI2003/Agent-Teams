@@ -31,8 +31,10 @@ const missingSkip = OLD_SKIP.filter((d) => !SKIP_DIRS.has(d))
 const missingHeavy = OLD_HEAVY.filter((d) => !HEAVY_DIRS.has(d))
 check('SKIP_DIRS 没丢任何一项', missingSkip.length === 0, JSON.stringify(missingSkip))
 check('HEAVY_DIRS 没丢任何一项', missingHeavy.length === 0, JSON.stringify(missingHeavy))
-check('SKIP_DIRS 没有新增（17 项）', SKIP_DIRS.size === OLD_SKIP.length, String(SKIP_DIRS.size))
-check('HEAVY_DIRS 没有新增（23 项）', HEAVY_DIRS.size === OLD_HEAVY.length, String(HEAVY_DIRS.size))
+// 2026-11-27：两边各新增 `.agentteams`（产品状态目录：契约/报告/变更清单）。
+// 它必须被跳过 —— 否则变更清单会被当成"任务改了文件"，还会被复制进暂存区。
+check('SKIP_DIRS 新增 .agentteams（17 → 18 项）', SKIP_DIRS.size === OLD_SKIP.length + 1 && SKIP_DIRS.has('.agentteams'), String(SKIP_DIRS.size))
+check('HEAVY_DIRS 新增 .agentteams（23 → 24 项）', HEAVY_DIRS.size === OLD_HEAVY.length + 1 && HEAVY_DIRS.has('.agentteams'), String(HEAVY_DIRS.size))
 
 check('基础清单 15 项', BUILD_DIRS.length === 15, String(BUILD_DIRS.length))
 check('两份清单都包含基础清单', BUILD_DIRS.every((d) => SKIP_DIRS.has(d) && HEAVY_DIRS.has(d)))

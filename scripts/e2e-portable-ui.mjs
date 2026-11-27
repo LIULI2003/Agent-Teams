@@ -72,20 +72,38 @@ if (!(await click('工作区'))) failures.push('找不到「工作区」按钮')
 await sleep(400)
 const wsActive = await evalJs(`document.body.innerText.includes('工作区')`)
 if (!wsActive) failures.push('点击「工作区」后没有切换')
-if (!(await click('文件'))) failures.push('找不到「文件」按钮')
+// 2026-11-26：标题栏不再有「文件」入口；从工作区菜单的「打开文件」进入
+const fileEntry = await evalJs(`(() => {
+  if (document.querySelector('.fws')) return 'already';
+  const chip = document.querySelector('.ws-tabchip');
+  if (!chip) return 'missing';
+  chip.click();
+  return 'menu';
+})()`)
+if (fileEntry === 'missing') failures.push('找不到工作区菜单入口（.ws-tabchip）')
+else if (fileEntry === 'menu') {
+  await sleep(300)
+  const clicked = await evalJs(`(() => {
+    const b = [...document.querySelectorAll('.ws-act')].find((x) => x.innerText.trim() === '打开文件');
+    if (!b) return false;
+    b.click();
+    return true;
+  })()`)
+  if (!clicked) failures.push('工作区菜单里找不到「打开文件」')
+}
 await sleep(500)
-const fileOpen = await evalJs(`document.body.innerText.includes('目录') || document.body.innerText.includes('文件')`)
+const fileOpen = await evalJs(`!!document.querySelector('.fws') && document.body.innerText.includes('打开文件')`)
 if (!fileOpen) failures.push('点击「文件」后文件面板没有出现')
 const fileClicked = await evalJs(`(() => {
-  const f = [...document.querySelectorAll('.tree-item')].find((x) => !x.classList.contains('dir'));
+  const f = [...document.querySelectorAll('.fws-tree-row, .fws-hit')].find((x) => !x.classList.contains('dir'));
   if (!f) return false;
   f.click();
   return true;
 })()`)
 await sleep(700)
 if (fileClicked) {
-  const codeOpen = await evalJs(`!!document.querySelector('.code-tabs, .code-pre, .code-scroll-wrap')`)
-  if (!codeOpen) failures.push('点击文件后代码面板没有出现')
+  const codeOpen = await evalJs(`!!document.querySelector('.fws-diff, .fws-editor .code-pre, .fws-editor .code-scroll-wrap')`)
+  if (!codeOpen) failures.push('点击文件后文件工作台内容没有出现')
 }
 if (!(await click('团队'))) failures.push('找不到「团队」按钮')
 await sleep(500)

@@ -609,18 +609,6 @@ body {
 .float-ctrl button {
   -webkit-app-region: no-drag;
 }
-.mini.chev {
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  flex: none;
-  border-radius: 50%;
-}
-.mini.chev svg { transition: transform 300ms var(--ease); }
-.mini.chev.on { background: var(--accent); color: var(--on-accent); }
-.mini.chev.on svg { transform: rotate(180deg); }
 
 /* 功能行：max-width 0→620px 向左拉伸（类名用 fc-* 前缀，避免与统计图表的 .bar-row 撞车）。
    注意不能用 grid 0fr→1fr 技巧——整簇是 shrink-wrap 自适应宽度，
@@ -2483,19 +2471,7 @@ body[data-ds-dark-theme] .composer textarea { background: rgba(13, 18, 36, 0.7);
   gap: 12px;
 }
 .bubble { max-width: 78%; display: flex; flex-direction: column; gap: 4px; }
-.bubble-who { font-size: 11px; color: var(--subtle); padding-left: 2px; }
-.bubble-text {
-  background: var(--card-2, var(--dsw-alias-bg-layer-1));
-  border-radius: 14px;
-  padding: 9px 12px;
-  font-size: 13px;
-  line-height: 1.62;
-  color: var(--text);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
 .bubble.me .bubble-text { background: var(--accent); color: var(--on-accent); }
-.bubble-time { font-size: 10.5px; color: var(--subtle); padding: 0 3px; }
 
 /* 列表模式：不再有左栏，只留对话区（与三张卡片同宽） */
 .list-wrap { gap: 0; }
@@ -2874,7 +2850,7 @@ html, body { background: transparent !important; }
 
 /* == 文件面板工具条优化（标记 filepane-layout-v1） == */
 .stage-pane {
-  padding-top: 56px !important;   /* 让开右上角的窗口控制按钮 */
+  padding-top: 10px !important;   /* 顶栏已单独占位，不再为右上角胶囊留 56px */
 }
 .pane-files,
 .pane-code {
@@ -3081,14 +3057,6 @@ html, body { background: transparent !important; }
 .bubble.streaming .bubble-text.stream-text {
   white-space: pre-wrap;
   word-break: break-word;
-}
-.stream-tag {
-  margin-left: 6px; font-size: 10px; color: var(--dsw-alias-state-business-primary);
-  background: var(--dsw-alias-state-business-primary); border-radius: 6px; padding: 1px 5px;
-}
-.stream-caret {
-  display: inline-block; width: 6px; height: 14px; margin-left: 2px;
-  background: var(--dsw-alias-state-business-primary); vertical-align: -2px; animation: caretblink 1s step-end infinite;
 }
 @keyframes caretblink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 
@@ -3322,14 +3290,13 @@ html, body { background: transparent !important; }
 .ov-name { font-size: 13px; }
 .ov-pct { font-size: 13px; }
 
-/* == settings-soft-blur-v1 == */
-/* 设置卡片：虚化随卡片放大而增强。
-   两层伪元素分别预渲染「轻模糊」「重模糊」，只用 opacity 交叉淡入淡出，
-   不逐帧重算 backdrop-filter —— 动画柔和且不掉帧。
-   ::before = 轻遮罩+轻模糊（起步就能看到一点）
-   ::after  = 重模糊+深一点的遮罩（完全展开时达到最大） */
+/* == settings-mask-match-team-v1 (2026-11-26) == */
+/* 设置遮罩改成和「团队」弹窗（.sheet-mask）**完全一样**：只暗化、不磨砂。
+   以前这里叠了两层全屏 backdrop-filter（2px + 7px）并做 440ms 交叠淡入，
+   既是"打开慢"的一部分，观感也和团队弹窗不一致。
+   现在：同一个 rgba(10,16,34,.24)，伪层直接去掉。 */
 .ov-mask.set-mask {
-  background: transparent !important;
+  background: rgba(10, 16, 34, 0.24) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   opacity: 1 !important;
@@ -3337,26 +3304,15 @@ html, body { background: transparent !important; }
 }
 .ov-mask.set-mask::before,
 .ov-mask.set-mask::after {
-  content: "";
-  position: absolute; inset: 0; pointer-events: none;
-  opacity: 0;
-  transition: opacity 440ms cubic-bezier(.22,.8,.28,1);
-  will-change: opacity;
+  content: none !important;
 }
-.ov-mask.set-mask::before {
-  background: rgba(16, 20, 28, 0.06);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+
+/* 设置卡打开：和「团队」弹窗同一套 `sheet-in`（淡入 + 上浮 + 轻微缩放，220ms）。
+   不再用"从齿轮按钮原地放大"的 420ms FLIP：那个动画前 300ms 内容看不清，
+   且依赖浏览器出帧（窗口被遮挡时会卡在按钮大小）。 */
+.ov-card.set-card {
+  animation: sheet-in 220ms var(--ease) both;
 }
-.ov-mask.set-mask::after {
-  background: rgba(16, 20, 28, 0.12);
-  backdrop-filter: blur(7px);
-  -webkit-backdrop-filter: blur(7px);
-}
-.ov-mask.set-mask.open::before { opacity: 1; transition-delay: 0ms; }
-.ov-mask.set-mask.open::after  { opacity: 1; transition-delay: 120ms; }
-.ov-mask.set-mask.closing::before { opacity: 0; transition-delay: 120ms; }
-.ov-mask.set-mask.closing::after  { opacity: 0; transition-delay: 0ms; }
 
 /* == settings-blur-layer-fix-v1 == */
 /* 虚化层必须在卡片下面：伪元素压到 z=0，卡片抬到 z=2 */
@@ -3606,9 +3562,6 @@ html, body { background: transparent !important; }
   border-radius: 9px !important;
 }
 .gc-member-line .gc-mini .avatar img { border-radius: 9px !important; object-fit: contain !important; padding: 2px; }
-
-/* == bubble-avatar-v1 == */
-.bubble-who { display: flex; align-items: center; gap: 8px; }
 .bubble-who .avatar {
   width: 26px !important; height: 26px !important; flex: 0 0 26px;
   border-radius: 8px !important;
@@ -3673,40 +3626,15 @@ body { background: var(--bg) !important; }
 }
 
 /* == topbar-capsule-final-v2 == */
-/* 真胶囊 = .float-ctrl（fixed / 白底 / 圆角999 / 描边）。
-   箭头是胶囊内第一个元素；两种状态都是白色圆钮，避免变色闪烁。
-   只对 .fc-row 的 max-width 做过渡，配合内容淡入，展开/收回都平滑。 */
+/* 顶栏不再收纳：文件 / 团队常驻，chevron 与展开/收起动画已移除。 */
 .bar-menu { display: flex; align-items: center; gap: 6px; }
 
-.bar-menu .mini.chev,
-.bar-menu .mini.chev.on {
-  order: 0 !important;
-  margin: 0 !important;
-  flex: 0 0 32px;
-  width: 32px; height: 32px;
-  border-radius: 50%;
-  background: var(--dsw-alias-bg-base) !important;
-  color: var(--dsw-alias-label-primary) !important;
-  border: 1px solid var(--dsw-alias-state-business-primary) !important;
-  box-shadow: none !important;
-  transform: none !important;
-  position: relative;
-  z-index: 3;
-  transition: background 160ms ease, border-color 160ms ease, color 160ms ease !important;
-}
-.bar-menu .mini.chev svg { transition: transform 320ms cubic-bezier(.33,0,.2,1) !important; }
-.bar-menu .mini.chev.on svg { transform: rotate(180deg); }
-
 .bar-menu .fc-row {
-  order: 1 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  max-width: 0 !important;
-  /* ★ 裁切不在自己身上做（原因见下面 .fc-clip 的注释）。
-     这里必须 visible：霓虹描边环是画在按钮边框盒**之外**的，
-     一旦这里开 overflow:hidden，描边环就会被沿上沿平切一刀。 */
+  order: 1;
+  margin: 0;
+  padding: 0;
+  max-width: none;
   overflow: visible;
-  transition: max-width 420ms cubic-bezier(.4,0,.2,1) !important;
 }
 /*
  * ★ 顶栏按钮「选中后上边显示不完全」的根因与修法
@@ -3734,25 +3662,22 @@ body { background: var(--bg) !important; }
 
 .bar-menu .fc-in {
   justify-content: flex-end;
-  transition: opacity 180ms ease, transform 420ms cubic-bezier(.4,0,.2,1) !important;
+  opacity: 1;
+  transform: none;
 }
-.bar-menu .fc-row:not(.open) .fc-in { opacity: 0; transform: translateX(8px); transition-delay: 0ms !important; }
-.bar-menu .fc-row.open .fc-in { opacity: 1; transform: none; transition-delay: 90ms !important; }
 
-.win-ctrl, .bar-menu:has(.mini.chev:not(.on)) + .win-ctrl {
-  margin-left: 8px !important;
-  padding: 0 !important;
-  min-height: 0 !important;
+.win-ctrl {
+  /* margin-left 已在第 655 行的基础规则里；这里重复声明会被 CSS 完整性检查判为噪音 */
+  padding: 0;
+  min-height: 0;
 }
 .win-ctrl .wbtn { flex: 0 0 auto; }
 
-/* == topbar-anim-tune-v1 == */
-/* 收获区间贴近真实内容宽（≈298），避免 max-width 从 560 掉到 298 之间的“死区”导致收回时先卡后缩 */
-.bar-menu .fc-row.open { max-width: 320px !important; }
 /* 让子层独立合成，减少整簇重绘造成的闪烁。
    ★ 用 layout 而不是 paint：paint 也会把子层绘制裁到本元素边界，
      那等于在 .fc-clip 之外又加了一层隐形剪刀，描边环照样被削。 */
 .bar-menu .fc-row { contain: layout; }
+
 
 /* == sheet-head-no-glass-v1 == */
 /* 标题栏不再叠加 backdrop-filter：它会让同一张弹窗的顶部比正文更白 */
@@ -5409,6 +5334,15 @@ body[data-ds-dark-theme] .chip.working-chip {
 }
 
 /* == text-symmetric-padding == */
+/* == chat-list-top-tight (2026-11-26) == */
+/* 用户："聊天区域有点太靠下"。
+   列表模式的顶部之前叠了三层留白：标题栏 42 + .grid 16 + .grid-scroll 20 + .thread-head 8 = 87px。
+   .grid-scroll 的 20px 是给卡片墙留投影扩散空间的，聊天列表不需要；
+   这里只把列表模式压到 4px，并把头部内边距 8 → 6（内容从 87 → 69px，整体上移 18px）。 */
+.stage-main .grid-scroll.as-list {
+  padding-top: 4px !important;
+}
+
 /* 滚动条只在右侧占位，导致文字右边距看起来比左边大；
    用 scrollbar-gutter 两侧都留出同样宽度，文字左右距离就一致了 */
 .stage-main .thread-pane,
@@ -5431,7 +5365,7 @@ body[data-ds-dark-theme] .chip.working-chip {
   box-sizing: border-box;
 }
 .stage-main .thread-head {
-  padding: 8px 12px 6px 12px !important;
+  padding: 6px 12px 6px 12px !important;
   margin: 0 !important;
   box-sizing: border-box;
 }
@@ -5704,76 +5638,110 @@ body[data-ds-dark-theme] .chip.working-chip {
   stroke-dasharray: 26 74;
   filter: drop-shadow(0 0 5px rgba(47, 107, 255, 0.55));
 }
-
-/* 思考框：内部输出的临时展示，思考结束自动消失 */
-.think-box {
-  margin: 8px 0 10px;
-  border: 1px dashed var(--dsw-alias-border-l3);
-  border-radius: 10px;
-  background: rgba(47, 107, 255, 0.04);
-  padding: 8px 10px;
-  animation: thinkIn 160ms ease-out;
-}
 @keyframes thinkIn {
   from { opacity: 0; transform: translateY(-3px); }
   to { opacity: 1; transform: none; }
 }
-.think-box-head {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 11.5px;
-  color: var(--dsw-alias-state-business-primary);
-  font-weight: 600;
-  margin-bottom: 6px;
-}
-.think-box-meta { margin-left: auto; font-weight: 400; color: var(--dsw-alias-label-secondary); }
-.think-box-body {
-  margin: 0;
-  max-height: 132px;
-  overflow: hidden;
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--dsw-alias-label-primary);
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent);
-  mask-image: linear-gradient(180deg, #000 70%, transparent);
-}
-
-.think-reason summary {
-  cursor: pointer;
-  font-size: 11px;
-  color: var(--dsw-alias-state-done-primary);
-  user-select: none;
-  margin-bottom: 4px;
-}
-/* 收起时不留多余空白；展开后原文最多 180px 高，自己滚，不把聊天区吃光 */
-.think-reason:not([open]) summary { margin-bottom: 0; }
 .think-reason[open] .think-box-body.reason { max-height: 180px; overflow: auto; }
 .think-reason .reason { color: var(--dsw-alias-state-business-primary); }
 
-/* 「静默很久」的状态括号：比主文案弱一档，避免像报错 */
-.think-timer {
-  color: var(--subtle);
-  font-size: 11px;
+/* 接活成员的实时正文（2026-11-26，照 DSH 的流式预览）
+   每人一行：名字 · 呼吸点 · 当前句 · 展开箭头；点开看最近 1200 字。
+   以前 worker 的 delta 被 `.filter(!workerNames.has)` 丢掉，看起来"静默几十秒"。 */
+.worker-streams {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 4px 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(47, 107, 255, .035);
 }
-
-/* 每个成员的思考单独一块：之前是几个人拼成一个大字符串，
-   切片后连标签都没了，看不出是谁在想 */
-.think-reason-item {
-  border-left: 2px solid var(--dsw-alias-border-l3);
-  padding-left: 8px;
-  margin: 6px 0;
+.worker-stream { min-width: 0; }
+.wstream-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: #64748b;
 }
-.think-reason-item:last-child { margin-bottom: 0; }
-.think-reason-name {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--dsw-alias-state-done-primary);
-  margin-bottom: 2px;
+.wstream-line b {
+  flex: none;
+  min-width: 58px;
+  font-size: 10.5px;
+  font-weight: 650;
+  color: #334155;
 }
+.wstream-dot {
+  flex: none;
+  display: inline-flex;
+  gap: 2px;
+}
+.wstream-dot i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .5;
+  animation: wstreamPulse 1s infinite ease-in-out;
+}
+.wstream-dot i:nth-child(2) { animation-delay: .15s; }
+.wstream-dot i:nth-child(3) { animation-delay: .3s; }
+@keyframes wstreamPulse {
+  0%, 100% { opacity: .25; transform: translateY(0); }
+  50% { opacity: .9; transform: translateY(-1px); }
+}
+.wstream-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  color: #475569;
+}
+/* 工人卡终态（2026-11-27）：任务结束 blocked / done 后不再转圈，显示一个静态标签 */
+.wstream-badge {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  line-height: 15px;
+  color: #3f6212;
+  background: #ecfccb;
+}
+.wstream-badge.blocked { color: #9a3412; background: #ffedd5; }
+.worker-stream.blocked .wstream-text { color: #9a3412; }
+.wstream-caret { flex: none; font-style: normal; font-size: 9px; color: #94a3b8; }
+.wstream-full {
+  margin: 2px 0 4px 58px;
+  max-height: 96px;
+  overflow: auto;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, .04);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #334155;
+}
+body[data-ds-dark-theme] .worker-streams {
+  background: rgba(255, 255, 255, .04);
+  border-color: rgba(255, 255, 255, .1);
+}
+body[data-ds-dark-theme] .wstream-line b { color: #dbe3ee; }
+body[data-ds-dark-theme] .wstream-text { color: #9aa6b8; }
+body[data-ds-dark-theme] .wstream-full { background: rgba(255, 255, 255, .05); color: #dbe3ee; }
 .dock-chip.on { background: rgba(47, 107, 255, 0.12); color: var(--dsw-alias-state-business-primary); font-weight: 600; }
 @keyframes dockPulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
 .dock.open .dock-hint { color: var(--dsw-alias-label-secondary); }
@@ -5797,6 +5765,7 @@ body[data-ds-dark-theme] .chip.working-chip {
   cursor: pointer;
 }
 .mcheck-btn:hover { border-color: var(--dsw-alias-border-l3); color: var(--dsw-alias-state-business-primary); }
+.mcheck-btn:disabled { opacity: .6; cursor: default; }
 .mcheck-pop {
   position: absolute;
   top: calc(100% + 6px);
@@ -6116,21 +6085,6 @@ body[data-ds-dark-theme] .send.ghost.on {
   box-shadow: var(--neon-glow) !important;
 }
 
-/* 顶栏箭头（折叠 / 展开） */
-body[data-ds-dark-theme] .bar-menu .mini.chev,
-body[data-ds-dark-theme] .bar-menu .mini.chev.on {
-  background: var(--dsw-alias-bg-skeleton) !important;
-  color: var(--text) !important;
-  border: 1px solid var(--dsw-alias-border-l2) !important;
-  box-shadow: none !important;
-}
-body[data-ds-dark-theme] .bar-menu .mini.chev:hover {
-  background: rgba(139, 92, 246, 0.2) !important;
-  border-color: var(--dsw-alias-border-l3) !important;
-  color: var(--dsw-alias-label-primary-inverted) !important;
-  box-shadow: var(--neon-glow-soft) !important;
-}
-
 /* 对话框按钮：主按钮霓虹渐变，危险按钮用暖渐变（橙粉）——冷暖分离，
    一眼分得清「确定」与「危险操作」。 */
 body[data-ds-dark-theme] .dlg-btn {
@@ -6242,12 +6196,6 @@ body[data-ds-dark-theme] .pane-scroll .code-hl {
 }
 body[data-ds-dark-theme] .tree-item:hover {
   background: rgba(139, 92, 246, 0.16) !important;
-}
-
-/* 聊天气泡：自己的气泡在暗色下用霓虹渐变（"我说的话"一眼可辨） */
-body[data-ds-dark-theme] .bubble-text {
-  background: var(--dsw-alias-bg-skeleton) !important;
-  border: 1px solid var(--dsw-alias-border-l2);
 }
 
 /* 成员卡（.card）：底色更实（上面要读字），但保留一丝网格织理 */
@@ -8334,3 +8282,222 @@ body[data-ds-dark-theme] .hljs-strong { color: var(--dsw-alias-label-tertiary) !
 /* 增删行是语义标记，底色要留着，只是换成暗底上的半透明版本 */
 body[data-ds-dark-theme] .hljs-addition { color: var(--dsw-alias-state-success-primary) !important; background-color: rgba(46, 160, 67, 0.16) !important; }
 body[data-ds-dark-theme] .hljs-deletion { color: var(--dsw-alias-state-error-primary) !important; background-color: rgba(248, 81, 73, 0.16) !important; }
+
+/* == window-titlebar-v1 (2026-11-26) == */
+/* 去掉右上角悬浮胶囊：整条顶栏就是无边框窗口的标题栏。
+   左侧应用名，右侧功能菜单 + 最小化/最大化/关闭；空白处可拖动窗口。 */
+.float-ctrl {
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 42px;
+  padding: 0 6px;
+  gap: 4px;
+  justify-content: flex-start;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.win-side {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--subtle);
+  cursor: pointer;
+}
+.win-side:hover { background: var(--accent-soft); color: var(--text); }
+.float-ctrl .win-ctrl { margin-left: auto; }
+.float-ctrl .win-title {
+  margin-right: 2px;
+  padding-left: 4px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--subtle);
+  letter-spacing: .2px;
+  user-select: none;
+  -webkit-app-region: drag;
+}
+/* 标题栏纯文字入口（2026-11-26 用户参考图：去掉胶囊按钮，直接文字放窗口上） */
+.win-text {
+  -webkit-app-region: no-drag;
+  border: 0;
+  background: transparent;
+  padding: 4px 7px;
+  border-radius: 7px;
+  color: var(--subtle);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1;
+  cursor: pointer;
+}
+.win-text:hover { color: var(--text); }
+.win-text:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+/* 文件面板开关（关闭态）：停在 × 号正下方、和打开态标题行按钮同一坐标。
+   面板没开时箭头朝左（展开）；打开后由 .fws-side-close 接管收回。 */
+.win-file-toggle {
+  position: fixed;
+  top: 45px;
+  right: 12px;
+  z-index: 23;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--subtle);
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+.win-file-toggle:hover {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.win-file-toggle:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+body[data-ds-dark-theme] .win-file-toggle { color: #9aa6b8; }
+body[data-ds-dark-theme] .win-file-toggle:hover {
+  color: #dbe3ee;
+  background: rgba(255, 255, 255, .08);
+}
+/* 顶栏占位：标题栏直接叠在内容大卡上，不再让内容整体下沉成“两层” */
+.app .layout {
+  padding-top: 42px;
+  box-sizing: border-box;
+}
+
+/* 自检弹层：不被会话头部的 overflow:hidden 裁掉。
+   只在弹层打开时放开裁剪，避免影响标题省略号。 */
+.thread-head:has(.mcheck-pop) {
+  overflow: visible !important;
+  position: relative;
+  z-index: 70;
+}
+.thread-head .mcheck {
+  z-index: 71;
+}
+.thread-head .mcheck-pop {
+  z-index: 72;
+}
+
+/* 任务视图：去掉顶部协作筛选 chip，避免滚动时出现半截“虚影” */
+.pane-board .mb-edges {
+  display: none !important;
+}
+
+/* 初始会话 = 新建，不是危险操作；不要沿用 .thread-clear 的红色 hover */
+.thread-clear.sess-btn {
+  color: #2f6bff !important;
+  background: #eef4ff !important;
+  border-color: #cfe0ff !important;
+}
+.thread-clear.sess-btn:hover,
+.thread-clear.sess-btn.on {
+  color: #fff !important;
+  background: #2f6bff !important;
+  border-color: #2f6bff !important;
+}
+body[data-ds-dark-theme] .thread-clear.sess-btn {
+  color: #8fb3ff !important;
+  background: #1d2b45 !important;
+  border-color: #2b3a55 !important;
+}
+body[data-ds-dark-theme] .thread-clear.sess-btn:hover,
+body[data-ds-dark-theme] .thread-clear.sess-btn.on {
+  color: #071022 !important;
+  background: #8fb3ff !important;
+  border-color: #8fb3ff !important;
+}
+
+/* 普通工具按钮 hover 统一蓝色；只有明确标记 danger 的清空才保留红色 */
+.thread-clear:hover {
+  color: #2f6bff !important;
+  background: rgba(47, 107, 255, .09) !important;
+  border-color: rgba(47, 107, 255, .28) !important;
+}
+.thread-clear.danger { color: #c0342e !important; }
+.thread-clear.danger:hover {
+  color: #ffffff !important;
+  background: #c0342e !important;
+  border-color: #c0342e !important;
+}
+body[data-ds-dark-theme] .thread-clear:hover {
+  color: #8fb3ff !important;
+  background: rgba(91, 140, 255, .14) !important;
+  border-color: rgba(91, 140, 255, .32) !important;
+}
+body[data-ds-dark-theme] .thread-clear.danger { color: #f26a6a !important; }
+body[data-ds-dark-theme] .thread-clear.danger:hover {
+  color: #071022 !important;
+  background: #f26a6a !important;
+  border-color: #f26a6a !important;
+}
+
+/* 工具条按钮 hover 统一成「自检」样式：不填色，只换边框/文字 */
+.thread-head .mode-btn:hover,
+.thread-head .mcheck-btn:hover,
+.thread-head .thread-clear:hover,
+.thread-head .thread-clear.sess-btn:hover,
+.thread-head .thread-clear.danger:hover {
+  color: var(--dsw-alias-state-business-primary) !important;
+  background: var(--dsw-alias-bg-base) !important;
+  border-color: var(--dsw-alias-border-l3) !important;
+  box-shadow: none !important;
+  transform: none !important;
+  filter: none !important;
+}
+.thread-head .thread-clear.danger {
+  color: var(--dsw-alias-label-primary) !important;
+}
+body[data-ds-dark-theme] .thread-head .mode-btn:hover,
+body[data-ds-dark-theme] .thread-head .mcheck-btn:hover,
+body[data-ds-dark-theme] .thread-head .thread-clear:hover,
+body[data-ds-dark-theme] .thread-head .thread-clear.sess-btn:hover,
+body[data-ds-dark-theme] .thread-head .thread-clear.danger:hover {
+  color: var(--dsw-alias-state-business-primary) !important;
+  background: var(--dsw-alias-bg-base) !important;
+  border-color: var(--dsw-alias-border-l3) !important;
+  box-shadow: none !important;
+  transform: none !important;
+  filter: none !important;
+}
+
+/* 工作区卡片：团队标题 + 初始会话（可展开） */
+.ws-card-section-label { margin: 2px 2px 4px; color: var(--subtle); font-size: 10.5px; letter-spacing: .08em; }
+.ws-initial { color: var(--subtle); }
+.ws-initial-mark { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--fg-accent); opacity: .75; }
+.ws-initial em { margin-left: auto; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: normal; font-size: 10px; color: var(--subtle); }
+.ws-initial-caret { margin-left: 2px; color: var(--subtle); transition: transform .15s ease; }
+.ws-initial-caret.open { transform: rotate(180deg); }
+.ws-initial-sessions { display: flex; flex-direction: column; gap: 2px; margin: 0 0 2px 14px; padding-left: 8px; border-left: 1px solid var(--line); }
+.ws-session-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 7px; border: 0; border-radius: 6px; background: transparent; color: var(--subtle); font: inherit; font-size: 11px; text-align: left; cursor: pointer; }
+.ws-session-row:hover { background: var(--inner); color: var(--text); }
+.ws-session-row.on { background: rgba(47, 107, 255, .08); color: var(--fg-accent); }
+.ws-session-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-session-row em { margin-left: auto; flex: none; font-style: normal; font-size: 9.5px; color: var(--subtle); }
+.ws-initial-empty { padding: 5px 7px; color: var(--subtle); font-size: 10px; }
+
+.ws-team-kind { flex: none; margin-right: 2px; color: var(--subtle); font-size: 9px; font-weight: 500; }
+.ws-session-row::before { content: ""; width: 5px; height: 5px; flex: none; border-radius: 50%; background: var(--line); }
+.ws-session-row.on::before { background: var(--fg-accent); }
+
+.ws-side-team .ws-team-kind { flex: 0 0 auto !important; }
+.ws-side-team .ws-team-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-new-session { align-self: flex-start; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--fg-accent); font: inherit; font-size: 11px; cursor: pointer; }
+.ws-new-session:hover { background: rgba(47, 107, 255, .08); }

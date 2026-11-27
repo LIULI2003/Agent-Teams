@@ -47,7 +47,7 @@ Electron main (electron/main.js)
 
 | 目录 | 内容 | 规模 |
 |---|---|---|
-| `backend-ts/server.ts` | 进程启动、DB 初始化、`runMode`（编排主循环）、`callMember`（DSH 单通道调用）、`handlers` 对象（**76 个内联 RPC + 18 个从 rpc/ 展开**） | 10,363 行 |
+| `backend-ts/server.ts` | 进程启动、DB 初始化、`runMode`（编排主循环）、`callMember`（DSH 单通道调用）、`handlers` 对象（**76 个内联 RPC + 18 个从 rpc/ 展开**） | 10,663 行 |
 | `backend-ts/rpc/` | 按域拆出的 RPC 工厂：`createXxxRpc(deps)` | **18 个 / 4,294 行** |
 | `backend-ts/core/` | 领域内核（不依赖 server）：调度、账本、工单、DSH 会话状态 | 15 个 / 4,532 行 |
 | `backend-ts/capability/` | 能力模块（LSP / 验收 / 合并 / 终端 / 故障分类…） | 19 个 / 5,903 行 |
@@ -131,7 +131,7 @@ Electron main (electron/main.js)
 | `ui-react/src/main.jsx` | 应用外壳与大部分页面逻辑（4,407 行） |
 | `ui-react/src/components/` | 22 个组件；最大的 `run-panel`(827) `files-pane`(759) `settings-panel`(731) `task-graph`(629) `flow-board`(614) |
 | `ui-react/src/lib/` | 纯函数：`tickets.js`（工单流转/折叠）、`flowEvents.js`（交接聚合）、`format.js`、`constants.js` |
-| CSS | 7 个文件共 **18,832 行**（`styles` 最大），由 `verify-css-integrity.mjs` 守着 |
+| CSS | 7 个文件共 **21,287 行**（`styles` 最大），由 `verify-css-integrity.mjs` 守着 |
 | 构建 | `npm run build:electron` = vite build + `electron/sync-ui.js` 同步到 `electron/ui` |
 
 ---
@@ -139,7 +139,7 @@ Electron main (electron/main.js)
 ## 六、测试与验证
 
 ```bash
-node backend-ts/verify-all.mjs          # 全部 68 个用例（后端 62 + 前端 5）
+node backend-ts/verify-all.mjs          # 全部 105 个用例（后端 62 + 前端 5）
 node backend-ts/verify-all.mjs --fast   # 跳过起真后端的两三个慢用例
 node backend-ts/verify-all.mjs --list   # 只列不跑
 ```

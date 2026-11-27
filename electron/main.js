@@ -3,12 +3,44 @@ const { app, BrowserWindow, ipcMain, shell } = require("electron");
 // ★ Electron 是 GUI 程序，console 不进控制台；先建日志文件，后面所有步骤都记录
 const fsLog = require("fs");
 const pathMod = require("path");
-const logPath = pathMod.join(__dirname, "startup.log");
+
+/** 打包态默认 userData：不能调 app.getPath（Electron 44 在 ready 前会原生崩溃）。 */
+function defaultUserDataDir() {
+  if (!app.isPackaged) return pathMod.join(__dirname, "userdata");
+  const base =
+    process.env.APPDATA || process.env.LOCALAPPDATA || process.env.USERPROFILE || process.cwd();
+  return pathMod.join(base, "AgentTeams");
+}
+let startupLogPath = null;
+function logPathResolve() {
+  if (startupLogPath) return startupLogPath;
+  try {
+    const envDir = process.env.AGENTTEAMS_USERDATA;
+    startupLogPath = envDir
+      ? pathMod.join(envDir, "startup.log")
+      : app.isPackaged
+        ? pathMod.join(defaultUserDataDir(), "startup.log")
+        : pathMod.join(__dirname, "startup.log");
+  } catch {
+    startupLogPath = pathMod.join(process.env.TEMP || process.cwd(), "agentteams-startup.log");
+  }
+  return startupLogPath;
+}
 function log() {
   try {
-    fsLog.appendFileSync(logPath, new Date().toISOString() + " " +
+    fsLog.appendFileSync(logPathResolve(), new Date().toISOString() + " " +
       Array.prototype.map.call(arguments, (a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ") + "\n");
   } catch { /* ignore */ }
+}
+
+// 桌面快捷方式继承的是 Explorer 的环境；从注册表刷新 PATH，
+// 等价于“从新终端启动”，不扫描磁盘、不猜安装目录。
+try {
+  const { refreshWindowsEnv } = require("./env-refresh");
+  const env = refreshWindowsEnv(log);
+  if (env.changed) log("env-refresh", env);
+} catch (e) {
+  log("env-refresh failed", String(e));
 }
 // 端口：可用环境变量覆盖，避免端口被占时整个应用起不来
 const BACKEND_PORT = Number(process.env.AGENTTEAMS_PORT || 47822);
@@ -17,7 +49,7 @@ const CDP_PORT = String(process.env.AGENTTEAMS_CDP_PORT || "9222");
 // 打包后不能写 D:\AgentTeamsRuntime（新电脑可能没有 D 盘/权限），放 userData。
 const RUNTIME_DIR =
   process.env.AGENTTEAMS_RUNTIME_DIR ||
-  (app.isPackaged ? pathMod.join(app.getPath("userData"), "runtime") : "D:\\AgentTeamsRuntime");
+  (app.isPackaged ? pathMod.join(defaultUserDataDir(), "runtime") : "D:\\AgentTeamsRuntime");
 
 /** 打包后 backend-ts / vendor 在 resources 下；开发时在项目根。 */
 function runtimeRoot() {
@@ -28,6 +60,7 @@ function runtimeRoot() {
 
 /** 可写数据库：开发用 Release/data；打包后复制 seed 到 userData。 */
 function resolveDbPath() {
+  if (process.env.AGENTTEAMS_DB) return process.env.AGENTTEAMS_DB;
   if (!app.isPackaged) return pathMod.join(__dirname, "..", "Release", "data", "agentteams.db");
   const dir = pathMod.join(app.getPath("userData"), "data");
   const target = pathMod.join(dir, "agentteams.db");
@@ -77,15 +110,14 @@ process.on("unhandledRejection", (e) => { log("unhandledRejection", (e && e.stac
 // ★ 本机 %APPDATA%/%LOCALAPPDATA% 的 ACL 有限制（WebView2 就栽在这上面），
 //   Electron 也需要可写的 userData，否则会静默崩溃退出。统一放到程序目录下。
 try {
-  try {
   app.commandLine.appendSwitch("enable-gpu-rasterization");
   app.commandLine.appendSwitch("enable-zero-copy");
   app.commandLine.appendSwitch("ignore-gpu-blocklist");
-// 开发态开启 CDP：外部可用 http://127.0.0.1:9222 直接连接当前窗口，
-// 不必再另起一个 Electron 实例（另起会抢端口/干扰正在用的窗口）
-if (!app.isPackaged) {
-  app.commandLine.appendSwitch("remote-debugging-port", CDP_PORT);
-}
+  // 开发态开启 CDP：外部可用 http://127.0.0.1:9222 直接连接当前窗口，
+  // 不必再另起一个 Electron 实例（另起会抢端口/干扰正在用的窗口）
+  if (!app.isPackaged) {
+    app.commandLine.appendSwitch("remote-debugging-port", CDP_PORT);
+  }
   log("GPU switches applied");
 } catch (e) { log("gpu switch 失败", String(e)); }
 
@@ -95,15 +127,22 @@ try {
   log("AppUserModelId set");
 } catch (e) { log("setAppUserModelId 失败", String(e)); }
 
-app.setPath("userData", pathMod.join(__dirname, "userdata"));
+try {
+  // 测试/多实例：允许用环境变量把 userData 挪走，避免抢同一个 Chromium profile。
+  // 打包态不能放 __dirname（在 app.asar 里，不是真实目录）。
+  const defaultUserData = defaultUserDataDir();
+  const userDataDir = process.env.AGENTTEAMS_USERDATA || defaultUserData;
+  app.setPath("userData", userDataDir);
   log("userData =", app.getPath("userData"));
 } catch (e) { log("setPath userData 失败", String(e)); }
 try {
-  app.setPath("sessionData", pathMod.join(__dirname, "userdata"));
+  const defaultSessionData = defaultUserDataDir();
+  const sessionDataDir = process.env.AGENTTEAMS_USERDATA || defaultSessionData;
+  app.setPath("sessionData", sessionDataDir);
   log("sessionData ok");
   // 打包版里可能没有 userdata 目录：Chromium 写 DevToolsActivePort 会失败
   try {
-    fsLog.mkdirSync(pathMod.join(__dirname, "userdata"), { recursive: true });
+    fsLog.mkdirSync(sessionDataDir, { recursive: true });
   } catch (e) { log("建 userdata 目录失败", String(e)); }
 } catch (e) { log("setPath sessionData 失败", String(e)); }
 log("electron", process.versions.electron, "chromium", process.versions.chrome);
@@ -111,6 +150,7 @@ log("electron", process.versions.electron, "chromium", process.versions.chrome);
 const { spawn } = require("child_process");
 const fs = require("fs");
 const path = require("path");
+const { connectLsp, closeAllLsp, writeLspReport } = require("./lsp-host");
 
 async function invoke(info, cmd, payload = {}) {
   const res = await fetch(`http://127.0.0.1:${info.port}/cmd`, {
@@ -144,7 +184,7 @@ function applyDwmRound(w) {
     const hwnd = w.getNativeWindowHandle().readBigUInt64LE(0);
     // ★ 本机 %TEMP% 的 ACL 对 Electron 的子进程有限制，Add-Type 编译会「访问被拒绝」
     //   （WebView2 当年就是这个问题）——把临时目录指到应用自己的 userdata（必然可写）。
-    const tmp = path.join(__dirname, "userdata");
+    const tmp = path.join(app.getPath("userData"), "dwm-tmp");
     try { fs.mkdirSync(tmp, { recursive: true }); } catch { /* ignore */ }
     const script =
       `$env:TMP='${tmp}';$env:TEMP='${tmp}';` +
@@ -350,6 +390,15 @@ async function createWindow() {
   const uiIndex = path.join(__dirname, "ui", "index.html");
   log("loadFile", uiIndex);
   await win.loadFile(uiIndex);
+  // 把实际后端端口注入页面：/events、/pty 都靠它；以前写死 47900，
+  // 主进程换端口（默认 47822）后终端一直“连接中”。
+  try {
+    await win.webContents.executeJavaScript(
+      `window.__AT_BRIDGE__ = ${JSON.stringify({ url: `http://127.0.0.1:${BACKEND_PORT}` })};`,
+    );
+  } catch {
+    /* 注入失败不阻塞 UI */
+  }
   win.setMenuBarVisibility(false);
 
   // ui 产物更新时自动刷新窗口（构建同步到 electron/ui 后无需手动重启）
@@ -384,8 +433,7 @@ ipcMain.handle("win:close", () => win?.close());
 
 // ★ v37.0：文件夹选择 / 资源管理器 —— 后端的 pickFolder 在无窗口模式下不工作，
 //   Electron 有原生对话框，直接把**真实路径**交给 React（工作区必须绑定真实路径）
-ipcMain.handle("app:openExternal", async (_e, url) => {
-  const { shell } = require("electron");
+ipcMain.handle("app:openExternal", async (_e, url) => {  const { shell } = require("electron");
   const u = String(url || "");
   if (!/^https?:\/\//i.test(u)) return false;
   await shell.openExternal(u);
@@ -427,6 +475,23 @@ ipcMain.handle("at:invoke", async (_e, cmd, payload) => {
   }
 });
 
+// Monaco / LSP：主进程起语言服务器，stdin/stdout 经过 MessagePort 交给页面
+ipcMain.handle("lsp:connect", connectLsp);
+ipcMain.handle("lsp:report", (_event, lang) => writeLspReport(lang));
+
+ipcMain.handle("app:restart", async () => {
+  // 页面主动重启：让新的 main/preload 生效（例如 LSP 更新后）。
+  setImmediate(() => {
+    try {
+      app.relaunch({ args: process.argv.slice(1) });
+    } catch {
+      /* ignore */
+    }
+    app.exit(0);
+  });
+  return { ok: true };
+});
+
 // 每 90ms 推一次会话流：300ms 会让流式文字一跳一跳，看起来“卡顿”
 setInterval(async () => {
   const info = global.__bridge;
@@ -451,6 +516,7 @@ app.on("window-all-closed", () => {
       clearTimeout(tsSupervisor.timer);
       tsSupervisor.child?.kill();
     }
+    closeAllLsp();
   } catch {
     /* ignore */
   }
@@ -464,6 +530,7 @@ app.on("before-quit", () => {
       clearTimeout(tsSupervisor.timer);
       tsSupervisor.child?.kill();
     }
+    closeAllLsp();
   } catch {
     /* ignore */
   }

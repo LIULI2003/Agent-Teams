@@ -152,7 +152,7 @@ CREATE TABLE pending_questions (
     answered_by TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     answered_at TEXT NOT NULL DEFAULT ''
-  , kind TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '');
+  , kind TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', workspace_hash TEXT NOT NULL DEFAULT '');
 
 CREATE TABLE ralph_runs (
       id TEXT PRIMARY KEY,
@@ -177,6 +177,10 @@ CREATE TABLE run_checkpoints (
   output TEXT NOT NULL DEFAULT '',
   changes TEXT NOT NULL DEFAULT '[]',
   updated_at TEXT NOT NULL,
+  lease_expires_at INTEGER NOT NULL DEFAULT 0,
+  last_heartbeat_at INTEGER NOT NULL DEFAULT 0,
+  next_retry_at INTEGER NOT NULL DEFAULT 0,
+  stop_unverified INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (run_id, phase, task_id, attempt)
 );
 
@@ -251,7 +255,18 @@ CREATE TABLE work_run_items (
   ticket_id TEXT NOT NULL DEFAULT '',
   done INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'ready',
   PRIMARY KEY (run_id, task_id)
+);
+
+CREATE TABLE work_run_meta (
+  run_id TEXT PRIMARY KEY,
+  gid TEXT NOT NULL,
+  workspace_path TEXT,
+  contract TEXT NOT NULL DEFAULT '',
+  plan_json TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
 );
 
 CREATE TABLE work_runs (

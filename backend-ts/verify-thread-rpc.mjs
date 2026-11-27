@@ -22,20 +22,27 @@ const MEMBERS = [
   { id: 'a2', name: '乙', color: '', avatar: '' },
 ]
 const MESSAGES = [
-  { id: 'm1', group_id: 'g1', agent_id: null, agent_name: null, role: 1, content: '你好', created_at: '2026-01-02T03:04:05.000Z' },
-  { id: 'm2', group_id: 'g1', agent_id: 'a1', agent_name: '甲', role: 2, content: '在的', created_at: '2026-01-02T03:05:00.000Z' },
+  { seq: 1, id: 'm1', group_id: 'g1', agent_id: null, agent_name: null, role: 1, content: '你好', created_at: '2026-01-02T03:04:05.000Z' },
+  { seq: 2, id: 'm2', group_id: 'g1', agent_id: 'a1', agent_name: '甲', role: 2, content: '在的', created_at: '2026-01-02T03:05:00.000Z' },
 ]
 
-function fakeDb(group = { id: 'g1', name: '测试组', workspace_path: '/ws', kind: 'group', mode: 'team' }) {
+function fakeDb(group = { id: 'g1', name: '测试组', workspace_path: '/ws', kind: 'group', mode: 'team' }, pendingQuestion = undefined, ledgerRows = []) {
   return {
     // 账本/合并模块会调 exec 建表；假库给个空实现，避免刷一堆"建表失败"日志
     exec: () => undefined,
     prepare(sql) {
       return {
-        get: () => (sql.includes('FROM groups') ? group : undefined),
+        get: () => {
+          if (sql.includes('FROM groups')) return group
+          // 2026-11-26：待审批计划问题也进 thread 快照（刷新后直接上卡）
+          if (sql.includes('pending_questions')) return pendingQuestion
+          return undefined
+        },
         all: () => {
           if (sql.includes('JOIN agents')) return MEMBERS
           if (sql.includes('FROM messages')) return MESSAGES
+          // 2026-11-27：工具步骤账本（append-only 的 chat-tool/* 事件）
+          if (sql.includes('run_events')) return ledgerRows
           return []
         },
         run: () => ({ changes: 0 }),
@@ -71,6 +78,8 @@ const make = (over = {}) =>
   check('AI 消息颜色取成员色', ai.color === '#123456', String(ai.color))
   check('时间格式是 HH:MM', /^\d{2}:\d{2}$/.test(ai.time), String(ai.time))
   check('首字母已取', ai.initial === '甲'.slice(0, 1).toUpperCase(), String(ai.initial))
+  // 2026-11-27：DSH ChatSnapshot 的排序锚点（seq/createdAt），前端投影器拿它排 turn/step
+  check('消息带 seq 与 createdAt（排序锚点）', user.seq === 1 && ai.seq === 2 && ai.createdAt === '2026-01-02T03:05:00.000Z', JSON.stringify({ seq: ai.seq, createdAt: ai.createdAt }))
 
   check('工单透传', out.tickets.length === 1 && out.tickets[0].id === 't1', JSON.stringify(out.tickets))
   // 2026-11-25 产品决策：聊天页签（kind != work）一律只读，不跟随会话权限设置
@@ -107,6 +116,66 @@ const make = (over = {}) =>
   check('工作区组按会话设置', out.permission === 'workspace-write' && out.sandbox === true, JSON.stringify({ p: out.permission, s: out.sandbox }))
   const full = make({ db, resolvedPerm: () => 'danger-full-access' }).thread({})
   check('工作区组全权限 sandbox=false', full.permission === 'danger-full-access' && full.sandbox === false, JSON.stringify({ p: full.permission, s: full.sandbox }))
+}
+
+// ── 5) 计划草稿 + 待审批计划问题进快照（2026-11-26：刷新/重连后直接上卡）──
+{
+  const work = { id: 'g4', name: '计划组', workspace_path: '/ws', kind: 'work', mode: 'work' }
+  const pendingQ = { id: 'q-plan-1', gid: 'g4', kind: 'plan-review', status: 'pending', detail: '# 计划：加登录页' }
+  const out = make({ db: fakeDb(work, pendingQ) }).thread({})
+  check('thread 带待审批计划问题', out.pendingPlanQuestion?.id === 'q-plan-1' && out.pendingPlanQuestion?.kind === 'plan-review', JSON.stringify(out.pendingPlanQuestion))
+  check('没有草稿时 planDraft=null', out.planDraft === null, JSON.stringify(out.planDraft))
+  const unbound = make({ db: fakeDb({ id: 'g5', name: '解绑', workspace_path: '', kind: 'work' }, pendingQ) }).thread({})
+  check('解绑组不返回待审批问题', unbound.pendingPlanQuestion === null && unbound.planDraft === null, JSON.stringify({ q: unbound.pendingPlanQuestion, d: unbound.planDraft }))
+}
+
+// ── 6) 工具步骤账本：进程重启后历史工具行还在（2026-11-27，照 DSH 的 append-only 事件）──
+{
+  const started = (callId, name, target, at) => ({
+    type: 'chat-tool/start',
+    payload: JSON.stringify({
+      agent: '甲',
+      name,
+      label: name,
+      target,
+      ok: null,
+      ms: 0,
+      ts: '',
+      startedAt: at,
+      callId,
+      detail: '',
+      tail: '',
+    }),
+  })
+  const ended = (callId, name, target, at, ok, ms, tail) => ({
+    type: 'chat-tool/end',
+    payload: JSON.stringify({
+      agent: '甲',
+      name,
+      label: name,
+      target,
+      ok,
+      ms,
+      ts: '',
+      startedAt: at,
+      callId,
+      detail: '',
+      tail,
+    }),
+  })
+  const ledger = [
+    started('c1', 'read', 'a.ts', 1000),
+    ended('c1', 'read', 'a.ts', 1000, true, 1200, 'READ OK'),
+    started('c2', 'pwsh', 'npm test', 2000),
+    ended('c2', 'pwsh', 'npm test', 2000, false, 300, 'FAIL'),
+    started('c3', 'edit', 'b.ts', 3000), // 只有 start：进程重启/取消，没有结果
+  ]
+  const out = make({ db: fakeDb({ id: 'g6', name: '账本组', workspace_path: '/ws', kind: 'work', mode: 'work' }, undefined, ledger) }).thread({})
+  check('账本里的历史工具行回到 thread', Array.isArray(out.steps) && out.steps.length === 3, JSON.stringify(out.steps?.map((s) => s.name)))
+  check('按开始时间排序', out.steps.map((s) => s.callId).join(',') === 'c1,c2,c3', out.steps.map((s) => s.callId).join(','))
+  check('end 覆盖 ok / ms / tail', out.steps[0].ok === true && out.steps[0].ms === 1200 && out.steps[0].tail === 'READ OK', JSON.stringify(out.steps[0]))
+  check('失败工具也保留', out.steps[1].ok === false && out.steps[1].tail === 'FAIL', JSON.stringify(out.steps[1]))
+  check('只有 start 的工具在非 live 时标中断', out.steps[2].ok === false && String(out.steps[2].detail).includes('中断'), JSON.stringify(out.steps[2]))
 }
 
 console.log(`\n${failures === 0 ? '会话视图聚合校验通过' : `${failures} 项失败`}`)

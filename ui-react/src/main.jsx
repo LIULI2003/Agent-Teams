@@ -18,9 +18,13 @@ import { DialParticles } from "./components/dial-particles.jsx";
 import { EvidenceDialog } from "./components/evidence-dialog.jsx";
 import { DARCULA, FileGlyph, FpIcon, TreeRows } from "./components/file-tree.jsx";
 import { FilesPane } from "./components/files-pane.jsx";
+import { FileWorkspace } from "./components/file-workspace.jsx";
+import { InterventionCenter } from "./components/intervention-center.jsx";
 import { RunPanel } from "./components/run-panel.jsx";
 import { Composer } from "./components/composer.jsx";
 import { PlanReviewCard } from "./components/plan-approval-card.jsx";
+import { PlanDraftCard } from "./components/plan-draft-card.jsx";
+import { ApprovalTakeover } from "./components/approval-takeover.jsx";
 import { MemberBoard } from "./components/member-board.jsx";
 import { OverviewCard } from "./components/overview-card.jsx";
 import { ConfirmHost, PromptHost } from "./components/confirm-host.jsx";
@@ -32,12 +36,14 @@ import { TaskGraph } from "./components/task-graph.jsx";
 import { TeamPanel } from "./components/team-panel.jsx";
 import { AgentPanel } from "./components/agent-panel.jsx";
 import { CodePane } from "./components/code-pane.jsx";
+import { WorkerStreams } from "./components/worker-streams.jsx";
+import { ChatTimeline } from "./components/dsh-chat/ChatTimeline.jsx";
 import { FlowBoard } from "./components/flow-board.jsx";
 import { SettingsPanel } from "./components/settings-panel.jsx";
 import { boardStat, darculaize, fmtMs, hhmm, relTime } from "./lib/format.js";
-import { CODE_TINTS, EVENT_LABEL, FILE_TYPES, SIDE_LABEL, SPECIAL_FILES, STEP_ACT, STEP_ICON, TICKET_STATES, TOOL_LABEL } from "./lib/constants.js";
+import { CODE_TINTS, EVENT_LABEL, FILE_TYPES, SIDE_LABEL, SPECIAL_FILES, STEP_ACT, TICKET_STATES } from "./lib/constants.js";
 import { fileMeta, stepText, tintFor, toolArgPreview } from "./lib/tools.js";
-import "./styles.css";
+import { applyLive, liveQuestion, splitStreams, workerSet } from "./lib/liveStreams.js";import "./styles.css";
 // ★ 2026-11-22 样式拆分（原 styles.css 24,923 行 → 5 个文件）
 //   顺序必须和原文件一致，否则级联覆盖关系会变（CSS 靠"后写的赢"）。
 //   Vite 按这里的 import 顺序把 CSS 拼进产物 —— 验证方式：产物规则序列要和拆分前逐条一致。
@@ -49,6 +55,7 @@ import "./browser.css";
 import "./markdown/typography.css";
 // 计划审批卡 · DSH 风格（最后 import，覆盖 plan.css 里的历史样式）
 import "./plan-dsh.css";
+import "./dsh-chat.css";
 
 // 侧边栏标题随页签切换
 /**
@@ -75,89 +82,6 @@ const PERM_LABEL = {
 
 
 
-
-function ApprovalInbox({ items, history, onClose, onApproveMerge, onViewMerge, onContinue, onDecide }) {
-  const label = { plan: "计划", merge: "合并", blocked: "阻塞", destructive: "高危操作" };
-  const statusLabel = { approved: "已批准", rejected: "已拒绝", expired: "已过期", pending: "待确认" };
-  const riskOf = (raw) => {
-    try {
-      const v = JSON.parse(String(raw || ""));
-      return typeof v?.safe === "boolean" ? v.safe : null;
-    } catch {
-      return null;
-    }
-  };
-  const riskyText = (raw) => {
-    try {
-      const p = JSON.parse(String(raw || "{}"));
-      const risks = Array.isArray(p.risks) ? p.risks.slice(0, 6).join("\n") : "";
-      return [p.taskId ? `任务 ${p.taskId}` : "", risks].filter(Boolean).join("\n");
-    } catch {
-      return String(raw || "").slice(0, 300);
-    }
-  };
-  return (
-    <div className="dlg-mask on approval-mask" onClick={onClose}>
-      <div className="dlg approval-dlg" role="dialog" aria-label="待确认" onClick={(e) => e.stopPropagation()}>
-        <div className="approval-head">
-          <b>待确认</b>
-          <span>{items.length} 项</span>
-          <button className="approval-x" onClick={onClose} aria-label="关闭">✕</button>
-        </div>
-        {!items.length ? (
-          <p className="approval-empty">没有待确认的事项。</p>
-        ) : (
-          <div className="approval-list">
-            {items.map((a) => (
-              <div key={a.id} className={"approval-row k-" + a.kind}>
-                <div className="approval-row-main">
-                  <span className="approval-kind">{label[a.kind] || a.kind}</span>
-                  <span className="approval-title">{a.title}</span>
-                  {a.kind === "destructive" ? <div className="approval-risk-detail">{riskyText(a.payload)}</div> : null}
-                </div>
-                <div className="approval-row-act">
-                  {a.kind === "merge" ? (
-                    <>
-                      <button className="ok" onClick={() => onApproveMerge(a.refId)}>合并</button>
-                      <button onClick={() => onViewMerge(a.refId)}>查看</button>
-                    </>
-                  ) : a.kind === "blocked" ? (
-                    <button onClick={onContinue}>继续</button>
-                  ) : (
-                    <>
-                      <button className="ok" onClick={() => onDecide(a, "approved")}>批准</button>
-                      <button className="danger" onClick={() => onDecide(a, "rejected")}>拒绝</button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-        {history?.length ? (
-          <details className="approval-history">
-            <summary>审批历史（{history.length}）</summary>
-            <div className="approval-history-list">
-              {history.slice(0, 30).map((a) => (
-                <div key={a.id} className="approval-history-row">
-                  <span className="approval-kind">{label[a.kind] || a.kind}</span>
-                  <span className="approval-title">{a.title}</span>
-                  {riskOf(a.review) !== null ? (
-                    <span className={"approval-h-risk " + (riskOf(a.review) ? "safe" : "bad")}>
-                      {riskOf(a.review) ? "风险通过" : "有风险"}
-                    </span>
-                  ) : null}
-                  <span className={"approval-h-status s-" + a.status}>{statusLabel[a.status] || a.status}</span>
-                  <span className="approval-h-time">{String(a.decidedAt || a.createdAt || "").slice(0, 16).replace("T", " ")}</span>
-                </div>
-              ))}
-            </div>
-          </details>
-        ) : null}
-      </div>
-    </div>
-  );
-}
 
 function Card({ card, onOpen, hidden }) {
   return (
@@ -371,6 +295,7 @@ function ModelCheck() {
   const run = async () => {
     setOpen(true);
     setBusy(true);
+    setItems(null); // 清掉上一轮 5/5，避免“自检中”旁边还挂着旧结果
     try {
       const r = await ask("testModels", {});
       setItems(r?.data?.items || []);
@@ -383,7 +308,7 @@ function ModelCheck() {
   const okCount = (items || []).filter((x) => x.ok).length;
   return (
     <span className="mcheck">
-      <button className="mcheck-btn" onClick={run} title="逐个模型打一次最小请求，看谁通谁不通">
+      <button className="mcheck-btn" onClick={run} disabled={busy} title="并行 ping 每个模型一次（单个 20s 超时）">
         {busy ? "自检中…" : "自检"}
       </button>
       {open ? (
@@ -579,86 +504,6 @@ function cleanThink(input) {
   return t.replace(/\n{3,}/g, "\n\n").trim();
 }
 
-function StreamBubble({ text, name, showTag = false }) {
-  const body = cleanThink(text);
-  if (!body.trim()) return null;
-  return (
-    <div className="bubble ai streaming">
-      {/* 「生成中」蓝块只在工作区显示；群聊/单聊就是普通气泡，不挂标签（2026-11-07） */}
-      <div className="bubble-who">{name || "AI"}{showTag ? <span className="stream-tag">生成中</span> : null}</div>
-      <div className="bubble-text stream-text">{body.slice(-2000)}<span className="stream-caret" /></div>
-    </div>
-  );
-}
-
-
-/** 思考框：内部轮次（规划书/重试）的原文只在这里出现，思考结束自动消失 */
-
-
-/**
- * 聊天区实时动作条（2026-11-22，照 DSH 的做法）：
- * 以前成员干活时聊天区只有一句"正在思考"，看不到**谁在做什么**；
- * 工具步骤只活在「动态」页签里。这里把最近几步直接摊在对话里：
- *   GLM  运行命令  npm run build   2.1s
- *   Qwen 编辑      src/App.vue     0.3s
- */
-function LiveSteps({ steps, busy }) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (!busy) return undefined;
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [busy]);
-  const list = useMemo(() => (steps || []).slice(-4), [steps]);
-  if (!busy || !list.length) return null;
-  const icon = (n) => STEP_ICON[String(n || "")] || "•";
-  // ★ 2026-11-22：照 DSH 的写法 —— 步骤行只显示"人话"，不要把工具名和原始 JSON 摊出来。
-  //   name → 中文（复用 TOOL_LABEL）；target 若是 JSON，抠出 path / command 再显示。
-  const labelOf = (s) => {
-    const n = String(s.name || "");
-    if (s.label) return s.label;
-    if (TOOL_LABEL[n]) return TOOL_LABEL[n];
-    return n.replace(/[_-]+/g, " ");
-  };
-  const targetOf = (s) => {
-    const raw = String(s.target || s.args || "").trim();
-    if (!raw) return "";
-    if (raw.startsWith("{")) {
-      try {
-        const o = JSON.parse(raw);
-        const v = o.path || o.file || o.file_path || o.command || o.cmd || o.query || o.pattern || o.url || "";
-        if (v) return String(v);
-        if (o.todos && Array.isArray(o.todos)) return `${o.todos.length} 条待办`;
-        return "";
-      } catch {
-        return "";
-      }
-    }
-    return raw;
-  };
-  return (
-    <div className="live-steps" role="status" aria-live="polite">
-      {list.map((s, i) => {
-        const tgt = targetOf(s);
-        return (
-          <span className={"live-step" + (s.ok === false ? " bad" : s.ok ? " ok" : "")} key={(s.ts || "") + i}>
-            <b>{s.agent || "成员"}</b>
-            <em>
-              {icon(s.name)} {labelOf(s)}
-            </em>
-            {tgt ? (
-              <span className="ls-target" title={tgt}>
-                {tgt.replace(/\s+/g, " ").slice(0, 72)}
-              </span>
-            ) : null}
-            {s.ms ? <i>{s.ms >= 1000 ? `${Math.round(s.ms / 100) / 10}s` : `${s.ms}ms`}</i> : null}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
 /**
  * 内置浏览器面板（2026-11-22，照 DSH 的 @deepseek-ai/dsh-client-ui-sidebar-browser）
  *
@@ -783,94 +628,12 @@ function WebBrowser({ url, onNavigate, onClose }) {
   );
 }
 
-function ThinkingBox({ thinking, reasoning, busy }) {  const entries = Object.entries(thinking || {}).filter(([, v]) => String(v || "").trim());
-  const re = Object.entries(reasoning || {}).filter(([, v]) => String(v || "").trim());
-  if (!busy || (!entries.length && !re.length)) return null;
-  // 每个成员分开显示：之前把所有成员拼成一个大字符串再 slice(-2400)，
-  // 结果只看得到最后一个成员的最后一点，而且谁的标签都被切掉了 ——
-  // 看起来像"一个人在思考"，实际是几个人同时在思考。
-  const reasonBlocks = re.map(([nm, v]) => ({
-    name: String(nm).split("::").pop(),
-    text: String(v),
-  }));
-  const reasonChars = reasonBlocks.reduce((n, b) => n + b.text.length, 0);
-  const text = entries.map(([nm, v]) => String(v)).join("\n\n");
-  return (
-    <div className="think-box">
-      <div className="think-box-head">
-        <span className="dot-pulse"><i /><i /><i /></span>
-        <span>思考中…</span>
-        <span className="think-box-meta">推理原文默认收起，点开看</span>
-      </div>
-      {reasonBlocks.length ? (
-        /* ★ 2026-11-19：默认收起。之前是 open，一跑起来就把上万字英文思维原文
-           直接铺在聊天区，用户观感是「长时间没有新内容，只有一坨英文」。 */
-        <details className="think-reason">
-          <summary>
-            思考原文（{reasonChars} 字
-            {reasonBlocks.length > 1 ? ` · ${reasonBlocks.length} 人` : ""}）
-          </summary>
-          {reasonBlocks.map((b) => (
-            <div className="think-reason-item" key={b.name}>
-              <div className="think-reason-name">{b.name}</div>
-              <pre className="think-box-body reason">
-                {b.text.length > 2400 ? "…" + b.text.slice(-2400) : b.text}
-              </pre>
-            </div>
-          ))}
-        </details>
-      ) : null}
-      {text.trim() ? (
-        <pre className="think-box-body">{text.length > 1600 ? "…" + text.slice(-1600) : text}</pre>
-      ) : null}
-    </div>
-  );
-}
 
-function ThinkingBubbles({ activity }) {
-  // 巡检给的activity长这样："GLM 正在思考…（5s，5s 无新内容）"/"kimi 正在调用工具…（…）"
-  // 只要"正在…"的条目就出一个占位气泡，名字取 agent 字段（没有就取第一个词）
-  const list = (activity || []).filter((a) => String(a.text || "").includes("正在"));
-  if (!list.length) return null;
-  const seen = new Set();
-  const out = [];
-  for (const a of list) {
-    const name = String(a.agent || String(a.text || "").split(" ")[0] || "AI");
-    if (seen.has(name)) continue;
-    seen.add(name);
-    const detail = String(a.text || "").replace(name, "").trim();
-    // ★ 2026-11-19：后端给的原文是「正在调用工具…（189s，87s 无新内容）」。
-    //   直接显示 + 再补一句括号说明会变成两层括号、而且 "87s" 和 "已 1 分钟" 对不上。
-    //   这里把它拆成 [阶段, 总时长, 静默时长]，重排成**一个**括号：
-    //     正在调用工具… （189s · 静默 87s · 长思考，超 5 分钟会自动重试）
-    //   静默没超过 20s 就不提，超过 60s 才追加"长思考"那句（推理模型的正常现象）。
-    const parsed = /^([^（]*)（(\d+)s[，,]\s*(\d+)s?\s*无新内容）\s*$/.exec(detail);
-    const phase = parsed ? parsed[1].trim() : detail;
-    const total = parsed ? Number(parsed[2]) : 0;
-    const idle = parsed ? Number(parsed[3]) : 0;
-    out.push(
-      <div className="bubble ai thinking" key={"thinking-" + name}>
-        <div className="bubble-who">{name}</div>
-        <div className="bubble-text">
-          <span className="dot-pulse"><i /><i /><i /></span>
-          {phase || "正在思考…"}
-          {total ? (
-            <span className="think-timer">
-              （{total}s{idle >= 20 ? ` · 静默 ${idle}s` : ""}
-              {idle >= 60 ? " · 长思考，长时间无响应会自动中断重试" : ""}）
-            </span>
-          ) : null}
-        </div>
-      </div>,
-    );
-  }
-  return out;
-}
 
 function DockTerminal({ onClose, wsPath = "" }) {
   const [items, setItems] = useState([]);
   const [sel, setSel] = useState(0);
-  const [showShell, setShowShell] = useState(false);   // 真终端默认不自动开（先给日志，点 Shell 才连 PTY）
+  const [showShell, setShowShell] = useState(true);   // 真终端默认打开 Shell；进程日志是旁边的页签
   const [msg, setMsg] = useState("");
   const [auto, setAuto] = useState(true);
   // ★ 可调高度（2026-11-06）：默认 300px，拖上边缘可以往上拉，记在 localStorage
@@ -1433,14 +1196,11 @@ function App() {
   const isMulti = curKind === "group" || curKind === "work";
   const curMode = (sidebar?.items || []).find((g) => g.id === sidebar?.current)?.mode || "Parallel";
   // 接活中的成员集合：他们的实时输出放到"执行中"卡片，不在聊天区单独占气泡
-  const workerNames = useMemo(() => {
-    const set = new Set();
-    (thread?.tickets || []).forEach((t) => {
-      const who = String(t.assignee || "").trim();
-      if (who && ["assigned", "fixing"].includes(String(t.status))) set.add(who);
-    });
-    return set;
-  }, [thread?.tickets]);
+  const workerNames = useMemo(() => workerSet(thread?.tickets), [thread?.tickets]);
+  // 流式正文分两路（2026-11-26）：接活成员 → 成员执行卡；负责人/群聊成员 → 聊天气泡。
+  // 以前这里把 worker 整个过滤掉，GLM/Qwen 的正文要等任务结束落库才出现，
+  // 看起来就是"静默几十秒"——其实 delta 一直在生成。
+  const liveSplit = useMemo(() => splitStreams(thread?.streams, workerNames), [thread?.streams, workerNames]);
   const curName = (sidebar?.items || []).find((g) => g.id === sidebar?.current)?.name;
   const [from, setFrom] = useState(null);
   const [hosted, setHosted] = useState(false);
@@ -1614,7 +1374,6 @@ function App() {
 
   const [showOverview, setShowOverview] = useState(false);
   const [ovFrom, setOvFrom] = useState(null); // 「概览」按钮原位矩形（FLIP 起点）
-  const [settingsFrom, setSettingsFrom] = useState(null); // 「设置」按钮原位矩形（FLIP 起点，与概览同款动效）
   const [showGroup, setShowGroup] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [sidePage, setSidePage] = useState("home"); // 工作区页签：home | ai | chat
@@ -1643,12 +1402,27 @@ function App() {
     } catch { return {}; }
   });
   const [wsMenu, setWsMenu] = useState(null); // 当前打开「⋯」菜单的工作区 id
-  const [approvalOpen, setApprovalOpen] = useState(false);
   const [approvalHistory, setApprovalHistory] = useState([]);
+  // 待确认接管输入框时，历史只在有 pending 时拉一次；全部处理完就清空。
+  useEffect(() => {
+    const n = thread?.approvals?.length || 0;
+    if (!n) {
+      setApprovalHistory([]);
+      return undefined;
+    }
+    let alive = true;
+    ask("approvals").then((r) => {
+      if (alive) setApprovalHistory(r?.data?.history || []);
+    });
+    return () => { alive = false; };
+  }, [thread?.approvals?.length]);
   // 2026-11-24：DSH plan mode 的计划评审（pending_questions.kind = 'plan-review'）。
   // 规划轮在 exit_plan_mode 里等这个回答；答完当轮就继续（批准 → 直接派活）。
   const [planReviewQuestion, setPlanReviewQuestion] = useState(null);
   const [planReviewSending, setPlanReviewSending] = useState(false);
+  // 时间线里的「提问」行：待回答 + 已回答都要（DSH 的 QuestionRow 摘要会写 1/1 已回答）。
+  // 推送仍以 planReviewQuestion / live 为主，这里只是按需补全历史，不参与审批逻辑。
+  const [chatQuestions, setChatQuestions] = useState([]);
   const [runPanelOpen, setRunPanelOpen] = useState(false);
   const [focusTask, setFocusTask] = useState("");
   const [ralphObjective, setRalphObjective] = useState("");
@@ -1676,9 +1450,8 @@ function App() {
     return () => document.removeEventListener("mousedown", onDown);
   }, [wsMenu]);
 
-  // 计划评审：轮询 pending_questions 里 kind=plan-review 的那条。
-  // 规划轮（DSH plan mode）正卡在 exit_plan_mode 等这个回答，所以必须主动轮询，
-  // 不能等用户点开运行面板。切会话/会话结束都会把卡片收掉。
+  // 计划评审：推送是主路径（approvals 一落库就走 /events 推 question），
+  // 这里只做断线/丢帧兜底轮询。以前 1.2 秒轮询是唯一路径，卡就会出现得慢半拍。
   useEffect(() => {
     let alive = true;
     const gid = sidebar?.current || "";
@@ -1692,19 +1465,49 @@ function App() {
         if (!alive) return;
         const items = Array.isArray(r?.data?.items) ? r.data.items : [];
         const hit = items.find((q) => String(q.kind || "") === "plan-review") || null;
-        // 同一张卡不要每 1.2s 换一个新对象，否则整块 Markdown 会白重渲染
+        // 同一张卡不要每 5s 换一个新对象，否则整块 Markdown 会白重渲染
         setPlanReviewQuestion((prev) => (prev?.id === hit?.id ? prev : hit));
       } catch {
         /* 轮询失败忽略，下一拍再试 */
       }
     };
     void tick();
-    const timer = setInterval(tick, 1200);
+    const timer = setInterval(tick, 5000);
     return () => {
       alive = false;
       clearInterval(timer);
     };
   }, [sidebar?.current]);
+
+  // 时间线提问行：pending + answered 两份，同一个 5s 兜底轮询。
+  // 只用于展示（谁问的、答了什么），不参与审批；planReviewQuestion 仍是唯一审批入口。
+  useEffect(() => {
+    let alive = true;
+    const gid = sidebar?.current || "";
+    if (!gid) {
+      setChatQuestions([]);
+      return undefined;
+    }
+    const tick = async () => {
+      try {
+        const [pending, answered] = await Promise.all([
+          ask("questionList", { groupId: gid, status: "pending" }),
+          ask("questionList", { groupId: gid, status: "answered" }),
+        ]);
+        if (!alive) return;
+        const rows = [...(answered?.data?.items || []), ...(pending?.data?.items || [])].slice(-40);
+        setChatQuestions((prev) => (JSON.stringify(prev) === JSON.stringify(rows) ? prev : rows));
+      } catch {
+        /* 下一拍再试 */
+      }
+    };
+    void tick();
+    const timer = setInterval(tick, 5000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [sidebar?.current, thread?.busy, planReviewQuestion?.id]);
 
   const answerPlanReview = useCallback(
     async (answer) => {
@@ -1790,9 +1593,6 @@ function App() {
   const [agentPick, setAgentPick] = useState(null); // 从 AI 卡「编辑」进管理面板时预选的 AI 名
   const [aiEditOpen, setAiEditOpen] = useState(null); // AI 页签里向下展开了「编辑 / 删除」的单聊行 id
   const [grpEditOpen, setGrpEditOpen] = useState(null); // 群聊页签里向下展开了「设置 / 删除」的群行 id
-  // 顶栏功能收纳：「⋯」菜单聚合所有面板入口，保持界面极简
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef(null);
   // 窗口最大化状态：悬浮控制簇按钮的图标随系统状态切换（Electron IPC / WPF 桥双通道）
   const [maxed, setMaxed] = useState(false);
   useEffect(() => {
@@ -1830,15 +1630,6 @@ function App() {
     if (e.target.closest("button, input, select, textarea, a, .card, .side, .dock, .bar-pop, .ws-card, .sheet, .float-ctrl, .ov-card, .zoom-card")) return;
     winCmd("max");
   };
-  useEffect(() => {
-    if (!menuOpen) return;
-    return; // 长条不再自动收回：只允许点右侧箭头手动收起
-    const onDown = (e) => {
-      if (!menuRef.current?.contains(e.target)) setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [menuOpen]);
 
   const pull = useCallback(async () => {
     const [c, t, g, a, ss, au] = await Promise.all([
@@ -1879,13 +1670,34 @@ function App() {
   }, [sidebar?.current, pull]);
 
   // /events 订阅：thread 变了立刻上屏（轮询继续兜底其它数据）
+  // 2026-11-26：多订阅一条 live 流 —— 150ms 的运行时增量（流式正文 / 推理 / 后台输出），
+  // 不再等 1.2 秒的整份 thread；worker 的正文因此能"边生成边显示"。
   useEffect(() => {
     const gid = sidebar?.current;
     if (!gid) return;
     const conn = connectEvents(gid, {
-      onThread: (value) => value && setThread(value),
+      streams: ["thread", "steps", "live"],
+      onThread: (value) => {
+        if (!value) return;
+        setThread(value);
+        // 刷新/重连后：thread 快照里带着待审批的计划问题，第一帧就上卡（不等兜底轮询）
+        if ("pendingPlanQuestion" in value) {
+          const q = value.pendingPlanQuestion || null;
+          setPlanReviewQuestion((prev) => (prev?.id === q?.id ? prev : q));
+        }
+      },
       onSteps: (value) =>
         setThread((t) => (t ? { ...t, steps: value.steps || [], busy: Boolean(value.busy) } : t)),
+      // live 现在是事件驱动的增量（补丁）或全量快照（full:true）；
+      // 计划审批问题也走这条流推送（DSH 的 user-questions 是 transport 请求，不是轮询）。
+      onLive: (value) => {
+        const q = liveQuestion(value);
+        if (q.present) {
+          const hit = q.question && String(q.question.kind || "") === "plan-review" ? q.question : null;
+          setPlanReviewQuestion((prev) => (prev?.id === hit?.id ? prev : hit));
+        }
+        setThread((t) => (t ? applyLive(t, value) : t));
+      },
     });
     return () => conn.close();
   }, [sidebar?.current]);
@@ -2081,7 +1893,7 @@ function App() {
     setCodeTabs((ts) =>
       ts.some((t) => t.path === f.path) ? ts.map((t) => (t.path === f.path ? f : t)) : [...ts, f],
     );
-    setStagePane("code");
+    setStagePane("files");
   }, [thread?.liveWrite]);
 
   // 分隔条拖动：在 document 上做事件委托（不依赖 ref 时机），拖动时直接改 DOM 宽度
@@ -2227,7 +2039,7 @@ function App() {
             );
             // ★ 2026-11-22 用户反馈：成员一写文件就被强制切到代码页，把正在看任务视图的人踢走。
             //   现在只在"当前没在看任何面板"时才自动切过去；已经在看板/别的面板就保持不动。
-            setStagePane((prev) => (prev ? prev : "code"));
+            setStagePane((prev) => (prev ? prev : "files"));
           })
           .catch(() => {});
       }
@@ -2597,6 +2409,7 @@ function App() {
   const renderFlowBoard = () => (
     <FlowBoard
       gid={thread?.gid}
+      workspace={thread?.workDir}
       focusTask={focusTask}
       auto={auto}
       ledger={thread?.ledger}
@@ -2645,69 +2458,45 @@ function App() {
       </div>
       <ConfirmHost />
       <PromptHost />
-      {approvalOpen ? (
-        <ApprovalInbox
-          items={thread?.approvals || []}
-          history={approvalHistory}
-          onClose={() => setApprovalOpen(false)}
-          onApproveMerge={async (mergeId) => {
-            setApprovalOpen(false);
-            await ask("mergeApply", { mergeId });
-            await pull();
-          }}
-          onViewMerge={() => {
-            setApprovalOpen(false);
-            setStagePane("board");
-          }}
-          onContinue={() => {
-            setApprovalOpen(false);
-            send("继续");
-          }}
-          onDecide={async (a, decision) => {
-            await ask("approvalDecide", { kind: a.kind, refId: a.refId, decision });
-            setApprovalOpen(false);
-            if (decision === "approved" && String(a.refId || "").startsWith("task-review:")) {
-              send("继续", null, { __acceptRisk: true });
-            }
-            await pull();
-          }}
-        />
-      ) : null}
+      {/* 全局待处理中心（2026-11-27，照 CrewVela InterventionCenter）：
+          跨团队聚合审批/提问/待合并，右下角常驻；点击跳回原团队处理。 */}
+      <InterventionCenter onOpenTeam={selectGroup} />
       {runPanelOpen ? renderRunPanel() : null}
-      {/* 悬浮控制簇：功能行（向左生长）+ 箭头 + 窗口控制（无边框壳的标题栏职责），卡片区域直通到顶 */}
+      {/* 窗口标题栏：不再用悬浮胶囊；整条顶栏就是无边框窗口的拖动区 */}
       <div className="float-ctrl">
-        <div className="bar-menu" ref={menuRef}>
-          <div className={"fc-row" + (menuOpen ? " open" : "")}>
+        <button
+          className="win-side"
+          onClick={() => setSideOpen((v) => !v)}
+          title={sideOpen ? "收起侧边栏" : "展开侧边栏"}
+          aria-label={sideOpen ? "收起侧边栏" : "展开侧边栏"}
+          aria-expanded={sideOpen}
+        >
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="3.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
+            <line x1="9.5" y1="4" x2="9.5" y2="20" stroke="currentColor" strokeWidth="1.7" />
+            <polyline
+              points={sideOpen ? "16 9.5 13 12 16 14.5" : "13 9.5 16 12 13 14.5"}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+        <span className="win-title">Agent Teams</span>
+        {/* 2026-11-26：文件入口移到窗口按钮下面（.win-file-toggle）；
+            这里只留「团队」，按参考图改成纯文字（不要胶囊按钮）。 */}
+        <div className="bar-menu">
+          <div className="fc-row open">
             <div className="fc-clip">
               <div className="fc-in">
-                <button
-                  className={"send ghost" + (stagePane === "files" ? " on" : "")}
-                  onClick={() => setStagePane(stagePane === "files" ? null : "files")}
-                >
-                  {/* 文件：文件夹 */}
-                  <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="M1.5 4.5v8a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-6a1 1 0 0 0-1-1H8L6.6 3.9a1 1 0 0 0-.8-.4H2.5a1 1 0 0 0-1 1z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-                  </svg>文件
-                </button>
-                <button className="send ghost" onClick={() => setShowTeam(true)}>
-                  <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
-                    <circle cx="5.8" cy="5.3" r="2.3" fill="none" stroke="currentColor" strokeWidth="1.4" />
-                    <path d="M1.7 13.2c.4-2.4 2-3.7 4.1-3.7s3.7 1.3 4.1 3.7" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-                    <path d="M10.5 3.4a2.3 2.3 0 0 1 0 3.8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-                    <path d="M11.7 9.8c1.4.5 2.3 1.7 2.6 3.4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-                  </svg>团队
+                <button className="win-text" onClick={() => setShowTeam(true)} title="团队设置">
+                  团队
                 </button>
               </div>
             </div>
           </div>
-          <button className={"mini chev" + (menuOpen ? " on" : "")}
-            style={{ transform: menuOpen ? "translateX(26px)" : "translateX(0)" }}
-            onClick={() => setMenuOpen((v) => !v)} title="功能菜单">
-            {/* 向左箭头：展开后转 180° 指向右侧（收回） */}
-            <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </button>
         </div>
 
         {/* 窗口控制：无边框壳的系统级最小化 / 最大化 / 关闭（Electron IPC / WPF 桥） */}
@@ -2737,23 +2526,38 @@ function App() {
         </div>
       </div>
 
+      {/* 文件页关着时，收回/展开按钮停在 × 号正下方（与打开时标题行里的按钮同一个坐标），
+          点开文件页后由 .fws-side-close 接管，位置不跳。 */}
+      {stagePane !== "files" ? (
+        <button
+          type="button"
+          className="win-file-toggle"
+          onClick={() => setStagePane("files")}
+          title="展开文件页"
+          aria-label="展开文件页"
+          aria-expanded={false}
+        >
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="3.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
+            <line x1="9.5" y1="4" x2="9.5" y2="20" stroke="currentColor" strokeWidth="1.7" />
+            <polyline
+              points="16 9.5 13 12 16 14.5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      ) : null}
+
       <div className={"layout" + (sideOpen ? "" : " side-collapsed")}>
         <aside className="side">
           <div className="side-head">
             <div className="side-head-left">
-              <button
-                className="side-toggle"
-                onClick={() => setSideOpen(false)}
-                title="收起侧边栏"
-                aria-label="收起侧边栏"
-                aria-expanded="true"
-              >
-                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-                  <rect x="3" y="4" width="18" height="16" rx="3.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
-                  <line x1="9.5" y1="4" x2="9.5" y2="20" stroke="currentColor" strokeWidth="1.7" />
-                  <polyline points="16 9.5 13 12 16 14.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </button>
+              {/* 2026-11-26：这里的「收起侧边栏」按钮去掉（用户要求）；
+                  收起入口保留在标题栏左侧的 .win-side，不需要两处重复。 */}
               <span className="side-title">{sideView === "ws" ? "工作区" : "会话"}</span>
             </div>
             <div className="head-add">
@@ -3086,7 +2890,8 @@ function App() {
                                     }
                                     aria-hidden="true"
                                   />
-                                  <span>{g.name}</span>
+                                  <span className="ws-team-kind">团队</span>
+                                  <span className="ws-team-name">{g.name}</span>
                                   <em>{relTime(g.lastAt)}</em>
                                 </button>
                               ))}
@@ -3104,12 +2909,34 @@ function App() {
                                   展开其余 {rest} 个团队
                                 </button>
                               ) : null}
+                              {on ? sessions.map((s) => (
+                                <button
+                                  key={s.id}
+                                  className={"ws-session-row" + (s.current ? " on" : "")}
+                                  onClick={async () => {
+                                    if (s.current) return;
+                                    await ask("selectSession", { sessionId: s.id });
+                                    await pull();
+                                  }}
+                                  title={s.title}
+                                >
+                                  <span>{s.title || "初始会话"}</span>
+                                  <em>{relTime(s.updatedAt || s.createdAt)}</em>
+                                </button>
+                              )) : null}
+                              {on && !sessions.length ? (
+                                <div className="ws-session-row"><span>初始会话</span><em>当前</em></div>
+                              ) : null}
+                              {on ? (
+                                <button className="ws-new-session" onClick={newSessionNow}>＋ 新会话</button>
+                              ) : null}
                             </div>
                           ) : (
                             <div className="ws-row-empty">
                               {teams.length ? "没有其他团队" : "这个工作区还没有团队"}
                             </div>
                           )}
+
                         </div>
                       </div>
                     </div>
@@ -3144,11 +2971,7 @@ function App() {
             {/* 设置入口：侧边栏底部另一角（右下），浮动手感与弹出动效与概览按钮一致 */}
             <button
               className={"side-set" + (showSettings ? " src-hidden" : "")}
-              onClick={(ev) => {
-                const r = ev.currentTarget.getBoundingClientRect();
-                setSettingsFrom({ left: r.left, top: r.top, width: r.width, height: r.height });
-                setShowSettings(true);
-              }}
+              onClick={() => setShowSettings(true)}
               title="设置"
             >
               <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -3269,7 +3092,7 @@ function App() {
                                 AI / 群聊是纯聊天，不显示工单、工作流程、执行中 */}
                             <div className="thread-tools">
                               <button
-                                className="thread-clear"
+                                className="thread-clear danger"
                                 title="清空这个会话的聊天记录（不动记忆与工单）"
                                 onClick={async () => {
                                   if (!(await appConfirm("清空这个会话的聊天记录？\n\n只删消息，记忆与工单不受影响；不可恢复。"))) return;
@@ -3280,82 +3103,6 @@ function App() {
                               >
                                 清空
                               </button>
-                              {/* 多会话下拉：标题 + 相对时间，切换即换上下文（2026-11-11） */}
-                              <span className="sess-wrap">
-                                <button
-                                  ref={sessBtnRef}
-                                  className={"thread-clear sess-btn" + (sessPop ? " on" : "")}
-                                  title="切换这个团队的会话（每条会话 = 一套独立上下文）"
-                                  onClick={() => {
-                                    const r = sessBtnRef.current?.getBoundingClientRect();
-                                    if (r) setSessPos({ left: Math.max(8, r.right - 260), top: r.bottom + 6 });
-                                    setSessPop((v) => !v);
-                                  }}
-                                >
-                                  <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-                                    <circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" strokeWidth="1.3" />
-                                    <path d="M8 5v3.2l2.1 1.3" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-                                  </svg>
-                                  <span className="sess-btn-title">
-                                    {sessions.find((s) => s.current)?.title || "会话"}
-                                  </span>
-                                  <i className="sess-caret" aria-hidden="true">▾</i>
-                                </button>
-                              </span>
-                              <button
-                                className={"thread-clear" + (stagePane === "board" ? " on" : "")}
-                                title="打开工作流程 / 任务图"
-                                onClick={() => setStagePane((v) => (v === "board" ? null : "board"))}
-                              >
-                                任务视图
-                              </button>
-                              {/* ★ 2026-11-22 内置浏览器入口（照 DSH 的 sidebar-browser）：
-                                  成员把服务跑起来后，地址直接开在应用里，不用切到系统浏览器。 */}
-                              <button
-                                className={"thread-clear" + (stagePane === "browser" ? " on" : "")}
-                                title="在应用内打开一个网页（localhost 的服务也行）"
-                                onClick={() => {
-                                  if (stagePane === "browser") {
-                                    setStagePane(codeOpen ? "code" : "files");
-                                    return;
-                                  }
-                                  setBrowserUrl((u) => u || "http://localhost:5173/");
-                                  setStagePane("browser");
-                                }}
-                              >
-                                浏览器
-                              </button>
-                              {sessPop
-                                ? createPortal(
-                                    <div
-                                      className="sess-pop"
-                                      style={{ position: "fixed", left: sessPos.left, top: sessPos.top }}
-                                    >
-                                      <div className="sess-pop-head">这个团队的会话</div>
-                                      <div className="sess-list">
-                                        {sessions.map((s) => (
-                                          <button
-                                            key={s.id}
-                                            className={"sess-item" + (s.current ? " on" : "")}
-                                            onClick={async () => {
-                                              if (s.current) { setSessPop(false); return; }
-                                              setSessPop(false);
-                                              await ask("selectSession", { sessionId: s.id });
-                                              await pull();
-                                            }}
-                                            title={s.title}
-                                          >
-                                            <span className="sess-title">{s.title || "未命名会话"}</span>
-                                            <span className="sess-meta">{relTime(s.updatedAt || s.createdAt)}</span>
-                                          </button>
-                                        ))}
-                                        {!sessions.length ? <div className="sess-empty">还没有会话</div> : null}
-                                      </div>
-                                      <button className="sess-new" onClick={newSessionNow}>＋ 新会话</button>
-                                    </div>,
-                                    document.body,
-                                  )
-                                : null}
                               {autoPop
                                 ? createPortal(
                                     <div
@@ -3737,86 +3484,34 @@ function App() {
                                 </p>
                               );
                             }
-                            return msgs.map((m) => (
-                              <div key={m.id} className={"bubble " + (m.role === "user" ? "me" : "ai")}>
-                                {m.role !== "user" ? (
-                                  <div className="bubble-who">
-                                    {(() => {
-                                      const mem = (thread?.members || []).find((x) => x.name === m.author);
-                                      return (
-                                        <>
-                                          <Avatar name={m.author} src={mem?.avatar} />
-                                          <span>{m.author}</span>
-                                        </>
-                                      );
-                                    })()}
-                                  </div>
-                                ) : null}
-                                {m.role !== "user" && m.text ? (
-                                  <div
-                                    className="bubble-text md"
-                                    onClick={(e) => {
-                                      // ★ 2026-11-22：聊天里的 http 链接点一下 → 应用内浏览器打开
-                                      //   （照 DSH：链接默认进 sidebar 的 Browser 标签，不甩给系统浏览器）
-                                      const a = e.target?.closest?.("a[href]");
-                                      const href = a?.getAttribute?.("href") || "";
-                                      if (/^https?:\/\//i.test(href)) {
-                                        e.preventDefault();
-                                        openBrowser(href);
-                                      }
-                                    }}
-                                  >
-                                    <MarkdownText text={m.text} labels={MD_LABELS} />
-                                  </div>
-                                ) : (
-                                  <div className="bubble-text">{m.text}</div>
-                                )}
-                                {m.time ? <div className="bubble-time">{m.time}</div> : null}
-                              </div>
-                            ));
+                            // 接活成员的实时正文已在 WorkerStreams（成员执行卡）里；
+                            // 聊天时间线只放负责人/群聊成员的流式消息。
+                            // 该成员已经有落库消息 → 不再显示流式气泡（去重，2026-11-07）
+                            // 用"清洗过思考"的文本比较：思考段会让尾巴对不上，导致去重失效
+                            const liveChat = (thread?.busy ? liveSplit.chat : [])
+                              .filter((x) => {
+                                const all = thread?.messages || [];
+                                const last = [...all].reverse().find((m) => m.role !== "user" && m.author === x.nm);
+                                if (!last) return true;
+                                const tail = cleanThink(x.txt);
+                                const saved = cleanThink(last.text);
+                                if (!tail || !saved) return true;
+                                return !(saved.includes(tail.slice(-40)) || tail.includes(saved.slice(-40)));
+                              })
+                              .map((x) => ({ name: x.nm, text: x.txt }));
+                            return (
+                              <ChatTimeline
+                                thread={thread}
+                                questions={chatQuestions}
+                                members={thread?.members || []}
+                                liveStreams={liveChat}
+                                filterAuthor={isMulti ? "" : listSel}
+                                showTags={sidePage === "home"}
+                                onOpenLink={openBrowser}
+                                tailSlot={<WorkerStreams items={liveSplit.workers} closed={thread?.workers} />}
+                              />
+                            );
                           })()}
-                          {/* 思考框：规划书等内部输出只在这里出现 */}
-                          {sidePage === "home" ? (
-                            <ThinkingBox thinking={thread?.thinking} reasoning={thread?.reasoning} busy={!!thread?.busy} />
-                          ) : null}
-                          {/* ★ 2026-11-22：聊天区实时动作条（照 DSH 的做法：谁正在做什么，直接摊在对话里） */}
-                          <LiveSteps steps={thread?.steps} busy={!!thread?.busy} />
-
-                          {/* 工作流程：收进输入框上方的「工作流程」小卡片里，不再占聊天区 */}
-
-                          {thread?.busy ? (
-                            <>
-
-                              {/* 流式气泡：接活的成员不在聊天区单独占一条，他们在"执行中"卡片里 */}
-                              {Object.entries(thread?.streams || {})
-                                .map(([rawNm, txt]) => ({ nm: String(rawNm).split("::").pop(), txt }))
-                                .filter((x) => !workerNames.has(x.nm))
-                                // 该成员已经有落库消息 → 不再显示流式气泡（去重，2026-11-07）
-                                // 用"清洗过思考"的文本比较：思考段会让尾巴对不上，导致去重失效
-                                .filter((x) => {
-                                  const msgs = thread?.messages || [];
-                                  const last = [...msgs].reverse().find((m) => m.role !== "user" && m.author === x.nm);
-                                  if (!last) return true;
-                                  const tail = cleanThink(x.txt);
-                                  const saved = cleanThink(last.text);
-                                  if (!tail || !saved) return true;
-                                  return !(saved.includes(tail.slice(-40)) || tail.includes(saved.slice(-40)));
-                                })
-                                .map((x) => (
-                                  <StreamBubble key={x.nm} text={x.txt} name={x.nm} showTag={sidePage === "home"} />
-                                ))}
-                              {/* 「正在思考…（2s，无新内容）」这种占位只在工作区出现（2026-11-07）
-                                  AI / 群聊就是纯聊天：没内容就空着，有内容直接流进气泡 */}
-                              {sidePage === "home" ? (
-                                <ThinkingBubbles
-                                  activity={(thread?.activity || []).filter((a) => {
-                                    const nm = String(a.text || "").split(" ")[0];
-                                    return !(thread?.streams && thread.streams[nm]);
-                                  })}
-                                />
-                              ) : null}
-                            </>
-                          ) : null}
                         </div>
                         {sbThumb.show ? (
                           <div className="tsb" aria-hidden="true">
@@ -3869,6 +3564,28 @@ function App() {
                       question={planReviewQuestion}
                       busy={planReviewSending}
                       onAnswer={answerPlanReview}
+                    />
+                  ) : thread?.busy && thread?.planDraft?.text ? (
+                    // 审批卡出现前先看计划在写（DSH 的客户端边生成边渲染工具参数）
+                    <PlanDraftCard draft={thread.planDraft} />
+                  ) : thread?.approvals?.length ? (
+                    // 待确认不弹居中窗：直接接管输入框，和计划评审一致。
+                    <ApprovalTakeover
+                      items={thread.approvals}
+                      history={approvalHistory}
+                      onApproveMerge={async (mergeId) => {
+                        await ask("mergeApply", { mergeId });
+                        await pull();
+                      }}
+                      onViewMerge={() => setStagePane("board")}
+                      onContinue={() => send("继续")}
+                      onDecide={async (a, decision) => {
+                        await ask("approvalDecide", { kind: a.kind, refId: a.refId, decision });
+                        if (decision === "approved" && String(a.refId || "").startsWith("task-review:")) {
+                          send("继续", null, { __acceptRisk: true });
+                        }
+                        await pull();
+                      }}
                     />
                   ) : null
                 }
@@ -3939,20 +3656,6 @@ function App() {
                     >
                       <i aria-hidden="true" />
                       {thread.pendingMerge.status === "blocked" ? "验证未过 · 待处理" : "待合并"}
-                    </button>
-                  ) : null
-                }
-                approvalBtn={
-                  thread?.approvals?.length ? (
-                    <button
-                      className="approval-chip"
-                      onClick={async () => {
-                        setApprovalOpen(true);
-                        const r = await ask("approvals");
-                        setApprovalHistory(r?.data?.history || []);
-                      }}
-                    >
-                      待确认 {thread.approvals.length}
                     </button>
                   ) : null
                 }
@@ -4114,7 +3817,7 @@ function App() {
             {/* 右侧面板：文件 / 代码。关闭时用等宽占位，保证聊天区宽度不变、间距为 0 */}
             {stagePane && stagePane !== "board" ? (
               <div
-                className={"stage-pane mode-" + stagePane + (codeOpen ? "" : " code-closed")}
+                className={"stage-pane mode-" + stagePane + (stagePane === "files" ? " fws-mode has-retract" : "") + (codeOpen ? "" : " code-closed")}
                 style={{
                   // ★ 2026-11-22：只写 --pane-w（外层面板宽）。文件树那条分隔条用 --tree-pct（%），
                   //   以前这里还把 filesW 写成 px 塞进 --files-w，和拖拽写的 % 打架 → 线跑到代码区中间。
@@ -4129,6 +3832,7 @@ function App() {
                   <div className="pane-board">
                     <FlowBoard
                       gid={thread?.gid}
+                      workspace={thread?.workDir}
                       focusTask={focusTask}
                       auto={auto}
                       ledger={thread?.ledger}
@@ -4150,7 +3854,7 @@ function App() {
                         }
                         await pull();
                       }}
-                      onClose={() => setStagePane(codeOpen ? "code" : "files")}
+                      onClose={() => setStagePane(null)}
                     />
                   </div>
                 ) : stagePane === "browser" ? (
@@ -4160,9 +3864,46 @@ function App() {
                     <WebBrowser
                       url={browserUrl}
                       onNavigate={(u) => setBrowserUrl(u)}
-                      onClose={() => setStagePane(codeOpen ? "code" : "files")}
+                      onClose={() => setStagePane(null)}
                     />
                   </div>
+                ) : stagePane === "files" ? (
+                  <>
+                  <FileWorkspace
+                    root={filesRoot}
+                    rev={filesRev}
+                    tabs={codeTabs}
+                    file={codeFile}
+                    sandbox={!!thread?.sandbox}
+                    onOpenFile={(f) => {
+                      setCodeFile(f);
+                      setCodeTabs((ts) =>
+                        ts.some((t) => t.path === f.path) ? ts.map((t) => (t.path === f.path ? f : t)) : [...ts, f],
+                      );
+                    }}
+                    onSelectFile={setCodeFile}
+                    onCloseFile={(t) => {
+                      setCodeTabs((ts) => {
+                        const rest = ts.filter((x) => x.path !== t.path);
+                        if (codeFile?.path === t.path) setCodeFile(rest[rest.length - 1] || null);
+                        return rest;
+                      });
+                    }}
+                    onClose={() => setStagePane(null)}
+                    onOpenUrl={openBrowser}
+                    onQuickAction={(kind) => {
+                      if (kind === "browser") {
+                        setBrowserUrl((u) => u || "http://localhost:5173/");
+                        setStagePane("browser");
+                      } else if (kind === "board") {
+                        setStagePane("board");
+                      } else if (kind === "terminal") {
+                        setDockTerm(true);
+                      }
+                    }}
+                  />
+                  {dockTerm ? <DockTerminal onClose={() => setDockTerm(false)} wsPath={filesRoot || ""} /> : null}
+                  </>
                 ) : (
                   <>
                 <div
@@ -4274,28 +4015,12 @@ function App() {
                 </div>
                   </>
                 )}
-                {dockTerm ? <DockTerminal onClose={() => setDockTerm(false)} wsPath={(chats.find((g) => g.id === chatSel) || {}).ws || ""} /> : null}
+                {dockTerm ? <DockTerminal onClose={() => setDockTerm(false)} wsPath={filesRoot || ""} /> : null}
               </div>
             ) : null}
           </div>
         </main>
       </div>
-
-      {!sideOpen ? (
-        <button
-          className="side-toggle floating"
-          onClick={() => setSideOpen(true)}
-          title="展开侧边栏"
-          aria-label="展开侧边栏"
-          aria-expanded="false"
-        >
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-            <rect x="3" y="4" width="18" height="16" rx="3.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
-            <line x1="9.5" y1="4" x2="9.5" y2="20" stroke="currentColor" strokeWidth="1.7" />
-            <polyline points="13 9.5 16 12 13 14.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
-      ) : null}
 
       {zoom ? (
           <ZoomLayer
@@ -4305,7 +4030,7 @@ function App() {
             messages={(thread?.messages || []).filter((m) => m.author === zoom?.name)}
           />
         ) : null}
-      {showSettings ? <SettingsPanel onClose={() => setShowSettings(false)} from={settingsFrom} /> : null}
+      {showSettings ? <SettingsPanel onClose={() => setShowSettings(false)} /> : null}
       {showFiles ? <FilePanel onClose={() => setShowFiles(false)} /> : null}
       {showTeam ? (
         <TeamPanel

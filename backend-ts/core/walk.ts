@@ -17,7 +17,13 @@ import { join } from 'node:path'
 export interface WalkOptions {
   /** 这些目录名直接跳过（node_modules / dist 之类） */
   skip?: ReadonlySet<string>
-  /** 最大深度（root 为 0），默认 8 */
+  /**
+   * 最大深度（root 为 0），默认 64。
+   *
+   * ★ 2026-11-27：默认值从 8 提到 64 —— 深度不是产品参数。
+   *   以前验收快照写死 4 层，`backend/src/main/java/com/x/Foo.java` 这种
+   *   Java 标准目录直接漏掉；现在 64 只是防符号链接/异常目录成环的安全上限。
+   */
   depth?: number
   /** 每找到一个文件调一次，参数是绝对路径 */
   onFile: (abs: string) => void
@@ -26,7 +32,7 @@ export interface WalkOptions {
 /** 递归遍历 `root` 下所有文件；返回实际访问的文件数。 */
 export function walkFiles(root: string, opts: WalkOptions): number {
   const skip: ReadonlySet<string> = opts.skip ?? new Set<string>()
-  const maxDepth = opts.depth ?? 8
+  const maxDepth = opts.depth ?? 64
   let count = 0
 
   const walk = (dir: string, level: number): void => {

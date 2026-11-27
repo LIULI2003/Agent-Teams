@@ -182,6 +182,11 @@ export function createDelegateRpc(deps: DelegateRpcDeps) {
             false,
             // 团队任务：带上角色身份块（2026-11-26）
             true,
+            // ★ 2026-11-26：委派用独立会话。
+            //   以前不传 sessionTag，恰好落在成员"工作区"那条无 tag 会话上；
+            //   现在任务轮默认复用这条会话（AT_TASK_SESSION=member），委派再挤进来
+            //   就会跟同一成员的调度任务并发跑同一个 DSH 会话 —— 上下文互相踩。
+            { sessionTag: `delegate-${id}` },
           )
           const ok = Boolean(res.ok && String(res.text || '').trim())
           // token 记账：MCP 委派这条路径以前完全不记账，

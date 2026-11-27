@@ -1,16 +1,16 @@
 /**
- * MCP 客户端单测（`own/mcpClient.ts` 的 listMcpTools / callMcpTool）
+ * MCP 面板动作单测（`own/mcpPanel.ts` 的 listMcpTools / callMcpTool）
  *
  * 用法：node backend-ts/verify-mcp-client.mjs
  *
- * 2026-11-25：server.ts 里原本另有一份 mcpSession/mcpHandshake/mcpCallTool（约 150 行），
- * 和这个文件重复实现了同一套 JSON-RPC 握手。合并后必须证明：
- * 设置面板的"列工具 / 调工具"仍然能用 —— 用一个**假 MCP 服务器**真跑一遍协议。
+ * 2026-11-27：`own/mcpClient.ts` 已删 —— 面板和成员轮统一走 DSH 的
+ * `engine/mcp-mcp-client`。这个用例用**假 MCP 服务器**真跑一遍协议，证明：
+ * 列工具、按原始名调工具、不存在的工具报错、服务器起不来报错都还在。
  */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { callMcpTool, listMcpTools } from './own/mcpClient.ts'
+import { callMcpTool, listMcpTools, mcpServersFromSetting, safeMcpServerName } from './own/mcpPanel.ts'
 
 let failures = 0
 const check = (name, cond, detail = '') => {
@@ -84,6 +84,24 @@ try {
   bootErr = String(e?.message ?? e)
 }
 check('服务器起不来会抛错', bootErr !== null, String(bootErr))
+
+// ── 设置 → DSH 配置的纯映射（2026-11-27）──
+check('serverName 归一化成合法 token', /^[A-Za-z0-9_-]{1,32}$/.test(safeMcpServerName('我的 服务器')), safeMcpServerName('我的 服务器'))
+const mapped = mcpServersFromSetting(
+  JSON.stringify([
+    { name: 'a b', command: 'node' },
+    { name: 'a_b', command: 'node' },
+    { name: '', command: 'node' },
+    { name: 'no-cmd', command: '' },
+  ]),
+)
+check(
+  '设置映射：跳过空项 + 撞名加序号',
+  mapped.length === 2 && mapped[0]?.serverName === 'a_b' && String(mapped[1]?.serverName ?? '').startsWith('a_b_'),
+  JSON.stringify(mapped.map((x) => x.serverName)),
+)
+check('坏 JSON → 空列表', mcpServersFromSetting('{oops').length === 0)
+check('stdio 配置带超时与重连字段', mapped[0]?.transport === 'stdio' && typeof mapped[0]?.toolCallTimeoutMs === 'number' && mapped[0]?.failOnStartupError === false)
 
 rmSync(DIR, { recursive: true, force: true })
 console.log(`\n${failures === 0 ? 'MCP 客户端校验通过' : `${failures} 项失败`}`)

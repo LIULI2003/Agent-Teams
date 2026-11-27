@@ -592,36 +592,6 @@ body[data-ds-dark-theme] .wd-run { background: rgba(255, 255, 255, 0.10) !import
 body[data-ds-dark-theme] .wd-run.bad { background: rgba(248, 113, 113, 0.16) !important; }
 
 /* ============================================================================
- * 流式光标与同色标签修正（2026-11-07）
- *
- * .stream-caret 原来是 6×14 的深蓝实心块 + 闪烁 —— 看着就是"一闪一闪的蓝块块"。
- * 光标应该像文本插入符：细、用正文颜色。顺带修两个"底色和文字同色"的标签。
- * ========================================================================== */
-.stream-caret {
-  display: inline-block;
-  width: 2px;
-  height: 1em;
-  margin-left: 2px;
-  background: currentColor !important;
-  opacity: .55;
-  vertical-align: -2px;
-  animation: caretblink 1.1s step-end infinite;
-}
-.stream-tag {
-  margin-left: 6px;
-  font-size: 10px;
-  color: var(--dsw-alias-state-business-primary) !important;
-  background: rgba(37, 99, 235, 0.10) !important;
-  border-radius: 6px;
-  padding: 1px 5px;
-}
-body[data-ds-dark-theme] .stream-tag,
-body[data-ds-dark-theme] .mode-chip {
-  background: rgba(96, 165, 250, 0.18) !important;
-  color: #93b7ff !important;
-}
-
-/* ============================================================================
  * AI 群聊 / 单聊：像微信一样，每句话都装进气泡（2026-11-07）
  * 工作区保持原样（报告是整段文字，不套气泡），聊天页签才套。
  * ========================================================================== */
@@ -1967,15 +1937,15 @@ body[data-ds-dark-theme] .ticket.t-task { background: rgba(255,255,255,.04) !imp
 
 /* == pty-terminal-v1 (2026-11-09) == */
 /* 真终端（xterm.js + node-pty）：深色永远是深色，像 IDE 内嵌终端那样 */
-.pty-wrap { display: flex; flex-direction: column; height: 100%; min-height: 0; background: #14171d; border-radius: 0 0 10px 10px; overflow: hidden; }
-.pty-bar { display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: #191d25; border-bottom: 1px solid rgba(255,255,255,.07); font-size: 11.5px; color: #9aa3b2; flex: 0 0 auto; }
-.pty-dot { width: 7px; height: 7px; border-radius: 50%; background: #4b5563; flex: 0 0 auto; }
-.pty-dot.on { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.18); }
-.pty-status { color: #cbd5e1; }
-.pty-cwd { margin-left: auto; color: #6b7280; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pty-box { flex: 1 1 auto; min-height: 0; padding: 4px 6px; }
-.pty-box .xterm { height: 100%; }
-.pty-box .xterm-viewport { background: transparent !important; }
+.pty-wrap { display: flex; flex-direction: column; height: 100%; min-height: 0; background: #1e1e1e; border-radius: 0 0 6px 6px; overflow: hidden; }
+.pty-bar { display: flex; align-items: center; gap: 8px; padding: 4px 10px; background: #252526; border-bottom: 1px solid #2b2b2b; font-size: 11.5px; color: #9da3ad; flex: 0 0 auto; }
+.pty-dot { width: 6px; height: 6px; border-radius: 50%; background: #6b7280; flex: 0 0 auto; }
+.pty-dot.on { background: #23d18b; box-shadow: 0 0 0 2px rgba(35,209,139,.16); }
+.pty-status { color: #cccccc; }
+.pty-cwd { margin-left: auto; color: #8b8b8b; font-family: Consolas, "Cascadia Mono", Menlo, monospace; font-size: 11px; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pty-box { flex: 1 1 auto; min-height: 0; padding: 6px 8px 8px; background: #1e1e1e; }
+.pty-box .xterm { height: 100%; padding: 0; }
+.pty-box .xterm-viewport { background: #1e1e1e !important; }
 .dock-term-pty { flex: 1 1 auto; min-height: 0; display: flex; }
 .dock-term-pty > .pty-wrap { flex: 1 1 auto; }
 
@@ -2524,3 +2494,15 @@ body[data-ds-dark-theme] .pane-board .flow-canvas {
 .flow-rail-btn.closed {
   color: #ffffff !important;
 }
+
+/* VS Code 终端外观：整块面板、标签栏、按钮都走 Dark+ */
+.dock-term:has(.dock-term-pty) { background: #1e1e1e; border-top: 1px solid #2b2b2b; padding: 0; border-radius: 0; }
+.dock-term:has(.dock-term-pty) .dock-term-grip { margin: 0; height: 4px; border-radius: 0; background: #2b2b2b; }
+.dock-term:has(.dock-term-pty) .dock-term-head { height: 30px; padding: 0 8px; background: #252526; }
+.dock-term:has(.dock-term-pty) .dock-term-title { padding-left: 2px; color: #cccccc; font-size: 12px; font-weight: 500; }
+.dock-term:has(.dock-term-pty) .dock-term-tab { height: 30px; padding: 0 8px; border-radius: 4px 4px 0 0; color: #9da3ad; }
+.dock-term:has(.dock-term-pty) .dock-term-tab:hover { background: #2a2d2e; color: #ffffff; }
+.dock-term:has(.dock-term-pty) .dock-term-tab.on { background: #1e1e1e; color: #ffffff; }
+.dock-term:has(.dock-term-pty) .dock-term-empty { color: #8b8b8b; }
+.dock-term:has(.dock-term-pty) .dock-term-btn { color: #cccccc; }
+.dock-term:has(.dock-term-pty) .dock-term-btn:hover { background: #2a2d2e; color: #ffffff; }

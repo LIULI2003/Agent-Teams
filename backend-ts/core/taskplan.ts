@@ -171,6 +171,44 @@ export function normalizeDeps(tasks: PlannedTask[]): { unresolved: string[] } {
 }
 
 /**
+ * 计划执行前的硬校验。
+ *
+ * 用户已经批准的计划不能因为负责人名字拼错、拉人失败或依赖编号写错而
+ * 静默少做几步。这里把"会改变执行范围"的问题集中成可读反馈，交给
+ * 计划评审拦回模型修稿。
+ */
+export function validatePlannedTasks(
+  tasks: PlannedTask[],
+  unmatched: Array<{ to: string; ask: string }>,
+  unresolvedDeps: string[],
+): string[] {
+  const issues: string[] = []
+  if (unmatched.length) {
+    issues.push(
+      `以下任务找不到负责人：${unmatched.map((x) => `${x.to}（${x.ask}）`).join('、')}`,
+    )
+  }
+  if (unresolvedDeps.length) {
+    issues.push(`以下依赖对不上任何任务或成员：${unresolvedDeps.join('、')}`)
+  }
+  const seen = new Set<string>()
+  const dup = new Set<string>()
+  for (const t of tasks) {
+    if (seen.has(t.id)) dup.add(t.id)
+    seen.add(t.id)
+  }
+  if (dup.size) issues.push(`任务编号重复：${[...dup].join('、')}`)
+  // 防止每个 dev 任务都把全量 build 写进验收，导致 Qwen/kimi 各跑一遍。
+  const fullBuild = /(?:npm(?:\s+--prefix\s+\S+)?\s+run\s+build|pnpm\b[^\n]*\bbuild\b|mvn\b[^\n]*\b(?:package|install|verify)\b)/i
+  for (const t of tasks) {
+    if ((t.phase ?? 'dev') !== 'test' && t.verify && fullBuild.test(t.verify)) {
+      issues.push(`${t.id} 是 dev 任务，验收命令里不能跑全量构建；全量 build 只放在 test 任务里跑一次`)
+    }
+  }
+  return issues
+}
+
+/**
  * 同一个成员不能并发调（inproc 引擎按成员配置算签名，并发会互相把引擎踢掉重启），
  * 所以同一人接的多个任务按顺序串起来 —— 宁可慢一点，也不能让引擎打架。
  */

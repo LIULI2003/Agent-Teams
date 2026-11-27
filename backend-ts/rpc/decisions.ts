@@ -16,6 +16,7 @@
 import { appendRunEvent, findLatestRun } from '../core/runledger.ts'
 import { expireApprovals, listApprovals, decideApproval, type ApprovalKind } from '../capability/approvals.ts'
 import { postMsg } from '../core/board.ts'
+import { publishQuestion } from '../core/live.ts'
 
 type Row = Record<string, unknown>
 type Db = {
@@ -118,6 +119,8 @@ export function createDecisionsRpc(deps: DecisionsRpcDeps) {
       db.prepare(
         "UPDATE pending_questions SET status='answered', answer=?1, answered_by=?2, answered_at=?3 WHERE id=?4",
       ).run(answer, by, new Date().toISOString(), id)
+      // 2026-11-26：回答一落库就推"收起这张卡"，其它窗口/另一端不用等轮询
+      publishQuestion(gid, null)
       // 答案作为一封信投给提问的成员：下一轮开场它会读到（这就是"唤醒"）
       try {
         postMsg(db as never, gid, {

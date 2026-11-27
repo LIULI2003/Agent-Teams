@@ -29,7 +29,7 @@ await new Promise((r) => web.listen(0, '127.0.0.1', r))
 const WEB_PORT = web.address().port
 
 let callSeq = 0
-const mock = await startMockLlm(({ messages, tools, toolCall, send, end }) => {
+const mock = await startMockLlm(async ({ messages, tools, toolCall, send, end }) => {
   const userText = messages
     .filter((m) => m.role === 'user')
     .map((m) => (typeof m.content === 'string' ? m.content : ''))
@@ -62,6 +62,20 @@ const mock = await startMockLlm(({ messages, tools, toolCall, send, end }) => {
     }
   } else if (userText.includes('JOBLIST')) {
     if (toolResults === 0) call('job_list', {})
+  } else if (userText.includes('JOBOUT')) {
+    // 后台命令 + 输出增量：命令先吐一行、睡 600ms 再吐一行；
+    // 模型这边故意晚 900ms 才收尾，让 job 的 output 事件在**本轮还活着**时到达。
+    if (toolResults === 0) {
+      call('pwsh', {
+        command: 'Write-Output JOB-HELLO; Start-Sleep -Milliseconds 600; Write-Output JOB-DONE',
+        description: '验收后台任务输出',
+        run_in_background: true,
+      })
+    } else {
+      // PowerShell 启动本身就要几百毫秒：留够时间让 job 跑完、settled 事件在本轮内到达。
+      await new Promise((r) => setTimeout(r, 3500))
+      finish('jobout-ok')
+    }
   } else if (userText.includes('WEBFETCH')) {
     if (toolResults === 0) call('web_fetch', { url: `http://127.0.0.1:${WEB_PORT}/` })
   } else if (userText.includes('SKILL')) {
@@ -84,8 +98,8 @@ const mock = await startMockLlm(({ messages, tools, toolCall, send, end }) => {
     finish('plain')
   }
 
-  // GOAL / SCHEDULE 自己收尾，其余在工具结果回来后回一句话
-  if (!isGoal && !isSchedule && toolResults >= 1) {
+  // GOAL / SCHEDULE / JOBOUT 自己收尾，其余在工具结果回来后回一句话
+  if (!isGoal && !isSchedule && !userText.includes('JOBOUT') && toolResults >= 1) {
     if (userText.includes('TODO')) finish('todo-ok')
     else if (userText.includes('STRREPLACE')) finish('str-ok')
     else if (userText.includes('JOBLIST')) finish('job-ok')
@@ -116,6 +130,7 @@ const scenarios = [
   { key: 'goal', prompt: 'GOAL：创建并查询目标' },
   { key: 'strreplace', prompt: 'STRREPLACE：创建文件' },
   { key: 'joblist', prompt: 'JOBLIST：看看后台任务' },
+  { key: 'jobout', prompt: 'JOBOUT：起一个后台任务并看输出' },
   { key: 'webfetch', prompt: 'WEBFETCH：抓一下本地页面' },
   { key: 'skill', prompt: 'SKILL：加载全栈技能' },
   { key: 'schedule', prompt: 'SCHEDULE：建一个提醒' },
@@ -125,6 +140,7 @@ const scenarios = [
 const outcomes = {}
 for (const s of scenarios) {
   const events = []
+  const updates = []
   const result = await runDshTurn({
     sessionKey: `tools-${s.key}`,
     member: { id: 'm', name: '工具验收', model: 'mock', baseUrl: `http://127.0.0.1:${PORT}`, apiKey: 'k', thinking: 'off' },
@@ -132,8 +148,10 @@ for (const s of scenarios) {
     prompt: s.prompt,
     maxTokens: 512,
     onTool: (name, args, text, ms, ok) => events.push({ name, args, text, ok }),
+    // 后台 job 的增量输出（2026-11-26）：命令跑着的时候也要能拿到日志
+    onToolUpdate: (u) => updates.push(u),
   })
-  outcomes[s.key] = { result, events }
+  outcomes[s.key] = { result, events, updates }
   check(`${s.key}: turn ok`, result.ok, result.rawError ?? '')
   check(`${s.key}: 至少一次工具调用`, events.length >= 1, JSON.stringify(events))
   check(`${s.key}: 工具成功`, events[0]?.ok === true, JSON.stringify(events[0] ?? null))
@@ -143,6 +161,12 @@ check('todo 工具返回清单状态', String(outcomes.todo.events[0]?.text ?? '
 check('goal 创建 + 查询链路', outcomes.goal.events.length >= 2 && String(outcomes.goal.events[1]?.text ?? '').includes('完成工具接入验收'), JSON.stringify(outcomes.goal.events))
 check('str_replace_editor 文件落盘', existsSync(join(WORK, 'tool.txt')) && readFileSync(join(WORK, 'tool.txt'), 'utf8') === 'str-replace-body')
 check('job_list 返回', outcomes.joblist.events[0]?.ok === true)
+// 2026-11-26：后台 job 的 output ring 要能增量读出来（Maven 跑 3 分钟不能没日志）
+const jobOut = outcomes.jobout.updates
+const jobOutText = jobOut.map((u) => String(u.text ?? '')).join('')
+check('jobout: 收到了后台 job 的增量输出', jobOut.length >= 1, JSON.stringify(jobOut).slice(0, 300))
+check('jobout: 增量里带第一行日志', jobOutText.includes('JOB-HELLO'), JSON.stringify(jobOutText.slice(0, 200)))
+check('jobout: 有终态回调（done）', jobOut.some((u) => u.done === true), JSON.stringify(jobOut.map((u) => ({ text: String(u.text ?? '').slice(0, 40), done: u.done, ok: u.ok }))))
 check('web_fetch 抓到本地页面', String(outcomes.webfetch.events[0]?.text ?? '').includes('WEB-FETCH-OK'), JSON.stringify(outcomes.webfetch.events[0] ?? null))
 check('skill 加载到产品技能', String(outcomes.skill.events[0]?.text ?? '').includes('Agent Teams'), JSON.stringify(String(outcomes.skill.events[0]?.text ?? '').slice(0, 200)))
 check('schedule_create + list', outcomes.schedule.events.length >= 2 && String(outcomes.schedule.events[1]?.text ?? '').includes('工具接入验收提醒'), JSON.stringify(outcomes.schedule.events))

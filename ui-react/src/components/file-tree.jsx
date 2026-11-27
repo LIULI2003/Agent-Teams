@@ -368,6 +368,14 @@ export function FpIcon({ kind, size = 14 }) {
       </svg>
     );
   }
+  if (kind === "search") {
+    return (
+      <svg {...p} {...st}>
+        <circle cx="6.8" cy="6.8" r="4.1" />
+        <path d="m9.8 9.8 3.2 3.2" />
+      </svg>
+    );
+  }
   if (kind === "diagnose") {
     return (
       <svg {...p} {...st}>

@@ -12,12 +12,15 @@
 | [HANDOFF.md](HANDOFF.md) | **交接说明**：现在什么状态、怎么验证、剩什么、从哪继续 | 第一次接手 / 隔几周回来 |
 | [AUDIT-STATUS.md](AUDIT-STATUS.md) | **当初那份审计的逐条处置状态**（✅/🟡/⛔/⚪ + 待拍板清单） | 想确认"还剩什么、为什么没做" |
 | [DECISIONS.md](DECISIONS.md) | **决策记录**：哪些看起来该合并/该删的，为什么不那样做 | 想改某块之前先看有没有人论证过 |
-| [DATA-DICTIONARY.md](DATA-DICTIONARY.md) | **26 张表的数据字典**：每张表用途、行数、状态、清理建议 | 要判断"哪张表能删"时 |
+| [DATA-DICTIONARY.md](DATA-DICTIONARY.md) | **27 张表的数据字典**：每张表用途、行数、状态、清理建议 | 要判断"哪张表能删"时 |
 | [ROADMAP.md](ROADMAP.md) | **后续路线图**：剩余待定项的可执行步骤、成本、风险 | 想决定"接下来做什么" |
 | [DEBT.md](DEBT.md) | **技术债登记册**：每条都有触发条件，量化的 4 条由测试盯 | 想加功能 / 觉得某处该重构 |
 | [ARCHITECTURE.md](../ARCHITECTURE.md) | 进程拓扑、模块地图、数据表、接口 | 想知道"这块代码在哪、谁调谁" |
 | [RUNTIME.md](RUNTIME.md) | 运行开关、审批、恢复、产物 | 部署 / 排查线上行为 |
 | [WORK-MODE.md](WORK-MODE.md) | **工作模式协作机制**：角色、六个阶段、七条通道、失败与恢复、事实来源 | 想知道"一轮活怎么派下去、怎么收回来"时 |
+| [DSH-PARITY.md](DSH-PARITY.md) | **DSH 架构对照表**：每条能力我们抄到哪一步、边界在哪 | 想再对齐 DSH 之前 |
+| [CREWVELA-PORT.md](CREWVELA-PORT.md) | **CrewVela 移植清单**：P0/P1/P2 每项落到哪、为什么不抄壳 | 想继续借多 Agent 调度的正确性机制时 |
+| [EDITOR-MONACO.md](EDITOR-MONACO.md) | **Monaco 编辑器迁移**（Phase 0–1）：选型、接线、验证边界 | 动编辑器/语言服务之前 |
 | [ADR-plan-mode.md](ADR-plan-mode.md) | 为什么规划轮用 DSH plan mode、旧计划卡为什么删 | 动审批流之前 |
 | [PROGRESS.md](../PROGRESS.md) | 变更日志（最新在上） | 想知道"这轮改了什么、为什么" |
 | [backend-ts/own/README.md](../backend-ts/own/README.md) | 引擎适配层（`own/`）模块地图 | 动 DSH 接线时 |
@@ -41,13 +44,13 @@
 ## 怎么跑验证
 
 ```bash
-node backend-ts/verify-all.mjs            # 全跑：后端 63 + 前端 5 = 68 个（含真后端慢用例，约 2 分钟）
-node backend-ts/verify-all.mjs --fast     # 跳过起真后端的两个（66 个，约 40 秒）
+node backend-ts/verify-all.mjs            # 全跑：后端 90 + 前端 14 = 105 个（含真后端慢用例，约 2 分钟）
+node backend-ts/verify-all.mjs --fast     # 跳过起真后端的两个（91 个，约 40 秒）
 node backend-ts/verify-all.mjs planmode   # 只跑文件名含它的（前后端一起过滤）
 node backend-ts/verify-all.mjs --list     # 只列不跑
 ```
 
-- 用例分两处，**一个入口全跑**：`backend-ts/verify-*.mjs`（63）和 `ui-react/verify-*.mjs`（5）；
+- 用例分两处，**一个入口全跑**：`backend-ts/verify-*.mjs`（90）和 `ui-react/verify-*.mjs`（14）；
 - 其中 **21 道是"结构防线"**（不是测业务逻辑，是守住重构成果不倒退），清单和"红了意味着什么"在
   [HANDOFF.md](HANDOFF.md) 第二节；
 - 新写用例请用 `backend-ts/verify-lib/mock-llm.mjs` 的 `startMockLlm()` 起假网关，

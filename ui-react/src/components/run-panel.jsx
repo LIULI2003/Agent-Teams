@@ -9,6 +9,7 @@ import { handoffPairs } from "../flowEvents.js";
 import { ask } from "../bridge.js";
 import { EVENT_LABEL } from "../lib/constants.js";
 import { fmtMs, hhmm } from "../lib/format.js";
+import { taskStateLabel } from "../lib/taskState.js";
 import { Avatar } from "./avatar.jsx";
 import { EvidenceDialog } from "./evidence-dialog.jsx";
 
@@ -587,7 +588,7 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
                       {rows.length} 工具{fails ? ` · ${fails} 失败` : ""} · {fmtMs(totalMs)} {open ? "▾" : "▸"}
                     </button>
                   ) : null}
-                  <em>{t.done ? "完成" : "待执行"}</em>
+                  <em title={t.state ? `状态：${t.state}` : undefined}>{taskStateLabel(t)}</em>
                   {taskReviews[t.id] ? (
                     <span className={"run-task-risk " + (taskReviews[t.id].safe === false ? "bad" : "safe")}>
                       {taskReviews[t.id].safe === false ? "风险" : "安全"}

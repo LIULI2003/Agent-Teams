@@ -119,10 +119,12 @@ const denied = await runDshTurn({
   onTool: (name, args, text, ms, ok) => deniedEvents.push({ name, args, text, ok }),
 })
 check('危险子任务 turn ok', denied.ok, denied.rawError ?? '')
-check('子 agent 的危险命令问了父轮的审批闸门', gateCalls === 1, String(gateCalls))
+// 2026-11-27：DSH 的委托会话默认 approvalPolicy=never（子 agent 不能弹卡），
+// 所以子 agent 的危险命令**不问产品闸门**，直接 fail-closed 拒绝（approval/decided=rejected）。
+check('子 agent 的危险命令不问产品闸门（DSH 委托默认 never）', gateCalls === 0, String(gateCalls))
 const pwshEvent = deniedEvents.find((e) => e.name === 'pwsh')
 check('审批拒绝后子 agent 命令失败', pwshEvent?.ok === false, JSON.stringify(deniedEvents))
-check('拒绝原因带用户未批准', String(pwshEvent?.text ?? '').includes('用户未批准'), JSON.stringify(pwshEvent ?? null))
+check('拒绝原因带 DSH 审批结果', String(pwshEvent?.text ?? '').includes('未获得审批'), JSON.stringify(pwshEvent ?? null))
 
 await rt.dispose()
 await mock.close()

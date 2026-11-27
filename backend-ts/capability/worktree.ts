@@ -103,8 +103,8 @@ export function fingerprint(abs: string): string {
   }
 }
 
-/** 递归列出目录下的所有文件（相对路径，跳过重目录） */
-export function listFiles(root: string, skip: ReadonlySet<string> = HEAVY_DIRS, depth = 8): string[] {
+/** 递归列出目录下的所有文件（相对路径，跳过重目录）；深度 64 只是防环上限 */
+export function listFiles(root: string, skip: ReadonlySet<string> = HEAVY_DIRS, depth = 64): string[] {
   const out: string[] = []
   walkFiles(root, {
     skip,

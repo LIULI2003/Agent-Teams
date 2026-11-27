@@ -7,6 +7,19 @@
 
 import { existsSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { getOrCreateAnonymousUserId } from '../../engine/identity-anonymous-user-id/lib/index.js'
+
+/** 遥测里的匿名 id：进程内只读一次，失败留空（不阻塞 telemetry）。 */
+let telemetryAnonId: string | null = null
+function anonymousIdForTelemetry(): string {
+  if (telemetryAnonId !== null) return telemetryAnonId
+  try {
+    telemetryAnonId = getOrCreateAnonymousUserId()
+  } catch {
+    telemetryAnonId = ''
+  }
+  return telemetryAnonId
+}
 
 export interface Ctx {
   root: string
@@ -95,6 +108,8 @@ export function telemetryRecord(dataDir: string, event: string): number {
     ts: new Date().toISOString(),
     service: 'at-server',   // 历史字段名：保持与既有 telemetry.jsonl 的取值一致
     event,
+    // 匿名用户 id（2026-11-27，DSH identity 的口径）：只用于事件关联，不含个人信息
+    anonymousId: anonymousIdForTelemetry(),
   }
   try {
     let prev = ''

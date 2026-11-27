@@ -37,7 +37,14 @@ for (const file of ['MarkdownText.tsx', 'render.tsx', 'CodeBlock.tsx', 'parse.ts
   check(`${file} 已复制`, existsSync(join(product, file)))
 }
 const main = readFileSync(join(ROOT, 'ui-react', 'src', 'main.jsx'), 'utf8')
-check('聊天正文使用 MarkdownText', main.includes('MarkdownText') && main.includes('text={m.text}'))
+// 2026-11-27：聊天正文从 main.jsx 的内联气泡搬到 DSH 时间线的 AssistantMessage 行，
+// 渲染组件仍是同一个 MarkdownText（不是换了渲染器），所以入口从 main 换成 rows.jsx。
+const chatRows = readFileSync(join(ROOT, 'ui-react', 'src', 'components', 'dsh-chat', 'rows.jsx'), 'utf8')
+check(
+  '聊天正文使用 MarkdownText',
+  main.includes('ChatTimeline') && chatRows.includes('<MarkdownText text='),
+  '聊天时间线必须走 components/dsh-chat/rows.jsx 里的 MarkdownText',
+)
 
 const typography = readFileSync(join(product, 'typography.css'), 'utf8')
 for (const token of [

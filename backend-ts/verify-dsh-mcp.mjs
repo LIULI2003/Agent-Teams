@@ -59,31 +59,45 @@ rl.on('line', (line) => {
 `, 'utf8')
 
 let toolName = ''
+/** 最近一次请求里模型看到的工具名（只读/计划轮断言 MCP 被遮住） */
+let lastToolNames = []
 const mock = await startMockLlm(({ messages, tools, hasToolResult, toolCall, send, end }) => {
+  lastToolNames = tools.map((t) => String(t?.function?.name ?? ''))
   const userText = messages
     .filter((m) => m.role === 'user')
     .map((m) => (typeof m.content === 'string' ? m.content : ''))
     .join('\n')
-  const mcpTool = tools.map((t) => t?.function?.name).find((n) => n?.startsWith('mcp__'))
+  const finish = (text) => {
+    send({ choices: [{ index: 0, delta: { content: text } }] })
+    send({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })
+  }
+  const mcpTool = lastToolNames.find((n) => n.startsWith('mcp__'))
   if (mcpTool) toolName = mcpTool
-  const hasResourceTool = tools.some((t) => t?.function?.name === 'read_mcp_resource')
-  if (!hasToolResult && userText.includes('MCP资源') && hasResourceTool) {
+  const hasResourceTool = lastToolNames.includes('read_mcp_resource')
+  // 只读 / 计划轮：预期拿不到 MCP 工具，直接回正文（有工具反而会被下面调掉）
+  const expectMasked = userText.includes('MCP只读') || userText.includes('MCP计划')
+  if (expectMasked) {
+    finish('masked-ok')
+  } else if (!hasToolResult && userText.includes('MCP资源') && hasResourceTool) {
     toolCall('read_mcp_resource', { server: 'probe', uri: 'mem://hello' }, 'call_mcp_resource_1')
   } else if (!hasToolResult && mcpTool) {
     toolCall(mcpTool, { text: 'hello-mcp' }, 'call_mcp_1')
   } else {
-    send({ choices: [{ index: 0, delta: { content: 'mcp-ok' } }] })
-    send({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })
+    finish('mcp-ok')
   }
+  // toolCall 分支也必须关流：只发 tool_calls 不 end，SSE 会一直挂着（实测 first-byte timeout）
   send({ choices: [], usage: { prompt_tokens: 10, completion_tokens: 2 } })
   end()
 })
 const PORT = mock.port
 
 const { bootDshRuntime, runDshTurn } = await import('./own/dshRuntime.ts')
+const { MEMBER_TOOLS } = await import('./core/toolProfiles.ts')
+// 2026-11-27：只传 mcpServers、**不传 features ['mcp']** —— 产品就是这么 boot 的，
+// 覆盖"用户配了服务器就自动启用 mcp 能力组"。
 const rt = await bootDshRuntime({
   dataRoot: DATA,
-  features: ['mcp'],
+  features: [],
   mcpServers: [{
     transport: 'stdio',
     serverName: 'probe',
@@ -132,6 +146,44 @@ const resourceTurn = await runDshTurn({
 check('资源读取 turn ok', resourceTurn.ok, resourceTurn.rawError ?? '')
 check('read_mcp_resource 调用成功', resourceEvents[0]?.name === 'read_mcp_resource' && resourceEvents[0]?.ok === true, JSON.stringify(resourceEvents))
 check('资源内容返回', String(resourceEvents[0]?.text ?? '').includes('RESOURCE-OK'), JSON.stringify(resourceEvents[0] ?? null))
+
+// ── 成员任务白名单：MCP 工具不能被 MEMBER_TOOLS 滤掉（2026-11-27 的回归点）──
+const memberEvents = []
+const memberTurn = await runDshTurn({
+  sessionKey: 'mcp-3',
+  member: { id: 'm', name: 'MCP验收', model: 'mock', baseUrl: `http://127.0.0.1:${PORT}`, apiKey: 'k', thinking: 'off' },
+  workspace: WORK,
+  prompt: '成员任务：调用 MCP echo',
+  maxTokens: 256,
+  allowTools: MEMBER_TOOLS,
+  onTool: (name, args, text, ms, ok) => memberEvents.push({ name, args, text, ok }),
+})
+check('成员白名单下模型仍能看到 MCP 工具', lastToolNames.some((n) => n.startsWith('mcp__probe__')), lastToolNames.filter((n) => n.startsWith('mcp__')).join(','))
+check('成员白名单下 MCP 调用成功', memberTurn.ok && memberEvents[0]?.ok === true, JSON.stringify(memberEvents).slice(0, 300))
+
+// ── 只读轮：MCP 工具必须被遮住（外部副作用不进只读）──
+const roTurn = await runDshTurn({
+  sessionKey: 'mcp-4',
+  member: { id: 'm', name: 'MCP验收', model: 'mock', baseUrl: `http://127.0.0.1:${PORT}`, apiKey: 'k', thinking: 'off' },
+  workspace: WORK,
+  prompt: 'MCP只读：看看有哪些工具',
+  maxTokens: 256,
+  mode: 'readonly',
+})
+check('只读轮不暴露 MCP 工具', roTurn.ok && !lastToolNames.some((n) => n.startsWith('mcp__')), lastToolNames.filter((n) => n.startsWith('mcp__')).join(','))
+check('只读轮仍保留 read 等无副作用工具', lastToolNames.includes('read'), lastToolNames.join(','))
+
+// ── 计划轮：保留全部工具做探索，但 MCP 工具同样遮住 ──
+const planTurn = await runDshTurn({
+  sessionKey: 'mcp-5',
+  member: { id: 'm', name: 'MCP验收', model: 'mock', baseUrl: `http://127.0.0.1:${PORT}`, apiKey: 'k', thinking: 'off' },
+  workspace: WORK,
+  prompt: 'MCP计划：先看看代码',
+  maxTokens: 256,
+  mode: 'plan',
+})
+check('计划轮不暴露 MCP 工具', planTurn.ok && !lastToolNames.some((n) => n.startsWith('mcp__')), lastToolNames.filter((n) => n.startsWith('mcp__')).join(','))
+check('计划轮保留 native 工具', lastToolNames.includes('read') && lastToolNames.includes('pwsh'), lastToolNames.join(','))
 
 await rt.dispose()
 await mock.close()

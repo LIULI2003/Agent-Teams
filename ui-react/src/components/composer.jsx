@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ask } from "../bridge.js";
 
-export function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandbox, wsTab, permBtn, mergeBtn, approvalBtn, planTakeover, workMode = false, members = [] }) {
+export function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandbox, wsTab, permBtn, mergeBtn, planTakeover, workMode = false, members = [] }) {
   const taRef = useRef(null);
   const [text, setText] = useState("");
   const [models, setModels] = useState(null);
@@ -148,7 +148,6 @@ export function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir
         </button>
         {permBtn || null}
         {mergeBtn || null}
-        {approvalBtn || null}
         {slashResult ? (
           <div className="slash-result">
             <div className="slash-result-text">{slashResult}</div>

@@ -11,7 +11,7 @@ server.ts 的 callMember()
         ├─ engine/ 的 231 个包        插件容器（cordis / agent-loop / tools / sandbox…）
         ├─ OwnGatewayAdapter           dshLlmAdapter.ts → llm.ts 的 streamChat
         ├─ teamTools()                 团队协作工具（board / mail / delegate / task）
-        ├─ connectMcp()                外部 MCP 工具
+        ├─ engine mcp-mcp-client       外部 MCP 工具（boot 时按设置挂载；面板动作走 mcpPanel.ts）
         └─ ApprovalGate                approval.ts：三级风险判定
 ```
 
@@ -19,14 +19,14 @@ server.ts 的 callMember()
 
 | 模块 | 行数 | 职责 | 关键点 |
 |---|---:|---|---|
-| `dshRuntime.ts` | 908 | DSH 运行时 | `bootDshRuntime()` 幂等启动；`runDshTurn()` 把 DSH 的 `assistant-stream` / `session/event` 转成产品的 onDelta / onUsage / onToolCall / onTool / onLiveWrite；`cancelDshTurn()` 给「停止」用 |
-| `dshLlmAdapter.ts` | 223 | DSH LlmAdapter | 把 `streamChat` 包成 DSH 的模型接口；必须报 contextWindow（压缩阈值靠它） |
-| `llm.ts` | 382 | 模型网关 | 五家网关的思考字段写法（全部来自实测）+ 流式 tool_calls 拼接 |
-| `approval.ts` | 197 | 危险操作判定 | 三级：safe / sensitive / destructive；闸门异常 = 拒绝 |
-| `teamTools.ts` | 244 | 团队协作工具 | 走本机 `/cmd`，复用后端 handler 的权限与落库 |
-| `mcpClient.ts` | 253 | MCP 客户端 | stdio JSON-RPC；工具名加 `mcp__<server>__` 前缀 |
+| `dshRuntime.ts` | 1346 | DSH 运行时 | `bootDshRuntime()` 幂等启动（含 MCP / 观察策略 / 审批 / 重复守卫 / 工具超时 / 出站代理 / 沙箱）；`runDshTurn()` 把 DSH 的 `assistant-stream` / `session/event` 转成产品的 onDelta / onUsage / onToolCall / onTool / onLiveWrite；`cancelDshTurn()` 给「停止」用；`resetDshRuntime()` 给 MCP 热更新用 |
+| `dshLlmAdapter.ts` | 222 | DSH LlmAdapter | 把 `streamChat` 包成 DSH 的模型接口；必须报 contextWindow（压缩阈值靠它） |
+| `llm.ts` | 381 | 模型网关 | 五家网关的思考字段写法（全部来自实测）+ 流式 tool_calls 拼接 |
+| `approval.ts` | 224 | 危险操作判定 | 三级：safe / sensitive / destructive；闸门异常 = 拒绝 |
+| `teamTools.ts` | 533 | 团队协作工具 | 走本机 `/cmd`，复用后端 handler 的权限与落库 |
+| `mcpPanel.ts` | 183 | MCP 面板动作 | 起最小 cordis Context 挂 DSH `mcp-client`，列工具 / 调工具；设置 → DSH 配置的纯映射（`mcpServersFromSetting`） |
 | `shell.ts` | 384 | 一次性命令执行 | 给 `capability/smoke.ts` / `verify.ts` 跑构建与测试用 |
-| `toolTypes.ts` | 22 | 工具类型 | `AgentTool`（原来在 `agent.ts` 里，引擎删了但工具还要用它） |
+| `toolTypes.ts` | 18 | 工具类型 | `AgentTool`（原来在 `agent.ts` 里，引擎删了但工具还要用它） |
 
 ## 关键设计决策（都是踩过坑之后定的）
 

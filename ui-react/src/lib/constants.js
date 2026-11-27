@@ -181,6 +181,11 @@ export const EVENT_LABEL = {
   task_end: "交活",
   task_deps: "改依赖",
   task_review_blocked: "评审拦截",
+  // 2026-11-27：变更探针 / 证据门 / 换人 / 工人卡收尾
+  "task/reassign": "换人",
+  task_write: "写文件",
+  task_complete: "完成信号",
+  "worker/closed": "工人收尾",
   run_paused_before_start: "起跑前暂停",
   tool: "工具",
 };

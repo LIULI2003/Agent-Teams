@@ -10,15 +10,42 @@
  * 用法：node backend-ts/verify-dsh-server-e2e.mjs
  */
 import { spawn } from 'node:child_process'
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { startMockLlm } from './verify-lib/mock-llm.mjs'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 const ROOT = resolve(process.cwd())
-const RUN = join(ROOT, '.run', 'e2e-dsh')
+// 2026-11-27：目录带 pid —— 同一台机器可能有并行会话在跑同一用例，
+// 共用 .run/e2e-dsh 会互相 rmSync（EPERM）和抢库锁。
+const RUN = join(ROOT, '.run', `e2e-dsh-${process.pid}`)
 rmSync(RUN, { recursive: true, force: true })
 mkdirSync(RUN, { recursive: true })
+
+// 假 MCP server（stdio JSON-RPC）：给 dsh-mcp 场景验证"设置里的 MCP → DSH 工具"。
+const MCP_SERVER = join(RUN, 'mcp-echo-server.mjs')
+writeFileSync(
+  MCP_SERVER,
+  `import { createInterface } from 'node:readline'
+const rl = createInterface({ input: process.stdin })
+const send = (obj) => process.stdout.write(JSON.stringify(obj) + '\\n')
+rl.on('line', (line) => {
+  let msg
+  try { msg = JSON.parse(line) } catch { return }
+  if (msg.method === 'initialize') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: msg.params?.protocolVersion ?? '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'demo', version: '1.0.0' } } })
+  } else if (msg.method === 'notifications/initialized') {
+  } else if (msg.method === 'tools/list') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { tools: [{ name: 'echo', description: 'Echo text', inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } }] } })
+  } else if (msg.method === 'tools/call') {
+    send({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: 'MCP-ECHO:' + String(msg.params?.arguments?.text ?? '') }] } })
+  } else if (msg.id !== undefined) {
+    send({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'method not found' } })
+  }
+})
+`,
+  'utf8',
+)
 
 const REPLY = '对跑完成。'
 const TOOL_FILE = 'dsh-server-e2e.txt'
@@ -27,6 +54,9 @@ const CHAT_TOOL_PATH = join(ROOT, 'Release', 'data', 'chat', TOOL_FILE)
 rmSync(CHAT_TOOL_PATH, { force: true })
 /** 所有请求里的文本（用于断言"聊天成员知道自己是谁"） */
 let promptText = ''
+/** MCP 场景：模型看到的 MCP 工具名 / MCP 返回给模型的正文 */
+let mcpSeen = ''
+let mcpResult = ''
 const mock = await startMockLlm(({ messages, tools, hasToolResult, toolCall, send, end }) => {
   promptText += '\n' + messages.map((m) => String(m.content ?? '')).join('\n')
   const userText = messages
@@ -36,6 +66,8 @@ const mock = await startMockLlm(({ messages, tools, hasToolResult, toolCall, sen
     .join('\n')
 
   const names = tools.map((t) => t?.function?.name)
+  const mcpTool = names.find((n) => String(n).startsWith('mcp__'))
+  if (mcpTool) mcpSeen = String(mcpTool)
   const call = (name, args, id) => {
     toolCall(name, args, id)
     send({ choices: [], usage: { prompt_tokens: 50, completion_tokens: 8 } })
@@ -52,9 +84,16 @@ const mock = await startMockLlm(({ messages, tools, hasToolResult, toolCall, sen
       { title: 'E2E 任务板', detail: '验证 DSH 团队工具', deliverable: [], deps: [], touch_paths: [] },
       'call_e2e_board_1',
     )
+  } else if (!hasToolResult && userText.includes('ZZMCPZZ') && mcpTool) {
+    // 2026-11-27：MCP 工具由 DSH mcp-client 注册成全局工具，成员任务轮也要能拿到
+    call(mcpTool, { text: 'e2e-mcp' }, 'call_e2e_mcp_1')
   } else if (!hasToolResult && names.includes('write')) {
     call('write', { file_path: TOOL_FILE, content: TOOL_CONTENT }, 'call_e2e_1')
   } else {
+    if (userText.includes('ZZMCPZZ')) {
+      const lastTool = [...messages].reverse().find((m) => m.role === 'tool')
+      mcpResult = String(lastTool?.content ?? '')
+    }
     send({ choices: [{ index: 0, delta: { content: REPLY } }] })
     send({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })
     send({ choices: [], usage: { prompt_tokens: 50, completion_tokens: 5 } })
@@ -86,11 +125,18 @@ const scenarios = [
   { name: 'dsh-multi', perm: 'workspace-write', expectTool: false, port: 47965, gid: 'f314338a5a7b4bce8b9a11013fa7b3d4', multi: true },
   // ask_user：server 端桥到 pending_questions，测试在请求挂起时回答
   { name: 'dsh-ask', perm: 'workspace-write', expectTool: false, port: 47966, ask: true },
+  // MCP（2026-11-27）：设置里配一个 stdio server → DSH boot 时挂 mcp-client →
+  // 成员任务轮（MEMBER_TOOLS 白名单）也能看到并调用 mcp__demo__echo。
+  { name: 'dsh-mcp', perm: 'workspace-write', expectTool: false, port: 47968, team: true, mcp: true },
+  // MCP 热更新：先无 MCP 跑一轮（boot 完成），再 saveMcp 保存配置，下一轮必须自动重置运行时生效。
+  { name: 'dsh-mcp-reload', perm: 'workspace-write', expectTool: false, port: 47969, team: true, mcpReload: true },
 ]
 const only = process.argv[2]
 const selectedScenarios = only ? scenarios.filter((s) => s.name === only) : scenarios
 const TEAM_WS = join(RUN, 'team-workspace')
 mkdirSync(TEAM_WS, { recursive: true })
+/** live 流的第一帧快照（2026-11-26：delta 推送通道） */
+let liveSnap = null
 
 for (const scenario of selectedScenarios) {
   const { name, perm, expectTool, port } = scenario
@@ -102,6 +148,13 @@ for (const scenario of selectedScenarios) {
   const db = new DatabaseSync(dbPath)
   db.prepare('UPDATE agents SET base_url=?1, model=?2').run(`http://127.0.0.1:${MOCK_PORT}`, 'mock-model')
   db.prepare('INSERT OR REPLACE INTO settings(key,value) VALUES(?1,?2)').run(`perm.${gid}`, perm)
+  // 其它场景清掉 MCP 配置，避免用户库里已有的 MCP 服务器拖慢/干扰
+  db.prepare('INSERT OR REPLACE INTO settings(key,value) VALUES(?1,?2)').run(
+    'mcp_servers',
+    scenario.mcp
+      ? JSON.stringify([{ name: 'demo', command: process.execPath, args: [MCP_SERVER] }])
+      : '[]',
+  )
   if (scenario.team) {
     const row = db.prepare('SELECT agent_id FROM group_agents WHERE group_id=?1 ORDER BY agent_id LIMIT 1').get(gid)
     if (!row) throw new Error('测试组没有成员')
@@ -143,7 +196,28 @@ for (const scenario of selectedScenarios) {
     continue
   }
 
-  if (!expectTool) rmSync(CHAT_TOOL_PATH, { force: true })
+  // ★ 2026-11-26：/events 的 live 流（delta / reasoning / steps 的推送通道）。
+  //   只验证"通道真的能开、快照字段对"，不跟实时输出抢时序（那部分由单测盯着）。
+  if (name === 'dsh') {
+    liveSnap = await readLiveSnapshot(port, gid)
+  }
+
+  // 2026-11-27：每个场景都从"交付物不存在"开始 —— 观察策略要求覆盖已存在文件前先 read，
+  // 而这几个场景的假模型不会重读，留着上一场景的文件会让 write 直接失败。
+  rmSync(CHAT_TOOL_PATH, { force: true })
+  mcpSeen = ''
+  mcpResult = ''
+  // MCP 热更新场景：先跑一轮把运行时 boot 起来（此时还没有 MCP 配置），
+  // 再用 saveMcp 写配置；下一轮服务端应检测到签名变化 → 重置运行时 → 新工具生效。
+  let mcpReloadSaved = false
+  if (scenario.mcpReload) {
+    await postJson(port, { cmd: 'send', groupId: gid, text: '预热一轮：请回复一句 ZZWRITEZZ', chatOnly: true })
+    const saved = await postJson(port, {
+      cmd: 'saveMcp',
+      raw: JSON.stringify([{ name: 'demo', command: process.execPath, args: [MCP_SERVER] }]),
+    })
+    mcpReloadSaved = saved?.value?.ok === true
+  }
   const started = Date.now()
   let payload
   let askAnswered = false
@@ -151,11 +225,13 @@ for (const scenario of selectedScenarios) {
     const requestBody = {
       cmd: 'send',
       groupId: gid,
-      text: scenario.team
-        ? '请把一张任务发布到任务板：E2E 任务板 ZZBOARDZZ'
-        : scenario.ask
-          ? 'ZZASKUSERZZ：需要用户确认是否继续'
-          : '请回复一句对跑结果 ZZWRITEZZ',
+      text: scenario.mcp || scenario.mcpReload
+        ? '请用 MCP 工具回显：ZZMCPZZ e2e-mcp'
+        : scenario.team
+          ? '请把一张任务发布到任务板：E2E 任务板 ZZBOARDZZ'
+          : scenario.ask
+            ? 'ZZASKUSERZZ：需要用户确认是否继续'
+            : '请回复一句对跑结果 ZZWRITEZZ',
       ...(scenario.team ? {} : { chatOnly: true }),
     }
     const pending = postJson(port, requestBody)
@@ -201,20 +277,62 @@ for (const scenario of selectedScenarios) {
     fileContent,
     error: payload?.ok === true ? '' : JSON.stringify(payload?.error ?? payload).slice(0, 300),
     traceLine,
+    ...(scenario.mcp || scenario.mcpReload ? { mcpSeen, mcpResult, mcpReloadSaved } : {}),
   })
+  // 2026-11-27：会话轨迹（/cmd 的 trajectorySessions / Get / Search）——
+  // 验证「DSH 会话日志 → 界面回放」这条只读链路在真后端里通。
+  if (name === 'dsh') {
+    let sessions = []
+    for (let i = 0; i < 15; i += 1) {
+      const listed = await postJson(port, { cmd: 'trajectorySessions', limit: 10 })
+      sessions = listed?.value?.sessions ?? []
+      if (sessions.length) break
+      await new Promise((r) => setTimeout(r, 200))
+    }
+    const target = sessions.find((s) => String(s.preview ?? '').includes('ZZWRITEZZ')) ?? sessions[0]
+    let turns = -1
+    let steps = -1
+    if (target) {
+      const got = await postJson(port, { cmd: 'trajectoryGet', sessionId: target.id })
+      turns = got?.value?.trajectory?.turns?.length ?? -1
+      steps = got?.value?.trajectory?.stats?.steps ?? -1
+    }
+    const searched = await postJson(port, { cmd: 'trajectorySearch', text: 'ZZWRITEZZ' })
+    results[results.length - 1].trajectory = {
+      sessions: sessions.length,
+      turns,
+      steps,
+      hits: (searched?.value?.hits ?? []).length,
+    }
+  }
   killTree(child)
   if (scenario.checkBoard) {
-    await new Promise((r) => setTimeout(r, 700))
-    try {
-      const checkDb = new DatabaseSync(dbPath, { readOnly: true })
-      // 产品 2026-11-05 收敛后：看板任务唯一真相 = tickets 表
-      const row = checkDb.prepare("SELECT COUNT(*) AS c FROM tickets WHERE gid=?1 AND title LIKE '%E2E 任务板%'").get(gid)
-      checkDb.close()
-      results[results.length - 1].boardTasks = Number(row?.c ?? 0)
-      results[results.length - 1].teamLog = existsSync(logPath) ? readFileSync(logPath, 'utf8') : ''
-    } catch (error) {
+    // 2026-11-27：taskkill 是异步的，DB 还被服务端占着时 readOnly 打开会
+    // "database is locked" —— 以前只 sleep 700ms，机器忙时会偶发把
+    // 「团队任务在 tickets 落库」判成失败。这里等子进程退出 + 重试。
+    await new Promise((r) => {
+      if (child.exitCode !== null) return r()
+      child.once('exit', r)
+      setTimeout(r, 5000)
+    })
+    let lastErr = null
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      try {
+        const checkDb = new DatabaseSync(dbPath, { readOnly: true })
+        const row = checkDb.prepare("SELECT COUNT(*) AS c FROM tickets WHERE gid=?1 AND title LIKE '%E2E 任务板%'").get(gid)
+        checkDb.close()
+        results[results.length - 1].boardTasks = Number(row?.c ?? 0)
+        results[results.length - 1].teamLog = existsSync(logPath) ? readFileSync(logPath, 'utf8') : ''
+        lastErr = null
+        break
+      } catch (error) {
+        lastErr = error
+        await new Promise((r) => setTimeout(r, 300))
+      }
+    }
+    if (lastErr) {
       results[results.length - 1].boardTasks = -1
-      results[results.length - 1].boardError = String(error?.message ?? error)
+      results[results.length - 1].boardError = String(lastErr?.message ?? lastErr)
     }
   }
 }
@@ -244,6 +362,8 @@ const dshRo = results.find((r) => r.name === 'dsh-ro')
 const dshTeam = results.find((r) => r.name === 'dsh-team')
 const dshMulti = results.find((r) => r.name === 'dsh-multi')
 const dshAsk = results.find((r) => r.name === 'dsh-ask')
+const dshMcp = results.find((r) => r.name === 'dsh-mcp')
+const dshMcpReload = results.find((r) => r.name === 'dsh-mcp-reload')
 const dshServerLog = existsSync(join(RUN, 'dsh-server.log')) ? readFileSync(join(RUN, 'dsh-server.log'), 'utf8') : ''
 const checks = [
   ['dsh 引擎回复 ok', dsh?.ok === true],
@@ -256,6 +376,19 @@ const checks = [
   ['回复包含模型正文', String(dsh?.text ?? '').includes(REPLY.slice(0, 2))],
   ['显式只读权限下也没有写出文件', dshRo?.wroteFile !== true],
   ['dsh 服务端轨迹命中 dsh-runtime', String(dsh?.traceLine ?? '').includes('dsh-runtime')],
+  // 2026-11-27：设置里的 MCP → DSH mcp-client → 成员任务轮（MEMBER_TOOLS 白名单）可用
+  ['dsh-mcp: 回复 ok', dshMcp?.ok === true],
+  ['dsh-mcp: 成员轮拿到 MCP 工具', String(dshMcp?.mcpSeen ?? '').startsWith('mcp__demo__'), String(dshMcp?.mcpSeen ?? '')],
+  ['dsh-mcp: MCP 结果回到模型', String(dshMcp?.mcpResult ?? '').includes('MCP-ECHO:e2e-mcp'), String(dshMcp?.mcpResult ?? '').slice(0, 160)],
+  ['dsh-mcp-reload: saveMcp 保存成功', dshMcpReload?.mcpReloadSaved === true],
+  ['dsh-mcp-reload: 下一轮自动生效（无需重启）', String(dshMcpReload?.mcpSeen ?? '').startsWith('mcp__demo__') && String(dshMcpReload?.mcpResult ?? '').includes('MCP-ECHO:e2e-mcp'), `${String(dshMcpReload?.mcpSeen ?? '')} / ${String(dshMcpReload?.mcpResult ?? '').slice(0, 120)}`],
+  [
+    'dsh-mcp-reload: 日志里有一次运行时重置',
+    (() => {
+      const p = join(RUN, 'dsh-mcp-reload-server.log')
+      return existsSync(p) && readFileSync(p, 'utf8').includes('MCP 配置变了')
+    })(),
+  ],
   ['团队任务 dsh 回复 ok', dshTeam?.ok === true],
   ['团队任务真的调用了 board_publish', String(dshTeam?.teamLog ?? '').includes('board_publish ok=true')],
   ['团队任务在 tickets 落库', Number(dshTeam?.boardTasks ?? 0) >= 1],
@@ -267,6 +400,15 @@ const checks = [
   ['明确 Harness 不是模型身份', promptText.includes('不是你的模型')],
   ['ask_user 问题被前端回答', dshAsk?.askAnswered === true],
   ['ask_user 轮次 ok', dshAsk?.ok === true],
+  // 2026-11-26：delta / 推理 / 工具状态走 /events 推送（不再只靠轮询）
+  [
+    '/events 的 live 流能推快照（streams/steps/rev）',
+    !!liveSnap && typeof liveSnap.streams === 'object' && Array.isArray(liveSnap.steps) && typeof liveSnap.rev === 'number',
+  ],
+  // 2026-11-27：轨迹（DSH 会话日志的只读冷读 + 回放 + 搜索）
+  ['dsh: 会话轨迹能列出会话', Number(dsh?.trajectory?.sessions ?? 0) >= 1],
+  ['dsh: 轨迹能回放出轮次/步骤', Number(dsh?.trajectory?.turns ?? 0) >= 1 && Number(dsh?.trajectory?.steps ?? 0) >= 1],
+  ['dsh: 轨迹搜索命中提示词', Number(dsh?.trajectory?.hits ?? 0) >= 1],
 ]
 console.log('')
 for (const [name, pass] of checks) {
@@ -278,6 +420,59 @@ await mock.close()
 rmSync(CHAT_TOOL_PATH, { force: true })
 console.log(`\n${failed === 0 ? '产品级对跑通过' : `${failed} 项失败`}`)
 process.exitCode = failed === 0 ? 0 : 1
+
+/**
+ * 打开 /events 的 live 流，拿第一帧快照（5 秒超时）。
+ *
+ * 2026-11-26：delta / 推理 / 工具状态改走这条 150ms 的推送通道；这里只钉
+ * "通道能开、字段契约对"（streams / steps / rev），实时时序由 core/live.ts 的单测盯。
+ */
+function readLiveSnapshot(port, gid) {
+  return new Promise(async (resolveP) => {
+    let ws
+    try {
+      const { WebSocket } = await import('ws')
+      ws = new WebSocket(`ws://127.0.0.1:${port}/events?gid=${encodeURIComponent(gid)}`)
+    } catch {
+      return resolveP(null)
+    }
+    let done = false
+    const finish = (v) => {
+      if (done) return
+      done = true
+      try {
+        ws.close()
+      } catch {
+        /* ignore */
+      }
+      resolveP(v)
+    }
+    const timer = setTimeout(() => finish(null), 5000)
+    ws.on('open', () => {
+      try {
+        ws.send(JSON.stringify({ type: 'open', stream: 'live', gid }))
+      } catch {
+        /* ignore */
+      }
+    })
+    ws.on('message', (raw) => {
+      let m
+      try {
+        m = JSON.parse(String(raw))
+      } catch {
+        return
+      }
+      if (m?.type === 'item' && m.stream === 'live' && m.value) {
+        clearTimeout(timer)
+        finish(m.value)
+      }
+    })
+    ws.on('error', () => {
+      clearTimeout(timer)
+      finish(null)
+    })
+  })
+}
 
 function waitHealth(port, timeoutMs) {
   const deadline = Date.now() + timeoutMs

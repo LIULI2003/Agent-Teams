@@ -18,14 +18,16 @@ export interface RouteMember {
 export interface RouteTicket {
   assignee?: string
   files?: string[]
+  title?: string
+  kind?: string
   updatedAt?: string
 }
 
 export interface FastFixRoute {
   /** 最终执行人 */
   owner: string
-  /** exact-ticket | role | fallback-host */
-  reason: 'exact-ticket' | 'role' | 'fallback-host'
+  /** exact-ticket | role | history | fallback-host */
+  reason: 'exact-ticket' | 'role' | 'history' | 'fallback-host'
   /** 从报错里抽到的文件（已归一化） */
   files: string[]
   /** 文件对应的角色提示，可能为空 */
@@ -71,7 +73,7 @@ export function extractErrorFiles(text: string): string[] {
   }
   // 带目录的路径（Windows / Unix / 相对路径）
   const pathRe = new RegExp(
-    `(?:[A-Za-z]:[\\\\/]|(?:[\\.]{0,2}[\\\\/]))?(?:[\\w .@()-]+[\\\\/])+[\\w .@()-]+\\.${CODE_EXT}\\b`,
+    `(?:[A-Za-z]:[\\\\/]|(?:[\\.]{0,2}[\\\\/]))?(?:[\\w@()-]+[\\\\/])+[\\w .@()-]+\\.${CODE_EXT}\\b`,
     'g',
   )
   for (const m of src.matchAll(pathRe)) add(m[0])
@@ -88,8 +90,18 @@ export function roleForFile(raw: string): string {
   const p = normalizeFilePath(raw)
   if (!p) return ''
   if (/\.(spec|test|e2e)\./.test(p) || /(^|\/)(test|tests|__tests__|e2e)\//.test(p)) return '测试'
-  if (/\.(vue|tsx|jsx|css|scss|html)$/.test(p) || /(^|\/)(frontend|web|ui)\//.test(p)) return '前端'
-  if (/\.(java|kt|kts|sql|xml)$/.test(p) || /(^|\/)(backend|server)\//.test(p)) return '后端'
+  if (
+    /\.(vue|tsx|jsx|css|scss|html)$/.test(p) ||
+    /(^|\/)(frontend|web|ui|client|components|pages|views|hooks)\//.test(p)
+  ) {
+    return '前端'
+  }
+  if (
+    /\.(java|kt|kts|sql|xml)$/.test(p) ||
+    /(^|\/)(backend|server|api|routes|controllers|services|dao|repository)\//.test(p)
+  ) {
+    return '后端'
+  }
   return ''
 }
 
@@ -168,15 +180,23 @@ function ticketTime(t: RouteTicket): number {
   return Number.isFinite(n) ? n : 0
 }
 
-function sameFile(a: string, b: string): boolean {
+/**
+ * 0 = 不匹配，1 = 只匹配到裸文件名，2 = 路径后缀匹配，3 = 完整路径一致。
+ *
+ * 裸文件名只能作为弱证据：React/Vue/Node 项目里同名 index.ts 很常见，
+ * 不能因为都叫 index.ts 就把问题派给别人。
+ */
+function sameFileScore(a: string, b: string): number {
   const x = normalizeFilePath(a)
   const y = normalizeFilePath(b)
-  if (!x || !y) return false
-  if (x === y) return true
-  if (x.endsWith('/' + y) || y.endsWith('/' + x)) return true
+  if (!x || !y) return 0
+  if (x === y) return 3
+  const xHasDir = x.includes('/')
+  const yHasDir = y.includes('/')
+  if (xHasDir && yHasDir && (x.endsWith('/' + y) || y.endsWith('/' + x))) return 2
   const bx = x.split('/').pop() ?? x
   const by = y.split('/').pop() ?? y
-  return bx === by
+  return bx === by ? 1 : 0
 }
 
 function roleMatches(memberRole: string, hint: string): boolean {
@@ -191,6 +211,17 @@ function roleMatches(memberRole: string, hint: string): boolean {
           ? ['测试', 'test', 'qa']
           : []
   return words.some((w) => r.includes(w))
+}
+
+/** 从历史工单标题/交付物里认角色，替代"让用户手工标角色" */
+function roleWords(hint: string): string[] {
+  return hint === '后端'
+    ? ['后端', 'backend', 'java', 'spring', 'api', '接口', '数据库', 'sql', 'mapper', 'controller', 'service', 'mybatis']
+    : hint === '前端'
+      ? ['前端', 'frontend', 'vue', 'react', '页面', '组件', 'css', 'ui']
+      : hint === '测试'
+        ? ['测试', 'test', 'spec', 'playwright', 'jest', '回归', 'qa']
+        : []
 }
 
 /**
@@ -209,25 +240,57 @@ export function chooseFastFixOwner(input: {
   const roleHint = roleForFile(files[0] ?? '') || roleForText(input.text)
 
   const tickets = [...(input.tickets ?? [])].sort((a, b) => ticketTime(b) - ticketTime(a))
-  let hostTicketOwner = ''
+  const matched = new Map<string, { score: number; time: number }>()
   for (const t of tickets) {
     const assignee = String(t.assignee ?? '').trim()
     if (!assignee) continue
     if (!members.some((m) => m.name === assignee)) continue
-    const hit = files.some((f) => (t.files ?? []).some((tf) => sameFile(f, tf)))
-    if (!hit) continue
-    if (assignee !== host) {
-      return { owner: assignee, reason: 'exact-ticket', files, roleHint }
+    const score = Math.max(
+      0,
+      ...files.flatMap((f) => (t.files ?? []).map((tf) => sameFileScore(f, tf))),
+    )
+    if (!score) continue
+    const prev = matched.get(assignee)
+    const at = ticketTime(t)
+    matched.set(assignee, {
+      score: Math.max(score, prev?.score ?? 0),
+      time: Math.max(at, prev?.time ?? 0),
+    })
+  }
+  const ranked = [...matched.entries()]
+    .map(([owner, hit]) => ({ owner, ...hit }))
+    .sort((a, b) => b.score - a.score || b.time - a.time)
+  const top = ranked[0]
+  const second = ranked[1]
+  if (top && (top.score >= 2 || !second || second.score < top.score)) {
+    if (top.owner !== host) {
+      return { owner: top.owner, reason: 'exact-ticket', files, roleHint }
     }
-    hostTicketOwner = assignee
-    break
   }
 
   if (roleHint) {
     const cand = members.find((m) => m.name !== host && roleMatches(String(m.role ?? ''), roleHint))
     if (cand) return { owner: cand.name, reason: 'role', files, roleHint }
+    // 没有角色标签：看最近工单标题/交付物，谁实际干过这类活。
+    // 这样角色由"干过什么"决定，不需要用户先手工标一遍。
+    const words = roleWords(roleHint)
+    const scored = members
+      .filter((m) => m.name !== host)
+      .map((m) => {
+        let score = 0
+        for (const t of tickets) {
+          if (String(t.assignee ?? '') !== m.name) continue
+          const text = `${String(t.title ?? '')} ${(t.files ?? []).join(' ')}`.toLowerCase()
+          for (const w of words) if (text.includes(w)) score += 1
+        }
+        return { name: m.name, score }
+      })
+      .sort((a, b) => b.score - a.score)
+    if (scored[0]?.score > 0) {
+      return { owner: scored[0].name, reason: 'history', files, roleHint }
+    }
   }
 
-  if (hostTicketOwner) return { owner: hostTicketOwner, reason: 'exact-ticket', files, roleHint }
+  if (top?.owner === host) return { owner: host, reason: 'exact-ticket', files, roleHint }
   return { owner: host, reason: 'fallback-host', files, roleHint }
 }

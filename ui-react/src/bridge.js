@@ -107,7 +107,7 @@ export function ask(cmd, payload = {}, timeout = 8000) {
 
 /**
  * /events WebSocket（2026-11-11，Step 2/3）
- * 一条连接承载多条逻辑流：thread / steps / pty。
+ * 一条连接承载多条逻辑流：thread / steps / live / pty。
  * 帧：server → ready / item{stream,seq,value} / error / end；client → open / item / resize / cancel。
  * 断线指数退避重连，重连后把所有流重新 open 一遍。
  */
@@ -115,7 +115,7 @@ export function connectEvents(gid, handlers = {}) {
   const base = window.__AT_BRIDGE__;
   const streams = handlers.streams || ["thread", "steps"];
   const wsUrl =
-    (base ? String(base.url).replace(/^http/, "ws").replace(/\/$/, "") : "ws://127.0.0.1:47900") +
+    (base ? String(base.url).replace(/^http/, "ws").replace(/\/$/, "") : "ws://127.0.0.1:47822") +
     "/events" +
     (gid ? "?gid=" + encodeURIComponent(gid) : "");
   let ws = null;
@@ -163,6 +163,8 @@ export function connectEvents(gid, handlers = {}) {
       const s = m.stream;
       if (s === "thread" && handlers.onThread && m.value) handlers.onThread(m.value);
       else if (s === "steps" && handlers.onSteps && m.value) handlers.onSteps(m.value);
+      // live：150ms 的运行时增量（流式正文 / 推理 / 后台 job 输出），只合并、不全量刷新
+      else if (s === "live" && handlers.onLive && m.value) handlers.onLive(m.value);
       else if (s === "pty" && handlers.onPty && m.value) handlers.onPty(m.value);
       if (typeof m.seq === "number") seqs[s] = m.seq;
     };

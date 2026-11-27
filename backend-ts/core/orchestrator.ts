@@ -12,7 +12,9 @@
  *   · 每个任务的 handoff（产物清单 + 摘要）写进记忆池，并注入下游任务的提示
  */
 
-import { walkFiles } from './walk.ts'
+import type { ChangeProbe } from './changeProbe.ts'
+import { retryDelayMs } from './taskState.ts'
+import { scopesOverlap } from './writeScope.ts'
 import { existsSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { runVerifyCommand } from '../capability/verify.ts'
@@ -252,12 +254,55 @@ export interface OrchestratorDeps {
    * 给空数组/不传 = 关掉换人重派（保持旧行为）。
    */
   allMembers?: string[]
+  /**
+   * ★ 变更探针（2026-11-27）：任务开始时调用一次，拍下"任务开始前"的基线。
+   *
+   * 返回 null = 这个工作区不拍基线（比如大仓，调用方决定只信写账本）。
+   * 为什么由调用方决定：选策略要看"有没有 .git""有没有写账本"，那些信息在 server 手里；
+   * orchestrator 只负责在正确的时间点问"到底变了什么"。
+   */
+  makeProbe?: (t: GraphTask) => ChangeProbe | null
+  /** 任务级写账本：这个任务用 write/edit/apply_patch 写过哪些文件（有记录就不许判"没干活"） */
+  taskWrites?: (taskId: string) => string[]
+  /** 这个任务有没有收到 task_complete 完成信号 */
+  taskCompleted?: (taskId: string) => boolean
+  /**
+   * ★ 换人重派（2026-11-27）：`from` 两次都没产出证据，由 `to` 接手。
+   *
+   * 调用方负责落库（task/reassign 事件）、落一条聊天系统消息、把任务卡/工人卡的
+   * owner 改成 `to`。notice 是给用户看的那句话（"GLM 两次无产出，已由 Qwen 接手"）。
+   */
+  onTaskReassign?: (info: {
+    taskId: string
+    from: string
+    to: string
+    /** 判定理由（证据口径） */
+    reason: string
+    /** 直接可显示的短句 */
+    notice: string
+    /** 换人发生在第几次尝试之后 */
+    attempt: number
+  }) => void
+  /**
+   * 任务最多尝试几次（照 CrewVela 的 `max_attempts`，默认 3）。
+   *
+   * 以前写死 2：一次正常、一次返工。第 3 次只在前两次都留下可行动的失败信号时才有意义
+   * （验收失败 / 测试打回 / 没产出），空转的重试会白烧 token —— 由退避和尝试上限一起兜住。
+   * `1` = 不重试。
+   */
+  maxAttempts?: number
+  /** 重试退避基数（秒，默认 5）；第 n 次重试等 `base·2^(n-1)`，上限 1 小时。0 = 不等待。 */
+  retryBackoffSeconds?: number
+  /** 任务开始 / 每 15 秒心跳一次：服务端据此续租（CrewVela 的 heartbeat，120 秒租约）。 */
+  onTaskHeartbeat?: (t: GraphTask, attempt: number) => void
+  /** 重试已排期（服务端写 `next_retry_at` + 事件，界面/续跑能看到"什么时候再试"）。 */
+  onTaskRetryScheduled?: (t: GraphTask, attempt: number, nextRetryAt: number) => void
+  /**
+   * 停止未确认（照 CrewVela 的 `stopUnverified`）：用户要求停止，但执行句柄没有确认退出。
+   * 这时不自动重试、也不装成"已停止"，由服务端落一条显式状态给界面冻结"继续"。
+   */
+  onStopUnverified?: (t: GraphTask, attempt: number, reason: string) => void
 }
-
-/** 走这些目录的快照时跳过：太重且跟"有没有写代码"无关 */
-const SNAPSHOT_SKIP = new Set([
-  'node_modules', '.git', 'dist', 'build', '.next', 'target', '.idea', '.vscode', 'coverage', '.cache',
-])
 
 /**
  * 把系统 runner（smoke.ts）的结构化结论渲染成"测试报告"文本。
@@ -318,30 +363,7 @@ export function parseTestVerdict(report: string): boolean {
 }
 
 /**
- * 工作区快照：相对路径 → 修改时间+大小。
- *
- * 用途：模型经常不写 deliverable（到底要产出哪些文件说不清），
- * 这时验收门会变成"只要不报错就算过"—— 成员写个占位页就交差。
- * 有快照就能看出"这个任务到底有没有真的动过工作区"。
- */
-function snapshotWorkspace(workspace: string, depth = 4): Map<string, string> {
-  const out = new Map<string, string>()
-  walkFiles(workspace, {
-    skip: SNAPSHOT_SKIP,
-    depth,
-    onFile: (abs) => {
-      try {
-        const st = statSync(abs)
-        out.set(abs.startsWith(workspace) ? abs.slice(workspace.length + 1) : abs, `${st.mtimeMs}:${st.size}`)
-      } catch {
-        /* 文件刚好被删了：忽略 */
-      }
-    },
-  })
-  return out
-}
-
-/** 产物文件是否真的存在且非空 */
+ * 产物文件是否真的存在且非空 */
 function fileDelivered(workspace: string, rel: string): boolean {
   const p = isAbsolute(rel) ? rel : resolve(workspace, rel)
   if (!existsSync(p)) return false
@@ -352,6 +374,19 @@ function fileDelivered(workspace: string, rel: string): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * 快速通道的完成判定。
+ *
+ * `ok` 只代表文件落盘，`verified` 才代表目标验收真的通过；整轮验证门也必须过。
+ * 三者缺一不能显示为完成，避免"改了一下但什么也没验证"被报成 ✅。
+ */
+export function quickLanePassed(
+  outcomes: Array<Pick<TaskOutcome, 'ok' | 'verified'>>,
+  gateOk: boolean,
+): boolean {
+  return outcomes.length > 0 && gateOk && outcomes.every((o) => o.ok && o.verified)
 }
 
 /** 拓扑调度 + 验收门 */
@@ -368,8 +403,39 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       return false
     }
   }
+  /** 任务级写账本：有记录 = 真的用工具写过文件（比任何快照都准） */
+  const readWrites = (taskId: string): string[] => {
+    try {
+      return deps.taskWrites?.(taskId) ?? []
+    } catch {
+      return []
+    }
+  }
+  /** 完成任务信号：成员调过 task_complete */
+  const taskCompleted = (taskId: string): boolean => {
+    try {
+      return deps.taskCompleted?.(taskId) === true
+    } catch {
+      return false
+    }
+  }
+  /**
+   * 问变更探针"这次到底变了什么"。
+   * 探针自己炸了不能判"没干活"（否则会白换人）：返回一个哨兵，按"有改动"处理。
+   */
+  const probeChanged = async (probe: ChangeProbe | null): Promise<string[]> => {
+    if (!probe) return []
+    try {
+      return await probe.changedFiles()
+    } catch (e) {
+      log(`[orchestrator] 变更探针读取失败（按有改动处理）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
+      return ['<probe-error>']
+    }
+  }
   /** 正在跑的成员：同一个成员不能并发调 */
   const runningOwners = new Set<string>()
+  /** 正在跑的任务 → 它的写范围（产出文件）：范围重叠的任务排队，避免互相覆盖 */
+  const runningScopes = new Map<string, string[]>()
   const blocked = new Set<string>()
   /**
    * 任务没跑就判"跳过"（取消 / 整轮超时 / 上游未完成）。
@@ -593,6 +659,17 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       `· 回复里**禁止出现代码块**（三个反引号）；需要提命令就用行内反引号写一行；\n` +
       `· 贴了代码块 = 这一轮判定为没有交付，会被打回重做（白干一遍，还多花一份钱）；\n` +
       `· 回复只允许三段式（≤200 字），不放代码、不放 diff、不放文件全文。\n` +
+      // ★ 改已存在文件前先读（2026-11-27，抄 DSH 的 fs-fs-observation-policy）
+      //
+      // 多个成员共用同一个工作区：以前"读到旧内容 → 写回去"会把别人这期间的改动静默覆盖。
+      // DSH 的文件观察策略要求 write/edit 之前先 read，并在文件被改过时拒绝写入。
+      // 这条规则必须写进契约，否则成员第一次覆盖已存在文件就会拿到一个它不认识的错误。
+      `【改已存在的文件前先读（工具会拒绝未读覆写）】\n` +
+      `· 新建文件直接 write；覆盖/修改**已存在**的文件，先 read 一遍再 write / edit；\n` +
+      `· 没读就写会返回 "file has not been read — read the file, then retry"，照着做即可，不算失败；\n` +
+      `· 读完又被别人改过会返回 "changed since it was read" —— **重新 read 一遍再写**，` +
+      `不要硬覆盖，更不要删了重写；\n` +
+      `· 一次 read 可以覆盖同一批文件：先把要改的都读了，再连续写。\n` +
       `【完成协议（照做，不要讨论）】\n` +
       `· 干完直接给最终回复即可 —— **不要调用 task_complete / task_progress / board_claim / board_update**；\n` +
       `  看板与账本由调度器维护，你的最终回复就是交付凭证。\n` +
@@ -625,11 +702,25 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       //   tool-executor-native 的 maxParallel 默认 10
       // 也就是"同样的步数，一次读 10 个"，而不是"每步只读 1~3 个、读 4 步"。
       `· 读文件：先 glob / grep 定位，再把**需要的一次并行读完**（同一轮发多个 read，最多 10 个）；` +
+      `**互不依赖的调用可以在同一条消息里并行发**（多个 read / glob+grep / read+pwsh 一起发），` +
+      `不要一次只发一个、等它回来再发下一个；` +
       `**已经读过的不要再读**；不要为了"稳"一次只读一个来回问；\n` +
       `· 跑命令：能一条串起来就用 \`&&\` 串（如 npm i && npm run build），不要分多次；\n` +
       `· 不要在思维里复述文件内容或命令输出，直接给结论和下一步；\n` +
       `· 目标：**简单任务 3~6 次工具调用**；要写的文件多就正常写完，` +
       `**不要为了凑次数把多个文件硬塞进一次调用**；只有反复读同一批文件却没进展才叫打转。\n` +
+      // ★ 长命令必须后台 / 带超时（2026-11-26，抄 DSH 的 pwsh 后台 job）
+      //
+      // 实测事故：GLM 在任务里同步等 `mvn package`，命令三分钟不返回，界面三分钟没有一行字，
+      // 用户看到的就是"卡死"。DSH 的 pwsh 本来就支持 run_in_background / timeoutMs，
+      // 超时还会自动转成后台 job —— 只是我们以前没在契约里要求用。
+      `【长命令：不许同步干等（看起来就是卡死）】\n` +
+      `· 预计超过 60 秒的命令（mvn / gradle / npm·pnpm build / dotnet build / pip install / pytest / 起服务）` +
+      `→ 调 pwsh 时带 \`run_in_background: true\`，拿到 jobId 立刻返回，接着干别的；\n` +
+      `· 要它的结果就用 \`job_output\`（需要等它跑完时带 \`wait: true\`，一次等到结束，**不要** sleep 轮询）；\n` +
+      `· 普通命令也带 \`timeoutMs: 120000\`：真超时它会自动转后台 job，不会把这一轮卡住；\n` +
+      `· 交付前把还在跑的 job 收干净：\`job_output\` 取结果，或 \`job_kill\` 掉，不要留后台进程；\n` +
+      `· 前台只跑 60 秒内的命令（read/glob/grep、git status、单个测试）。\n` +
       // ★ 思考纪律（2026-11-07）
       //
       // 实测：Qwen 的思维里反复推翻自己（"Wait: ADMIN_BCRYPT — 我之前用的哈希…"），
@@ -696,6 +787,30 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
     }
     const started = Date.now()
     let attempt = 0
+    // 尝试上限与退避（照 CrewVela）：默认 3 次、基数 5 秒
+    const maxAttempts = Math.max(1, Math.min(5, Math.round(Number(deps.maxAttempts ?? 3) || 3)))
+    const retryBackoffSeconds = Math.max(0, Math.min(3600, Number(deps.retryBackoffSeconds ?? 5) || 0))
+    // 心跳：每次尝试开始立刻续一次，然后每 15 秒续一次（租约 120 秒由服务端算）
+    let heartbeat: ReturnType<typeof setInterval> | null = null
+    const stopHeartbeat = (): void => {
+      if (heartbeat) {
+        clearInterval(heartbeat)
+        heartbeat = null
+      }
+    }
+    const startHeartbeat = (n: number): void => {
+      stopHeartbeat()
+      const beat = (): void => {
+        try {
+          deps.onTaskHeartbeat?.(t, n)
+        } catch {
+          /* 心跳失败不打断执行 */
+        }
+      }
+      beat()
+      heartbeat = setInterval(beat, 15_000)
+      if (typeof heartbeat.unref === 'function') heartbeat.unref()
+    }
     let last: TaskOutcome | null = null
     // 测试关卡打回的报告：下一轮提示要带上它，否则开发根本不知道要改什么
     let testFeedback = ''
@@ -717,8 +832,19 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
     let dispatchId = ''
     let lastDispatchId = ''
     let retryOfDispatchId = ''
+    // ★ 变更探针（2026-11-27）：整个任务（含两次尝试）共用一个基线 ——
+    //   第 2 次尝试如果重新拍基线，"第一次改的东西"就会被判成没动。
+    let probe: ChangeProbe | null = null
+    if (deps.makeProbe) {
+      try {
+        probe = deps.makeProbe(t)
+      } catch (e) {
+        log(`[orchestrator] ${t.id} 变更探针准备失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
+      }
+    }
 
-    while (attempt < 2) {
+    try {
+    while (attempt < maxAttempts) {
       attempt += 1
       // ★ 2026-11-21 dispatch 栅栏：每次尝试有自己的编号，完成权只属于它
       dispatchId = makeDispatchId(t.id, attempt)
@@ -729,6 +855,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       } catch (e) {
         log(`[orchestrator] ${t.id} attempt 检查点失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
       }
+      startHeartbeat(attempt)
       // ★ 取消检查（2026-11-05）：用户点过「终止」就不再往下走了。
       //   特别是第 2 次尝试 —— 那会**再调一次模型**，
       //   用户以为停了，后台却还在烧钱。
@@ -746,7 +873,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       let needsModelCall = needsModelCallInit
       const narrow = !needsModelCall
         ? '' // 不调模型
-        : attempt === 2
+        : attempt > 1
           ? testFeedback
             ? `（测试人员验收未通过：请按下述测试报告返工后重新交付）\n${testFeedback}\n\n` +
               `只修测试报告里提到的问题，不要重写无关部分。\n\n${t.ask}`
@@ -776,16 +903,8 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
           )
         }
       }
-      // 交付物没写清楚时先拍一张工作区快照，等会儿看它到底动没动过
-      //
-      // ★ 必须拍**主工作区**（2026-11-04 修正）：
-      //   隔离模式下成员在影子目录写文件，但收割会把产出合回主目录，
-      //   而下面验收时的 after 拍的是主目录。
-      //   before 拍 workDir（影子）而 after 拍主目录 → 两边永远比不相等
-      //   → touched 永远 > 0 → "没指定交付物"的任务**验收门永远放行**，
-      //   等于验收门在隔离模式下形同虚设。
-      //   两边都拍主目录才对：before 是任务开始时的主目录，after 是收割后的主目录。
-      const before = t.deliverable.length ? null : snapshotWorkspace(deps.workspace)
+      // 变更探针已经在任务开始时拍好基线（见上面 `probe`）：
+      // 验收门 / 重派门都在这一份基线上比，不再有"深度 4 的 mtime 快照"。
       let text = lastText
       // ★ actualOwner 只在**真的换了人**时才填：
       //   没换人就保持 undefined，调用方一看就知道"这活是原负责人干的"。
@@ -861,8 +980,13 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
         // 没有指定交付物时，零产出**不算通过**。
         // 以前这里是 `t.deliverable.length === 0 ? true : ...` —— 验收门直接空转，
         // 成员写个占位页面就"通过"了，真正的实现没人做。
-        const after = snapshotWorkspace(deps.workspace)
-        touched = before ? [...after].filter(([p, sig]) => before.get(p) !== sig).length : 0
+        //
+        // ★ 2026-11-27：证据优先级 = 任务级写账本（工具写的）→ 变更探针（git / 哈希清单）。
+        //   账本按文件记录，不递归扫；探针不再有固定深度，Java 的
+        //   backend/src/main/java/com/x/Foo.java 这种深路径也能看到。
+        const writes = readWrites(t.id)
+        const changed = writes.length ? writes : await probeChanged(probe)
+        touched = changed.length
         filesOk = touched > 0
       }
       // ★ 2026-11-20：系统 runner 已经给出结论的测试任务，不再拿"交付物清单是否齐全"卡它
@@ -901,7 +1025,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
             verifyOutput =
               `$ ${verifyCmd} → exit ${vr.code}${vr.timedOut ? '（超时）' : ''}` +
               (vr.tail ? `\n${vr.tail}` : '')
-            if (!vr.ok && (vr.missing || vr.environmental)) verifyUnknown = true
+            if (!vr.ok && (vr.missing || vr.environmental || vr.timedOut)) verifyUnknown = true
             log(`[orchestrator] ${t.id} 验收命令 ${vr.ok ? 'ok' : 'fail'}：${verifyCmd}`)
           } catch (e) {
             verifyUnknown = true
@@ -967,7 +1091,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
           verifyOutput =
             `$ ${verifyCmd} → exit ${vr.code}${vr.timedOut ? '（超时）' : ''}` +
             (vr.tail ? `\n${vr.tail}` : '')
-          if (!vr.ok && (vr.missing || vr.environmental)) {
+          if (!vr.ok && (vr.missing || vr.environmental || vr.timedOut)) {
             // 环境问题：代码可能本来就是对的，别让开发白改一遍
             verifyUnknown = true
             verifyOutput =
@@ -1022,6 +1146,10 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
           verifyUnknown = true
           verifyOutput = '这次没有可执行的验收（计划里没写 verify，项目也认不出可启动的栈）'
         }
+      } else if (filesOk && !verifyCmd && t.phase !== 'test' && deps.skipSmoke) {
+        // 快速通道主动跳过冒烟时，不能把"没有验收动作"默认当成已验证。
+        verifyUnknown = true
+        verifyOutput = '快速通道没有提供可执行的验收命令，且已跳过功能冒烟；只能判定为已修改、待验证。'
       }
       // 交付成立的判据仍是"产物写出来了"（ok），verified 才代表"真的验过"
       //
@@ -1112,18 +1240,41 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       // ★ 还要返工的条件：交付没成立，或验收命令**真的**跑失败了（环境问题不算）。
       //   第二次仍然失败就收手，如实记"未通过"，把输出交给收口/全局验证门判断。
       const verifyRework = filesOk && verifyRan && !verifyOk && !verifyUnknown
-      if (verifyRework && attempt === 1) {
+      if (verifyRework && attempt < maxAttempts) {
         verifyFeedback =
           `（任务卡上的验收命令没有通过，请先修掉再交付）\n` +
           `命令：${verifyCmd}\n输出尾部：\n${verifyOutput.slice(-1500)}`
       }
-      if (last.ok && gatePassed && !(verifyRework && attempt === 1)) break
+      if (verifyUnknown && verifyRan) {
+        // 验收命令真的跑了，但超时/缺命令/被沙箱拦截：不是代码问题，重试只会再烧一遍。
+        log(`[orchestrator] ${t.id} 验收环境失败（timeout/missing/environmental），不再重试`)
+        break
+      }
+      if (last.ok && gatePassed && !(verifyRework && attempt < maxAttempts)) break
       log(
         `[orchestrator] ${t.id} 第 ${attempt} 次未通过：文件 ${files.length}/${t.deliverable.length}` +
           (touched >= 0 ? `，工作区改动 ${touched} 处` : '') +
           `，验收 ${verified ? 'ok' : verifyUnknown ? '无法判定' : verifyRan ? 'fail' : '未跑'}` +
           (gatePassed ? '' : '，测试打回'),
       )
+      // ★ 重试退避（照 CrewVela）：`base·2^(n-1)`，上限 1 小时；0 = 立即重试。
+      //   排期先落库（next_retry_at），再等 —— 进程在等待期被杀，恢复时也知道"下一次什么时候"。
+      if (attempt < maxAttempts) {
+        const delayMs = retryDelayMs(attempt, retryBackoffSeconds)
+        if (delayMs > 0) {
+          const nextRetryAt = Date.now() + delayMs
+          try {
+            deps.onTaskRetryScheduled?.(t, attempt, nextRetryAt)
+          } catch {
+            /* 排期落库失败不挡重试 */
+          }
+          log(`[orchestrator] ${t.id} 第 ${attempt} 次失败，${Math.round(delayMs / 1000)}s 后重试`)
+          await new Promise((r) => setTimeout(r, delayMs))
+        }
+      }
+    }
+    } finally {
+      stopHeartbeat()
     }
 
     // ★ 被终止且一次都没跑成 → last 是 null，直接取会崩。
@@ -1144,37 +1295,81 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
         text: '已停止',
       } as TaskOutcome)
 
-    // ★ 换人重派（2026-11-22）
+    // ★ 停止未确认（照 CrewVela 的 stopUnverified）：用户点了停止、任务没跑完，
+    //   执行句柄是否真的退出我们无法确认 —— 不自动重试、也不在账本上写"已完成"，
+    //   交给服务端落一条显式状态（界面据此冻结"继续"，避免"假装已停"）。
+    if (cancelled() && !(final.ok && !final.testFailed)) {
+      try {
+        deps.onStopUnverified?.(t, attempt, '用户终止：本轮执行句柄未确认退出，不自动重试')
+      } catch {
+        /* ignore */
+      }
+    }
+
+    // ★ 换人重派（2026-11-22 引入，2026-11-27 改成**证据门**）
     //
-    //   判据：产物一个都没交出来（files.length === 0）且没被测试打回。
-    //   这不是"做错了"，是"压根没干活" —— 空回、网关报错、被预算拦，都会长这样。
-    //   数据：2026-11-21 那轮 t2/t4 在 2 分 10 秒就 blocked，整轮提前结束，
-    //   而队里第四个成员（deepseek）从头到尾没被派过活。
+    //   旧判据是 `final.files.length === 0` —— 这只是"交付物清单为空"，
+    //   不等于"没干活"：任务本来就没写 deliverable、或者成员用 shell 把文件写到别处，
+    //   都会被当成 0 产出而被换掉。新的证据门逐项看：
+    //     ① 任务级写账本有记录（write/edit/apply_patch 真写过文件）→ 不许重派
+    //     ② 收到 task_complete（成员自报完成）→ 不许重派
+    //     ③ 交付物文件存在 → 不许重派
+    //     ④ 以上都没有，且 ChangeProbe 说"没有任何变化" → 才允许换人
+    //   换人只换一次（requeued 兜住），之后 blocked，不再循环。
     //
-    //   所以：换一个空闲成员，把整个任务重跑一遍（只换一次，requeued 兜住）。
     //   注意必须**在 outcomes.set 之前** return —— 否则这个任务会被同时记成
     //   "已结束（blocked）"和"重新排队"，下游判定就乱了。
-    if (
-      !cancelled() &&
-      !(final.ok && !final.testFailed) &&
-      final.files.length === 0 &&
-      !requeued.has(t.id)
-    ) {
-      const alt = pickAlternate(t.owner)
-      if (alt) {
-        const prevOwner = t.owner
-        requeued.add(t.id)
-        t.owner = alt
-        attempt = 0
-        last = null
-        runningOwners.delete(prevOwner)
-        log(`[orchestrator] ${t.id} 两次未交付（0 个文件），换 ${alt} 重派（原 ${prevOwner}）`)
-        return execOne(t)
+    if (!cancelled() && !(final.ok && !final.testFailed) && !requeued.has(t.id)) {
+      const writes = readWrites(t.id)
+      const completed = taskCompleted(t.id)
+      const delivered = t.deliverable.some((f) => fileDelivered(deps.workspace, f))
+      const changedNow = writes.length ? writes : await probeChanged(probe)
+      const worked = writes.length > 0 || completed || delivered || changedNow.length > 0
+      if (!worked) {
+        const alt = pickAlternate(t.owner)
+        if (alt) {
+          const prevOwner = t.owner
+          const attemptNo = attempt
+          requeued.add(t.id)
+          t.owner = alt
+          attempt = 0
+          last = null
+          runningOwners.delete(prevOwner)
+          // 隔离区即使没产出也要收掉（换人重跑会新建一个，旧的留着就是垃圾）
+          if (iso) {
+            try {
+              iso.discard()
+            } catch {
+              /* 清理失败不影响重派 */
+            }
+            iso = undefined
+          }
+          // 次数跟着实际尝试上限走（2026-11-27：默认 3 次，原来写死 2 次）。
+          // 2 次时就是需求里那句「GLM 两次无产出，已由 Qwen 接手」；3 次时如实说 3 次。
+          const times = attemptNo === 2 ? '两次' : `${attemptNo} 次`
+          const reason = `${times}尝试都没有任何产出证据（写账本为空、没有 task_complete、交付物不存在、变更探针无变化）`
+          const notice = `${prevOwner} ${times}无产出，已由 ${alt} 接手`
+          log(`[orchestrator] ${t.id} ${reason}，换 ${alt} 重派（原 ${prevOwner}）`)
+          try {
+            deps.onTaskReassign?.({
+              taskId: t.id,
+              from: prevOwner,
+              to: alt,
+              reason,
+              notice,
+              attempt: attemptNo,
+            })
+          } catch (e) {
+            log(`[orchestrator] ${t.id} 换人事件回调失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
+          }
+          return execOne(t)
+        }
       }
     }
 
     outcomes.set(t.id, final)
     running.delete(t.id)
+    runningScopes.delete(t.id)
     runningOwners.delete(t.owner)
     if (final.ok && !final.testFailed) {
       // 产物交付成立（且阶段测试没打回）→ 放行下游。
@@ -1283,9 +1478,20 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
         continue
       }
       if (!ready) continue
+      // ★ 写范围冲突（2026-11-27，照 CrewVela 的串行写）：两个任务都要改同一份文件时，
+      //   让先跑的跑完再上 —— 否则后收工的那份会覆盖前一份（或留下半合并状态）。
+      //   没有声明产出物的任务不参与排队（保持旧并发行为）。
+      if (runningScopes.size) {
+        const clash = [...runningScopes].find(([id, scope]) => scopesOverlap(t.deliverable, scope))
+        if (clash) {
+          log(`[orchestrator] ${t.id} 与运行中的 ${clash[0]} 写范围重叠，等它收工再上`)
+          continue
+        }
+      }
       queue.splice(i, 1)
       i--
       launched = true
+      runningScopes.set(t.id, [...t.deliverable])
       void execOne(t)
     }
     if (!running.size && !launched) {

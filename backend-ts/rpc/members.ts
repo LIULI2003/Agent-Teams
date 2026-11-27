@@ -12,6 +12,7 @@
  * 也意味着可以用假 db 单测（见 verify-members-rpc.mjs）。
  */
 import { icoToPng } from '../capability/ico2png.ts'
+import { parseMemberPreset, readMemberPreset } from '../capability/memberPreset.ts'
 import { encryptKey, invalidateKeys } from '../core/dpapi.ts'
 
 type Row = Record<string, unknown>
@@ -106,8 +107,26 @@ export function createMembersRpc(deps: MembersRpcDeps) {
       }
       // key 变了要重新解一次缓存，否则旧缓存还会被用
       invalidateKeys()
+      // 成员能力预设（工具白名单 + 沙箱档）：空 = 删除，回落到角色默认
+      const preset = parseMemberPreset({
+        sandbox: String(body.presetSandbox ?? ''),
+        tools: Array.isArray(body.presetTools) ? body.presetTools : String(body.presetTools ?? '').split(/\r?\n/),
+      })
+      if (preset) {
+        db.prepare(
+          'INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+        ).run(`memberPreset.${id}`, JSON.stringify(preset))
+      } else {
+        db.prepare('DELETE FROM settings WHERE key = ?1').run(`memberPreset.${id}`)
+      }
       return { ok: true, id }
     },
+
+    /** 读成员能力预设（成员编辑框初始化用）。 */
+    memberPreset: async (body) => ({
+      ok: true,
+      preset: readMemberPreset(db, String(body.agentId ?? '')),
+    }),
 
     agentModels: async (body) => {
       const base = String(body.baseUrl ?? '').trim().replace(/\/+$/, '')

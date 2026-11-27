@@ -13,6 +13,7 @@ import { findLatestRun, findUnfinishedRun } from '../core/runledger.ts'
 import { latestPendingMerge } from '../capability/mergegate.ts'
 import { listRalph } from '../capability/ralph.ts'
 import { rt } from '../core/runtime.ts'
+import { chatStepKey, loadChatSteps } from '../core/chatStepLedger.ts'
 import { snapshot as watchSnapshot } from '../capability/watchdog.ts'
 
 type Row = Record<string, unknown>
@@ -68,7 +69,7 @@ export function createThreadRpc(deps: ThreadRpcDeps) {
       const msgSid = msgSrc ? convSessionOf(gid) : ''
       const msgRows = (msgSrc ?? db)
         .prepare(
-          `SELECT id, group_id, agent_id, agent_name, role, content, created_at
+          `SELECT rowid AS seq, id, group_id, agent_id, agent_name, role, content, created_at
            FROM messages WHERE group_id=?1 AND (?2='' OR COALESCE(session_id,'')=?2) ORDER BY rowid`,
         )
         .all(gid, msgSid) as Array<Record<string, unknown>>
@@ -89,6 +90,12 @@ export function createThreadRpc(deps: ThreadRpcDeps) {
               : ''
         return {
           id: m.id,
+          // ★ 2026-11-27：DSH 的 ChatSnapshot 用 `anchorSeq`（会话事件序号）+ `location`
+          //   （turn/step）排序；我们之前只给 HH:MM，历史轮"工具行 vs 正文"只能粗排。
+          //   createdAt 是带毫秒的 UTC ISO，seq 是会话库里的 rowid —— 前端据此合成
+          //   与 DSH 同构的 anchorSeq / step 位置。
+          seq: Number(m.seq) || 0,
+          createdAt: created,
           role,
           author,
           initial: author.slice(0, 1).toUpperCase(),
@@ -99,6 +106,12 @@ export function createThreadRpc(deps: ThreadRpcDeps) {
       })
   
       const r = rt(gid)
+      // 每个成员只带尾部 4000 字：界面只显示最后几段（聊天气泡 2000 / 执行卡 1200），
+      // 全文留在后端，别让 1.2 秒一次的快照把几万字反复搬一遍。
+      const liveStreams: Record<string, string> = {}
+      if (!unboundWork) {
+        for (const [k, v] of r.streams) liveStreams[k] = v.length > 4000 ? v.slice(-4000) : v
+      }
       // 聊天页签一律只读（2026-11-25 产品决策）：UI 上显示「只读」，
       // 不再展示一个改了也不生效的 workspace-write 权限档。
       // 工作区（kind=work）才按会话设置。
@@ -116,9 +129,67 @@ export function createThreadRpc(deps: ThreadRpcDeps) {
         // 工作区没了，看板/账本/步骤都不该再显示上一批活
         tickets: unboundWork ? [] : listTickets(gid),
         ledger: unboundWork ? null : findLatestRun(db as never, gid),
-        steps: unboundWork ? [] : r.steps,
-        stream: unboundWork ? '' : r.streams.size ? [...r.streams.values()].join('') : '',
-        streams: unboundWork ? {} : Object.fromEntries(r.streams),
+        // 步骤最多回 300 条（界面/流程图要历史）；只有**最近 12 条**带后台 job 的输出尾部，
+        // 更早的把 tail 清空 —— 一次 Maven 构建的日志有几万字，1.2 秒推一次会先撑爆传输。
+        // ★ 2026-11-27：runtime.steps 是进程内内存，重启后历史工具行会消失；
+        //   这里和 append-only 的工具账本（run_events 的 chat-tool/*）合并：
+        //   live 优先、按 callId/开始时间去重，空闲时把只有 start 没有 end 的标成中断。
+        steps: unboundWork ? [] : (() => {
+          let persisted: Array<Record<string, unknown>> = []
+          if (db) {
+            try {
+              persisted = loadChatSteps(db as never, gid, 300, msgSid)
+            } catch {
+              /* 没有 run_events 表/老库：忽略账本，退回纯 runtime */
+            }
+          }
+          const live = r.steps as unknown as Array<Record<string, unknown>>
+          const liveKeys = new Set(live.map((step) => chatStepKey(step as never)))
+          const merged = [
+            ...persisted.filter((step) => !liveKeys.has(chatStepKey(step as never))),
+            ...live,
+          ]
+          // 账本里只有 start 没有 end、且不在当前 live 列表里 → 进程重启/取消，标中断。
+          // 不看 busy：重新开一轮时，上一轮遗留的 start 也不该假装还在跑。
+          for (const step of merged) {
+            if (step.ok === null && !liveKeys.has(chatStepKey(step as never))) {
+              step.ok = false
+              step.detail =
+                String(step.detail || '') || '中断：没有收到工具结果（进程重启/取消）'
+            }
+          }
+          merged.sort((left, right) => Number(left.startedAt || 0) - Number(right.startedAt || 0))
+          const all = merged.slice(-300)
+          const keepTailFrom = Math.max(0, all.length - 12)
+          return all.map((s, i) => {
+            if (!s.tail) return s
+            if (i < keepTailFrom) return { ...s, tail: '' }
+            return String(s.tail).length > 2000 ? { ...s, tail: String(s.tail).slice(-2000) } : s
+          })
+        })(),
+        stream: unboundWork ? '' : Object.values(liveStreams).join(''),
+        // 每个成员的尾部正文（界面只显示最后几段，全文留在后端）
+        streams: liveStreams,
+        // 计划草稿（plan mode 正在写的计划）：刷新页面/审批卡出现前也能看到
+        planDraft: unboundWork ? null : r.planDraft
+          ? { text: r.planDraft.text, chars: r.planDraft.chars, closed: r.planDraft.closed }
+          : null,
+        // ★ 2026-11-26：待审批的计划问题也进快照 —— 刷新页面/断线重连后
+        //   第一帧 thread 就能把审批卡放回来，不用等 5 秒兜底轮询。
+        pendingPlanQuestion: (() => {
+          if (unboundWork) return null
+          try {
+            return (
+              (db
+                .prepare(
+                  "SELECT * FROM pending_questions WHERE gid=?1 AND kind='plan-review' AND status='pending' ORDER BY created_at DESC LIMIT 1",
+                )
+                .get(gid) as Record<string, unknown> | undefined) ?? null
+            )
+          } catch {
+            return null
+          }
+        })(),
         // 内部轮次的思考文本（规划书等）：界面放在"思考框"里，思考完就消失
         reasoning: (() => {
           const now = Date.now()
@@ -164,6 +235,9 @@ export function createThreadRpc(deps: ThreadRpcDeps) {
         })(),
         // 本轮写出的文件路径：文件树靠它增量插入（一个个长出来，而不是全量刷新）
         livePaths: unboundWork ? [] : r.livePaths,
+        // 工人卡终态（worker/closed）：任务结束 blocked 后刷新页面仍显示 blocked，
+        // 不会退回到"正在调用工具"的假运行态
+        workers: unboundWork ? {} : Object.fromEntries(r.workers),
         // 活动流：谁正在思考、已经等了多久（界面顶部的「正在思考」条就吃这个）
         activity: (() => {
           // 这一轮没在跑就别报"正在…"：否则按钮已变回箭头，巡检条还挂着"正在输出"
@@ -191,13 +265,28 @@ export function createThreadRpc(deps: ThreadRpcDeps) {
             const d = new Date(r.startedAt)
             const waited = Math.round((now - r.startedAt) / 1000)
             const idle = Math.round((now - r.lastProgressAt) / 1000)
+            // 找到这个成员最后一条还没返回的工具；长命令（mvn/npm 等）卡住时，
+            // 状态要告诉用户"在等 mvn"，而不是只说"卡住"。
+            const lastStep = [...rt(gid).steps]
+              .reverse()
+              .find((s) => String(s.agent ?? '') === r.member && s.ok === null)
+            const runningCmd =
+              lastStep && /^(pwsh|bash|terminal|exec)$/i.test(String(lastStep.name ?? ''))
+                ? String(lastStep.target ?? '')
+                : ''
+            const cmdLabel =
+              /\b(mvn|gradle|npm|pnpm|yarn|dotnet|pip|pytest|go|cargo)\b/i.exec(runningCmd)?.[1] ?? ''
             const phase =
               r.phase === 'tooling'
-                ? '正在调用工具'
+                ? cmdLabel
+                  ? `正在运行 ${cmdLabel}`
+                  : '正在调用工具'
                 : r.phase === 'streaming'
                   ? '正在输出'
                   : r.phase === 'stalled'
-                    ? '长时间无响应'
+                    ? cmdLabel
+                      ? `正在等待 ${cmdLabel} 返回`
+                      : '正在等待响应'
                     : '正在思考'
             // "X 无新内容"要表达的是"多久没产出东西了"。
             // lastProgressAt 会被 reasoning 增量持续刷新（思考本身也算进展），

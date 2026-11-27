@@ -24,6 +24,13 @@ export const MEMBER_TOOLS = [
   'glob',
   'grep',
   'pwsh',
+  // ★ 2026-11-26：后台命令的三件套。
+  //   pwsh 本身支持 run_in_background / timeoutMs（DSH 原生），但不给 job_output
+  //   就等于"只能起、不能收"—— 成员看不到构建日志，只能同步死等。
+  //   这三个工具都是只读/终止自己起的 job，不扩大写权限。
+  'job_output',
+  'job_list',
+  'job_kill',
   'todo_write',
   'present',
   'web_fetch',

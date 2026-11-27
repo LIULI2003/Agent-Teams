@@ -108,7 +108,7 @@ const r2 = await runDshTurn({
 })
 check('审批：危险调用问了 gate', gateCalls === 1, String(gateCalls))
 check('审批：拒绝后工具结果是失败', deniedTools[0]?.ok === false, JSON.stringify(deniedTools[0] ?? null))
-check('审批：拒绝原因写进结果', String(deniedTools[0]?.result ?? '').includes('用户未批准'), JSON.stringify(deniedTools[0] ?? null))
+check('审批：拒绝原因写进结果', String(deniedTools[0]?.result ?? '').includes('未获得审批'), JSON.stringify(deniedTools[0] ?? null))
 check('审批：模型仍收尾', r2.text.includes('完成'), JSON.stringify(r2.text))
 
 // 3. safe 工具不打扰审批

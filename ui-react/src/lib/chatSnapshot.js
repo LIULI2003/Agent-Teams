@@ -1,0 +1,822 @@
+/**
+ * Agent Teams → DSH ChatSnapshot 投影器（2026-11-27，L2）
+ *
+ * 直接照 DSH 的 ChatSnapshot 契约来（不是"自己发明一个列表"）：
+ *   · ChatSnapshot = { order, nodes, locations, navigation, timeline }
+ *   · 每个节点 = { key, kind, id, anchorSeq, location, visibility, data }
+ *   · location = { kind:'turn'|'step', turn: TurnLocation, step?: StepLocation }
+ *   · 排序 = anchorSeq（DSH 里是 Session 事件 seq；这里用时间戳 + 行号合成）
+ *   · locations.getTurn(turn) / getStep(turn, step) 与 DSH 同名同语义
+ *
+ * 数据来源：thread.messages（带 createdAt/seq）、thread.steps（startedAt）、
+ * thinking/reasoning、pending_questions、planDraft、busy。
+ *
+ * 和 DSH 的唯一差异是**数据源没有 Session 事件流**：DSH 的 anchorSeq 来自 append-only
+ * 的 session 事件序号，我们只有消息落库时间 + 工具开始时间，所以用二者合成一个
+ * 单调递增的 anchorSeq；turn/step 位置也按同一套时间线切分。历史轮工具行能排对，
+ * 但前提是 runtime.steps 还在内存里（进程重启后没有持久化，见文件末尾边界说明）。
+ */
+import { TOOL_LABEL } from './constants.js'
+
+const SECOND = 1000
+const STEP_ANCHOR_GAP = 10
+
+/** 工具名 → 人话（比 constants 多补了 DSH 原生的 read/grep/glob/apply_patch） */
+const TOOL_LABELS = {
+  read: '读取',
+  read_file: '读取',
+  grep: '搜索',
+  grep_search: '搜索内容',
+  glob: '查找',
+  glob_workspace: '查找文件',
+  list_dir: '列目录',
+  write: '写入',
+  write_file: '写入',
+  edit: '编辑',
+  edit_file: '编辑',
+  apply_patch: '改动',
+  str_replace_editor: '改动',
+  pwsh: '运行命令',
+  powershell: '运行命令',
+  bash: '运行命令',
+  shell: '运行命令',
+  terminal: '运行命令',
+  exec: '运行命令',
+  todo_write: '更新计划',
+  web_search: '网页搜索',
+  web_fetch: '访问网页',
+  ask_user_question: '提问',
+  task_complete: '交付结果',
+  ...TOOL_LABEL,
+}
+
+/** 一段文本的第一行（ReasoningRow 的 settled summary） */
+export function firstLine(text) {
+  const value = String(text ?? '')
+  const newline = value.indexOf('\n')
+  return newline === -1 ? value : value.slice(0, newline)
+}
+
+/**
+ * 流式思考的摘要：取"最近一个已完成段落"的第一行。
+ * 照抄 DSH —— 正在生成的那一段还没写完，拿它做摘要会一直跳。
+ */
+export function latestCompletedParagraphFirstLine(text) {
+  const value = String(text ?? '')
+  let summary = ''
+  let paragraphStart = 0
+  const separator = /\r?\n(?:[\t ]*\r?\n)+/g
+  for (;;) {
+    const next = separator.exec(value)
+    const paragraphEnd = next === null ? value.length : next.index + next[0].indexOf('\n')
+    const newline = value.indexOf('\n', paragraphStart)
+    if (newline !== -1 && newline <= paragraphEnd) {
+      const candidate = value.slice(paragraphStart, newline).trim()
+      if (candidate !== '') summary = candidate
+    }
+    if (next === null) return summary
+    paragraphStart = next.index + next[0].length
+  }
+}
+
+/** 毫秒 → [{text, numeric}]：数字段用等宽字体（DSH 的 durationNumber 口径） */
+export function formatDurationParts(ms) {
+  if (!Number.isFinite(ms)) return []
+  const seconds = Math.max(1, Math.round(ms / SECOND))
+  if (seconds < 60) return [{ text: String(seconds), numeric: true }, { text: ' 秒', numeric: false }]
+  const minutes = Math.floor(seconds / 60)
+  const rest = seconds % 60
+  const parts = [{ text: String(minutes), numeric: true }, { text: ' 分', numeric: false }]
+  if (rest) parts.push({ text: String(rest), numeric: true }, { text: ' 秒', numeric: false })
+  return parts
+}
+
+export function formatDurationText(ms) {
+  return formatDurationParts(ms)
+    .map((part) => part.text)
+    .join('')
+}
+
+/** "12:34" / "12:34:56" / ISO → 当天秒数；解析不出返回 null */
+export function clockSeconds(value) {
+  const raw = String(value ?? '')
+  if (!raw) return null
+  const hhmm = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(raw)
+  if (hhmm) {
+    return Number(hhmm[1]) * 3600 + Number(hhmm[2]) * 60 + Number(hhmm[3] ?? 0)
+  }
+  return null
+}
+
+/** 任意时间输入 → epoch ms（ISO / "HH:MM(:SS)" / 数字）；失败返回 null */
+function epochOf(value, now) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  const raw = String(value ?? '').trim()
+  if (!raw) return null
+  if (/^\d+$/.test(raw)) return Number(raw)
+  if (raw.includes('T')) {
+    const ms = Date.parse(raw)
+    return Number.isNaN(ms) ? null : ms
+  }
+  const seconds = clockSeconds(raw)
+  if (seconds === null) return null
+  const dt = new Date(now)
+  const base = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate(), 0, 0, 0, 0)
+  return base.getTime() + seconds * SECOND
+}
+
+export function toolStateOf(step) {
+  if (!step) return 'ok'
+  if (step.ok === null || step.ok === undefined) return 'running'
+  return step.ok ? 'ok' : 'error'
+}
+
+export function toolVariantOf(name) {
+  const tool = String(name ?? '').toLowerCase()
+  if (/web|fetch|http|url/.test(tool)) return 'web'
+  if (/grep|search|find/.test(tool)) return 'search'
+  if (/read|browse|list|glob/.test(tool)) return 'read'
+  if (/write|edit|patch|replace/.test(tool)) return 'write'
+  if (/pwsh|powershell|bash|shell|exec|terminal|run/.test(tool)) return 'bash'
+  if (/todo|plan|task/.test(tool)) return 'plan'
+  return 'others'
+}
+
+export function toolTargetOf(step) {
+  const raw = String(step?.target || step?.args || '').trim()
+  if (!raw) return ''
+  if (raw.startsWith('{')) {
+    try {
+      const obj = JSON.parse(raw)
+      const picked =
+        obj.path ||
+        obj.file ||
+        obj.file_path ||
+        obj.command ||
+        obj.cmd ||
+        obj.query ||
+        obj.pattern ||
+        obj.url ||
+        obj.skill ||
+        ''
+      if (picked) return String(picked)
+      if (Array.isArray(obj.todos)) return `${obj.todos.length} 条待办`
+      return ''
+    } catch {
+      return ''
+    }
+  }
+  return raw
+}
+
+function stepPayload(step, index) {
+  const state = toolStateOf(step)
+  return {
+    agent: String(step?.agent || ''),
+    name: String(step?.name || ''),
+    label: String(step?.label || TOOL_LABELS[step?.name] || String(step?.name || '工具')),
+    target: toolTargetOf(step),
+    args: String(step?.args || ''),
+    tail: String(step?.tail || ''),
+    detail: String(step?.detail || ''),
+    state,
+    ok: step?.ok ?? null,
+    ms: Number(step?.ms || 0) || 0,
+    startedAt: Number(step?.startedAt || 0) || 0,
+    ts: String(step?.ts || ''),
+    variant: toolVariantOf(step?.name),
+    sourceIndex: index,
+  }
+}
+
+/** DSH 节点：data 承载业务字段，同时把字段摊平方便本仓库的行组件直接读 */
+function makeNode(meta, payload) {
+  return {
+    key: meta.key,
+    kind: meta.kind,
+    id: meta.key,
+    target: 'chat',
+    anchorSeq: meta.anchorSeq,
+    location: meta.location,
+    visibility: 'visible',
+    data: payload,
+    ...payload,
+  }
+}
+
+function turnLocation(turn, now, status) {
+  return {
+    kind: 'turn',
+    turn: turn.index,
+    start: turn.startAt === null ? undefined : { seq: turn.startSeq, time: turn.startAt },
+    end: status === 'closed' ? { seq: turn.endSeq, time: turn.endAt ?? now } : undefined,
+    status,
+    steps: [],
+  }
+}
+
+function stepLocation(turnLoc, index, startAt, startSeq, status = 'open') {
+  return {
+    kind: 'step',
+    turn: turnLoc.turn,
+    step: index,
+    start: startAt === null ? undefined : { seq: startSeq, time: startAt },
+    end: status === 'closed' ? { seq: startSeq, time: startAt } : undefined,
+    status,
+  }
+}
+
+/**
+ * 把 Agent Teams 的 thread 投影成 DSH ChatSnapshot。
+ *
+ * @param {object} thread `/thread` RPC 的快照
+ * @param {object} [options]
+ * @param {number} [options.now] 当前时间（测试注入；默认 Date.now）
+ * @param {Array} [options.questions] `pending_questions` 行（pending + answered）
+ * @param {Array} [options.liveStreams] 正在流式输出的聊天成员 [{name,text}]
+ * @param {string} [options.filterAuthor] 单聊时只保留这个成员（用户消息始终保留）
+ * @returns {object} ChatSnapshot（含本仓库渲染器需要的 entries/nodes 兼容字段）
+ */
+export function chatSnapshotFromThread(thread, options = {}) {
+  const now = Number(options.now) || Date.now()
+  const filterAuthor = String(options.filterAuthor || '')
+  const allMessages = Array.isArray(thread?.messages) ? thread.messages : []
+  const messages = filterAuthor
+    ? allMessages.filter((m) => m.role === 'user' || m.author === filterAuthor)
+    : allMessages
+
+  // 消息时间：createdAt（带毫秒 ISO）优先，老数据退回 HH:MM
+  const messageTimes = messages.map((message, index) => {
+    const at = epochOf(message?.createdAt, now) ?? epochOf(message?.time, now)
+    return { message, index, at: at ?? now + index, seq: Number(message?.seq) || index + 1 }
+  })
+  messageTimes.sort((a, b) => a.at - b.at || a.seq - b.seq)
+
+  // ── 1) 按用户消息切 Turn（和 DSH 的 turn/start 边界一致）──
+  const turns = []
+  let current = null
+  for (const entry of messageTimes) {
+    const message = entry.message
+    if (message.role === 'user' || !current) {
+      current = {
+        index: turns.length,
+        user: message.role === 'user' ? message : null,
+        assistants: [],
+        startAt: entry.at,
+        startSeq: entry.seq,
+        endAt: null,
+        endSeq: entry.seq,
+        events: [],
+        nodes: [],
+        loose: [],
+        questions: [],
+      }
+      turns.push(current)
+      if (message.role !== 'user') current.assistants.push({ message, at: entry.at, seq: entry.seq })
+      continue
+    }
+    current.assistants.push({ message, at: entry.at, seq: entry.seq })
+    current.endAt = entry.at
+    current.endSeq = entry.seq
+  }
+
+  // ── 2) 工具步骤 / 问题 / 思考按同一时间线归位 ──
+  const steps = Array.isArray(thread?.steps) ? thread.steps : []
+  const questionRows = Array.isArray(options.questions) ? options.questions.slice() : []
+  const planQuestion = thread?.pendingPlanQuestion
+  if (planQuestion && !questionRows.some((q) => q.id === planQuestion.id)) questionRows.push(planQuestion)
+
+  const findTurnAt = (at) => {
+    if (!turns.length) return null
+    let hit = turns[0]
+    for (const turn of turns) {
+      if (turn.startAt !== null && turn.startAt <= at) hit = turn
+    }
+    return hit
+  }
+
+  steps.forEach((step, index) => {
+    const at = Number(step?.startedAt || 0) || epochOf(step?.ts, now) || now
+    const turn = findTurnAt(at)
+    if (turn) turn.loose.push({ type: 'step', step, at, index })
+  })
+  for (const question of questionRows) {
+    const at = epochOf(question?.created_at, now) ?? now
+    const turn = findTurnAt(at)
+    if (turn) turn.questions.push({ question, at })
+  }
+
+  const reasoning = Object.entries(thread?.reasoning || {}).filter(([, text]) => String(text || '').trim())
+  const thinking = Object.entries(thread?.thinking || {}).filter(([, text]) => String(text || '').trim())
+  if ((reasoning.length || thinking.length) && !turns.length) {
+    turns.push({
+      index: 0,
+      user: null,
+      assistants: [],
+      startAt: null,
+      startSeq: 0,
+      endAt: null,
+      endSeq: 0,
+      events: [],
+      nodes: [],
+      loose: [],
+      questions: [],
+    })
+  }
+  if (turns.length) {
+    const last = turns[turns.length - 1]
+    for (const [name, text] of thinking) {
+      last.loose.push({ type: 'reasoning', agent: name, text: String(text), at: now, index: 0 })
+    }
+    for (const [name, text] of reasoning) {
+      last.loose.push({ type: 'reasoning', agent: name, text: String(text), at: now, index: 0 })
+    }
+  }
+
+  const busy = Boolean(thread?.busy)
+  if (turns.length) turns[turns.length - 1].endAt = null
+
+  // ── 3) 按 anchorSeq 排序的 Turn 内事件 → DSH 节点 ──
+  const nodes = {}
+  const order = []
+  const turnKeys = new Map()
+  const stepKeys = new Map()
+  const navItems = []
+  let anchor = 0
+
+  turns.forEach((turn, turnIndex) => {
+    const isLast = turnIndex === turns.length - 1
+    const status = isLast && busy ? 'open' : 'closed'
+    const turnLoc = turnLocation(turn, now, status)
+    turn.location = turnLoc
+    turnKeys.set(turn.index, [])
+
+    const events = []
+    if (turn.user) {
+      events.push({
+        type: 'user',
+        at: turn.startAt ?? now,
+        seq: turn.startSeq,
+        rank: 0,
+        message: turn.user,
+      })
+    }
+    for (const item of turn.assistants) {
+      events.push({ type: 'assistant', at: item.at, seq: item.seq, rank: 2, message: item.message })
+    }
+    for (const item of turn.loose) {
+      events.push({
+        type: item.type,
+        at: item.at,
+        seq: item.index + 1,
+        rank: item.type === 'step' ? 1 : 3,
+        ...item,
+      })
+    }
+    for (const item of turn.questions) {
+      events.push({ type: 'question', at: item.at, seq: 0, rank: 3, question: item.question })
+    }
+    events.sort((a, b) => a.at - b.at || a.rank - b.rank || a.seq - b.seq)
+    // 用户消息一定是 Turn 的第一行（时钟偏差也不让它跑到工具后面）
+    const userIndex = events.findIndex((event) => event.type === 'user')
+    if (userIndex > 0) events.unshift(...events.splice(userIndex, 1))
+
+    let currentStep = 0
+    const stepLocs = new Map()
+    turn.steps = stepLocs
+    const ensureStep = (stepIndex, at, seq) => {
+      if (!stepLocs.has(stepIndex)) {
+        const loc = stepLocation(turnLoc, stepIndex, at ?? null, seq ?? 0, status === 'closed' ? 'closed' : 'open')
+        stepLocs.set(stepIndex, loc)
+        turnLoc.steps.push(loc)
+      }
+      return stepLocs.get(stepIndex)
+    }
+    const pushNode = (node) => {
+      turn.nodes.push(node)
+      nodes[node.key] = node
+      turnKeys.get(turn.index).push(node.key)
+      const loc = node.location
+      if (loc?.kind === 'step') {
+        const key = `${turn.index}:${loc.step.step}`
+        if (!stepKeys.has(key)) stepKeys.set(key, [])
+        stepKeys.get(key).push(node.key)
+      }
+    }
+    const nextAnchor = () => {
+      anchor += STEP_ANCHOR_GAP
+      return anchor
+    }
+
+    // 同一 Turn 里的问题合成一行（DSH AskQuestionCard 的摘要口径）
+    const pushQuestions = (rows, at) => {
+      const step = ensureStep(currentStep, at, 0)
+      const items = rows.map((q) => ({
+        id: String(q.id || ''),
+        question: String(q.question || q.detail || ''),
+        answer: String(q.answer || ''),
+        status: String(q.status || 'pending'),
+        askedBy: String(q.asked_by || ''),
+      }))
+      const answered = items.filter((item) => item.status === 'answered').length
+      pushNode(
+        makeNode(
+          {
+            key: `question:${turn.index}`,
+            kind: 'question',
+            anchorSeq: nextAnchor(),
+            location: { kind: 'step', turn: turnLoc, step },
+          },
+          {
+            title: '提问',
+            asked: items.length,
+            answered,
+            total: items.length,
+            pending: items.length - answered > 0,
+            items,
+            at,
+          },
+        ),
+      )
+    }
+
+    let questionsHandled = false
+    for (const event of events) {
+      if (event.type === 'user') {
+        pushNode(
+          makeNode(
+            {
+              key: `user:${turn.index}`,
+              kind: 'user',
+              anchorSeq: nextAnchor(),
+              location: { kind: 'turn', turn: turnLoc },
+            },
+            {
+              message: event.message,
+              author: event.message.author,
+              text: String(event.message.text || ''),
+              time: String(event.message.time || ''),
+              at: event.at,
+              seq: event.seq,
+            },
+          ),
+        )
+        continue
+      }
+
+      if (event.type === 'assistant') {
+        const step = ensureStep(currentStep, event.at, event.seq)
+        pushNode(
+          makeNode(
+            {
+              key: `assistant:${turn.index}:${currentStep}:${event.seq}`,
+              kind: 'assistant-step',
+              anchorSeq: nextAnchor(),
+              location: { kind: 'step', turn: turnLoc, step },
+            },
+            {
+              message: event.message,
+              author: event.message.author,
+              text: String(event.message.text || ''),
+              time: String(event.message.time || ''),
+              streaming: false,
+              at: event.at,
+              seq: event.seq,
+            },
+          ),
+        )
+        // 一条 assistant 消息结束当前模型步；后续工具属于下一步
+        currentStep += 1
+        continue
+      }
+
+      if (event.type === 'step') {
+        const payload = stepPayload(event.step, event.index)
+        const step = ensureStep(currentStep, event.at, event.seq)
+        pushNode(
+          makeNode(
+            {
+              key: `tool:${turn.index}:${event.index}`,
+              kind: 'tool-call',
+              anchorSeq: nextAnchor(),
+              location: { kind: 'step', turn: turnLoc, step },
+            },
+            { ...payload, at: event.at },
+          ),
+        )
+        continue
+      }
+
+      if (event.type === 'question') {
+        if (questionsHandled) continue
+        questionsHandled = true
+        const rows = turn.questions.map((item) => item.question)
+        pushQuestions(rows, turn.questions[0]?.at ?? event.at)
+        continue
+      }
+
+      if (event.type === 'reasoning') {
+        const step = ensureStep(currentStep, event.at, event.seq)
+        pushNode(
+          makeNode(
+            {
+              key: `reason:${turn.index}:${turn.nodes.length}`,
+              kind: 'reasoning',
+              anchorSeq: nextAnchor(),
+              location: { kind: 'step', turn: turnLoc, step },
+            },
+            {
+              agent: String(event.agent || '').split('::')[0],
+              text: String(event.text || ''),
+              running: status === 'open',
+              at: event.at,
+            },
+          ),
+        )
+      }
+    }
+    // 有工具但没有任何 assistant 的 Turn：补一个 step 0 的时间边界
+    if (!stepLocs.size) ensureStep(0, turn.startAt, turn.startSeq)
+
+    // ── 4) 已结算 Turn：过程行折进 turn-process，最终回答留在外面（DSH 的答案锚点）──
+    const userNode = turn.nodes.find((node) => node.kind === 'user')
+    const assistants = turn.nodes.filter((node) => node.kind === 'assistant-step' && !node.streaming)
+    const finalAssistant = assistants.length ? assistants[assistants.length - 1] : null
+    const content = turn.nodes.filter((node) => node !== userNode)
+    const finalIndex = finalAssistant ? content.indexOf(finalAssistant) : -1
+    // DSH 的 turn-process 只折「答案之前」的过程行；答案之后的节点必须保留在原位
+    const beforeAnswer = finalIndex >= 0 ? content.slice(0, finalIndex) : content.slice()
+    const afterAnswer = finalIndex >= 0 ? content.slice(finalIndex + 1) : []
+    turn.finalAssistant = finalAssistant
+    turn.processChildren = []
+    if (status === 'closed' && finalAssistant && beforeAnswer.length > 0) {
+      turn.processChildren = beforeAnswer
+      const firstChild = turn.processChildren[0]
+      const processNode = makeNode(
+        {
+          key: `process:${turn.index}`,
+          kind: 'turn-process',
+          anchorSeq: (firstChild?.anchorSeq ?? finalAssistant.anchorSeq) - 5,
+          location: { kind: 'turn', turn: turnLoc },
+        },
+        {
+          children: turn.processChildren.map((node) => node.key),
+          messageCount: turn.processChildren.filter((node) => node.kind === 'assistant-step').length,
+          toolCallCount: turn.processChildren.filter((node) => node.kind === 'tool-call').length,
+          subagentCount: 0,
+          foldable: true,
+          hasContent: true,
+          open: false,
+          status: 'closed',
+          durationMs: turnDuration(turn, now),
+          turn: turn.index,
+          controlAnchorSeq: (firstChild?.anchorSeq ?? finalAssistant.anchorSeq) - 5,
+          processStartSeq: firstChild?.anchorSeq ?? finalAssistant.anchorSeq,
+          answerAnchorSeq: finalAssistant.anchorSeq,
+          answerStep: finalAssistant.location?.step?.step ?? null,
+          inlineReasoning: turn.processChildren.some((node) => node.kind === 'reasoning'),
+        },
+      )
+      nodes[processNode.key] = processNode
+      turn.processNode = processNode
+      turnKeys.get(turn.index)?.push(processNode.key)
+      turn.topNodes = [userNode, processNode, finalAssistant, ...afterAnswer].filter(Boolean)
+    } else {
+      turn.processNode = null
+      turn.topNodes = [userNode, ...content].filter(Boolean)
+    }
+
+    // 收尾行：只给最后一轮（DSH 每个 turn/end 都有，但历史轮的耗时已经在 process 行里，不重复占行）
+    if (status === 'closed' && turnIndex === turns.length - 1 && turn.topNodes.length) {
+      const tail = makeNode(
+        {
+          key: `tail:${turn.index}`,
+          kind: 'turn-tail',
+          anchorSeq: (turn.topNodes[turn.topNodes.length - 1]?.anchorSeq ?? 0) + 5,
+          location: { kind: 'turn', turn: turnLoc },
+        },
+        {
+          turn: turn.index,
+          seq: turn.endSeq,
+          time: turn.endAt,
+          closing: finalAssistant?.data ?? null,
+          branchUnavailable: false,
+          durationMs: turnDuration(turn, now),
+          tokens: null,
+        },
+      )
+      nodes[tail.key] = tail
+      turn.topNodes.push(tail)
+      turnKeys.get(turn.index).push(tail.key)
+    }
+
+    for (const node of turn.topNodes) {
+      if (!order.includes(node.key)) order.push(node.key)
+    }
+
+    // navigation：DSH 的 Turn 导航项
+    if (userNode) {
+      navItems.push({
+        turn: turn.index,
+        anchorKey: userNode.key,
+        prompt: String(userNode.text || '').slice(0, 120),
+        response: String(finalAssistant?.text || '').slice(0, 120),
+      })
+    }
+  })
+
+  // ── 5) 计划草稿 / 流式消息 / 运行中（都在时间线尾部）──
+  const lastTurn = turns[turns.length - 1] || null
+  const lastTurnLoc = lastTurn?.location ?? { kind: 'turn', turn: 0, status: busy ? 'open' : 'closed', steps: [] }
+  const lastStep = lastTurn?.steps?.size
+    ? [...lastTurn.steps.values()][lastTurn.steps.size - 1]
+    : stepLocation(lastTurnLoc, 0, lastTurn?.startAt ?? null, lastTurn?.startSeq ?? 0)
+
+  const pushTail = (node) => {
+    nodes[node.key] = node
+    order.push(node.key)
+    if (lastTurn) {
+      lastTurn.topNodes.push(node)
+      turnKeys.get(lastTurn.index)?.push(node.key)
+      const loc = node.location
+      if (loc?.kind === 'step') {
+        const key = `${lastTurn.index}:${loc.step.step}`
+        if (!stepKeys.has(key)) stepKeys.set(key, [])
+        stepKeys.get(key).push(node.key)
+      }
+    }
+  }
+
+  if (thread?.planDraft?.text) {
+    pushTail(
+      makeNode(
+        {
+          key: 'context:plan-draft',
+          kind: 'context',
+          anchorSeq: (anchor += STEP_ANCHOR_GAP),
+          location: { kind: 'turn', turn: lastTurnLoc },
+        },
+        {
+          source: '计划草稿',
+          producer: '负责人',
+          form: 'plan',
+          summary: `计划生成中 · ${Number(thread.planDraft.chars || String(thread.planDraft.text).length)} 字`,
+          content: String(thread.planDraft.text),
+        },
+      ),
+    )
+  }
+
+  const live = Array.isArray(options.liveStreams) ? options.liveStreams : []
+  for (const item of live) {
+    const text = String(item?.text || '')
+    if (!text.trim()) continue
+    pushTail(
+      makeNode(
+        {
+          key: `assistant:live:${item.name}`,
+          kind: 'assistant-step',
+          anchorSeq: (anchor += STEP_ANCHOR_GAP),
+          location: { kind: 'step', turn: lastTurnLoc, step: lastStep },
+        },
+        {
+          message: null,
+          author: String(item.name || ''),
+          text,
+          time: '',
+          streaming: true,
+          at: now,
+        },
+      ),
+    )
+  }
+
+  let runningStartTime = null
+  let runningAgents = []
+  if (busy) {
+    const runningSteps = steps.filter((step) => step.ok === null)
+    const starts = [...runningSteps, ...steps]
+      .map((step) => Number(step.startedAt || 0))
+      .filter((n) => n > 0)
+    if (runningSteps[0]?.startedAt) runningStartTime = Number(runningSteps[0].startedAt)
+    else if (starts.length) runningStartTime = Math.min(...starts)
+    else if (lastTurn?.startAt) runningStartTime = Math.min(lastTurn.startAt, now)
+    else runningStartTime = now
+
+    runningAgents = (Array.isArray(thread?.activity) ? thread.activity : [])
+      .map((a) => String(a.agent || ''))
+      .filter(Boolean)
+    const label = runningSteps.length
+      ? '正在调用工具…'
+      : (thread?.activity || []).some((a) => String(a.text || '').includes('工具'))
+        ? '正在调用工具…'
+        : '正在思考…'
+    const runningStep = runningSteps.length ? lastStep : lastStep
+    pushTail(
+      makeNode(
+        {
+          key: 'running',
+          kind: 'running',
+          anchorSeq: (anchor += STEP_ANCHOR_GAP),
+          location: { kind: 'step', turn: lastTurnLoc, step: runningStep },
+        },
+        {
+          startTime: runningStartTime,
+          label,
+          agents: [...new Set(runningAgents)],
+          activity: Array.isArray(thread?.activity) ? thread.activity : [],
+        },
+      ),
+    )
+  }
+
+  // ── 6) 快照（DSH 同名结构 + 本仓库渲染器兼容字段）──
+  const locationTurn = new Map()
+  const locationStep = new Map()
+  for (const turn of turns) {
+    const keys = (turnKeys.get(turn.index) || [])
+      .slice()
+      .sort((left, right) => (nodes[left]?.anchorSeq ?? 0) - (nodes[right]?.anchorSeq ?? 0))
+    locationTurn.set(turn.index, keys)
+  }
+  for (const [key, keys] of stepKeys) {
+    const [turnIndex, stepIndex] = key.split(':').map(Number)
+    if (!locationStep.has(turnIndex)) locationStep.set(turnIndex, new Map())
+    locationStep.get(turnIndex).set(stepIndex, keys)
+  }
+
+  const turn = lastTurn
+    ? {
+        turn: lastTurn.index,
+        id: `turn:${lastTurn.index}`,
+        status: lastTurn.location.status,
+        start: lastTurn.startAt === null ? undefined : { seq: lastTurn.startSeq, time: lastTurn.startAt },
+        end: lastTurn.location.end,
+        steps: lastTurn.location.steps,
+      }
+    : null
+
+  const lastProcess = lastTurn?.processNode || null
+  const turnProcess = {
+    turn: lastTurn?.index ?? -1,
+    foldable: true,
+    open: lastTurn?.location?.status === 'open',
+    hasContent: Boolean(lastProcess),
+    messageCount: lastProcess?.messageCount ?? 0,
+    toolCallCount: lastProcess?.toolCallCount ?? 0,
+    subagentCount: 0,
+    controlAnchorSeq: lastProcess?.controlAnchorSeq ?? null,
+    processStartSeq: lastProcess?.processStartSeq ?? null,
+    answerAnchorSeq: lastProcess?.answerAnchorSeq ?? lastTurn?.finalAssistant?.anchorSeq ?? null,
+    answerStep: lastProcess?.answerStep ?? null,
+    inlineReasoning: Boolean(lastProcess?.inlineReasoning),
+  }
+
+  return {
+    thread,
+    // DSH ChatSnapshot 的形状
+    order,
+    nodes,
+    locations: {
+      getTurn: (turnIndex) => locationTurn.get(Number(turnIndex)) || [],
+      getStep: (turnIndex, stepIndex) =>
+        locationStep.get(Number(turnIndex))?.get(Number(stepIndex)) || [],
+    },
+    navigation: {
+      items: () => navItems.slice(),
+    },
+    timeline: {
+      turns: turns.map((item) => ({
+        turn: item.index,
+        status: item.location.status,
+        start: item.location.start,
+        end: item.location.end,
+        steps: item.location.steps,
+      })),
+    },
+    // 本仓库渲染器兼容字段
+    entries: order.map((key) => ({ kind: 'node', key })),
+    turns,
+    turn,
+    turnProcess,
+    running: busy,
+    runningStartTime,
+    runningAgents,
+    counts: {
+      messages: messages.length,
+      steps: steps.length,
+      reasoning: reasoning.length + thinking.length,
+      questions: questionRows.length,
+    },
+  }
+}
+
+function turnDuration(turn, now) {
+  const starts = (turn.loose || [])
+    .filter((item) => item.type === 'step')
+    .map((item) => Number(item.step?.startedAt || 0))
+    .filter((n) => n > 0)
+  if (!starts.length) return null
+  const end = turn.endAt ?? (turn.location?.status === 'open' ? now : Math.max(...starts))
+  return Math.max(SECOND, end - Math.min(...starts))
+}

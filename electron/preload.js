@@ -20,9 +20,23 @@ contextBridge.exposeInMainWorld("agentTeams", {
   // 用系统浏览器打开链接（dev server 地址）
   app: {
     openExternal: (url) => ipcRenderer.invoke("app:openExternal", url),
+    restart: () => ipcRenderer.invoke("app:restart"),
   },
   fs: {
     pickFolder: () => ipcRenderer.invoke("fs:pickFolder"),
     reveal: (target) => ipcRenderer.invoke("fs:reveal", target),
   },
+  // LSP：主进程起 tsserver/jdtls，端口经这里转交给页面主世界
+  lsp: {
+    connect: (payload) => ipcRenderer.invoke("lsp:connect", payload),
+    report: (lang) => ipcRenderer.invoke("lsp:report", lang),
+  },
+});
+
+// 主进程把 MessagePort 发到 preload；preload 再转交页面（contextIsolation 下
+// 不能直接把 port 挂到 window 上，只能走 window.postMessage 的 transfer 列表）。
+ipcRenderer.on("lsp:port", (event, info) => {
+  const port = event.ports && event.ports[0];
+  if (!port) return;
+  window.postMessage({ __atLspPort: true, ...(info || {}) }, "*", [port]);
 });

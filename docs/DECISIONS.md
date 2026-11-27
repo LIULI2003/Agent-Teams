@@ -12,6 +12,51 @@
 
 ---
 
+## D20. 验收门不再"拍快照看深度"，改成按工作区选策略的变更探针
+
+**背景（2026-11-27）**：验收门一直用 `snapshotWorkspace()`：mtime+size 快照、深度写死 4 层。
+三个真实问题叠在一起：
+- Java 标准目录 `backend/src/main/java/com/x/Foo.java` 是第 6 层 —— **改了也看不见**，
+  成员明明干完活却被判"没产出"，然后被换人重做；
+- 只比 mtime：文件被格式化工具/外部脚本整文件重写时，mtime 变了但内容可能没变（虚报）；
+- 全量递归 + 固定深度：大仓慢，深目录又漏 —— 深度成了产品参数，但没人说得清 4 还是 8。
+
+**决定**：新增 `core/changeProbe.ts`，按工作区自动选策略，**深度不再是产品参数**：
+1. 有 `.git` → `git status --porcelain -z` + `git diff --name-status -z`（任意深度、自带忽略规则）；
+2. 没有 git、但工具写过文件 → 任务级写账本（`core/writeLedger.ts` 的 path+version，不递归扫盘）；
+3. 没有 git、也没走工具（纯 shell 副作用）→ 内容哈希清单
+   `.agentteams/state/manifest-<hash>.json`，遍历 64 层安全上限、比 sha256 而不是 mtime。
+
+**为什么不直接把深度改成 8/16**：那只是把"漏"推迟到下一层；而且 git 工作区根本不需要扫盘。
+只有非 git + 不可 watcher + 极端大仓时，才在工作区 `.agentteams/config.json` 里配 `scan.ignoreGlobs`。
+
+**踩到的坑**：清单文件写在 `.agentteams/` 里，如果扫描不跳过它，每轮都会"自己改自己" →
+验收门永远认为有改动。现在 `.agentteams` 同时进了 `SKIP_DIRS` / `HEAVY_DIRS` 和探针的跳过集合。
+
+---
+
+## D19. 契约按 run_id 持久化，不按"当前工作区"；重派按证据不按 files.length
+
+**背景（2026-11-27）**：两个断点让"继续"不可靠：
+- `resumeState` 只恢复任务清单，**不恢复 contract**。用户跑完 run A、切到工作区 B、说「继续」，
+  A 的契约就丢了 —— 成员只能各自发明字段（2026-11-09 前后端对不上的老问题）；
+- 换人重派的判据是 `final.files.length === 0`，但那只是"交付物清单为空"，
+  不代表"没干活"：任务本来没写 deliverable、或用 shell 把文件写到别处，都会被误换。
+
+**决定**：
+- 新增 `work_run_meta`（run_id 主键）存 contract + plan_json；规划/派活时写，续跑时
+  `getRunMeta(runId)` 读回来塞进 `contractBrief`。旧 run 没 meta 时明确记 `contract missing`，
+  并尽量从 plan_json / 工单交付物反推，**不静默变成 contract none**。
+- 重派证据门（`core/orchestrator.ts`）：写账本有记录 / 收到 task_complete / 交付物存在 /
+  ChangeProbe 有变化 —— 任一成立就不许换人；全都没有才换，且**只换一次**，之后 blocked。
+- 换人可见（`core/reassign.ts`）：`task/reassign` 事件按 run/task 落库 + 聊天系统消息 +
+  任务卡/工人卡 owner 一起改（账本 who + 工单 assignee），卡片不再读计划里的初始 owner。
+
+**为什么不做"按工作区存一份契约"**：resume 的键是 run_id，不是侧栏选中的目录；
+按工作区存会在换工作区时丢，而且同一工作区的两轮契约会互相覆盖。
+
+---
+
 ## D18. `Release/` 只留运行时数据：旧 C# 产物与重复 DSH 副本清掉
 
 **背景（2026-11-26）**：`Release/` 3.34GB，但只有 `data/`（SQLite 主库与运行时目录）是现役的。

@@ -15,9 +15,10 @@ import { EvidenceDialog } from "./evidence-dialog.jsx";
 import { TaskGraph } from "./task-graph.jsx";
 import { FeedTab } from "./feed-tab.jsx";
 import { AcceptanceTab } from "./acceptance-tab.jsx";
+import { TrajectoryTab } from "./trajectory-tab.jsx";
 import { TicketDialog } from "./ticket-dialog.jsx";
 
-export function FlowBoard({ gid, focusTask, members, messages, steps, tickets, busy, onTicketAct, onRefresh, onClose, auto, onOpenAuto, ledger, renderRunPanel }) {
+export function FlowBoard({ gid, workspace, focusTask, members, messages, steps, tickets, busy, onTicketAct, onRefresh, onClose, auto, onOpenAuto, ledger, renderRunPanel }) {
   // 协作链筛选 + 固定成员：两者互斥，按团队持久化，切页签/重开面板/刷新都保留
   const [pair, setPairState] = useState(null);
   const [focusName, setFocusNameState] = useState("");
@@ -324,6 +325,8 @@ export function FlowBoard({ gid, focusTask, members, messages, steps, tickets, b
     { k: "run", label: "运行", n: (ledger?.tasks || []).length },
     // 2026-11-20：功能验收（通用 runner，配方驱动，和「运行」并列）
     { k: "verify", label: "验收" },
+    // 2026-11-27：轨迹（DSH 会话事件冷读 + 回放）
+    { k: "trace", label: "轨迹" },
   ];
 
   // 页签滑块：按真实宽度量，不强行三等分（"看板/动态/任务图"宽度本来就不一样）
@@ -495,6 +498,8 @@ export function FlowBoard({ gid, focusTask, members, messages, steps, tickets, b
         ) : null}
         {tab === "run" ? <div className="flow-run">{renderRunPanel?.()}</div> : null}
         {tab === "verify" ? <AcceptanceTab gid={gid} busy={busy} /> : null}
+        {/* 轨迹（2026-11-27）：DSH 会话事件冷读 + 回放，看到的才是模型真正收到/产出的东西 */}
+        {tab === "trace" ? <TrajectoryTab gid={gid} workspace={workspace} /> : null}
       </div>
 
       {mergeOpen && pendingMerge ? (

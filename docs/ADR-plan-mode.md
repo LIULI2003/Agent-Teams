@@ -29,7 +29,10 @@ AgentTeams 原来的工作模式规划轮是产品自研：负责人只输出 **
      `read-only`）+ 工具审批闸门负责；有外部副作用的 extraTools（board/mail/delegate）
      在规划轮不注册；
    - **不设固定步数**：`maxSteps` 不传给规划轮，模型自己决定探索几轮；
-   - 规划轮用独立会话（sessionTag=`plan`），不把探索轨迹灌进执行轮上下文。
+   - 规划轮**复用负责人的主会话**（2026-11-26 改）：DSH 的 plan mode 是同一 agent 会话里的
+     软提示，`sessionTag='plan'` 另开会话会让系统提示 / AGENTS.md / 项目上下文全部重喂一遍、
+     KV cache 全冷；探索轨迹留在同一会话里，执行轮反而能接着用（任务边界靠消息分隔）。
+     报错类需求也不再先单独跑一轮只读诊断 —— 诊断折进 plan mode 的探索步骤。
 2. **审批 = DSH 的 Approve / Keep planning**：
    - 模型调 `exit_plan_mode(plan)` 提交整份 Markdown；
    - `user-questions/request` 带 `intent.kind='plan-review'`，产品落

@@ -25,20 +25,129 @@ Electron 外壳从 **47822**（`AGENTTEAMS_PORT`）起找空闲端口，再用 `
 | 环境变量 | 默认 | 作用 |
 |---|---|---|
 | `AT_TASK_CONCURRENCY` | 4 | 任务图并发上限 |
+| `AT_TASK_SESSION` | `member` | 任务轮用哪条引擎会话：`member`=每个成员一个项目会话（跨任务复用，KV cache 命中）／`run`=每轮一个／`task`=每工单一个（旧行为） |
 | `AT_AUTO_REVIEW` | 开启 | 高危任务自动模型审查；`0` 关闭 |
 | `AT_LIVE_WRITE_CHARS` | 1MB | 文件实时预览上限 |
 | `AT_MERGE_DELAY_MS` | 0 | 合并前的调试延迟，用于注入 merge 中断 |
 
+> 2026-11-26：任务轮不再默认每单新建 DSH 会话（`task-<id>`）。DSH 自己的用法是
+> 同一个 agent 会话连续干，任务边界只是一条新消息 —— 每单新建会把系统提示 / AGENTS.md /
+> 项目上下文全部重喂一遍，KV cache 全冷，首 token 慢几十秒。默认切到 `member`；
+> 发现上下文串味时用 `AT_TASK_SESSION=task` 退回旧行为。
+
 > 2026-11-25 更正：这张表原来还有 `AT_PLAN_AUTO_REVIEW` 和 `AT_TOOL_GUARD` 两行 ——
 > **这两个开关在代码里已经不存在了**（随旧计划卡和旧工具网关一起删的）。
 > 同时把 `AT_TASK_CONCURRENCY` 的默认值从 2 改成实测的 **4**。
+
+## 实时输出（2026-11-26 抄 DSH）
+
+浏览器只连一条 `/events` WebSocket，服务端给它开三条逻辑流：
+
+| 流 | 机制 | 内容 |
+|---|---|---|
+| `thread` | 1.2s / 变了才推 | 全量会话视图（消息、工单、账本、审批…；带 `planDraft` 与 `pendingPlanQuestion`，刷新后第一帧就能恢复草稿/审批卡） |
+| `steps` | 800ms / 变了才推 | 最近 60 条工具步骤（tail 截 800 字） |
+| `live` | **事件驱动**：回调里 `publishLive` 增量，40ms 合并一帧；打开时 + 每 2s 补一帧 `full:true` 快照 | `streams` / `reasoning` / `thinking`（截尾）、变更的步骤（含后台 job 的 `tail`）、`planDraft`（计划草稿）、`question`（计划审批）、`workers`（工人卡终态：任务 end blocked/done 后卡片停止转圈并显示「已阻塞/已完成」，2026-11-27） |
+
+> 2026-11-26 第二轮：`live` 从"服务端 150ms 轮询快照、JSON 变了才推"改成**事件订阅** ——
+> 和 DSH 客户端一样，`onDelta` / `onTool` / job output 来一条就往总线丢一条增量，
+> 首 token 不再被固定节拍拖慢，空闲时也不再空转算快照。`full:true` 帧用于首屏、
+> 断线重连和丢帧自愈，前端按"合并补丁 / 整体替换"两种方式处理（`applyLive`）。
+
+四件事因此变得可见：
+
+- **worker 的流式正文**：以前前端把接活成员过滤掉了，GLM/Qwen 只有工具行，正文要等任务结束
+  落库才出现 —— 看起来"静默几十秒"。现在接活成员进「成员执行卡」（一行实时预览，点开展开），
+  不占聊天气泡。
+- **后台命令的日志**：`pwsh` 用 `run_in_background`（或 `timeoutMs` 超时自动转后台）后，
+  DSH `jobs` 的 output ring 增量通过 `onToolUpdate` 归位到工具步骤，执行卡显示最后两行。
+- **推理流**：`reasoning` 尾部在思考框里做实时预览（原文仍默认收起）。
+- **计划草稿与审批卡**：`exit_plan_mode` 的 `plan` 参数还在流式生成时就通过 `onPlanDraft` 推给界面
+  （「正在生成计划…」草稿卡）；审批问题一落库就 `publishQuestion` 推 `question` 帧，
+  前端立刻弹「批准 / 继续规划」卡 —— 不再等 `questionList` 的轮询（兜底从 1.2s 放宽到 5s）。
+
+## 计划轮（同会话、不预跑诊断）
+
+- `plan mode` 是**同一个 agent 会话**里的软提示：不再用 `sessionTag: 'plan'` 另开 DSH 会话，
+  系统提示 / AGENTS.md / 项目上下文都复用，不会为计划卡多付一次冷启动。
+- 报错类需求不再先单独跑一轮只读诊断：诊断折进 plan mode 的探索步骤（`read`/`grep` 定位根因 →
+  写进计划）；只有 `auto`（无人值守、走 JSON 计划）才保留独立诊断调用。
 
 ## 风险与审批
 
 - 计划：`reviewPlan` → `approvals.review`；`safe=false` 时批准返回 `plan-risk`，必须 `__acceptRisk=true`。
 - 任务：`reviewTask` → `run_checkpoints phase=review`；高危任务命中则进入 `paused` 并创建 `destructive` approval。
 - 工具：`tools.guard` 在执行前拒绝真实破坏命令；`echo`/`Write-Output`/`printf` 打印敏感文本不拦截。
+- **文件观察策略**（2026-11-27，DSH `fs-fs-observation-policy`）：覆盖**已存在**文件前必须先 `read`
+  （否则 `file has not been read`）；read 之后文件被外部改过，写入返回 `changed since it was read`，
+  要重新读再写。新建文件不受影响。`AT_DSH_OBSERVATION=0` 可整体关闭。
+  观察状态**不跨轮**（每轮 agent 会话重建），所以每个覆盖动作都在同一轮里"先读后写"。
+- **审批策略**（2026-11-27，DSH `interaction-user-approval`）：会话设置里选「需要时问我 / 从不询问」
+  （`approval.<gid>` = `ask` / `never`）。ask：高危动作落 `approvals` 表 + 推送弹卡，等前端决定；
+  never：需要审批的动作直接 `rejected`（不弹卡、不排队）。两种模式的审计都记在会话事件
+  `approval/asked` → `approval/decided`（轨迹页可回放）；一次性 grant（`allowed-once`），
+  没人回答就 `unavailable`（fail-closed）。**子 agent 默认 `never`**（DSH 委托会话不能弹卡）：
+  子 agent 的高危命令直接拒绝，不问父轮闸门。
+- **权限档**（2026-11-27，DSH `interaction-permission-presets` 的产品版）：设置页的「权限档」
+  一次写 sandbox + approval 两个设置 —— 只读 / 标准 / 完全 / 无人值守（完全 + never）；
+  单改下面两个旋钮也能用，反推对不上任何档位时显示「自定义」。
+- **成员能力预设**（2026-11-27，DSH `preset-agent-preset` 的产品版）：成员编辑框里的
+  「沙箱 / 工具白名单」存 `settings.memberPreset.<id>`；规则是**只能收紧**——沙箱取更严，
+  工具与角色白名单取交集，坏 JSON 当没有。成员人格仍来自 `agents.system_prompt`。
+- **重复工具调用守卫**（2026-11-27，等价 DSH `repeat-tool-reminder`，engine 这一版没有该包）：
+  同一工具 + 同一参数前 N 次放行（`AT_REPEAT_TOOL_LIMIT`，默认 3；0 关闭），第 N+1 次在
+  `tools/pre-execute` 直接拒绝并提示换参数/换工具/汇报；`job_output` / `job_list` 豁免；
+  计数**每轮重置**，不会跨轮误杀。
+- **工具调用超时**（2026-11-27，等价 DSH `tool-call-timeout-policy`，engine 这一版没有该包）：
+  用 `tools/execute` 包装给每次执行一个预算（`AT_TOOL_TIMEOUT_MS`，默认 600000ms；0 关闭；
+  取整轮动态读）。超时 abort 工具信号并抛结构化错误，提示改用 `run_in_background`。
+  工具定义自己声明的 `timeoutMs` 优先；`ask_user_question` / `exit_plan_mode` / `job_output` /
+  `job_list` / `subagent*` / `workflow` 豁免（它们"慢"是正常语义）。
+- **出站 HTTP 代理**（2026-11-27，DSH `util-http-proxy`）：boot 时读 `HTTP_PROXY` / `HTTPS_PROXY` /
+  `NO_PROXY`（大小写都认），装成 undici 的全局 dispatcher；走 fetch 的能力（`web_fetch`、
+  MCP streamable-http）生效。没有这些变量时策略为 none，行为不变。
+  自研的 LLM HTTP 客户端（`own/llm.ts`）不走这个 dispatcher —— 要代理模型请求请把 base_url 配成可达地址。
 - 统一入口：待确认列表、审批历史、计划版本、风险详情、过期拒绝。
+
+## MCP（2026-11-27）
+
+- 配置：设置页「MCP 服务器」写 `settings.mcp_servers`（JSON 数组：`name/command/args/env/cwd/timeoutMs`）。
+- 成员轮：`server.ts` 每轮把配置翻成 DSH `mcp-client` 的 `mcpServers`（boot 时挂载），
+  工具名是 `mcp__<归一化 serverName>__<工具名>`。**配置签名变化 → 下一轮起轮前重置运行时并重新 boot**（不用重启 App）。
+- 可见性：负责人/普通轮全量；**成员任务轮**（`MEMBER_TOOLS` 白名单）也放行 `mcp__*`；
+  **只读 / 计划轮遮住**（MCP 的外部副作用不受 sandbox 约束，不能当只读工具用）。
+- 面板：`rpc/mcp.ts` 的 `mcpTools` / `mcpCall` 走 `own/mcpPanel.ts` —— 起一次性
+  cordis Context（systemPrompt + tools + mcp-client），连一次、用完销毁。
+- `serverName` 归一化成 `[A-Za-z0-9_-]{1,32}`：中文名会变成 `mcp`，多个撞名自动加 `_2` 后缀。
+
+## 追踪导出（OTLP，2026-11-27）
+
+- 配 `AT_OTEL_ENDPOINT`（如 `http://127.0.0.1:4318`）后，每个 turn 导出一个
+  OTLP/HTTP **JSON** span（`agent.turn`），session 事件作为 span events（每轮最多 300 个）；
+  属性含 `session.id` / `session.cwd` / `agent.name` / `llm.model`。
+- 默认**关闭**；导出异步、5s 超时，失败只告警，不阻塞任务；`AT_OTEL_SERVICE` /
+  `AT_OTEL_HEADERS`（JSON）可选。资源属性带 `anonymous.id`（DSH 匿名用户 id 口径，
+  只用于关联，不含个人信息）。
+- 为什么自写：`engine/` 缺 `dsh-otel` 服务包，`session-telemetry-otel` 无法挂载。
+  这是最小兼容版（turn 级 span），不是完整的 per-event telemetry；collector 用标准
+  OTLP/HTTP JSON 接收即可（Jaeger/Tempo/OTel Collector 都支持）。
+- **反馈会话日志（2026-11-27，抄 DSH `otel` + `session-telemetry-otel`）**：
+  `engine/otel` 已补进仓库并在 boot 挂成 `ctx.otel`；配 `AT_OTEL_FEEDBACK_URL`
+  （或由 `AT_OTEL_ENDPOINT` 推导 `/v1/logs`）时挂 feedback backend，走
+  `createSessionLogReporter` → OTLP/HTTP logs。注意 DSH 的 backend **只上报 canonical
+  feedback 提交**（`FEEDBACK_ONLY`，`emit()` 是 no-op）；产品目前还没有 feedback 事件来源，
+  所以这条链路是"接好待用"。
+
+## 长期记忆检索（2026-11-27）
+
+- 轨迹页的「搜历史会话」走 DSH 的 `session-query-sqlite`（SQLite FTS5）：
+  索引文件 `Release/data/dsh-sessions/session-query.sqlite`，按最强匹配事件给会话排序，
+  返回带上下文的 snippet；不再是逐会话扫事件。
+- `node:sqlite` 不可用 / 索引损坏 / 被占用时自动回退到逐会话扫描（语义一致，只是慢）。
+- 索引是**派生缓存**：删掉会自动重建，不影响会话日志本身。
+- **审计导出**：轨迹页「导出」用 DSH `session-log-export` 的纯函数生成
+  `<sessionId>-<时间>.md`（按轮次）与 `.jsonl`（原始事件），写到 `Release/data/exports/`；
+  导出物是派生文件，可随时重导。
 
 ## 运行恢复
 
@@ -93,7 +202,7 @@ node scripts/check-backend-imports.mjs
 - 运行面板未覆盖真实 busy 的暂停/停止点击。
 - 任务图布局刷新恢复已有 Electron 冒烟断言。
 
-## 全部开关（56 个）
+## 全部开关（65 个）
 
 > 从代码里扫出来的全量清单（默认值是自动推断的，抓不到就写 `—`，以代码为准）。
 > 常用开关的解释在上一节；这里是"还有哪些能调"。
@@ -105,6 +214,7 @@ node scripts/check-backend-imports.mjs
 | `AT_AUTO_JUDGE` | — | `server.ts:9058` | 3 |
 | `AT_AUTO_MERGE` | 设为 '1' | `server.ts:317` | 2 |
 | `AT_AUTO_REVIEW` | 不等于 '0' | `server.ts:2759` | 1 |
+| `AT_BUILD_CACHE_TTL_MS` | 300000 | `own/buildCache.ts` | 1 |
 | `AT_CONTEXT_MODE` | — | `server.ts:4419` | 1 |
 | `AT_CONTRACT_CHARS` | 12000 | `server.ts:974` | 1 |
 | `AT_CONV_DIR` | — | `server.ts:5724` | 1 |
@@ -114,6 +224,7 @@ node scripts/check-backend-imports.mjs
 | `AT_DIAG_STEPS` | 8 | `server.ts:1470` | 1 |
 | `AT_DSH_ASK_TIMEOUT_MS` | — | `server.ts:5092` | 1 |
 | `AT_DSH_FEATURES` | — | `own\dshRuntime.ts:11` | 4 |
+| `AT_DSH_OBSERVATION` | `1` | `own\dshRuntime.ts:366` | 1 |
 | `AT_DSH_SANDBOX` | '' | `own\dshRuntime.ts:305` | 2 |
 | `AT_DSH_SESSIONS` | '' | `own\dshRuntime.ts:107` | 2 |
 | `AT_FAST_DEPS` | — | `core\orchestrator.ts:420` | 2 |
@@ -124,9 +235,12 @@ node scripts/check-backend-imports.mjs
 | `AT_MEMBER_CARD` | — | `server.ts:4419` | 1 |
 | `AT_MERGE_DELAY_MS` | 0 | `server.ts:7438` | 1 |
 | `AT_MOCK` | — | `rpc\environment.ts:168` | 2 |
+| `AT_OTEL_ENDPOINT` | — | `capability\otelTrace.ts:31` | 1 |
+| `AT_OTEL_FEEDBACK_URL` | — | `own\dshRuntime.ts:127` | 1 |
+| `AT_OTEL_HEADERS` | — | `capability\otelTrace.ts:40` | 1 |
+| `AT_OTEL_SERVICE` | 'agent-teams' | `capability\otelTrace.ts:35` | 1 |
 | `AT_OUTPUT_BUDGET` | — | `server.ts:3603` | 2 |
 | `AT_OWN_APPROVAL` | — | `server.ts:6240` | 2 |
-| `AT_OWN_MCP` | — | `server.ts:6295` | 2 |
 | `AT_PING_TIMEOUT_MS` | 20000 | `server.ts:5551` | 1 |
 | `AT_PLAN_OUTPUT_BUDGET` | Math.max(maxTokens, 32768 | `server.ts:1424` | 1 |
 | `AT_PLAN_REVIEW_TIMEOUT_MS` | — | `server.ts:5092` | 1 |
@@ -137,6 +251,7 @@ node scripts/check-backend-imports.mjs
 | `AT_RALPH_TEAM` | '1' | `server.ts:9216` | 1 |
 | `AT_RALPH_THINKING` | 'off' | `server.ts:9176` | 1 |
 | `AT_REASONING_TAIL` | 8000 | `server.ts:3585` | 1 |
+| `AT_REPEAT_TOOL_LIMIT` | 3 | `capability\repeatGuard.ts:108` | 1 |
 | `AT_REPLAN` | 不等于 '0' | `server.ts:2900` | 1 |
 | `AT_REPLAN_MAX` | — | `server.ts:2896` | 2 |
 | `AT_REPLAN_TASKS` | 3 | `server.ts:2910` | 1 |
@@ -149,9 +264,13 @@ node scripts/check-backend-imports.mjs
 | `AT_TASK_DEADLINE_MS` | 45 | `server.ts:2083` | 1 |
 | `AT_TASK_INPUT_BUDGET` | 200000 | `server.ts:3645` | 1 |
 | `AT_TASK_MAX_FAILURES` | 3 | `rpc\runcontrol.ts:110` | 1 |
+| `AT_TASK_ATTEMPTS` | 2 | `server.ts:2266` | 1 |
+| `AT_TASK_RETRY_BACKOFF` | 5 | `server.ts:2267` | 1 |
+| `AT_TASK_SESSION` | 'member' | `core\live.ts:99` | 1 |
 | `AT_TASK_TEST_GATE` | — | `core\orchestrator.ts:217` | 3 |
 | `AT_TASK_THINKING` | — | `server.ts:6497` | 2 |
 | `AT_TASK_VERIFY_TIMEOUT_MS` | 5 | `core\orchestrator.ts:927` | 1 |
+| `AT_TOOL_TIMEOUT_MS` | 600000 | `capability\toolTimeout.ts:45` | 1 |
 | `AT_TEST_MODE` | — | `core\orchestrator.ts:786` | 2 |
 | `AT_TS_PORT` | 47900 | `server.ts:92` | 1 |
 | `AT_VERIFY_CMD` | '' | `capability\verify.ts:380` | 2 |

@@ -19,19 +19,20 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createHash, createVerify } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
-import { resolve as resolvePath, dirname, join } from 'node:path';
+import { resolve as resolvePath, dirname, join, isAbsolute, relative } from 'node:path';
 import { ensureAgentsMd } from './core/agentctx.ts'
 import { DSH_PLAN_MODE_POLICY, selfAssignWarning } from './core/planPolicy.ts';
 import { parsePlanMarkdown, parsedPlanToJson } from './core/planMarkdown.ts'
 import { MEMBER_TOOLS } from './core/toolProfiles.ts'
+import { intersectTools, readMemberPreset, stricterMode } from './capability/memberPreset.ts'
 import { agentKeys, decryptKeys } from './core/dpapi.ts';
-// 团队协作工具 + MCP：注册成 DSH 的 extraTools
+// 团队协作工具 + MCP：MCP 走 DSH 原生客户端（boot 时按配置挂载）
 import { teamTools as teamToolSet } from './own/teamTools.ts'
-import { connectMcp } from './own/mcpClient.ts';
+import { mcpServersFromSetting } from './own/mcpPanel.ts'
 import type { ApprovalGate } from './own/approval.ts'
 import { dispatch as lspDispatch } from './capability/lsp.ts'
 import { beginRun, clearEvents as clearWatchEvents, endRun, markProgress, markRetry, snapshot as watchSnapshot, startWatchdog } from './capability/watchdog.ts';
-import { runTaskGraph, parseTestVerdict, type GraphTask } from './core/orchestrator.ts'
+import { quickLanePassed, runTaskGraph, parseTestVerdict, type GraphTask } from './core/orchestrator.ts'
 import { formatVerifyReport, verifyWorkspace } from './capability/verify.ts'
 import { recipeInfo as smokeRecipeInfo, runSmoke as smokeRun } from './capability/smoke.ts'
 import { blameErrors, formatBlame } from './capability/blame.ts'
@@ -41,6 +42,7 @@ import { createTerminalRpc } from './rpc/terminal.ts'
 import { createBoardRpc } from './rpc/board.ts'
 import { createFileRpc } from './rpc/file.ts'
 import { createUsageRpc } from './rpc/usage.ts'
+import { createInterventionsRpc } from './rpc/interventions.ts'
 import { createEnvironmentRpc } from './rpc/environment.ts'
 import { createDiagnosticsRpc } from './rpc/diagnostics.ts'
 import { createToolRpc } from './rpc/tool.ts'
@@ -55,17 +57,28 @@ import { createDecisionsRpc } from './rpc/decisions.ts'
 import { createTasksRpc } from './rpc/tasks.ts'
 import { createRunRpc } from './rpc/run.ts'
 import { createTeamRpc } from './rpc/team.ts'
+import { createTraceRpc } from './rpc/trace.ts'
 import { getRunPids, killRunProcesses, readRunLogs, setProcTrace } from './capability/procrun.ts';
-import { ACTIVE_RUNS, ENGINE_SEEN, RUN_PAUSE, SESSIONS, rt, stopRequestedSince, type SessState, type Step } from './core/runtime.ts';
+import { ACTIVE_RUNS, ENGINE_SEEN, RUN_PAUSE, SESSIONS, bumpRuntime, rt, stopRequestedSince, type SessState, type Step } from './core/runtime.ts';
+import { recordChatStepEnd, recordChatStepStart } from './core/chatStepLedger.ts';
+import { applyToolUpdate, liveSnapshot, publishLive, publishPlanDraft, publishQuestion, publishText, stepsSnapshot, subscribeLive, taskSessionTag } from './core/live.ts';
 import { applyPendingMerge, applyRound, decideMerge, diffRound, discardPendingMerge, ensureMergeTables, formatDiffForChat, latestPendingMerge, listMergeHistory, prepareRoundStage, removeStageDir, savePendingMerge, stageAlive, type PendingMerge, type RoundDiff, updatePendingMerge, type RoundStage } from './capability/mergegate.ts';
 import { ensureBoardTables, notifyBoardChange, boardHint } from './core/board.ts';
-import { appendRunTasks, closeRun, ensureLedgerTables, findLatestRun, findUnfinishedRun, loadRun, markTask, openRun, saveCheckpoint, setRunPhase, appendRunEvent, reconcileRunCheckpoints, recoverRunCheckpoints, getIdempotent, putIdempotent, runIdempotencyKey, type LedgerTask } from './core/runledger.ts';
+import { appendRunTasks, closeRun, ensureLedgerTables, findLatestRun, findUnfinishedRun, loadRun, markTask, openRun, saveCheckpoint, setRunPhase, appendRunEvent, reconcileRunCheckpoints, recoverRunCheckpoints, getIdempotent, putIdempotent, runIdempotencyKey, getRunMeta, saveRunMeta, resolveRunContract, listRunEvents, heartbeatCheckpoint, scheduleTaskRetry, markStopUnverified, recoverExpiredLeases, type LedgerTask } from './core/runledger.ts';
+import { isResumeIntent, looksLikeBugReport, looksLikeQuestionAboutError, readContractBrief } from './core/workintent.ts'
+import { openChangeProbe } from './core/changeProbe.ts'
+import { ledgerFor, recordToolResult, seedWriteLedger } from './core/writeLedger.ts'
+import { applyTaskReassign } from './core/reassign.ts'
+import { closeWorkerTask } from './core/live.ts'
 import { ensureAutoSchema, listAutoGroupIds, listTriggers, markRunStop, nextBlockedRounds, parseAuto, parseGoal, touchTrigger, triggerDue, type AutoConfig, type GoalState } from './capability/auto.ts';
 import { TICKET_STATES, ticketStatusOk } from './core/ticketflow.ts'
 import { extractJson, salvageTruncatedJson } from './capability/planjson.ts'
+import { waitQuestionAnswer, type PlanReviewOutcome } from './capability/questions.ts'
 import { createDelegations, reapStaleDelegations } from './core/delegations.ts'
 import { createFailover } from './core/failover.ts'
-import { applyMilestoneGates, normalizeDeps, planTasks, serializeSameOwner } from './core/taskplan.ts'
+import { applyMilestoneGates, normalizeDeps, planTasks, serializeSameOwner, validatePlannedTasks } from './core/taskplan.ts'
+import { validateReviewGraph } from './core/planValidation.ts'
+import { taskStatusOfOutcome } from './core/taskState.ts'
 import { buildReplanPrompt, parseReplanTasks } from './capability/replan.ts'
 import { writePlanArtifacts } from './capability/artifacts.ts'
 import { ensureRalphTable, createRalph, getRalph, updateRalph, listRalph } from './capability/ralph.ts'
@@ -158,6 +171,16 @@ function resolvedPerm(gid: string): 'read-only' | 'workspace-write' | 'danger-fu
   )
     ? (raw as 'read-only' | 'workspace-write' | 'danger-full-access')
     : (DEFAULT_PERM as 'read-only' | 'workspace-write' | 'danger-full-access')
+}
+
+/**
+ * 审批策略（2026-11-27，抄 DSH `interaction-user-approval` 的 per-session policy）。
+ *   ask    = 需要审批的动作问前端（默认，弹卡/排队）
+ *   never  = 从不询问；需要审批的动作直接 fail-closed 拒绝（无人值守用）
+ */
+function resolvedApproval(gid: string): 'ask' | 'never' | 'allow' {
+  const value = String(setting(`approval.${gid}`) ?? 'ask').trim()
+  return value === 'never' ? 'never' : value === 'allow' ? 'allow' : 'ask'
 }
 
 // ★ 缓存目录的归属权：必须交给**项目内配置文件**，不能设全局环境变量（2026-11-09）
@@ -949,104 +972,6 @@ function pushDispatchStep(
     ts: new Date().toISOString().slice(11, 19),
   })
 }
-
-/**
- * 把负责人（规划轮）写下的契约 / 计划文档正文摘出来。
- *
- * 为什么必须摘正文而不是只给文件名：
- * 成员拿到的任务描述往往只有一句"按 CONTRACT.md 搭后端骨架"，
- * 只有文件名没有内容 —— 成员只能自己去猜契约里写了什么，
- * 猜错就写出一套跟别人对不上的代码（前端按 A 写、后端按 B 写，最后谁也合不上）。
- * 把正文直接喂进去，成员开局就握着同一份基准。
- */
-function readContractBrief(workspace: string, candidates: string[]): string {
-  const picked: string[] = []
-  const push = (rel: string) => {
-    const clean = String(rel || '').replace(/^[./\\]+/, '').trim()
-    if (!clean || picked.includes(clean)) return
-    picked.push(clean)
-  }
-  // ① 规划轮里负责人亲手写的文档（最准：就是这一轮定稿的契约）
-  for (const c of candidates) push(c)
-  // ② 兜底：工作区里约定俗成的契约文档名
-  for (const n of ['CONTRACT.md', 'PROJECT_PLAN.md', 'PLAN.md', 'API.md', 'SPEC.md']) push(n)
-
-  const parts: string[] = []
-  const budget = Number(process.env.AT_CONTRACT_CHARS ?? 12000)
-  let used = 0
-  for (const rel of picked) {
-    if (used >= budget) break
-    let body = ''
-    try {
-      body = readFileSync(resolvePath(workspace, rel), 'utf8')
-    } catch {
-      continue
-    }
-    body = body.replace(/\s+$/, '').trim()
-    if (!body) continue
-    const room = budget - used
-    if (body.length > room) body = body.slice(0, room) + '\n…（其余省略）'
-    used += body.length
-    parts.push(`【${rel}】\n${body}`)
-  }
-  if (!parts.length) return ''
-  return (
-    `【项目契约 —— 负责人已定稿，全员必须严格遵守，不得自行发挥】\n` +
-    parts.join('\n\n') +
-    `\n\n（以上就是你的唯一技术基准：接口路径、字段命名、响应体、目录划分都以它为准。` +
-    `如果它跟你的任务描述有冲突，以契约为准；有疑问就在产出里写清楚，不要自己另发明一套。）`
-  )
-}
-
-/**
- * 用户是不是在"报一个错误"（2026-11-09）
- *
- * 报错和"做新功能"是两种活：报错必须**先读代码定位**再派活，
- * 否则负责人只能凭空推演（实测 3547 字全是猜测，一个文件没读，最后什么也没修）。
- */
-function looksLikeBugReport(text: string): boolean {
-  const t = String(text || '')
-  if (!t.trim()) return false
-  const hasSymptom =
-    /(报错|错误|失败|异常|崩溃|不工作|打不开|白屏|没反应|超时|堆栈|闪退|500|502|503|404|400|Exception|Error|Traceback|failed|crash|should only be used|multiple keys|duplicate key|constraint|SQLException|NullPointerException|Caused by:)/i.test(
-      t,
-    )
-  if (!hasSymptom) return false
-  // 纯"做某功能"的需求里也会出现"失败"（比如"失败要提示"），用长度和结构排除一下
-  const looksLikeRequest = /(帮我|做一个|实现|开发|新建|搭建|加一个|加个|生成)/.test(t)
-  return !(looksLikeRequest && !/\n|：\s*\S|HTTP|报错|堆栈/i.test(t))
-}
-
-/** 像在问"这报错怎么处理"，而不是"帮我修掉" —— 不自动改代码 */
-function looksLikeQuestionAboutError(text: string): boolean {
-  const t = String(text ?? '').trim()
-  if (!t) return false
-  if (/[?？]\s*$/.test(t)) return true
-  return /(怎么|为什么|为何|如何|是什么|能否|可以吗|解释一下|分析一下|排查一下)/.test(t)
-}
-
-/**
- * 判断用户这句话是不是"接着干"的意思。
- *
- * 为什么需要识别：
- * 工作模式一旦中断（引擎退出、数据库锁、用户点停），
- * 用户最自然的反应就是回一句"继续"。
- * 而以前这句话会被当成**全新的需求**再规划一遍 ——
- * 于是同一件事被拆解两次、派活两次、烧两遍钱，
- * 而且第二次规划出来的任务 id 跟第一次对不上，
- * 已经完成的活被当成没做过又重做一遍。
- *
- * 判定要保守：只有"短且明确"才当成续跑，
- * 否则一句"继续说说你的方案"会被误判成续跑，
- * 反而丢掉了用户的真实意图。
- */
-function isResumeIntent(text: string): boolean {
-  const t = String(text ?? '').trim()
-  if (!t) return false
-  if (t.length > 24) return false
-  return /^(继续|接着|接着干|继续干|继续做|接着做|恢复|恢复执行|继续吧|go on|continue|resume)[\s。！!，,、.]*$/i.test(t)
-}
-
 /**
  * 续跑：把上一轮没做完的任务接着跑完。
  *
@@ -1129,6 +1054,43 @@ async function runMode(params: {
   directTo?: string
 }): Promise<{ replies: Array<Record<string, unknown>>; mode: string; dispatched?: Array<Record<string, unknown>> }> {
   const { gid, workspace, permission, text, maxTokens, channel } = params
+
+  // 新请求开始 = 旧计划生命周期结束：把还在 pending 的计划评审作废，
+  // 避免用户发了新需求后，旧计划卡仍能被批准并继续派旧任务。
+  let stalePlanCancelled = false
+  try {
+    if (db) {
+      const stale = db
+        .prepare("SELECT id FROM pending_questions WHERE gid=?1 AND kind='plan-review' AND status='pending'")
+        .all(gid) as Array<{ id: string }>
+      if (stale.length) {
+        stalePlanCancelled = true
+        db.prepare(
+          "UPDATE pending_questions SET status='cancelled', answered_at=?2, answered_by='system:new-request' WHERE gid=?1 AND kind='plan-review' AND status='pending'",
+        ).run(gid, new Date().toISOString())
+        for (const q of stale) {
+          try {
+            appendRunEvent(db as never, '', gid, 'plan_review_cancelled', '', `question=${q.id} reason=new-request`)
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+    }
+  } catch {
+    /* 老库/迁移中：不影响主流程 */
+  }
+  // 旧计划被作废时，调用方残留的 approvedPlan 也不能再带进新 run；
+  // 本轮必须重新读文件、重新规划。resumeState 仍然只认显式「继续」。
+  if (stalePlanCancelled) {
+    params.approvedPlan = null
+    runTrace(`drop stale approvedPlan gid=${gid}`)
+  }
+  // 非续跑、也不是批准动作的新请求，不允许携带上一轮的 approvedPlan。
+  if (params.approvedPlan && !isResumeIntent(text) && !/^(approve|approved|批准并开始|开始执行)(?:\s|$)/i.test(text.trim())) {
+    params.approvedPlan = null
+    runTrace(`drop approvedPlan on new request gid=${gid}`)
+  }
   /**
    * ★ 可变的成员列表（2026-11-22 用户要求：负责人自己选人）
    *
@@ -1139,7 +1101,7 @@ async function runMode(params: {
    */
   let members: ModeMember[] = params.members
   const mode = normalizeMode(params.mode)
-  const call = async (m: ModeMember, ask: string, persist: boolean, silent = false, budgetOverride?: number, permOverride?: 'read-only' | 'workspace-write' | 'danger-full-access', opts?: { maxSteps?: number; planMode?: boolean; sessionTag?: string; onPlanReview?: (review: PlanReviewOutcome) => void }) => {
+  const call = async (m: ModeMember, ask: string, persist: boolean, silent = false, budgetOverride?: number, permOverride?: 'read-only' | 'workspace-write' | 'danger-full-access', opts?: { maxSteps?: number; planMode?: boolean; sessionTag?: string; onPlanReview?: (review: PlanReviewOutcome) => void; runId?: string; workspaceHash?: string }) => {
     const res = await callMember(
       gid,
       workspace,
@@ -1195,7 +1157,7 @@ async function runMode(params: {
     silent = false,
     budgetOverride?: number,
     permOverride?: 'read-only' | 'workspace-write' | 'danger-full-access',
-    opts?: { maxSteps?: number; planMode?: boolean; sessionTag?: string; onPlanReview?: (review: PlanReviewOutcome) => void },
+    opts?: { maxSteps?: number; planMode?: boolean; sessionTag?: string; onPlanReview?: (review: PlanReviewOutcome) => void; runId?: string; workspaceHash?: string },
   ): Promise<{
     agent: string
     agentId: string
@@ -1351,6 +1313,54 @@ async function runMode(params: {
     const r = tagOf(gid, m.id)
     if (r) roleByName.set(m.name, r)
   }
+  // 负责人也能领活；成员名与角色标签都走同一个解析器。
+  // 这一段必须放在规划之前：计划评审时要先用它确认批准的计划真的能落地。
+  const allForPick = [...others, host]
+  const byRoleTag = (raw: string) => {
+    const want = raw.trim().replace(/^[@＠]+/, '')
+    if (!want) return null
+    return (
+      allForPick.find((x) => {
+        const role = tagOf(gid, x.id)
+        if (!role) return false
+        return role === want || role.includes(want) || want.includes(role)
+      }) ?? null
+    )
+  }
+  const matchOutside = (raw: string): string | null => {
+    const want = raw.trim().replace(/^[@＠]+/, '').toLowerCase()
+    if (!want) return null
+    const hit = outsideCandidates.find((c) => {
+      const n = c.name.toLowerCase()
+      return n === want || n.includes(want) || want.includes(n)
+    })
+    return hit ? hit.name : null
+  }
+  const resolvePlanOwner = (name: string): string | null => {
+    const m = matchMember(others, name) ?? matchMember([host], name) ?? byRoleTag(name)
+    return m ? m.name : matchOutside(name)
+  }
+  // 计划里的 Runtime 标识：provider/model（同一模型的两个成员算同一 Runtime，照 CrewVela）
+  const runtimeOfOwner = (name: string): string => {
+    const hit = allForPick.find((x) => x.name === name) ?? outsideCandidates.find((c) => c.name === name)
+    return String((hit as { model?: string } | undefined)?.model ?? '').trim() || name
+  }
+  const validatePlanForExecution = (markdown: string): string[] => {
+    const parsed = parsePlanMarkdown(markdown)
+    if (!parsed.tasks.length) return []
+    const resolved = planTasks(parsed.tasks, resolvePlanOwner)
+    const checked = resolved.tasks.map((t) => ({
+      ...t,
+      deps: [...t.deps],
+      deliverable: [...t.deliverable],
+    }))
+    const depCheck = normalizeDeps(checked)
+    return [
+      ...validatePlannedTasks(checked, resolved.unmatched, depCheck.unresolved),
+      // ★ 跨模型并行必须交叉审查 + 集成任务（照 CrewVela plan_validation.rs）
+      ...validateReviewGraph(checked, { runtimeOf: runtimeOfOwner, roleOf: (n) => roleByName.get(n) ?? '' }),
+    ]
+  }
   // ★ 任务上限放开（P2，2026-11-13）
   //   以前写死 4 个：4 人团队做多天的项目时，第 5 个任务起就不拆了，
   //   负责人只能把"前端两个页面 + 后端 + 测试"硬塞进 4 个任务里。
@@ -1370,7 +1380,12 @@ async function runMode(params: {
   //   · 已完成的任务直接跳过（不重做、不重复烧钱）
   //   · 未完成的任务按原来的依赖 / 交付物 / 验收命令跑
   //   · 不调负责人做规划（省一次往返，也让"已完成"的判定保持稳定）
-  const resumeState = isResumeIntent(text) ? resumeFromLedger(gid, members) : null
+  let resumeState = isResumeIntent(text) ? resumeFromLedger(gid, members) : null
+  // 旧计划刚被新请求作废时，哪怕文本像「继续」也不能复用上一轮账本状态。
+  if (stalePlanCancelled) resumeState = null
+  // ★ 续跑按 run_id 读契约（2026-11-27）：不读"当前侧栏选中的工作区"。
+  //   用户跑完 run A 后切到工作区 B 再说「继续」，A 的契约仍然要能恢复。
+  const resumeMeta = resumeState && db ? getRunMeta(db as never, resumeState.runId) : null
   if (resumeState) {
     // 续跑复用上一轮的账本 id：这样已完成的记录还在，不会被清空
     runId = resumeState.runId
@@ -1436,6 +1451,8 @@ async function runMode(params: {
           ...(Array.isArray(t.deliverable) ? t.deliverable.map(String) : []),
           ...(Array.isArray(t.touchPaths) ? t.touchPaths.map(String) : []),
         ],
+        title: String(t.title ?? ''),
+        kind: String(t.kind ?? ''),
         updatedAt: String(t.updatedAt ?? ''),
       }))
     : []
@@ -1466,9 +1483,10 @@ async function runMode(params: {
                 ? `用户把这条直接指派给你（${directTo}），请直接处理，不要写计划。${multi}\n\n`
                 : `用户报了一个小问题${multi}，请直接修复，不要写计划。\n\n`) +
               '做法：先只读定位根因（最多 8 步），找到后直接改文件；' +
+              '改已存在的文件前先 read（工具会拒绝未读覆写）；' +
               '改完在回复里说明：根因、改了哪些文件、跑了什么验证命令。\n\n' +
               `用户原话：\n${issue.slice(0, 1200)}`,
-            deliverable: [],
+            deliverable: quickFixDeliverables(workspace, route?.files ?? []),
             deps: [],
             ...(verify ? { verify } : {}),
           }
@@ -1498,8 +1516,10 @@ async function runMode(params: {
     // 组外还能拉的人：带模型名，负责人据此判断"这人适合什么活"
     ...(outsideCandidates.length ? { outside: outsideCandidates } : {}),
     ...(skillBlock ? { skill: skillBlock } : {}),
-    ...(workspace ? { workspace: snapshotHint(workspace, 40) } : {}),
   }
+  // 规划开始前重新拍快照；不要在 runMode 入口就拍死，否则 Qwen 改了文件后
+  // 负责人还在拿旧目录结构做计划。
+  const planWorkspaceHash = workspace ? workspaceFingerprint(workspace) : ''
   /**
    * 规划流程（2026-11-24）：
    *   dsh（默认，只用于有人在场的交互轮）：DSH plan mode —— Markdown 计划 + exit_plan_mode +
@@ -1517,12 +1537,42 @@ async function runMode(params: {
    */
   const planReviewBox: { current: PlanReviewOutcome | null } = { current: null }
   const onPlanReview = (review: PlanReviewOutcome) => {
+    // 审批卡必须属于当前 run；runId 对不上就是上一轮残留。
+    if (review.runId && review.runId !== runId) {
+      const feedback = `这张计划卡属于旧 run（${review.runId}），当前是 ${runId}；请重新规划，不要复用旧卡。`
+      planReviewBox.current = { ...review, approved: false, answer: feedback }
+      throw new Error(`Keep planning\n\n${feedback}`)
+    }
+    if (review.approved && review.workspaceHash) {
+      const nowHash = workspace ? workspaceFingerprint(workspace) : ''
+      if (nowHash && nowHash !== review.workspaceHash) {
+        const feedback = '计划生成后工作区文件已发生变化（workspace_hash 不一致），这份计划已经过期；请重新读取当前文件后再规划。'
+        planReviewBox.current = { ...review, approved: false, answer: feedback }
+        throw new Error(`Keep planning\n\n${feedback}`)
+      }
+    }
+    if (review.approved) {
+      const issues = validatePlanForExecution(review.plan)
+      if (issues.length) {
+        const feedback = `计划未执行：系统发现执行范围不完整。\n${issues.join('\n')}`
+        planReviewBox.current = { ...review, approved: false, answer: feedback }
+        throw new Error(`Keep planning\n\n${feedback}`)
+      }
+    }
     planReviewBox.current = review
   }
   const planInstruction = dshPlanFlow
-    ? '计划模式：按系统里的计划规则，先只读探索，再把完整 Markdown 计划交给用户审批。'
+    ? '计划模式：按系统里的计划规则，先只读探索，再把完整 Markdown 计划交给用户审批。' +
+      (looksLikeBugReport(text)
+        ? '\n这一条是报错修复：先用 read / grep / glob 定位真正原因（读 3~8 个最相关的文件），' +
+          '把根因写进计划的「目标」，再按根因拆任务；不要凭推测写计划。'
+        : '')
     : '按系统里的规划规则，直接输出计划 JSON。'
-  const planPrompt = `${JSON.stringify(planInput)}\n\n${planInstruction}`
+  const planPrompt = () =>
+    `${JSON.stringify({
+      ...planInput,
+      ...(workspace ? { workspace: snapshotHint(workspace, 40) } : {}),
+    })}\n\n${planInstruction}`
 
   // 记一笔步骤游标：规划轮里负责人亲手写下的文档，就是这一轮的契约来源
   const planStepMark = rt(gid).steps.length
@@ -1557,9 +1607,14 @@ async function runMode(params: {
     // 它只能凭空猜（实测思考 3547 字，全是在推演 try-catch、NPE），最后什么也没修。
     // 现在：识别出这是报错 → 先让它用 read 定位根因（只读、最多 8 步），
     // 诊断结论再接进规划提示，它照着根因派活。
+    //
+    // ★ 2026-11-26 抄 DSH：**走 plan mode 时不再单独跑这一轮诊断**。
+    //   plan mode 本身就是"只读探索 + 先设计"，诊断折进计划的探索步骤即可；
+    //   单独一次诊断 = 多一次完整往返 + 一次冷启动，计划卡出现前白等几十秒。
+    //   只有 JSON 规划（auto 无人值守，没有 plan mode 的探索能力）才保留独立诊断。
     const userText0 = String(text ?? '')
     let diagBrief = ''
-    if (looksLikeBugReport(userText0)) {
+    if (!dshPlanFlow && looksLikeBugReport(userText0)) {
       try {
         const diagAsk =
           `用户在报一个错误，请**先读代码定位真正原因**，不要凭空推演。\n\n` +
@@ -1592,11 +1647,13 @@ async function runMode(params: {
       }
     }
     const promptForPlan = diagBrief
-      ? `${planPrompt}\n\n【诊断结论 —— 你已经读过代码了，不要重新猜】\n${diagBrief}\n\n` +
+      ? `${planPrompt()}\n\n【诊断结论 —— 你已经读过代码了，不要重新猜】\n${diagBrief}\n\n` +
         `按上面的根因把修复拆成任务：谁改哪个文件、改什么。不要再输出"可能是…"的推测。`
-      : planPrompt
-    // DSH plan mode：只读沙箱 + 计划独立会话（不污染执行轮上下文）+ 不设固定步数。
-    // planReview 在 exit_plan_mode 的审批返回后回调，批准/继续规划都由它带回。
+      : planPrompt()
+    // DSH plan mode：只读沙箱 + **复用负责人的主会话**（2026-11-26 抄 DSH）。
+    //   plan mode 在 DSH 里只是同一 agent 会话里的软提示，不换会话：
+    //   换了会话就得重新建上下文、重新灌系统提示/AGENTS.md，KV cache 全冷。
+    //   计划评审（exit_plan_mode）的结论照旧由 onPlanReview 回调带回。
     const planT0 = Date.now()
     const pt = await callWithFailover(
       planHost,
@@ -1605,7 +1662,7 @@ async function runMode(params: {
       true,
       planBudget,
       dshPlanFlow ? 'read-only' : undefined,
-      dshPlanFlow ? { planMode: true, sessionTag: 'plan', onPlanReview } : undefined,
+      dshPlanFlow ? { planMode: true, onPlanReview, runId, workspaceHash: planWorkspaceHash } : undefined,
     )
     planTurn = pt
     planMs = Date.now() - planT0
@@ -1767,49 +1824,22 @@ async function runMode(params: {
       runTrace(`artifacts fail ${String((e as Error)?.message ?? e).slice(0, 120)}`)
     }
   }
-  // 负责人自己也能领活（文档、总体设计常常就是它自己的模块）
-  //
-  // ★ `to` 可以是"成员名"，也可以是"角色标签"（后端 / 前端 / 测试…）（2026-11-09）
-  //   成员的身份卡名就是他的角色标签。允许按标签派活的好处：
-  //   · 负责人不用记住每个人的名字，写"后端"就行
-  //   · 换人（某个成员网关挂了）时，同一标签的人可以直接顶上
-  const allForPick = [...others, host]
-  const byRoleTag = (raw: string) => {
-    const want = raw.trim().replace(/^[@＠]+/, '')
-    if (!want) return null
-    return (
-      allForPick.find((x) => {
-        const role = tagOf(gid, x.id)
-        if (!role) return false
-        return role === want || role.includes(want) || want.includes(role)
-      }) ?? null
-    )
-  }
-  // ★ 组外成员也要能解析（2026-11-26 修复）
-  //
-  // 以前 planTasks 的 resolver 只认「本轮 members」，负责人把组外 AI 写进负责人列时，
-  // 任务会被判 unmatched 直接丢掉 —— 后面 recruit 那段永远等不到 missing，
-  // 于是"负责人自己拉人"实际上从没生效过（除非那个名字碰巧是组内成员）。
-  // 现在命中 outsideCandidates（本机全部 AI，规划前刚查过）就返回名字，
-  // 任务保留，批准后由下面的 recruit 块真的把人拉进组。
-  const matchOutside = (raw: string): string | null => {
-    const want = raw.trim().replace(/^[@＠]+/, '').toLowerCase()
-    if (!want) return null
-    const hit = outsideCandidates.find((c) => {
-      const n = c.name.toLowerCase()
-      return n === want || n.includes(want) || want.includes(n)
-    })
-    return hit ? hit.name : null
-  }
-  const planned = planTasks(tasksRaw, (name) => {
-    const m = matchMember(others, name) ?? matchMember([host], name) ?? byRoleTag(name)
-    return m ? m.name : matchOutside(name)
-  })
+  const planned = planTasks(tasksRaw, resolvePlanOwner)
   if (planned.unmatched.length) {
-    console.warn(
-      `[work-mode] 有 ${planned.unmatched.length} 个任务找不到对应成员，已跳过：` +
-        planned.unmatched.map((x) => `${x.to}：${x.ask}`).join('｜'),
-    )
+    const note =
+      `计划没有执行：有 ${planned.unmatched.length} 个任务找不到对应成员。\n` +
+      planned.unmatched.map((x) => `· ${x.to}：${x.ask}`).join('\n') +
+      '\n请重新指定现有成员，或把负责人写成本机 AI 的名字。'
+    console.warn(`[work-mode] ${note.replace(/\n/g, '｜')}`)
+    try {
+      insertMessage(gid, 2, host.id, host.name, note)
+    } catch {
+      /* ignore */
+    }
+    return {
+      replies: [{ agent: host.name, agentId: host.id, text: note, ok: false, channel: 'work', elapsedMs: 0 }],
+      mode,
+    }
   }
   // ★ 上限兜底：模型可能无视"最多 N 个"，这里硬裁一次并如实告诉用户（P2）
   let tasksTruncated = 0
@@ -1849,13 +1879,24 @@ async function runMode(params: {
   //   于是契约永远不存在 —— 成员只能各自发明字段（实测就是这么拼不起来的）。
   const inlineContract = String((plan as Record<string, unknown>).contract ?? '').trim()
   const fromFile = readContractBrief(workspace, planDocs)
-  const contractBrief = fromFile
+  // ★ 续跑：契约按 run_id 从 work_run_meta 恢复（2026-11-27）。
+  //   旧 run 没有 meta 时：明确记一条 `contract missing`，并尽量从 plan_json / 工单反推，
+  //   绝不静默变成 "contract none"（那会让成员又各自发明字段）。
+  const liveContract = fromFile
     ? fromFile
     : inlineContract
       ? `【项目契约 —— 负责人已定稿，全员必须严格遵守，不得自行发挥】\n${inlineContract}\n\n` +
         `（以上就是你的唯一技术基准：接口路径、字段命名、响应体、目录划分都以它为准。）`
       : ''
-  if (contractBrief) {
+  const resumed = resumeState ? resolveRunContract(resumeMeta, loadRun(db as never, resumeState.runId)) : null
+  const contractBrief = resumeState ? resumed?.contract ?? '' : liveContract
+  if (resumeState) {
+    if (resumed?.source === 'none') {
+      runTrace(`contract missing run=${resumeState.runId}（旧 run 没有 work_run_meta，plan/工单也反推不出契约）`)
+    } else {
+      runTrace(`contract resume ${resumed?.source ?? 'none'} ${contractBrief.length}字 run=${resumeState.runId}`)
+    }
+  } else if (contractBrief) {
     runTrace(`contract ${fromFile ? 'file' : 'inline'} ${inlineContract.length}字`)
   } else {
     runTrace('contract none（本轮没有契约，成员将按最简约定各自处理）')
@@ -2075,9 +2116,20 @@ async function runMode(params: {
   // 依赖归一化 + 里程碑闸门 + 同成员串行（都在 taskplan 里，方便单测）
   const depPlan = normalizeDeps(graphTasks)
   if (depPlan.unresolved.length) {
-    console.warn(
-      `[work-mode] 有 ${depPlan.unresolved.length} 条依赖对不上任务 id（已按无依赖处理）：${depPlan.unresolved.join('、')}`,
-    )
+    const note =
+      `计划没有执行：有 ${depPlan.unresolved.length} 条依赖对不上任何任务或成员。\n` +
+      depPlan.unresolved.map((x) => `· ${x}`).join('\n') +
+      '\n请把依赖改成任务编号（如 t1），或改成上游会产出的文件路径。'
+    console.warn(`[work-mode] ${note.replace(/\n/g, '｜')}`)
+    try {
+      insertMessage(gid, 2, host.id, host.name, note)
+    } catch {
+      /* ignore */
+    }
+    return {
+      replies: [{ agent: host.name, agentId: host.id, text: note, ok: false, channel: 'work', elapsedMs: 0 }],
+      mode,
+    }
   }
   // ★ 里程碑真正接进主链路（P2，2026-11-13）
   //   以前 applyMilestoneGates 写好了却没人调用 —— 计划里标了 M1/M2 等于没标，
@@ -2137,6 +2189,15 @@ async function runMode(params: {
   // 计划已定稿、账本已建立：记一个 execute 起点，崩溃恢复时知道这一轮从哪开始
   try {
     if (db) {
+      // ★ 契约按 run_id 持久化（2026-11-27）：续跑/换工作区都按 run 查，不按当前工作区。
+      saveRunMeta(db as never, {
+        runId,
+        gid,
+        workspacePath: workspace,
+        contract: contractBrief,
+        // 续跑不覆盖 plan_json：resume 时 plan 是空壳，盖掉会让"从 plan 反推契约"断掉。
+        planJson: resumeState ? '' : JSON.stringify(plan ?? {}).slice(0, 120000),
+      })
       saveCheckpoint(db as never, {
         runId,
         phase: 'execute',
@@ -2148,6 +2209,18 @@ async function runMode(params: {
     }
   } catch {
     /* 检查点失败不影响主流程 */
+  }
+
+  // ★ 任务级写账本（2026-11-27）：续跑/重启后从 task_write / task_complete 事件回填，
+  //   否则"这单明明写过文件"会被重派证据门判成零产出。
+  const writeLedger = ledgerFor(runId)
+  if (resumeState && db) {
+    try {
+      const seeded = seedWriteLedger(writeLedger, listRunEvents(db as never, runId, 2000))
+      if (seeded) runTrace(`write-ledger seed ${seeded} 条`)
+    } catch {
+      /* 回填失败最多重判一次，不影响执行 */
+    }
   }
 
   const ticketOf = new Map<string, string>()
@@ -2261,9 +2334,63 @@ async function runMode(params: {
     // 工作模式是串行的（规划 → 任务 → 收口），任务内部再被并发压着，
     // 整个等待时间就被乘上去了。4 个成员的组正好能一次跑完。
     concurrency: Number(process.env.AT_TASK_CONCURRENCY ?? 4),
+    // ★ 租约/心跳/重试/停止未确认（2026-11-27，照 CrewVela）：心跳每 15s 续 120s 租约；
+    //   尝试上限与退避可调；停止未确认落显式状态，不自动重试。
+    // 默认只允许一次回派重试（共 2 次）；测试失败仍会带反馈修一次，但不无限循环。
+    maxAttempts: Number(process.env.AT_TASK_ATTEMPTS ?? 2),
+    retryBackoffSeconds: Number(process.env.AT_TASK_RETRY_BACKOFF ?? 5),
+    onTaskHeartbeat: (t, attempt) => { try { if (db) heartbeatCheckpoint(db as never, runId, t.id, attempt) } catch { /* ignore */ } },
+    onTaskRetryScheduled: (t, attempt, at) => { try { if (db) { scheduleTaskRetry(db as never, runId, t.id, attempt, at); appendRunEvent(db as never, runId, gid, 'task_retry_scheduled', t.id, `attempt=${attempt} next=${at}`) } } catch { /* ignore */ } },
+    onStopUnverified: (t, attempt, reason) => { try { if (db) { markStopUnverified(db as never, runId, t.id, attempt, reason); appendRunEvent(db as never, runId, gid, 'stop_unverified', t.id, reason) } } catch { /* ignore */ } },
     // ★ 换人重派用的全员名单（2026-11-22）：某个任务两次都没交出任何文件时，
     //   调度器会从这份名单里挑一个空闲的顶上 —— 前提是它知道团队里有谁。
     allMembers: members.map((m) => m.name),
+    // ★ 变更探针（2026-11-27）：任务开始时拍基线；git 用 git，非 git 用写账本 + 哈希清单。
+    makeProbe: (t) => {
+      try {
+        return openChangeProbe(execWs, {
+          taskId: `${runId}:${t.id}`,
+          taskWrites: () => writeLedger.paths(t.id),
+        })
+      } catch (e) {
+        runTrace(`probe fail ${t.id} ${String((e as Error)?.message ?? e).slice(0, 140)}`)
+        return null
+      }
+    },
+    taskWrites: (taskId) => writeLedger.paths(taskId),
+    taskCompleted: (taskId) => writeLedger.completed(taskId),
+    // ★ 换人可见（2026-11-27）：事件落库 + 聊天系统消息 + 卡片 owner 一起改
+    onTaskReassign: (info) => {
+      const r = applyTaskReassign(
+        {
+          db: db as never,
+          runId,
+          gid,
+          ticketOf: (taskId) => ticketOf.get(taskId),
+          notify: (text) => {
+            try {
+              insertMessage(gid, 2, host.id, host.name, text)
+            } catch {
+              /* ignore */
+            }
+          },
+          step: (x) => {
+            steps.push({
+              agent: host.name,
+              name: 'task_reassign',
+              label: `换人 → ${x.to}`,
+              target: `${x.taskId} ${x.from} → ${x.to}`.slice(0, 80),
+              args: '',
+              ok: true,
+              ms: 0,
+              ts: new Date().toISOString().slice(11, 19),
+            })
+          },
+        },
+        info,
+      )
+      runTrace(`task-reassign ${info.taskId} ${info.from}->${info.to} event=${r.event} ticket=${r.ticket} msg=${r.messaged}`)
+    },
     call: (owner, ask, persist, busy, cwd, taskId) => {
       // 隔离模式下 cwd 是任务的 worktree；没给就用本轮工作区（暂存区）
       const workDir = String(cwd || '').trim() || execWs
@@ -2305,12 +2432,20 @@ async function runMode(params: {
           }
         }
         const stepsBefore = rt(gid).steps.length
+        // ★ 任务会话档位（2026-11-26）：默认复用成员的**项目会话**，不毎单新建。
+        //   同一会话里任务边界靠这条消息声明，系统提示/AGENTS.md/项目上下文都在前缀里，
+        //   KV cache 能命中，首 token 不用重新预热。
+        const taskTag = taskSessionTag(taskId || '', runId)
+        const taskAsk = taskTag
+          ? ask
+          : `【新任务 ${taskId || ''} 开始：同一会话里之前的内容是已经结束的旧任务，` +
+            `本次只做下面这一件，不要把上一单的产物当成本单的交付】\n${ask}`
         const res = await callMember(
           gid,
           dir,
           permission,
           target,
-          ask,
+          taskAsk,
           maxTokens,
           channel,
           persist,
@@ -2319,10 +2454,11 @@ async function runMode(params: {
           true,
           {
             maxSteps: Number(process.env.AT_MAX_STEPS ?? 18),
-            // 每个工单独立会话：不背上一单的几十轮历史，只带本轮契约/交接
-            sessionTag: taskId ? `task-${taskId}` : undefined,
+            sessionTag: taskTag,
             // ★ 2026-11-21：任务 id 传进调用里，工具流水按任务归因（运行面板要按任务展开）
             taskId: taskId || undefined,
+            // ★ 2026-11-27：runId 也带上 —— 工具回调要按 (run, task) 记写账本
+            runId,
           },
         )
         // ★ 代码必须写进工作区（2026-11-07 重建）
@@ -2463,6 +2599,8 @@ async function runMode(params: {
             t.id,
             `attempt=${attempt} owner=${t.owner} dispatch=${dispatchId}`,
           )
+          // 状态机（照 CrewVela）：ready → running；非法迁移保留旧状态
+          markTask(db as never, runId, t.id, false, '', '', 'running')
         }
       } catch {
         /* 检查点失败不影响执行 */
@@ -2615,8 +2753,10 @@ async function runMode(params: {
           false,
           false,
           true,
-          // 测试员提问时带上被测任务，回答后能重开任务并唤醒
-          { taskId: t.id },
+          // 测试员提问时带上被测任务，回答后能重开任务并唤醒。
+          // ★ 2026-11-26：测试关卡用独立会话 —— 任务轮默认复用成员的项目会话，
+          //   测试关卡的结论/日志不该灌进（也不该和任务并发抢）同一条会话。
+          { taskId: t.id, sessionTag: `test-${t.id}` },
         )
         report = String(res.text ?? '')
         pass = parseTestVerdict(report)
@@ -2793,6 +2933,9 @@ async function runMode(params: {
         return
       }
       activeDispatch.delete(key)
+      // ★ 工人卡收尾（2026-11-27）：任务结束推 worker/closed，blocked 时卡片显示 blocked、
+      //   清掉"正在调用工具"（不能还挂着接活中的假运行态）。
+      closeWorkerTask({ db: db as never, runId, gid }, o)
       try {
         if (db) {
           saveCheckpoint(db as never, {
@@ -2883,6 +3026,7 @@ async function runMode(params: {
               `${o.harvestConflicts?.length ? `\n冲突：${o.harvestConflicts.join('、')}` : ''}` +
               `\n${o.text.slice(-1500)}`,
             tk ?? '',
+            taskStatusOfOutcome({ ok: o.ok, verified: o.verified, blocked: o.blocked, awaitingInput: Boolean(openQuestion), attemptsExhausted: o.attempt >= Number(process.env.AT_TASK_ATTEMPTS ?? 2) }),
           )
         } catch (e) {
           console.warn('[work-mode] 账本记账失败：', String(e))
@@ -3567,53 +3711,53 @@ async function runMode(params: {
     return { agent: host.name, text: local, ok: true, channel: 'work', elapsedMs: 0 }
   }
   if (quickLane) {
-    // L0/L1 成功不叫负责人再写一遍总结：worker 的原话 + git diff + 验证结果直接给用户。
-    // 批量修复时按 issue 分段返回；这一步是"一分钟修复"和"五分钟项目"的分水岭。
-    let metricsIncluded = false
-    if (outcomes.length && gateOk && outcomes.every((o) => o.ok)) {
-      const diffRoot = stage ? stage.dir : workspace
-      const sections = outcomes.map((o) => {
-        const diff = fastFixDiff(diffRoot, o.files || [])
-        return [
-          `✅ ${o.title}`,
-          o.text ? o.text.slice(0, 3000) : '',
-          o.files?.length ? `产物：${o.files.join('、')}` : '',
-          diff ? `改动：\n\`\`\`diff\n${diff}\n\`\`\`` : '',
-        ]
-          .filter(Boolean)
-          .join('\n\n')
-      })
-      const body = [
-        sections.join('\n\n---\n\n'),
-        gateNote ? `验证：\n${gateNote.slice(-1200)}` : '',
-        mergeNote,
-        runMetrics(),
+    // 快速通道不叫负责人再写一遍总结，但仍必须区分"已修改"和"已验证"。
+    // `ok` 只是文件落盘，验收没过或整轮门失败时绝不能显示 ✅。
+    const passed = quickLanePassed(outcomes, gateOk)
+    const failed = !outcomes.length || !gateOk || outcomes.some((o) => !o.ok)
+    const head = passed
+      ? '✅ 快速修复已完成并验证'
+      : failed
+        ? '⛔ 快速修复未完成'
+        : '🟡 快速修复已修改，但未通过验证'
+    const diffRoot = stage ? stage.dir : workspace
+    const sections = outcomes.map((o) => {
+      const diff = fastFixDiff(diffRoot, o.files || [])
+      const mark = !o.ok ? '⛔' : o.verified ? '✅' : '🟡'
+      const state = !o.ok ? '未交付' : o.verified ? '已验证' : '已修改·待验证'
+      return [
+        `${mark} ${o.title}（${state}）`,
+        o.text ? o.text.slice(0, 3000) : '',
+        o.files?.length ? `产物：${o.files.join('、')}` : '',
+        o.verifyOutput ? `验收结果：\n${o.verifyOutput.slice(-1600)}` : '',
+        diff ? `改动：\n\`\`\`diff\n${diff}\n\`\`\`` : '',
       ]
         .filter(Boolean)
         .join('\n\n')
-      metricsIncluded = true
-      const who = outcomes[0].actualOwner || outcomes[0].owner || fastFixOwner
-      const member = members.find((m) => m.name === who)
-      insertMessage(gid, 2, member?.id ?? host.id, who, body.slice(0, 12000))
-      final = {
-        agent: who,
-        agentId: member?.id,
-        text: body,
-        ok: true,
-        channel: 'work',
-        elapsedMs: 0,
-      }
-      runTrace(`quick-done ${gid} owner=${who} issues=${outcomes.length} body=${body.length}字`)
-    } else {
-      final = localSummary('快速通道未通过，直接给本地结论')
+    })
+    const body = [
+      head,
+      sections.join('\n\n---\n\n'),
+      gateNote ? `整轮验证：\n${gateNote.slice(-1200)}` : '',
+      mergeNote,
+      runMetrics(),
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+    const who = outcomes[0]?.actualOwner || outcomes[0]?.owner || fastFixOwner
+    const member = members.find((m) => m.name === who)
+    insertMessage(gid, 2, member?.id ?? host.id, who, body.slice(0, 12000))
+    final = {
+      agent: who,
+      agentId: member?.id,
+      text: body,
+      ok: passed,
+      channel: 'work',
+      elapsedMs: 0,
     }
-    if (!metricsIncluded) {
-      try {
-        insertMessage(gid, 2, host.id, host.name, runMetrics())
-      } catch {
-        /* ignore */
-      }
-    }
+    runTrace(
+      `quick-${passed ? 'done' : 'unverified'} ${gid} owner=${who} issues=${outcomes.length} body=${body.length}字`,
+    )
   } else {
   const closeT0 = Date.now()
   try {
@@ -4739,6 +4883,47 @@ function withIdentity(
  * 一次把"工作区长什么样"告诉成员，省掉它自己 glob 的 2~3 轮。
  * 空工作区要明说 —— 否则它会花一轮去 ls 确认。
  */
+/**
+ * 计划审批用的工作区指纹：文件路径 + size + mtime 的稳定 hash。
+ * 只做“计划生成后有没有人动过文件”的判断，不要求与 git 一致。
+ */
+function workspaceFingerprint(ws: string): string {
+  const dir = String(ws ?? '').trim()
+  if (!dir) return ''
+  const skip = new Set(['node_modules', '.git', 'dist', 'build', 'target', '.idea', '.vscode', '.agentctx', '.next', 'coverage', '__pycache__', '.venv', 'venv'])
+  const h = createHash('sha256')
+  let count = 0
+  const walk = (cur: string, depth: number, prefix: string): void => {
+    if (depth > 4 || count >= 2000) return
+    let names: string[] = []
+    try {
+      names = readdirSync(cur).sort()
+    } catch {
+      return
+    }
+    for (const n of names) {
+      if (count >= 2000) return
+      if (skip.has(n)) continue
+      const full = join(cur, n)
+      let st
+      try {
+        st = statSync(full)
+      } catch {
+        continue
+      }
+      const rel = `${prefix}${n}`
+      if (st.isDirectory()) {
+        walk(full, depth + 1, `${rel}/`)
+      } else {
+        h.update(`${rel}\0${st.size}\0${Math.trunc(st.mtimeMs)}\0`)
+        count += 1
+      }
+    }
+  }
+  walk(dir, 1, '')
+  return count ? h.digest('hex').slice(0, 16) : ''
+}
+
 function snapshotHint(ws: string, maxEntries = 40): string {
   const dir = String(ws ?? '').trim()
   if (!dir) return ''
@@ -5268,13 +5453,14 @@ function ensureQuestionsTable(): void {
     created_at TEXT NOT NULL,
     answered_at TEXT NOT NULL DEFAULT '',
     kind TEXT NOT NULL DEFAULT '',
-    detail TEXT NOT NULL DEFAULT ''
+    detail TEXT NOT NULL DEFAULT '',
+    workspace_hash TEXT NOT NULL DEFAULT ''
   );
   CREATE INDEX IF NOT EXISTS idx_q_task ON pending_questions(gid, task_id, status);`)
   // 老库补列（2026-11-24：计划评审需要 kind=plan-review + 整份 Markdown 计划）。
   if (!questionsMigrated) {
     questionsMigrated = true
-    for (const ddl of ["kind TEXT NOT NULL DEFAULT ''", "detail TEXT NOT NULL DEFAULT ''"]) {
+    for (const ddl of ["kind TEXT NOT NULL DEFAULT ''", "detail TEXT NOT NULL DEFAULT ''", "workspace_hash TEXT NOT NULL DEFAULT ''"]) {
       try {
         db.exec(`ALTER TABLE pending_questions ADD COLUMN ${ddl}`)
       } catch {
@@ -5304,6 +5490,7 @@ type QuestionRow = {
   kind: string
   /** 计划评审时是整份 Markdown 计划；普通提问为空。 */
   detail: string
+  workspace_hash?: string
 }
 
 /** 某个任务当前有没有未回答的问题 */
@@ -5346,6 +5533,7 @@ async function askUserThroughProduct(
     signal?: AbortSignal
   },
   onPlanReview?: (review: PlanReviewOutcome) => void,
+  meta?: { runId?: string; workspaceHash?: string },
 ): Promise<string> {
   if (!db) throw new Error('数据库不可用')
   ensureQuestionsTable()
@@ -5360,63 +5548,63 @@ async function askUserThroughProduct(
     : request.detail
       ? `${request.question}\n\n${request.detail}`
       : request.question
+  const optionsJson = JSON.stringify(request.options ?? [])
+  const createdAt = new Date().toISOString()
+  const runId = String(meta?.runId ?? '')
+  const workspaceHash = String(meta?.workspaceHash ?? '')
   db.prepare(
-    'INSERT INTO pending_questions (id,gid,run_id,task_id,dispatch_id,asked_by,question,options,status,answer,answered_by,created_at,answered_at,kind,detail) '
-    + "VALUES (?1,?2,'','','',?3,?4,?5,'pending','','',?6,'',?7,?8)",
+    'INSERT INTO pending_questions (id,gid,run_id,task_id,dispatch_id,asked_by,question,options,status,answer,answered_by,created_at,answered_at,kind,detail,workspace_hash) '
+    + "VALUES (?1,?2,?3,'','',?4,?5,?6,'pending','','',?7,'',?8,?9,?10)",
   ).run(
     id,
     gid,
+    runId,
     askedBy,
     question,
-    JSON.stringify(request.options ?? []),
-    new Date().toISOString(),
+    optionsJson,
+    createdAt,
     isPlanReview ? 'plan-review' : 'ask',
     detail,
+    workspaceHash,
   )
+  // ★ 2026-11-26 抄 DSH：问题**一落库就推送**，不再等前端 questionList 的 1.2 秒轮询。
+  //   DSH 的 user-questions 是 transport 请求/事件；我们保留 DB 行（刷新/重启可恢复），
+  //   但把"出现"这件事走 /events 实时通道。轮询只作为断线兜底。
+  publishQuestion(gid, {
+    id,
+    gid,
+    run_id: runId,
+    task_id: '',
+    asked_by: askedBy,
+    question,
+    options: optionsJson,
+    status: 'pending',
+    answer: '',
+    answered_by: '',
+    created_at: createdAt,
+    answered_at: '',
+    kind: isPlanReview ? 'plan-review' : 'ask',
+    detail,
+  })
   // 计划评审是人做决定，等久一点（默认 30 分钟）；普通提问仍 5 分钟。
   const fallback = isPlanReview ? 1_800_000 : 300_000
   const envName = isPlanReview ? 'AT_PLAN_REVIEW_TIMEOUT_MS' : 'AT_DSH_ASK_TIMEOUT_MS'
   const rawTimeout = Number(process.env[envName] ?? fallback)
   const timeoutMs = Math.max(1000, Number.isFinite(rawTimeout) ? rawTimeout : fallback)
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (request.signal?.aborted) {
-      try {
-        db.prepare("UPDATE pending_questions SET status='cancelled' WHERE id=?1 AND status='pending'").run(id)
-      } catch {
-        /* ignore */
-      }
-      throw new Error(isPlanReview ? '计划审批已取消' : '等待回答已取消')
-    }
-    try {
-      const row = db
-        .prepare('SELECT status, answer FROM pending_questions WHERE id=?1')
-        .get(id) as { status?: string; answer?: string } | undefined
-      if (row?.status === 'answered') {
-        const answer = String(row.answer ?? '')
-        if (isPlanReview) {
-          onPlanReview?.({
-            plan: detail,
-            questionId: id,
-            answer,
-            approved: answer.trim() === approveLabel,
-            approveLabel,
-          })
-        }
-        return answer
-      }
-    } catch {
-      /* 查询失败继续等 */
-    }
-    await new Promise((resolve) => setTimeout(resolve, 300))
-  }
-  // 超时：把行标成 timeout，UI 的轮询就不会一直挂着一张点不动的卡。
-  try {
-    db.prepare("UPDATE pending_questions SET status='timeout' WHERE id=?1 AND status='pending'").run(id)
-  } catch {
-    /* ignore */
-  }
-  throw new Error(isPlanReview ? '等待计划审批超时' : '等待用户回答超时')
+  // 轮询/取消/超时/计划评审回调都在 capability/questions.ts（可单测；server 只留接线）
+  return waitQuestionAnswer({
+    db: db as never,
+    id,
+    isPlanReview,
+    approveLabel,
+    detail,
+    timeoutMs,
+    signal: request.signal,
+    onClosed: () => publishQuestion(gid, null),
+    onPlanReview,
+    expectedRunId: runId || undefined,
+    expectedWorkspaceHash: workspaceHash || undefined,
+  })
 }
 
 /**
@@ -5976,7 +6164,10 @@ function readTextFile(body: Record<string, unknown>): {
       try {
         if (existsSync(path)) {
           const st = statSync(path)
-          if (st.size > 512 * 1024) tooBig = true
+          // 默认 512KB（CodePane 兜底）；Monaco 打开大文件时显式带 large:true，
+          // 放宽到 16MB——10 万行文件约 2–3MB，不能被 512KB 挡在门外。
+          const cap = body.large === true ? 16 * 1024 * 1024 : 512 * 1024
+          if (st.size > cap) tooBig = true
           else if (st.isFile()) text = readFileSync(path, 'utf8')
         }
       } catch {
@@ -6245,6 +6436,27 @@ function fastFixDiff(workspace: string, files: string[]): string {
   } catch {
     return ''
   }
+}
+
+/**
+ * 把报错里抽出的目标文件收敛成工作区内的相对路径，作为快速任务的交付门。
+ *
+ * 只有确实存在、且没有越出工作区的文件才纳入；裸类名（如 `User.java`）可能
+ * 对应多个同名文件，仍交给工作区快照判断，不能擅自认成根目录文件。
+ */
+function quickFixDeliverables(workspace: string, files: string[]): string[] {
+  const root = resolvePath(workspace)
+  const out: string[] = []
+  for (const raw of files) {
+    const src = String(raw ?? '').trim()
+    if (!src) continue
+    const abs = isAbsolute(src) ? resolvePath(src) : resolvePath(root, src)
+    const rel = relative(root, abs)
+    if (!rel || rel.startsWith('..') || isAbsolute(rel) || !existsSync(abs)) continue
+    const clean = rel.replace(/\\/g, '/')
+    if (!out.includes(clean)) out.push(clean)
+  }
+  return out.slice(0, 8)
 }
 
 function listTickets(gid: string): Array<Record<string, unknown>> {
@@ -6627,52 +6839,22 @@ function makeOwnApprovalGate(gid: string, agent: string): ApprovalGate | undefin
 }
 
 /**
- * 自有引擎的 MCP 工具（2026-11-22）
+ * 产品设置 → DSH `mcp-client` 的服务器配置（2026-11-27）
  *
- * 读 settings.mcp_servers（就是设置页「MCP 服务器」那份配置），
- * 连上去把远端工具包成 AgentTool。连接**缓存**起来，不要每轮 spawn 一个进程。
- *
- * 默认关（AT_OWN_MCP=1 才启用）：MCP server 的工具可能几十个，
- * 全量注入会让提示词明显膨胀，先按需开启。
+ * 以前这里连着 `own/mcpClient`（第二套 JSON-RPC 实现），而且默认关
+ * （要开一个环境变量才注入），成员任务轮还会被 `MEMBER_TOOLS` 白名单滤掉。
+ * 现在 MCP 工具由 DSH boot 时挂的 `mcp-client` 注册成全局工具；
+ * 设置页保存后**下一轮**检测到配置签名变化就重置运行时并重新 boot。
+ * 纯映射（归一化 / 撞名 / 默认值）在 `own/mcpPanel.ts` 的 `mcpServersFromSetting`。
  */
-const OWN_MCP = new Map<string, { tools: unknown[]; close: () => void }>()
-
-async function ownMcpTools(): Promise<unknown[]> {
-  if (String(process.env.AT_OWN_MCP ?? '') !== '1') return []
-  let items: Array<Record<string, unknown>> = []
-  try {
-    const parsed = JSON.parse(setting('mcp_servers') ?? '[]')
-    items = Array.isArray(parsed) ? (parsed as Array<Record<string, unknown>>) : []
-  } catch {
-    return []
-  }
-  const out: unknown[] = []
-  for (const srv of items) {
-    const name = String(srv.name ?? '').trim()
-    const command = String(srv.command ?? '').trim()
-    if (!name || !command) continue
-    const key = `${name}|${command}|${JSON.stringify(srv.args ?? [])}`
-    let hit = OWN_MCP.get(key)
-    if (!hit) {
-      try {
-        const conn = await connectMcp({
-          name,
-          command,
-          args: Array.isArray(srv.args) ? (srv.args as unknown[]).map(String) : [],
-          env: (srv.env ?? undefined) as Record<string, string> | undefined,
-        })
-        hit = { tools: conn.tools, close: conn.close }
-        OWN_MCP.set(key, hit)
-        runTrace(`own-mcp connected ${name} tools=${conn.tools.length}`)
-      } catch (e) {
-        runTrace(`own-mcp fail ${name} ${String((e as Error)?.message ?? e).slice(0, 160)}`)
-        continue
-      }
-    }
-    out.push(...hit.tools)
-  }
-  return out
+function dshMcpServers(): Array<Record<string, unknown>> {
+  return mcpServersFromSetting(setting('mcp_servers'))
 }
+
+/** 当前运行时对应的 MCP 配置签名；null = 还没 boot 过。变了就 reset。 */
+let dshBootedMcpSig: string | null = null
+/** 正在跑的 DSH 轮数：MCP 配置变了也不能在有人跑着的时候重置运行时。 */
+let dshActiveTurns = 0
 
 function insertMessage(
   gid: string,
@@ -6753,23 +6935,9 @@ function insertMessage(
 
 /** 成员调用：跑一次引擎，把事件映射成 steps / stream，最后落库 */
 /**
- * 计划评审的结论（DSH plan mode 的 exit_plan_mode → Approve / Keep planning）。
- *
- * 审批发生在**规划轮内部**（和 DSH 一样）：问题走 userQuestions 桥，
- * 这里把“整份 Markdown 计划 + 用户答案”带回 runMode，批准后直接按计划派活。
+ * 计划评审的结论类型已搬到 capability/questions.ts（连同等待逻辑一起），
+ * 这里只保留 import；runMode 的 onPlanReview 仍按这个结构读结论。
  */
-type PlanReviewOutcome = {
-  /** 用户看到的整份 Markdown 计划。 */
-  plan: string
-  /** pending_questions 行 id（UI 消账用）。 */
-  questionId: string
-  /** 用户原始答案（可能是 Approve / Keep planning / 自定义反馈）。 */
-  answer: string
-  /** 是否点了批准。 */
-  approved: boolean
-  /** 批准选项的 label（DSH 传 'Approve'；不要按位置猜）。 */
-  approveLabel: string
-}
 
 /**
  * 取消当前这一轮：runDshTurn 是动态 import 的（DSH 231 个包，不想拖慢启动），
@@ -6791,6 +6959,8 @@ async function callMember(
     thinking?: string
     /** 模型真实上下文窗口（tokens）；0 = 按目录/默认 */
     contextWindow?: number
+    /** 成员人格/角色提示（agents.system_prompt）；空 = 不注入 */
+    systemPrompt?: string
   },
   prompt: string,
   maxTokens: number,
@@ -6808,6 +6978,10 @@ async function callMember(
     sessionTag?: string
     planMode?: boolean
     taskId?: string
+    /** 工作模式的运行 id（写账本按 run+task 归账，2026-11-27） */
+    runId?: string
+    /** 计划生成时的工作区指纹（计划卡绑定，审批时校验） */
+    workspaceHash?: string
     /** 规划轮：计划评审结账后回调（批准 → 直接派活；Keep planning → 反馈回模型）。 */
     onPlanReview?: (review: PlanReviewOutcome) => void
   },
@@ -6848,6 +7022,7 @@ async function callMember(
   // 新一轮开始：清掉上一轮的实时写入残留（否则前端会显示旧文件）
   r.liveWrite = null
   r.livePaths = []
+  r.planDraft = null
   const startedAt = Date.now()
 
   // 会话状态 + 轮换（同进程与回退通道共用同一份会话 id）
@@ -6864,8 +7039,9 @@ async function callMember(
   try {
     const convId = convSessionOf(gid) || 'c0'
     const seenKey = `${gid}|${convId}|${member.name}|${team ? 'w' : 'c'}`
-    // 独立工单会话不补灌团队聊天：它只该看到本轮契约/交接，不背几十轮历史。
-    if (!opts?.sessionTag && !ENGINE_SEEN.has(seenKey)) {
+    // 独立工单会话（或复用成员项目会话的任务轮）不补灌团队聊天：
+    // 它只该看到本轮契约/交接，不背几十轮历史。
+    if (!opts?.sessionTag && !opts?.taskId && !ENGINE_SEEN.has(seenKey)) {
       ENGINE_SEEN.add(seenKey)
       const hist = readHistory(gid, 20)
       // 刚发的那条用户消息可能已经落库了：去掉最后一条，别在补灌里重复
@@ -6893,7 +7069,7 @@ async function callMember(
   // 提示词体积记账（2026-11-07 重建）：只有总长度（分项拆分要 contextParts 那套）
   try {
     const n = String(toSend ?? "").length
-    runTrace(`prompt ${member.name} total=${n}字(~${Math.round(n / 1.6)}tok) fresh=${sess.turns === 0}`)
+    runTrace(`prompt ${member.name} total=${n}字(~${Math.round(n / 1.6)}tok) fresh=${sess.turns === 0} sess=${opts?.sessionTag ?? (opts?.taskId ? 'project' : '-')}`)
   } catch {
     /* 记账失败不影响调用 */
   }
@@ -6921,10 +7097,10 @@ async function callMember(
     let realIn = 0
     let realOut = 0
     let realReason = 0
-    // 额外工具：MCP 外部工具 + 团队协作工具（board / mail / delegate / task）
+    // 额外工具：团队协作工具（board / mail / delegate / task）。
+    // MCP 工具不在这里：它们由 DSH 的 mcp-client 注册成全局工具（见 dshRuntime）。
     let extraTools: never[] = []
     {
-      const ownMcp = await ownMcpTools()
       const teamToolsList = team
         ? teamToolSet({
             port: PORT,
@@ -6948,7 +7124,7 @@ async function callMember(
             })(),
           })
         : []
-      extraTools = [...teamToolsList, ...(ownMcp as never[])] as never[]
+      extraTools = [...teamToolsList] as never[]
     }
     // 角色级工具白名单：
     // 规划轮**没有白名单**（抄 DSH plan mode：工具全部保留，靠 sandbox 只读 + 审批兜底）；
@@ -6958,7 +7134,10 @@ async function callMember(
       const allow = new Set(roleTools)
       extraTools = extraTools.filter((t: any) => allow.has(String(t?.def?.name ?? '')))
     }
-    const dshAllowTools = roleTools ?? undefined
+    // 成员能力预设（memberPreset.<id>）：只能收紧——工具取交集、沙箱取更严
+    const memberPreset = readMemberPreset(db, member.id)
+    const dshAllowTools = intersectTools(roleTools ?? undefined, memberPreset?.tools)
+    const dshPermission = stricterMode(permission, memberPreset?.sandbox)
 
     /** 跑一轮 DSH：失败重试也复用它（同一会话 resume，不新建上下文）。 */
     const runOnce = async () => {
@@ -6971,20 +7150,45 @@ async function callMember(
       const wantSandbox = sandboxSetting !== '' && sandboxSetting !== '0' && sandboxSetting !== 'off'
       const dshDataRoot = String(process.env.AT_DSH_SESSIONS ?? '').trim()
       const baseBoot = dshDataRoot === '' ? {} : { dataRoot: dshDataRoot }
+      // MCP 服务器由 DSH 的 mcp-client 在 boot 时挂载（2026-11-27）。
+      // 配置在设置页随时可改：签名变了就在**起轮前**重置运行时再 boot，
+      // 保证"保存 MCP 配置 → 下一轮生效"，而不是必须重启 App。
+      const mcpServers = dshMcpServers()
+      const mcpSig = JSON.stringify(mcpServers)
+      let mcpResetDeferred = false
+      if (dshBootedMcpSig !== null && dshBootedMcpSig !== mcpSig) {
+        if (dshActiveTurns === 0) {
+          runTrace(`dsh-runtime reset：MCP 配置变了 servers=${mcpServers.length}`)
+          await mod.resetDshRuntime()
+          dshBootedMcpSig = null
+        } else {
+          // 有成员正在跑：这一轮继续用旧运行时，等空闲的轮次再重置（不打断在途请求）。
+          mcpResetDeferred = true
+          runTrace(`dsh-runtime reset 延后：MCP 配置变了，但还有 ${dshActiveTurns} 轮在跑`)
+        }
+      }
       let dshRuntime: any
       try {
         dshRuntime = await bootDshRuntime({
           ...baseBoot,
           ...(wantSandbox ? { sandboxMode: sandboxSetting } : {}),
+          ...(mcpServers.length ? { mcpServers } : {}),
         })
       } catch (error) {
         runTrace(
           `dsh-runtime: 沙箱栈启动失败，回退 local provider：${String((error as Error)?.message ?? error).slice(0, 160)}`,
         )
-        dshRuntime = await bootDshRuntime(baseBoot)
+        dshRuntime = await bootDshRuntime({ ...baseBoot, ...(mcpServers.length ? { mcpServers } : {}) })
       }
-      runTrace(`dsh-runtime boot features=${(dshRuntime?.features ?? []).join('+')}`)
-      const dsh = await runDshTurn({
+      if (!mcpResetDeferred) dshBootedMcpSig = mcpSig
+      runTrace(
+        `dsh-runtime boot features=${(dshRuntime?.features ?? []).join('+')} mcp=${mcpServers.length}`,
+      )
+      dshActiveTurns += 1
+      let dsh: any
+      try {
+      const memberPersona = String(member.systemPrompt ?? (db?.prepare("SELECT COALESCE(system_prompt,'') AS sp FROM agents WHERE id=?1").get(member.id) as { sp?: string } | undefined)?.sp ?? '').trim()
+      dsh = await runDshTurn({
         sessionKey: dshSessionKey,
         member: {
           id: member.id,
@@ -6995,16 +7199,18 @@ async function callMember(
           thinking: member.thinking,
           contextWindow: Number(member.contextWindow) || 0,
         },
+        memberPersona: memberPersona || undefined,
         workspace,
         prompt: toSend,
         maxTokens,
         maxSteps: opts?.maxSteps,
-        mode: opts?.planMode === true ? 'plan' : permission === 'read-only' ? 'readonly' : 'normal',
-        permission,
+        mode: opts?.planMode === true ? 'plan' : dshPermission === 'read-only' ? 'readonly' : 'normal',
+        permission: dshPermission,
+        approvalPolicy: resolvedApproval(gid),
         allowTools: dshAllowTools,
         extraTools,
         gate: makeOwnApprovalGate(gid, member.name),
-        askUser: (request) => askUserThroughProduct(gid, member.name, request, opts?.onPlanReview),
+        askUser: (request) => askUserThroughProduct(gid, member.name, request, opts?.onPlanReview, { runId: opts?.runId, workspaceHash: opts?.workspaceHash }),
         onUsage: (u) => {
           realIn += Math.max(0, Number(u.input) || 0)
           realOut += Math.max(0, Number(u.output) || 0)
@@ -7021,6 +7227,7 @@ async function callMember(
             } else {
               r.streams.set(tag, acc)
             }
+            publishText(gid, silent ? 'thinking' : 'streams', tag, acc)
             markProgress(gid, member.name, 'streaming')
           }
           const thought = String(d.reasoning ?? '')
@@ -7033,6 +7240,7 @@ async function callMember(
             const next = prev + thought
             r.reasoning.set(tag, next.length > REASONING_TAIL ? next.slice(-REASONING_TAIL) : next)
             r.reasoningAt.set(tag, Date.now())
+            publishText(gid, 'reasoning', tag, r.reasoning.get(tag) ?? '')
           }
         },
         onToolCall: (call) => {
@@ -7063,7 +7271,7 @@ async function callMember(
           } catch {
             /* 不是 JSON 就不标 */
           }
-          r.steps.push({
+          const step: Step = {
             agent: member.name,
             name: call.name,
             label: call.name,
@@ -7074,11 +7282,27 @@ async function callMember(
             callId: call.callId ?? '',
             ts: new Date().toISOString().slice(11, 19),
             startedAt: Date.now(),
-          })
+          }
+          r.steps.push(step)
+          // 工具一开始就落账本（append-only）：进程重启后历史工具行还在（照 DSH session 事件）
+          try {
+            if (db) recordChatStepStart(db as never, gid, step as unknown as Record<string, unknown>, convSessionOf(gid))
+          } catch {
+            /* 记账失败不影响工具调用 */
+          }
+          // 工具一出现就推给前端（以前要等 steps 流的 800ms，或 thread 的 1.2s）
+          publishLive(gid, { steps: [step] })
         },
         onTool: (name, _args, _result, ms, ok, callId) => {
           markProgress(gid, member.name, 'tooling')
           runTrace(`dsh-tool ${member.name} ${name} ok=${ok} ${ms}ms`)
+          // ★ 任务级写账本（2026-11-27）：write/edit/apply_patch 成功一次就记 path+version，
+          //   验收门/重派门拿它当"真的干过活"的证据；同时落事件，崩溃重启后还能回填。
+          //   只在任务轮记（测试关卡的 sessionTag=test-* 不算这个任务的产出）。
+          const ledgerTask = String(opts?.sessionTag ?? '').startsWith('test-') ? '' : String(opts?.taskId ?? '')
+          if (ledgerTask && opts?.runId) {
+            recordToolResult({ db: db as never, runId: opts.runId, gid, taskId: ledgerTask }, name, _args, ok !== false)
+          }
           // 结果到达：按 callId 找到那一条收尾；找不到就静默丢弃（别再造一条"工具调用"）
           const hit = callId
             ? [...r.steps].reverse().find((x) => x.callId && x.callId === callId)
@@ -7086,6 +7310,13 @@ async function callMember(
           if (!hit) return
           hit.ok = ok
           hit.ms = ms && ms > 0 ? ms : Math.max(0, Date.now() - (hit.startedAt ?? Date.now()))
+          // 结束事件也落账本：ok/ms/tail 以这一行为准，读回时按 key 折叠
+          try {
+            if (db) recordChatStepEnd(db as never, gid, hit as unknown as Record<string, unknown>, convSessionOf(gid))
+          } catch {
+            /* 记账失败不影响工具调用 */
+          }
+          publishLive(gid, { steps: [hit] })
           // 工具调用落库：否则界面重载后「动态」里的执行流水就没了
           try {
             if (db) {
@@ -7112,6 +7343,15 @@ async function callMember(
             /* 记账失败不影响调用 */
           }
         },
+        // ★ 2026-11-26：后台 job 的增量输出（DSH jobs 的 output ring）。
+        //   以前只有「开始 / 结束」两条状态：Maven 跑三分钟，界面三分钟没有一行日志。
+        //   归位逻辑在 core/live.ts（按 callId 找到那条「运行命令」，前端显示 tail）。
+        onToolUpdate: (u) => {
+          const step = applyToolUpdate(gid, u)
+          if (step) publishLive(gid, { steps: [step] })
+        },
+        // plan mode 的计划草稿：exit_plan_mode 的参数还在生成就先给界面看
+        onPlanDraft: (d) => publishPlanDraft(gid, d.text, d.closed),
         onLiveWrite: (ev) => {
           // 写文件工具的参数增量：正文正在生成时就把快照推给界面（不用等文件落盘）
           const MAX_LIVE = Math.max(
@@ -7133,17 +7373,17 @@ async function callMember(
             at: Date.now(),
           }
           if (treePath && !r.livePaths.includes(treePath)) r.livePaths.push(treePath)
-          // 第一次看到这个路径就把目录和空文件建出来：文件树能立刻显示"这里正在写"
-          try {
-            const dir = resolvePath(treePath, '..')
-            mkdirSync(dir, { recursive: true })
-            if (!existsSync(treePath)) writeFileSync(treePath, '', 'utf8')
-          } catch {
-            /* 建不出来就等它自己落盘 */
-          }
+          // 2026-11-27：**不再预建空文件**。
+          // 以前这里会在看到写路径时先 writeFileSync(path,'')，为的是文件树立刻显示"正在写"。
+          // 但 DSH 的 fs-observation-policy 把"未读就覆盖已存在文件"判为拒绝（FS_NOT_OBSERVED），
+          // 预建的空文件会让随后真正的 write 直接失败（实测：所有新建文件的成员都写不进去）。
+          // 预览靠上面的 r.liveWrite（前端用它渲染"正在写"），落盘由 write 工具负责。
           markProgress(gid, member.name, 'tooling')
         },
       })
+      } finally {
+        dshActiveTurns -= 1
+      }
       runTrace(`dsh-runtime ${member.name} ok=${dsh.ok} steps=${dsh.steps} ${dsh.elapsedMs}ms`)
       return {
         ok: dsh.ok,
@@ -7362,6 +7602,7 @@ const handlers: Record<string, Handler> = {
     groupMode,
     setSetting,
     resolvedPerm,
+    resolvedApproval,
     defaultPerm: DEFAULT_PERM,
     tagOf,
     convSessionOf,
@@ -7617,6 +7858,7 @@ const handlers: Record<string, Handler> = {
     r.busy = true
     r.steps = []
     r.streams.clear()
+    bumpRuntime(gid)
 
     // 自动续跑 / 定时触发的轮次：以负责人身份说明来源，不冒充用户发言
     let approvedPlan: Record<string, unknown> | null = null
@@ -7705,6 +7947,7 @@ const handlers: Record<string, Handler> = {
         // 收尾：清掉流式残留，否则界面上会和落库的消息**重复显示一遍**
         r.streams.clear()
         r.busy = false
+        bumpRuntime(gid)
         return { ok: true, chat: true, replies }
       }
       const out = await runMode({
@@ -7730,6 +7973,7 @@ const handlers: Record<string, Handler> = {
       return { ok: true, replies: out.replies, mode: out.mode, dispatched: out.dispatched ?? [] }
     } finally {
       r.busy = false
+      bumpRuntime(gid)
       settleOpenRuns(gid, "结束")
     }
   },
@@ -8002,6 +8246,9 @@ const handlers: Record<string, Handler> = {
   },
 
   ...createUsageRpc({ db, ensureUsageSchema }),
+  // ★ 全局待处理中心（2026-11-27，照 CrewVela InterventionCenter）：跨团队聚合
+  //   审批 / 成员提问 / 待合并的改动，只读 + 前端跳回原团队处理。
+  ...createInterventionsRpc({ db }),
   ...createEnvironmentRpc({
     ROOT_DIR,
     resolvePath,
@@ -8114,6 +8361,8 @@ const handlers: Record<string, Handler> = {
     settleOpenRuns,
     runTrace,
   }),
+  // 轨迹（DSH 会话事件冷读）：只读，不走产品库
+  ...createTraceRpc({}),
 
   /** 统一人工确认：计划 / 合并 / blocked / 高危操作 */
 
@@ -8593,29 +8842,28 @@ const handlers: Record<string, Handler> = {
 
   // ── 工单指派/删除、头像解析、Markdown 渲染、对话框（无窗口模式） ──
 
-  /** 模型连通性自检：逐个打一次最小请求 */
+  /** 模型连通性自检：所有模型并行打一次最小请求（单个 20s 超时） */
   testModels: async () => {
     if (!db) throw new Error('数据库不可用')
     const rows = db
       .prepare('SELECT id, name, COALESCE(base_url,\'\') AS baseUrl, COALESCE(model,\'\') AS model, COALESCE(api_key,\'\') AS apiKey FROM agents ORDER BY name')
       .all() as Array<{ id: string; name: string; baseUrl: string; model: string; apiKey: string }>
-    const out: Array<Record<string, unknown>> = []
-    for (const a of rows) {
+    // 并行：任何一个模型超时 20s 不会把后面的模型串行拖到 100s。
+    const out = await Promise.all(rows.map(async (a) => {
       // key 在库里是 DPAPI blob，先解密；明文的老数据直接用
       let key = String(a.apiKey ?? '')
       if (key && !key.startsWith('sk-')) {
         try {
-        key = (await decryptOne(key)) ?? key
+          key = (await decryptOne(key)) ?? key
         } catch {
           /* 解密失败就用原值 */
         }
       }
       if (!key) {
-        out.push({ name: a.name, model: a.model, baseUrl: a.baseUrl, ok: false, ms: 0, status: 0, error: '没有配置 API Key' })
-        continue
+        return { name: a.name, model: a.model, baseUrl: a.baseUrl, ok: false, ms: 0, status: 0, error: '没有配置 API Key' }
       }
-      out.push(await pingModel({ name: a.name, baseUrl: a.baseUrl, model: a.model, apiKey: key }))
-    }
+      return await pingModel({ name: a.name, baseUrl: a.baseUrl, model: a.model, apiKey: key })
+    }))
     return { items: out }
   },
 
@@ -9696,6 +9944,14 @@ function recoverRunsOnBoot(): void {
     }, 6000)
   }
   if (fixed) console.log(`[recover] 已把 ${fixed} 个中断轮次标记为 interrupted`)
+  // ★ 过期租约回收（2026-11-27，照 CrewVela 的 recover_expired_leases）：
+  //   心跳早已过期的 running 检查点收成 interrupted；stopUnverified 的跳过（不假装停了）。
+  try {
+    const rec = recoverExpiredLeases(db as never)
+    if (rec.recovered) console.log(`[recover] 回收过期租约 ${rec.recovered} 条：${rec.tasks.slice(0, 3).join(', ')}`)
+  } catch {
+    /* ignore */
+  }
 
   // 待合并的改动：重启后记录还在，提醒用户处理（不处理的话新一轮会从旧主目录开始）
   try {
@@ -9866,12 +10122,15 @@ const ptySessions = new Map<string, PtySession>()
  *   client → { type: 'open', stream, gid, seq } | { type: 'cancel', stream }
  *   server → { type: 'ready' } | { type: 'item', stream, seq, value } | { type: 'error', code, message } | { type: 'end' }
  *
- * 现在只有 thread 一条流：1.2 秒算一次 thread 快照，内容没变就不发。
- * 客户端拿 seq 做单调去重；断线重连后从 open 里带回来（服务端先推全量，seq 继续加）。
+ * 现在有三条流：thread（1.2 秒一份全量快照）、steps（工具流水）、live（150ms 的
+ * 运行时增量：streams / reasoning / 后台输出尾部）。客户端拿 seq 做单调去重；
+ * 断线重连后从 open 里带回来（服务端先推全量，seq 继续加）。
  */
 function attachEvents(ws: import('ws').WebSocket, url: URL): void {
   const gidParam = url.searchParams.get('gid') || ''
   const timers = new Map<string, ReturnType<typeof setInterval>>()
+  /** 逻辑流的取消函数（/events 的 live 是事件订阅，不是定时器） */
+  const disposers = new Map<string, () => void>()
   const lastJson = new Map<string, string>()
   const seqs = new Map<string, number>()
   let term: import('node-pty').IPty | null = null
@@ -9896,6 +10155,15 @@ function attachEvents(ws: import('ws').WebSocket, url: URL): void {
     const t = timers.get(stream)
     if (t) clearInterval(t)
     timers.delete(stream)
+    const off = disposers.get(stream)
+    if (off) {
+      try {
+        off()
+      } catch {
+        /* 取消订阅失败不影响连接收尾 */
+      }
+      disposers.delete(stream)
+    }
   }
 
   /** 每条流统一：算快照 → 变了才发 → seq 自增 */
@@ -9927,12 +10195,31 @@ function attachEvents(ws: import('ws').WebSocket, url: URL): void {
 
   const startSteps = (gid: string) => {
     stop('steps')
-    const read = () => {
-      const r = rt(gid)
-      return { busy: Boolean(r.busy), steps: r.steps.slice(-60) }
-    }
+    const read = () => stepsSnapshot(gid)
     pushSnapshot('steps', read)
     timers.set('steps', setInterval(() => pushSnapshot('steps', read), 800))
+  }
+
+  /**
+   * live：事件驱动的实时增量（2026-11-26，抄 DSH 的订阅模型）。
+   *
+   * 以前是每 150ms 算一份快照、JSON 变了才推；现在改成：
+   *   · 各回调把增量 patch 丢进 core/live.ts 的总线（40ms 合并一帧）；
+   *   · 这里订阅这个组，收到就立刻转发给前端（首 token 不再被固定节拍拖慢）；
+   *   · 打开时先推一帧全量快照，之后每 2 秒补一帧自愈（丢帧/重连）。
+   */
+  const startLive = (gid: string) => {
+    stop('live')
+    pushSnapshot('live', () => liveSnapshot(gid))
+    timers.set('live', setInterval(() => pushSnapshot('live', () => liveSnapshot(gid)), 2000))
+    disposers.set(
+      'live',
+      subscribeLive(gid, (patch) => {
+        const seq = (seqs.get('live') || 0) + 1
+        seqs.set('live', seq)
+        send({ type: 'item', stream: 'live', seq, value: patch })
+      }),
+    )
   }
 
   const startPty = async (msg: Record<string, unknown>) => {
@@ -10029,6 +10316,11 @@ function attachEvents(ws: import('ws').WebSocket, url: URL): void {
       startSteps(gid)
       return
     }
+    if (stream === 'live') {
+      send({ type: 'ready', stream })
+      startLive(gid)
+      return
+    }
     if (stream === 'pty') {
       send({ type: 'ready', stream })
       void startPty(msg)
@@ -10040,6 +10332,14 @@ function attachEvents(ws: import('ws').WebSocket, url: URL): void {
   const done = () => {
     for (const t of timers.values()) clearInterval(t)
     timers.clear()
+    for (const off of disposers.values()) {
+      try {
+        off()
+      } catch {
+        /* ignore */
+      }
+    }
+    disposers.clear()
     clearInterval(beat)
     if (term) {
       try {

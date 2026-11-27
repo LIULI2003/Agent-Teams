@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ask } from "../bridge.js";
 import { highlightCode } from "../highlight.js";
 
-export function CodePane({ file, onOpenCode, onOpenFile, rev = 0 }) {
+export function CodePane({ file, onOpenCode, onOpenFile, rev = 0, chromeless = false }) {
   const [html, setHtml] = useState("");
   const [msg, setMsg] = useState("");
   const [hover, setHover] = useState(null);   // {x,y,text}
@@ -275,9 +275,12 @@ export function CodePane({ file, onOpenCode, onOpenFile, rev = 0 }) {
     return <div className="empty" style={{ padding: 16, textAlign: "center" }}>在「文件」里点一个文件，代码会显示在这里</div>;
   }
 
+  const shownText = file?.live ? file.text || "" : file?.text || "";
+  const lineCount = chromeless && !file?.tooBig ? Math.max(1, shownText.split("\n").length) : 0;
+
   return (
     <>
-      <div className="pane-tools">
+      {!chromeless ? <div className="pane-tools">
         <span className="pane-file" title={file.path}>{file.name}</span>
         {file.live ? (
           <span className="live-badge" title="AI 正在写入这个文件，内容会实时刷新">
@@ -292,8 +295,13 @@ export function CodePane({ file, onOpenCode, onOpenFile, rev = 0 }) {
         <span className={"hint" + (msg.startsWith("保存失败") ? " bad" : "")}>
           {msg || (file.line ? "第 " + file.line + " 行 · 可直接编辑" : "直接改 · Ctrl+S 保存 · Ctrl+Space 补全 · F12 跳转")}
         </span>
-      </div>
-      <div className="pane-scroll code-scroll-wrap" ref={scrollRef} onScroll={onCodeScroll}>
+      </div> : null}
+      <div className={"pane-scroll code-scroll-wrap" + (lineCount ? " has-line-numbers" : "")} ref={scrollRef} onScroll={onCodeScroll}>
+        {lineCount ? (
+          <div className="code-line-numbers" aria-hidden="true">
+            {Array.from({ length: lineCount }, (_, i) => <span key={i}>{i + 1}</span>)}
+          </div>
+        ) : null}
         {diags.length ? (
           <div className="code-gutter">
             {diags.map((d, i) => (
@@ -307,7 +315,7 @@ export function CodePane({ file, onOpenCode, onOpenFile, rev = 0 }) {
           </div>
         ) : null}
         {file.tooBig ? (
-          <div className="empty">文件超过 512KB，暂不支持编辑</div>
+          <div className="empty">文件过大，暂不支持编辑</div>
         ) : (
           <pre
             ref={ref}

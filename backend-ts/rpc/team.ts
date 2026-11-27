@@ -8,6 +8,7 @@
  */
 import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { SESSIONS, rt } from '../core/runtime.ts'
+import { permissionPresetOf, presetFor } from '../capability/permissionPresets.ts'
 type Row = Record<string, unknown>
 type Db = {
   prepare: (sql: string) => {
@@ -25,6 +26,8 @@ export type TeamRpcDeps = {
   setSetting: (key: string, value: string) => void
   /** 这个组的实际权限模式 */
   resolvedPerm: (gid: string) => string
+  /** 这个组的实际审批策略（ask / never，2026-11-27） */
+  resolvedApproval: (gid: string) => string
   defaultPerm: string
   /** group_agents.role → 身份卡名（负责人 / 后端 / 测试…） */
   tagOf: (gid: string, agentId: string) => string
@@ -206,16 +209,31 @@ export function createTeamRpc(deps: TeamRpcDeps) {
       return { ok: true, permission: perm }
     },
 
-    /** 读/写当前团队的权限模式 */
+    /** 读/写当前团队的权限模式 + 审批策略 */
     groupPerm: (body: Row) => {
       const gid = deps.currentGroupId(body)
-      if (!gid) return { ok: false, mode: deps.defaultPerm, error: '还没有选中会话' }
+      if (!gid) return { ok: false, mode: deps.defaultPerm, approval: 'ask', error: '还没有选中会话' }
       const key = `perm.${gid}`
+      const preset = permissionPresetOf(body.preset)
+      if (preset) {
+        // 预设 = 一次写两个旋钮，读取方（resolvedPerm / resolvedApproval）不用知道预设
+        deps.setSetting(key, preset.sandbox)
+        deps.setSetting(`approval.${gid}`, preset.approval)
+      }
       const mode = body.mode
       if (typeof mode === 'string' && ['read-only', 'workspace-write', 'danger-full-access'].includes(mode)) {
         deps.setSetting(key, mode)
       }
-      return { ok: true, mode: deps.resolvedPerm(gid) }
+      // 审批策略：ask（默认，弹卡）/ never（无人值守，需要审批的动作直接拒绝）
+      if (typeof body.approval === 'string' && ['ask', 'never', 'allow'].includes(body.approval)) {
+        deps.setSetting(`approval.${gid}`, body.approval)
+      }
+      return {
+        ok: true,
+        mode: deps.resolvedPerm(gid),
+        approval: deps.resolvedApproval(gid),
+        preset: presetFor(deps.resolvedPerm(gid), deps.resolvedApproval(gid)),
+      }
     },
 
     /**

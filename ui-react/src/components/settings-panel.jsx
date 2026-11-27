@@ -4,7 +4,7 @@
  * 主题 / 模型 / 权限 / 工作区等全局设置。
  * 内容逐字复制，只加了 export。
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ask } from "../bridge.js";
 import { appConfirm } from "../lib/confirm.js";
 import { applyTheme } from "../lib/theme.js";
@@ -12,7 +12,7 @@ import { findProvider, modelsOf, normalizeBase } from "../providers.js";
 import { MenuSelect } from "./menu-select.jsx";
 import { AgentPanel } from "./agent-panel.jsx";
 
-export function SettingsPanel({ onClose, from }) {
+export function SettingsPanel({ onClose }) {
   const [cfg, setCfg] = useState(null);
   const [msg, setMsg] = useState("");
   const [engine, setEngine] = useState("claw");
@@ -25,50 +25,30 @@ export function SettingsPanel({ onClose, from }) {
   const [busy, setBusy] = useState("");
   const [sec, setSec] = useState("appearance"); // 分栏设置：当前分类页
 
-  // FLIP 展开：从「设置」按钮原位矩形向弹窗矩形生长，缩回互为逆过程（与概览同款动效）
-  const [open, setOpen] = useState(false);
-  const [closing, setClosing] = useState(false);
-  const closingRef = useRef(false);
-  const cardRef = useRef(null);
-
+  // 2026-11-26：打开动画改成**纯 CSS 关键帧**（不再等两帧 rAF、不再 420ms）
+  //
+  // 旧写法用双 requestAnimationFrame 设 open 再靠 420ms transition 长大：
+  //   · 从齿轮按钮 36px 长到 880×760，缩放比 ~0.04，前 300ms 基本看不清内容；
+  //   · 窗口被遮挡/最小化时 rAF 被浏览器节流，面板会一直停在按钮大小；
+  //   · 遮罩还是 2px + 7px 两层磨砂，全屏 backdrop-filter 很吃 GPU。
+  // 现在：CSS animation `set-open` 200ms 从按钮矩形长到最终矩形；
+  // 遮罩改成和「团队」弹窗完全一致的暗化（无磨砂），关闭直接卸载。
   useEffect(() => {
-    // ★ 2026-11-22 修展开动画不动
-    //
-    //   原写法：双 requestAnimationFrame 里 setOpen(true)，**cleanup 里把两个
-    //   rAF 都取消了**。组件快速重挂载时（首次 mount 的 cleanup 紧跟第二次 mount）
-    //   会把还没触发的 rAF 取消掉 —— 面板就永远停在静默态：
-    //   卡缩到按钮大小、半透明 + 16px 磨砂一直生效，
-    //   看起来就是"动画不动、背景虚化糊成一片"。
-    //
-    //   改法：保留双 rAF（需要它让静默态先 paint 一帧，否则没有过渡起点，
-    //   420ms 的 transform transition 不会播），但 **cleanup 不再取消 rAF**。
-    //   setOpen(true) 是幂等的：重挂载后多跑一次也只是再设一次 true。
-    if (cardRef.current) void cardRef.current.offsetWidth; // 强制静默态提交
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => setOpen(true));
-    });
-    const onKey = (e) => e.key === "Escape" && beginClose();
+    const onKey = (e) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [onClose]);
 
-  const beginClose = useCallback(() => {
-    if (closingRef.current) return;
-    closingRef.current = true;
-    if (!from) {
-      onClose();
-      return;
-    }
-    setClosing(true);
-    setOpen(false);
-    setTimeout(onClose, 460); // 等缩回动画播完再卸载（420ms + 余量）
-  }, [from, onClose]);
+  const beginClose = useCallback(() => onClose(), [onClose]);
   const [clawOut, setClawOut] = useState("");
   // v46.0
   const [perm, setPerm] = useState("workspace-write");
+  // 审批策略（2026-11-27，DSH interaction-user-approval 的 per-session policy）
+  const [approval, setApproval] = useState("ask");
+  // 权限档（2026-11-27，DSH interaction-permission-presets 的产品版）：一次写 sandbox + approval
+  const [preset, setPreset] = useState("standard");
   const [memList, setMemList] = useState([]);
   const [memText, setMemText] = useState("");
   const [backs, setBacks] = useState([]);
@@ -111,7 +91,11 @@ export function SettingsPanel({ onClose, from }) {
     ask("license").then((r) => r?.data && setLic(r.data));
     ask("clawProbe").then((r) => r?.data && setProbe(r.data));
     ask("ragStats").then((r) => r?.data && setRag(r.data.stats || ""));
-    ask("groupPerm").then((r) => r?.data?.mode && setPerm(r.data.mode));
+    ask("groupPerm").then((r) => {
+      if (r?.data?.mode) setPerm(r.data.mode);
+      if (r?.data?.approval) setApproval(r.data.approval);
+      if (r?.data?.preset) setPreset(r.data.preset);
+    });
     ask("memories", { query: "" }).then((r) => r?.data && setMemList(r.data.items || []));
     ask("backupList").then((r) => r?.data && setBacks(r.data.items || []));
     ask("modules").then((r) => r?.data && setMods(r.data));
@@ -138,7 +122,24 @@ export function SettingsPanel({ onClose, from }) {
   const setPermission = async (mode) => {
     const r = await ask("groupPerm", { mode });
     if (r?.data?.mode) setPerm(r.data.mode);
+    if (r?.data?.preset) setPreset(r.data.preset);
     flash("权限模式：" + (r?.data?.mode || mode));
+  };
+
+  const setApprovalPolicy = async (value) => {
+    const r = await ask("groupPerm", { approval: value });
+    if (r?.data?.approval) setApproval(r.data.approval);
+    if (r?.data?.preset) setPreset(r.data.preset);
+    flash("审批策略：" + (value === "never" ? "从不询问（危险操作直接拒绝）" : value === "allow" ? "总是允许（自动批准）" : "需要时问我"));
+  };
+
+  /** 权限档：一次设好 sandbox + approval（DSH 权限预设的产品版）。 */
+  const setPermissionPreset = async (value) => {
+    const r = await ask("groupPerm", { preset: value });
+    if (r?.data?.mode) setPerm(r.data.mode);
+    if (r?.data?.approval) setApproval(r.data.approval);
+    if (r?.data?.preset) setPreset(r.data.preset);
+    flash("权限档：" + (value === "yolo" ? "无人值守（危险操作直接拒绝）" : value));
   };
 
   // 授权导入：粘贴 .lic / .json 全文 → 后端校验入库，成功后刷新授权状态
@@ -221,41 +222,29 @@ export function SettingsPanel({ onClose, from }) {
     if (window.agentTeams?.fs?.reveal && target) window.agentTeams.fs.reveal(target);
   };
 
-  // FLIP 几何：布局一次到位（固定最终矩形），动画全靠 GPU 合成 transform——
-  // 静默态把整卡压缩回按钮矩形（origin 左下角，与概览一致），展开即向右上长大，缩回互为逆过程
-  let style;
-  let startT = "none";
-  if (from) {
-    const vw = window.innerWidth || 1200;
-    const vh = window.innerHeight || 800;
-    const w = Math.min(880, vw * 0.94);
-    const h = Math.min(760, vh * 0.92);
-    const left = Math.max(12, (vw - w) / 2);
-    const top = Math.max(12, (vh - h) / 2);
-    style = { left, top, width: w, height: h };
-    startT = `translate(${from.left - left}px, ${from.top + from.height - (top + h)}px) scale(${from.width / w}, ${from.height / h})`;
-    // 圆角补偿：静默态压扁后要正好渲染出按钮的 12px 圆角；展开态与外层框架大卡（r-lg）一致
-    style.borderRadius = open
-      ? "var(--r-lg)"
-      : `${(12 / (from.width / w)).toFixed(2)}px / ${(12 / (from.height / h)).toFixed(2)}px`;
-  }
+  // 2026-11-26：改成和「团队」弹窗**同一套动画**（`sheet-in`：淡入 + 上浮 + 轻微缩放，220ms）。
+  //
+  // 不再做"从齿轮按钮原地放大"的 FLIP：那个动画从 36px 缩放到 880×760，
+  // 前 300ms 内容看不清，而且依赖浏览器出帧（窗口被遮挡时会卡在按钮大小）。
+  // 现在几何一次算到最终位置，动画只动 opacity/transform，任何情况下都是可读的。
+  const vw = window.innerWidth || 1200;
+  const vh = window.innerHeight || 800;
+  const w = Math.min(880, vw * 0.94);
+  const h = Math.min(760, vh * 0.92);
+  const style = {
+    left: Math.max(12, (vw - w) / 2),
+    top: Math.max(12, (vh - h) / 2),
+    width: w,
+    height: h,
+  };
 
   return (
-    <div className={"ov-mask set-mask" + (open ? " open" : "") + (closing ? " closing" : "")} onClick={beginClose}>
+    <div className="ov-mask set-mask open" onClick={beginClose}>
       <div
-        ref={cardRef}
-        className={"ov-card set-card" + (open ? " open" : "")}
-        style={{ ...style, transform: open ? "none" : startT, transformOrigin: "left bottom" }}
+        className="ov-card set-card open"
+        style={style}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* 静默态镜像层：与齿轮按钮外观一致，实现按钮原地长大的无感顶替 */}
-        <span className="ov-ghost" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            <circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
-            <path d="M8 1.6v1.9M8 12.5v1.9M1.6 8h1.9M12.5 8h1.9M3.5 3.5l1.35 1.35M11.15 11.15l1.35 1.35M12.5 3.5l-1.35 1.35M4.85 11.15 3.5 12.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-          </svg>
-        </span>
-
         <header className="sheet-head">
           <span>设置</span>
           <button className="x" onClick={beginClose}>✕</button>
@@ -550,6 +539,16 @@ export function SettingsPanel({ onClose, from }) {
             <section>
               <h4>当前会话权限</h4>
               <label className="row">
+                <span>权限档</span>
+                <select value={preset} onChange={(e) => setPermissionPreset(e.target.value)}>
+                  <option value="readonly">只读（看代码 / 审计）</option>
+                  <option value="standard">标准（工作区可写，推荐）</option>
+                  <option value="full">完全权限（可信项目）</option>
+                  <option value="yolo">无人值守（完全权限 + 从不询问）</option>
+                  <option value="custom">自定义（下面的两个旋钮）</option>
+                </select>
+              </label>
+              <label className="row">
                 <span>权限模式</span>
                 <select value={perm} onChange={(e) => setPermission(e.target.value)}>
                   <option value="read-only">只读（不许写文件、不许跑命令）</option>
@@ -557,8 +556,20 @@ export function SettingsPanel({ onClose, from }) {
                   <option value="danger-full-access">完全权限（不弹批准，谨慎）</option>
                 </select>
               </label>
+              <label className="row">
+                <span>审批策略</span>
+                <select value={approval} onChange={(e) => setApprovalPolicy(e.target.value)}>
+                  <option value="ask">需要时问我（默认：弹卡/排队）</option>
+                  <option value="allow">总是允许（自动批准，不弹卡）</option>
+                  <option value="never">从不询问（需要审批的操作直接拒绝）</option>
+                </select>
+              </label>
               <p className="hint">
                 这个模式会作为 --permission-mode 交给引擎；只读模式下只开放 read_file / glob_search / grep_search。
+              </p>
+              <p className="hint">
+                「从不询问」用于无人值守：高危操作会 fail-closed 直接拒绝（不弹卡、不排队），
+                审计仍记在会话轨迹里（approval/asked → approval/decided）。
               </p>
             </section>
             )}

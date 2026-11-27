@@ -25,6 +25,7 @@ const ROOT = path.resolve(import.meta.dirname, '..')
 /** 只给测试用的导出（有意留的缝）。新增前先问：能不能通过公共 API 测？ */
 const SEAMS = new Set([
   'dedupeEvents', // ui-react/src/flowEvents.js —— 交接去重，纯函数，单测直接钉
+  'mergeLiveSteps', // ui-react/src/lib/liveStreams.js —— 步骤按 callId 合并，applyLive 内部复用 + 单测直接钉
   'dshSessionIdOf', // own/dshRuntime.ts —— 会话键 → DSH 会话 id 的哈希，纯函数
   'stopWatchdog', // capability/watchdog.ts —— 巡检的生命周期收尾
   'BUILD_DIRS', // core/ignoreDirs.ts —— 构建产物目录清单，用例断言 SKIP_DIRS 包含它
@@ -32,6 +33,17 @@ const SEAMS = new Set([
   'extractErrorFiles', // core/ownerRoute.ts —— 堆栈文件抽取，纯函数，owner 路由用例直接钉
   'roleForFile', // core/ownerRoute.ts —— 文件 → 角色提示，纯函数，路由用例直接钉
   'isVerificationAsk', // core/taskplan.ts —— 验收步骤识别，纯函数，阶段用例直接钉
+  'closeTrajectoryArchive', // core/trajectory.ts —— 轨迹冷读 Context 的收尾，用例要换数据根/避免挂住进程
+  'openTrajectoryArchive', // core/trajectory.ts —— 打开只读归档 Context，审批/轨迹用例要直接读 session 事件
+  'normalizeTrajectory', // core/trajectory.ts —— 事件流 → 轮次/步骤的纯函数，用例直接钉 approval 等归一化
+  'safeMcpServerName', // own/mcpPanel.ts —— serverName 归一化（DSH 要求 [A-Za-z0-9_-]{1,32}），纯函数用例直接钉
+  'TOOL_TIMEOUT_EXEMPT', // capability/toolTimeout.ts —— 豁免清单，用例断言"等人工具不受超时约束"
+  'otelConfig', // capability/otelTrace.ts —— 环境开关解析，用例钉"没 endpoint 就关闭/自动补 /v1/traces"
+  'PERMISSION_PRESETS', // capability/permissionPresets.ts —— 档位表，用例断言四个档位齐全/映射
+  'TrajectoryView', // ui-react/src/components/trajectory-tab.jsx —— 轨迹面板静态渲染，verify-trajectory-panel 直接钉
+  'TrajectoryStepDetails', // ui-react/src/components/trajectory-tab.jsx —— 单步详情渲染，同上
+  'TrajectorySessionList', // ui-react/src/components/trajectory-tab.jsx —— 会话列表渲染，同上
+  'InterventionList', // ui-react/src/components/intervention-center.jsx —— 待处理列表静态渲染，verify-intervention-center 直接钉
 ])
 
 function collect(dir, exts, skipDirs = []) {

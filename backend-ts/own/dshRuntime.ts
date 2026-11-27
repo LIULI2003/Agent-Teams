@@ -94,20 +94,68 @@ import * as ToolWorkflow from '../../engine/workflow-tool-workflow/lib/index.js'
 // 可选能力组：ask_user（产品问答桥）
 import UserQuestionService from '../../engine/interaction-user-questions/lib/index.js'
 import * as ToolAskUser from '../../engine/interaction-tool-ask-user/lib/index.js'
+// DSH 原生审批服务（2026-11-27）：per-session ask/never + 一次性 grant + fail-closed，
+// 审批记录落在 session 事件（approval/asked / approval/decided）里。
+import OTelService from '../../engine/otel/lib/index.js'
+import OpenTelemetrySessionBackend from '../../engine/session-session-telemetry-otel/lib/index.js'
+import ApprovalService, { setApprovalPolicy as setDshApprovalPolicy } from '../../engine/interaction-user-approval/lib/index.js'
 import { createUserMessage } from '../../engine/llm-llm/lib/index.js'
 
 import { OwnGatewayAdapter } from './dshLlmAdapter.ts'
 import { assessRisk } from './approval.ts'
 import type { ApprovalGate } from './approval.ts'
+import { createRepeatGuard, repeatToolLimit } from '../capability/repeatGuard.ts'
+import { toolTimeoutBudget, toolTimeoutMessage } from '../capability/toolTimeout.ts'
+import { withBuildCache } from './buildCache.ts'
+import { createTurnTracer } from '../capability/otelTrace.ts'
 import { DSH_PLAN_MODE_POLICY } from '../core/planPolicy.ts'
+import { dshSessionsRoot } from '../core/dshSessionsRoot.ts'
+
+/**
+ * 反馈会话日志的 OTLP/HTTP logs 地址：
+ *   · `AT_OTEL_FEEDBACK_URL` 显式给；
+ *   · 否则由 `AT_OTEL_ENDPOINT` 推导（/v1/traces → /v1/logs）；
+ *   · 都没有 = 不挂 backend（默认关）。
+ */
+function otelFeedbackUrl(): string {
+  const explicit = String(process.env.AT_OTEL_FEEDBACK_URL ?? '').trim()
+  if (explicit) return explicit
+  const base = String(process.env.AT_OTEL_ENDPOINT ?? '').trim().replace(/\/+$/, '')
+  if (!base) return ''
+  if (base.endsWith('/v1/traces')) return `${base.slice(0, -'/v1/traces'.length)}/v1/logs`
+  if (base.endsWith('/v1/logs')) return base
+  return `${base}/v1/logs`
+}
+
+/** 进程级 HTTP 代理安装（只装一次；没有代理环境变量时策略为 none）。 */
+let httpProxyInstalled: Promise<unknown> | null = null
+
+async function ensureHttpProxy(): Promise<void> {
+  if (httpProxyInstalled) {
+    await httpProxyInstalled
+    return
+  }
+  httpProxyInstalled = (async () => {
+    const { installProxyFromEnvironment } = await import('../../engine/util-http-proxy/lib/index.js')
+    // DSH 的这个 API 吃的是"启动环境"对象（`env.get(name)?.value`），不是 process.env 本体。
+    const envView = {
+      get: (name: string) => ({ value: String(process.env[name] ?? '') }),
+    }
+    return installProxyFromEnvironment(envView, (message: string) => {
+      console.warn(`[http-proxy] ${String(message).slice(0, 300)}`)
+    })
+  })().catch((error: any) => {
+    // 代理装不上不能拖垮引擎：清掉缓存，下次 boot 再试。
+    httpProxyInstalled = null
+    console.warn(`[http-proxy] 安装失败：${String(error?.message ?? error).slice(0, 300)}`)
+  })
+  await httpProxyInstalled
+}
 
 /** 默认会话落盘根：Release/data/dsh-sessions（可用环境变量覆盖，测试用临时目录）。 */
 function defaultDataRoot(): string {
-  // 测试/对跑用临时目录，避免污染产品会话库
-  const override = String(process.env.AT_DSH_SESSIONS ?? '').trim()
-  if (override) return override
-  const root = String(process.env.AT_ROOT ?? process.cwd())
-  return join(root, 'Release', 'data', 'dsh-sessions')
+  // 与轨迹冷读共用同一个解析（core/dshSessionsRoot.ts），避免两处各写一份
+  return dshSessionsRoot()
 }
 
 /** 一轮里成员模型的配置（和 own/engine.ts 的 member 对齐）。 */
@@ -137,6 +185,12 @@ export interface DshTurnParams {
   /** 产品侧会话键：同一会话跨轮 resume，不同会话隔离。 */
   sessionKey: string
   member: DshMember
+  /**
+   * 成员人格/角色提示（`agents.system_prompt`，2026-11-27）。
+   * 产品里一直能编辑，但以前**从没进过提示词**；现在作为 per-agent 的 system prompt
+   * section 注入（`product:member-persona`，order=1，紧跟部署 persona）。
+   */
+  memberPersona?: string
   workspace: string
   prompt: string
   maxTokens: number
@@ -144,6 +198,12 @@ export interface DshTurnParams {
   mode?: 'normal' | 'plan' | 'readonly'
   /** 产品权限：映射成 DSH 的 session 级 sandbox mode（需 boot 时挂了沙箱栈）。 */
   permission?: 'read-only' | 'workspace-write' | 'danger-full-access'
+  /**
+   * 审批策略（2026-11-27，DSH `interaction-user-approval`）：
+   * ask = 需要审批时问前端（默认）；never = 从不询问，需要审批的动作直接 fail-closed 拒绝；
+   * allow = 自动批准（照 CrewVela 的 ApprovalPolicy::Allow），不弹卡但审计仍记。
+   */
+  approvalPolicy?: 'ask' | 'never' | 'allow'
   /** 角色级工具白名单：不传=按模式默认；传入后 native/scoped 工具都只保留这些。 */
   allowTools?: string[]
   /** 团队协作 / MCP 工具，注册进 agent 的 scoped 工具层。 */
@@ -181,7 +241,26 @@ export interface DshTurnParams {
   onLiveWrite?: (ev: { path: string; content: string; tool: string }) => void
   onDelta?: (d: { text?: string; reasoning?: string }) => void
   onUsage?: (u: { input: number; output: number; reasoning: number; estimated: boolean }) => void
-  onTool?: (name: string, args: string, result: string, ms: number, ok: boolean) => void
+  onTool?: (name: string, args: string, result: string, ms: number, ok: boolean, callId?: string) => void
+  /**
+   * 后台 job 的增量输出（2026-11-26）。
+   *
+   * 来源是 DSH `jobs` 服务的 output 事件：pwsh 用 `run_in_background`（或超时自动转后台）
+   * 起的命令会持续往 output ring 里写；这里按 callId 把增量交给产品，
+   * 界面就能在命令跑着的时候看到最后几行日志，而不是只有一个转圈的「运行命令」。
+   *
+   * 同一个 callId 会回调多次：`text` 是**增量**，产品自己追加。
+   * job 结束时再来一次 `done: true`，`ok` 是终态。
+   */
+  onToolUpdate?: (u: { callId: string; text: string; jobId: string; done?: boolean; ok?: boolean }) => void
+  /**
+   * plan mode 正在生成的计划草稿（2026-11-26）。
+   *
+   * `exit_plan_mode` 的 `plan` 参数是流式生成的（tool-call-delta）；DSH 的客户端
+   * 会把工具参数边生成边渲染，我们以前要等整个参数收完、工具执行、问题落库才弹卡。
+   * 这里把未完成的计划文本也给产品，界面先显示「计划生成中」。
+   */
+  onPlanDraft?: (d: { text: string; closed: boolean }) => void
 }
 
 /** 一轮的结果：和 own/engine.ts 的返回值同构。 */
@@ -266,7 +345,7 @@ export interface DshRuntimeOptions {
 
 /**
  * 幂等启动：并发调用共享同一个 boot Promise；启动失败后允许下次重试。
- * @param options - 数据目录、沙箱模式、可选能力组。
+ * @param options - 数据目录、沙箱模式、可选能力组、MCP 服务器。
  */
 export function bootDshRuntime(options?: DshRuntimeOptions): Promise<DshRuntime> {
   if (!booting) {
@@ -276,6 +355,24 @@ export function bootDshRuntime(options?: DshRuntimeOptions): Promise<DshRuntime>
     })
   }
   return booting
+}
+
+/**
+ * 丢掉当前运行时，下一次 boot 用新选项（2026-11-27，MCP 配置热更新用）。
+ *
+ * 后果：正在跑的 turn 会失去 ctx 而失败 —— 调用方必须保证没有在途轮次
+ * （server 在每次起轮前检查配置签名，变了才重置；运行中不重置）。
+ */
+export async function resetDshRuntime(): Promise<void> {
+  const pending = booting
+  booting = null
+  if (!pending) return
+  try {
+    const runtime = await pending
+    await runtime.dispose()
+  } catch {
+    /* 释放失败不改变"已重置"的事实 */
+  }
 }
 
 /** 逐级挂载并等待每个插件装载完成；失败时带上阶段名。 */
@@ -291,6 +388,10 @@ async function mount(ctx: Context, label: string, plugin: any, config?: unknown)
 async function doBoot(options?: DshRuntimeOptions): Promise<DshRuntime> {
   const dataRoot = options?.dataRoot ?? defaultDataRoot()
   const projectRoot = String(process.env.AT_ROOT ?? process.cwd())
+  // 出站 HTTP 代理（2026-11-27，抄 DSH 的 util-http-proxy）：读 HTTP(S)_PROXY / NO_PROXY，
+  // 装成 undici 的全局 dispatcher —— web_fetch / MCP streamable-http 等走 fetch 的路径生效。
+  // 进程级只装一次；没有代理环境变量时 policy=none，行为不变。
+  await ensureHttpProxy()
   // 阶段 2 的验收点：启动即建目录（JSONL 后端本身是首次写入才落盘）
   mkdirSync(dataRoot, { recursive: true })
   const ctx: any = new Context()
@@ -336,17 +437,45 @@ async function doBoot(options?: DshRuntimeOptions): Promise<DshRuntime> {
     await mount(ctx, 'sandbox', LocalSandboxProvider, {})
     await mount(ctx, 'fs', SandboxedFileSystem, {})
     await mount(ctx, 'shellEnv', ShellEnv, {})
-    await mount(ctx, 'shell', PwshSandboxExecutor, {})
+    await mount(ctx, 'shell', withBuildCache(PwshSandboxExecutor), {})
   } else {
     await mount(ctx, 'fs', LocalFileSystem, {})
     await mount(ctx, 'shellEnv', ShellEnv, {})
-    await mount(ctx, 'shell', PwshLocalExecutor, {})
+    await mount(ctx, 'shell', withBuildCache(PwshLocalExecutor), {})
+  }
+  // 文件观察策略（2026-11-27，抄 DSH 的 fs-fs-observation-policy）：
+  //   · edit / delete 必须先读过（否则 FS_NOT_OBSERVED）；
+  //   · write 写已观测过的文件时带版本 CAS（别人改过就 FS_STALE_VERSION，不让过期内容覆盖）；
+  //   · write 没观测过的文件 = 新建（createIfAbsent）。
+  // 团队里多个成员改同一个仓库，这一层是"读到旧内容后一写就把别人的改动抹掉"的唯一防线。
+  // 代价：覆盖已存在的文件前必须 read（工具会返回明确的重试提示）；
+  // 可用 AT_DSH_OBSERVATION=0 关掉（例如对整仓库做批量覆盖的迁移）。
+  if (String(process.env.AT_DSH_OBSERVATION ?? '1').trim() !== '0') {
+    await mountGroup(ctx, 'fs-observation-policy', async () => {
+      const FsObservationPolicy = await import('../../engine/fs-fs-observation-policy/lib/index.js')
+      await mount(ctx, 'fs-observation-policy', FsObservationPolicy)
+    })
   }
   await mount(ctx, 'workingDirectory', WorkingDirectoryService, {})
   await mount(ctx, 'agents', AgentRegistry)
   // 计划模式：和 DSH 一样是一个插件，不是产品自研的“规划轮”。
   // section 是部署方给的计划规则；只有会话进入 plan mode 时才会出现在 system prompt 里。
   await mount(ctx, 'planMode', PlanModeController, { section: DSH_PLAN_MODE_POLICY })
+  // 审批服务：service 名 `approval`，提供 request()/decide()/effectivePolicy()。
+  // 默认 policy=ask；每个会话可以用 setApprovalPolicy 覆盖成 never（无人值守）。
+  await mount(ctx, 'approval', ApprovalService, {})
+  // OTel 服务 + 反馈会话日志上报（2026-11-27，抄 DSH 的 `otel` / `session-telemetry-otel`）。
+  // `otel` 只提供通道、不建连接；只有配了反馈地址才挂 backend（默认关）。
+  await mount(ctx, 'otel', OTelService, {})
+  const feedbackUrl = otelFeedbackUrl()
+  if (feedbackUrl) {
+    await mount(ctx, 'sessionTelemetry', OpenTelemetrySessionBackend, {
+      mode: 'FEEDBACK_ONLY',
+      exporter: { url: feedbackUrl },
+      processor: { scheduledDelayMillis: 500, maxExportBatchSize: 64, maxQueueSize: 512 },
+      shutdownTimeoutMillis: 3000,
+    })
+  }
   // 工作区 AGENTS.md 基线：和 DSH base bundle 一样由 agent-instructions 注入一次。
   // 默认上限 8KB（约 4k token），避免用户项目里超大 AGENTS.md 每轮都拖满上下文；
   // 需要完整规则时用 AT_AGENTS_MAX_BYTES 调大。
@@ -421,7 +550,7 @@ async function doBoot(options?: DshRuntimeOptions): Promise<DshRuntime> {
       await mount(ctx, 'tool-schedule', ToolSchedule)
     })
   }
-  if (feature('mcp')) {
+  if (feature('mcp') || (options?.mcpServers ?? []).length > 0) {
     // 先挂资源服务：mcp-client 的 server-context 会 inject mcpResources 来发布资源工具
     await mountGroup(ctx, 'mcp-resources', async () => {
       await mount(ctx, 'mcp-resources', McpResourceRuntime)
@@ -661,6 +790,15 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
   const pendingCalls = new Map<string, { name: string; args: string; at: number }>()
   /** 参数增量按 index 累积：index → { name, args }（tool-call-delta 用 index 归位）。 */
   const liveArgs = new Map<string, { name: string; args: string }>()
+  /** 计划草稿上一次推给产品的文本（避免同一段重复回调） */
+  let planDraftText = ''
+  /**
+   * 本轮起的后台 job：jobId → { callId, owner, cursor }。
+   *
+   * cursor 是这个 job 的 output ring 读取游标（字节偏移）——照着 DSH 的语义：
+   * 事件只通知"ring 变长了"，具体内容用 readAt 从自己的游标读，服务端从不推 payload。
+   */
+  const jobCalls = new Map<string, { callId: string; owner: string; cursor: number }>()
   const offs: Array<() => void> = []
   /** 本轮的子孙会话（子 agent）：它们的 usage/工具事件也算进这一轮。 */
   const descendants = new Set<string>()
@@ -679,8 +817,18 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
     return false
   }
 
+  // 最小 OTLP 追踪（2026-11-27）：没有 AT_OTEL_ENDPOINT 时是空操作。
+  // turn/end 时异步 POST，不阻塞这一轮；失败只告警。
+  const tracer = createTurnTracer({
+    sessionKey: params.sessionKey,
+    workspace: params.workspace,
+    memberName: params.member.name,
+    model: params.member.model,
+  })
+
   const onSessionEvent = (session: any, event: any): void => {
     if (!trackSession(session)) return
+    tracer.addEvent(event)
     const type = String(event?.type ?? '')
     if (type === 'tool/call') {
       const data: any = event.data ?? event
@@ -721,10 +869,20 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
         .join('')
       const ok = message.isError !== true
       try {
-        params.onTool?.(call.name, call.args, resultText, Date.now() - call.at, ok)
+        params.onTool?.(call.name, call.args, resultText, Date.now() - call.at, ok, callId)
       } catch {
         /* 观测回调不影响主流程 */
       }
+    } else if (type === 'job/registered') {
+      // 后台 job 与 tool call 的对应关系只在 session 事件里（JobView 不带 toolCall）。
+      // jobs 服务的 registered 事件拿不到 callId，所以这里登记，output 事件按 jobId 找回来。
+      const data: any = event.data ?? event
+      const jobId = String(data.jobId ?? '')
+      const callId = String(data.toolCall?.callId ?? '')
+      const owner = String(data.owner ?? '')
+      if (!jobId || !callId) return
+      if (!pendingCalls.has(callId) && owner !== sessionId) return
+      jobCalls.set(jobId, { callId, owner, cursor: 0 })
     }
   }
 
@@ -766,6 +924,19 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
         if (typeof chunk.name === 'string' && chunk.name) cur.name = chunk.name
         cur.args += String(chunk.argumentsDelta ?? '')
         liveArgs.set(key, cur)
+        // 计划模式：exit_plan_mode 的 plan 参数边生成边给界面，
+        // 审批卡出现前用户就能看到计划在写（DSH 的客户端也是流式渲染工具参数）。
+        if (cur.name === 'exit_plan_mode' && params.onPlanDraft) {
+          const planField = partialStringField(cur.args, 'plan')
+          if (planField && planField.value !== planDraftText) {
+            planDraftText = planField.value
+            try {
+              params.onPlanDraft({ text: planField.value, closed: planField.closed })
+            } catch {
+              /* 预览失败不影响主流程 */
+            }
+          }
+        }
         if (!cur.name || !LIVE_WRITE_TOOLS.has(cur.name) || !params.onLiveWrite) return
         const pathField =
           partialStringField(cur.args, 'path') ?? partialStringField(cur.args, 'file_path')
@@ -794,29 +965,204 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
     lastAgentError = String(payload?.error?.message ?? payload?.error ?? 'agent error')
   }))
 
+  /**
+   * 后台 job 的增量输出 → 产品步骤（2026-11-26）
+   *
+   * DSH 的 jobs 服务在每次 ring 追加时发一条 `output` 事件（只带 id + total），
+   * 消费者按自己的游标 `readAt` 取增量。这里按 callId 归位到本轮的工具步骤：
+   * pwsh 用 run_in_background（或前台超时自动转后台）起的命令，
+   * 界面就能在它跑完之前看到日志，而不是一直停在「运行命令」。
+   */
+  const jobsService = ctx.get('jobs')
+  if (jobsService?.events?.subscribe && params.onToolUpdate) {
+    try {
+      // 过滤器用 'all' 而不是 'scope'：实测（2026-11-26）在根 ctx 上订阅 'scope' 收不到
+      // 任何事件（root 本身不持有 agent owner）。安全性不靠过滤器 —— 下面按
+      // callId / owner 双重校验，只处理本轮自己的 job。
+      const offJobs = jobsService.events.subscribe({ owners: 'all' }, (event: any) => {
+        if (!event || typeof event !== 'object') return
+        const type = String(event.type ?? '')
+        // registered 不在这里处理：JobView 不带 toolCall，拿不到 callId。
+        // 对应关系由上面的 session 事件 `job/registered` 登记。
+        if (type !== 'output' && type !== 'settled') return
+        if (type === 'output') {
+          const jobId = String(event.id ?? '')
+          const rec = jobCalls.get(jobId)
+          if (!rec) return
+          try {
+            const read = jobsService.readAt(jobId, rec.cursor, rec.owner || undefined)
+            const text = (read?.chunks ?? []).map((c: any) => String(c.text ?? '')).join('')
+            const next = Number(read?.next)
+            if (Number.isFinite(next) && next >= rec.cursor) rec.cursor = next
+            if (!text) return
+            params.onToolUpdate?.({ callId: rec.callId, text, jobId })
+          } catch {
+            /* 读不到（job 已被回收/越权）不影响主流程 */
+          }
+          return
+        }
+        if (type === 'settled') {
+          const job = event.job ?? {}
+          const jobId = String(job.id ?? '')
+          const rec = jobCalls.get(jobId)
+          if (!rec) return
+          // 先把尾部的最后一段读干净，再报终态
+          let rest = ''
+          try {
+            const read = jobsService.readAt(jobId, rec.cursor, rec.owner || undefined)
+            rest = (read?.chunks ?? []).map((c: any) => String(c.text ?? '')).join('')
+          } catch {
+            /* ignore */
+          }
+          const ok = String(job.status ?? '') === 'completed'
+          params.onToolUpdate?.({ callId: rec.callId, text: rest, jobId, done: true, ok })
+          jobCalls.delete(jobId)
+        }
+      })
+      offs.push(offJobs)
+    } catch {
+      /* 没挂 jobs（精简部署）就退化成"只能等工具结果"，不影响主流程 */
+    }
+  }
+
+  // 重复工具调用守卫（2026-11-27）：engine 这一版没有 `repeat-tool-reminder` 包，
+  // 但"同一工具+同一参数反复调"是成员打转/烧钱的常见方式。前 N 次放行，第 N+1 次
+  // 在 pre-execute 直接 deny（把原因写进工具结果教它换方法）；job_output/job_list 豁免。
+  const repeatLimit = repeatToolLimit()
+  if (repeatLimit > 0) {
+    const repeatGuard = createRepeatGuard(repeatLimit)
+    offs.push(ctx.on('tools/pre-execute', async (exec: any, next: () => Promise<any>) => {
+      if (!trackSession(exec?.agent?.session)) return next()
+      const verdict = repeatGuard.check(String(exec?.name ?? ''), exec?.arguments ?? {})
+      if (!verdict.repeat) return next()
+      return { kind: 'deny', reason: verdict.reason }
+    }))
+  }
+
+  // 工具调用超时（2026-11-27）：engine 没有 `tool-call-timeout-policy` 包，这里用
+  // `tools/execute` 包装实现最小版——预算内没结束就 abort 工具信号并抛结构化超时错误。
+  // 会等人/等子 agent/轮询后台 job 的工具豁免（见 capability/toolTimeout.ts）。
+  offs.push(ctx.on('tools/execute', async (exec: any, next: () => Promise<any>) => {
+    if (!trackSession(exec?.agent?.session)) return next()
+    const toolName = String(exec?.name ?? '')
+    let declared = Number(exec?.timeoutMs) || 0
+    if (!declared) {
+      try {
+        declared = Number(ctx.tools.get(toolName, exec?.agent)?.timeoutMs) || 0
+      } catch {
+        declared = 0
+      }
+    }
+    const decision = toolTimeoutBudget(toolName, declared)
+    if (!decision.budgetMs) return next()
+    const parent = exec.signal
+    const controller = new AbortController()
+    const onAbort = () => controller.abort(parent?.reason)
+    if (parent?.aborted) controller.abort(parent.reason)
+    else parent?.addEventListener?.('abort', onAbort, { once: true })
+    const previousSignal = exec.signal
+    exec.signal = controller.signal
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      controller.abort(new Error(toolTimeoutMessage(toolName, decision.budgetMs)))
+    }, decision.budgetMs)
+    const body = Promise.resolve().then(() => next())
+    // 超时后工具可能还在跑：把它的 reject 吃掉，避免 unhandled rejection
+    body.catch(() => {
+      /* ignore */
+    })
+    try {
+      return await Promise.race([
+        body,
+        new Promise<never>((_, reject) => {
+          controller.signal.addEventListener(
+            'abort',
+            () => {
+              if (timedOut) reject(new Error(toolTimeoutMessage(toolName, decision.budgetMs)))
+            },
+            { once: true },
+          )
+        }),
+      ])
+    } finally {
+      clearTimeout(timer)
+      parent?.removeEventListener?.('abort', onAbort)
+      exec.signal = previousSignal
+    }
+  }))
+
   // 产品审批闸门：按 lineage 过滤，父 agent 和它本轮派出的子 agent 都走同一道闸。
   // 不能用 agentCtx 局部注册：子 agent 有自己的 scope，会绕过审批。
+  //
+  // 2026-11-27 起改走 DSH 的 `interaction-user-approval`：
+  //   · per-session policy ask/never（never 时不需要审批的动作直接 fail-closed，不弹卡、不落库）；
+  //   · 每次请求是一次性 grant（allowed-once），没有人回答就 unavailable；
+  //   · 审计落在 session 事件 approval/asked + approval/decided（轨迹页能回放）。
+  // 产品 UI 通过 `approval/request` 瀑布当 answerer（落 approvals 表 + 推送），
+  // 所以"弹卡/队列"这套产品能力不变，只是接在 DSH 的协议后面。
   if (params.gate) {
     const gate = params.gate
+    /** callId → 这一枪的参数与风险判定（approval/request 只带 toolName/reason）。 */
+    const pendingRisk = new Map<string, { args: Record<string, unknown>; verdict: any }>()
+    /** 没有 approval 服务时的旧路径：直接问产品。 */
+    const askProduct = async (tool: string, args: Record<string, unknown>, verdict: any): Promise<boolean> => {
+      // allow：产品层自动批准（照 CrewVela ApprovalPolicy::Allow），不弹卡、不排队。
+      if (params.approvalPolicy === 'allow') return true
+      try {
+        return await gate.ask({ tool, args, verdict, agent: params.member.name })
+      } catch {
+        return false
+      }
+    }
+
+    // DSH 的 answerer：把"要不要批准"透传给产品前端（Web UI 弹卡 / approvals 表排队）。
+    offs.push(ctx.on('approval/request', async (req: any) => {
+      if (!trackSession(req?.agent?.session)) return 'unavailable'
+      // allow：直接放行，但仍然经过 DSH 的 approval/asked → decided 审计。
+      if (params.approvalPolicy === 'allow') return 'allowed-once'
+      const callId = String(req?.callId ?? '')
+      const known = callId ? pendingRisk.get(callId) : undefined
+      const allowed = await askProduct(
+        String(req?.toolName ?? ''),
+        known?.args ?? {},
+        known?.verdict ?? { level: 'sensitive', reason: String(req?.reason ?? '需要审批') },
+      )
+      return allowed ? 'allowed-once' : 'rejected'
+    }))
+
     offs.push(ctx.on('tools/pre-execute', async (exec: any, next: () => Promise<any>) => {
       if (!trackSession(exec?.agent?.session)) return next()
       const args = (exec?.arguments ?? {}) as Record<string, unknown>
-      const verdict = assessRisk(String(exec?.name ?? ''), args, { root: params.workspace })
+      const toolName = String(exec?.name ?? '')
+      const verdict = assessRisk(toolName, args, { root: params.workspace })
       if (verdict.level === 'safe') return next()
-      let allowed = false
-      try {
-        allowed = await gate.ask({
-          tool: String(exec?.name ?? ''),
-          args,
-          verdict,
-          agent: params.member.name,
-        })
-      } catch {
-        allowed = false
+      const callId = String(exec?.callId ?? exec?.toolCallId ?? '')
+      const approval = ctx.get('approval')
+      if (approval?.request && exec?.agent) {
+        if (callId) pendingRisk.set(callId, { args, verdict })
+        try {
+          const outcome = await approval.request({
+            agent: exec.agent,
+            toolName,
+            ...(callId ? { callId } : {}),
+            reason: verdict.reason || verdict.level,
+            ...(exec?.signal ? { signal: exec.signal } : {}),
+          })
+          return outcome === 'allowed-once'
+            ? next()
+            : { kind: 'deny', reason: `未获得审批（${String(outcome)}：${verdict.reason || verdict.level}）` }
+        } catch {
+          // approval 服务自己出错：退回"直接问产品"，仍然 fail-closed。
+          const allowed = await askProduct(toolName, args, verdict)
+          return allowed ? next() : { kind: 'deny', reason: `用户未批准（${verdict.reason || verdict.level}）` }
+        } finally {
+          if (callId) pendingRisk.delete(callId)
+        }
       }
-      return allowed
-        ? next()
-        : { kind: 'deny', reason: `用户未批准（${verdict.reason || verdict.level}）` }
+      // 精简 boot（没挂 approval 服务）：保持旧行为。
+      const allowed = await askProduct(toolName, args, verdict)
+      return allowed ? next() : { kind: 'deny', reason: `用户未批准（${verdict.reason || verdict.level}）` }
     }))
   }
 
@@ -858,27 +1204,68 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
     // 工具约束：plan 是唯一例外（DSH plan mode 不摘工具）；readonly 仍摘到只读集。
     const readonly = params.mode === 'readonly' || params.mode === 'plan'
     const setup = (agentCtx: any) => {
+      // 成员人格（agents.system_prompt）：作为 per-agent 的 system prompt section 注入。
+      // 以前这个字段只在成员编辑框里躺着，模型从来收不到 —— 这是注册中心对照表里
+      // "persona 可编辑" 的真实缺口（2026-11-27）。
+      const persona = String(params.memberPersona ?? '').trim()
+      if (persona) {
+        try {
+          agentCtx.systemPrompt?.section({
+            name: 'product:member-persona',
+            order: 1,
+            text: persona.slice(0, 8000),
+            interpolate: false,
+          })
+        } catch {
+          /* 提示词分节失败不该拖垮这一轮：退回无人格运行 */
+        }
+      }
       const allow = params.allowTools ? new Set(params.allowTools) : null
       // tools.restrict 只认 native/global 工具；board_*/task_* 是 scoped extraTools，
       // 不能出现在 allow 里，否则会抛 unknown global tool。
       const NATIVE = new Set([
         'read', 'write', 'edit', 'apply_patch', 'str_replace_editor',
         'glob', 'grep', 'pwsh', 'todo_write', 'present', 'web_fetch', 'ask_user_question',
+        // 后台 job 的读取/终止：pwsh 的 run_in_background 产物靠它们收
+        // （以前漏了这三个 → 白名单一 restrict，成员起了 job 也读不到输出）
+        'job_output', 'job_list', 'job_kill',
       ])
       const nativeAllow = allow ? [...allow].filter((n) => NATIVE.has(n)) : []
+      // MCP 工具（2026-11-27）：用户显式配置的外部工具，由 boot 时挂的 mcp-client
+      // 注册成**全局**工具，名字以 `mcp__<server>__` 开头，不走 extraTools。
+      // 以前它们和团队工具一起走 extraTools + 角色白名单，结果被 MEMBER_TOOLS 过滤掉，
+      // 成员任务轮根本拿不到 MCP 工具 —— 这里按前缀单独放行。
+      //
+      // 还要按"实际已挂载的全局工具"过滤 allow/deny 名单：features 关掉某组能力时，
+      // 名单里的 todo_write / web_fetch 等并不存在，直接传给 restrict 会抛
+      // "unknown global tool"（实测把只读轮整轮打挂）。
+      let globalNames: string[] = []
+      try {
+        globalNames = agentCtx.tools.definitions().map((definition: any) => String(definition?.name ?? ''))
+      } catch {
+        globalNames = []
+      }
+      const mounted = new Set(globalNames)
+      const mcpNames = globalNames.filter((name) => name.startsWith('mcp__'))
+      const allowKnown = nativeAllow.filter((name) => mounted.has(name))
       // 2026-11-24：抄 DSH —— **plan mode 不摘工具**。
       // 安全由 sandbox（plan 一律 read-only）+ 审批闸门负责；plan:policy 只负责“先设计后执行”。
       // 工具的“有没有”不再用来表达模式，否则模型没法读代码、只能靠猜（我们之前 0 工具的问题）。
       if (params.mode === 'plan') {
-        /* 全部工具保留，不 restrict */
+        // 但 MCP 工具不受沙箱约束（可能写外部系统）：和产品旧行为一致，计划轮不暴露。
+        if (mcpNames.length) agentCtx.tools.restrict({ deny: mcpNames })
       } else if (allow) {
-        agentCtx.tools.restrict({ allow: nativeAllow })
+        // 成员任务白名单 + 用户显式配置的 MCP 工具
+        agentCtx.tools.restrict({ allow: [...allowKnown, ...mcpNames] })
       } else if (readonly) {
         // 只读 = 不能改文件；但读 / 抓网页 / 问用户 / 记事这些**无副作用**工具仍要保留。
         // 2026-11-25 聊天页签改只读后发现：只留 read/glob/grep 会把 ask_user_question
         // 一起摘掉 —— 纯聊天里模型不能向用户提问，是明显回归（e2e 的 ask 场景抓到的）。
+        // 这里的 allow 不含 mcp__ → MCP 工具自动被遮住（外部副作用不进只读轮）。
         agentCtx.tools.restrict({
-          allow: ['read', 'glob', 'grep', 'web_fetch', 'todo_write', 'present', 'ask_user_question'],
+          allow: ['read', 'glob', 'grep', 'web_fetch', 'job_output', 'job_list', 'todo_write', 'present', 'ask_user_question'].filter(
+            (name) => mounted.has(name),
+          ),
         })
       }
       // 团队协作 / MCP 工具：注册进这个 agent 的 scope，dispose 时自动摘除。
@@ -918,6 +1305,22 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
     if (ctx.get('sandboxPolicy')) {
       const effective = readonly ? 'read-only' : (params.permission ?? 'workspace-write')
       setSandboxMode(handle.agent.session, effective)
+    }
+
+    // 审批策略 → DSH session 级 policy（2026-11-27）。
+    // 只在和当前生效值不同时写事件，避免每轮都追加一条 approval/policy。
+    // `allow`（自动批准）是产品层语义：DSH 只认 ask/never，所以对 DSH 映射成 ask，
+    // 由下面的 answerer 直接返回 allowed-once（审计仍记 approval/asked + decided）。
+    if (params.approvalPolicy) {
+      const dshPolicy = params.approvalPolicy === 'never' ? 'never' : 'ask'
+      try {
+        const approval = ctx.get('approval')
+        if (approval && approval.effectivePolicy(handle.agent.session) !== dshPolicy) {
+          setDshApprovalPolicy(handle.agent.session, dshPolicy)
+        }
+      } catch (error: any) {
+        console.warn(`[dshRuntime] 设置审批策略失败：${String(error?.message ?? error).slice(0, 160)}`)
+      }
     }
 
     // 计划模式：进入 DSH 原生 plan mode（落一条 plan/mode 事件）。
@@ -987,7 +1390,8 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
   } finally {
     // 本轮结束若还留在 plan mode：直接落一条 plan/mode(false)。
     // 不走 controller.set()：那条路径会 inject“用户切回默认模式”的提示，可能唤醒下一轮；
-    // 这里只是把会话状态收干净（plan 轮用独立 session，本来也不会污染执行轮）。
+    // 这里只是把会话状态收干净。注意 2026-11-26 起计划轮**复用主会话**，
+    // 所以必须收干净：否则下一轮任务会在 plan mode 里跑（沙箱只读、写不了文件）。
     if (handle && params.mode === 'plan') {
       try {
         const state = ctx.get('planMode')?.get?.(handle.agent)

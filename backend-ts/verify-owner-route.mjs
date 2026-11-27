@@ -31,6 +31,8 @@ check('抽出 Windows 路径', extractErrorFiles(win).some((f) => f.endsWith('ve
 check('java → 后端', roleForFile('backend/src/main/java/A.java') === '后端')
 check('vue → 前端', roleForFile('frontend/src/views/A.vue') === '前端')
 check('spec.ts → 测试', roleForFile('frontend/src/a.spec.ts') === '测试')
+check('通用 TS 后端目录 → 后端', roleForFile('src/api/user.ts') === '后端')
+check('通用 TS 前端目录 → 前端', roleForFile('src/views/User.ts') === '前端')
 
 // 4) 工单里改过这个文件的非负责人优先
 {
@@ -59,6 +61,21 @@ check('spec.ts → 测试', roleForFile('frontend/src/a.spec.ts') === '测试')
   check('前端文件 → Qwen', r.owner === 'Qwen', JSON.stringify(r))
 }
 
+// 6b) 没有角色标签时，用历史工单标题/交付物推断（不要求用户手工标角色）
+{
+  const noRoleMembers = members.map((m) => ({ name: m.name }))
+  const r = chooseFastFixOwner({
+    text: 'The getKey method should only be used when a single key is returned. multiple keys',
+    host: 'deepseek',
+    members: noRoleMembers,
+    tickets: [
+      { assignee: 'GLM', title: '实现 VendorMapper 后端接口', files: ['backend/src/VendorMapper.java'], updatedAt: '2026-11-25T10:00:00Z' },
+      { assignee: 'Qwen', title: '实现 VendorList 前端页面', files: ['frontend/src/VendorList.vue'], updatedAt: '2026-11-25T11:00:00Z' },
+    ],
+  })
+  check('无角色标签时按历史 → GLM', r.owner === 'GLM' && r.reason === 'history', JSON.stringify(r))
+}
+
 // 7) 测试文件 → 测试
 {
   const r = chooseFastFixOwner({
@@ -84,6 +101,34 @@ check('spec.ts → 测试', roleForFile('frontend/src/a.spec.ts') === '测试')
 {
   const r = chooseFastFixOwner({ text: '有点卡，帮我看看', host: 'deepseek', members })
   check('无线索 → 负责人兜底', r.owner === 'deepseek' && r.reason === 'fallback-host', JSON.stringify(r))
+}
+
+// 9b) 裸文件名命中多个 owner 时不能按"谁最新"猜，回退负责人
+{
+  const r = chooseFastFixOwner({
+    text: 'Error at index.ts:10',
+    host: 'deepseek',
+    members: members.map((m) => ({ name: m.name })),
+    tickets: [
+      { assignee: 'GLM', files: ['src/api/index.ts'], updatedAt: '2026-11-25T10:00:00Z' },
+      { assignee: 'Qwen', files: ['src/web/index.ts'], updatedAt: '2026-11-26T10:00:00Z' },
+    ],
+  })
+  check('同名裸文件不误派', r.owner === 'deepseek' && r.reason === 'fallback-host', JSON.stringify(r))
+}
+
+// 9c) 带目录的路径可以唯一命中 owner
+{
+  const r = chooseFastFixOwner({
+    text: 'Error at src/api/index.ts:10',
+    host: 'deepseek',
+    members: members.map((m) => ({ name: m.name })),
+    tickets: [
+      { assignee: 'GLM', files: ['src/api/index.ts'], updatedAt: '2026-11-25T10:00:00Z' },
+      { assignee: 'Qwen', files: ['src/web/index.ts'], updatedAt: '2026-11-26T10:00:00Z' },
+    ],
+  })
+  check('完整路径命中对应 owner', r.owner === 'GLM' && r.reason === 'exact-ticket', JSON.stringify(r))
 }
 
 // 10) 验收命令：只认单条测试/构建命令，拒绝 shell 组合

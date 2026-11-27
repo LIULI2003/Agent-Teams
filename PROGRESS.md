@@ -13,11 +13,1124 @@
 - **计划审批**：审批合流 → 只剩 DSH plan review；后面还有两轮清残留死 UI
 - **数据与事件**：工单事件并入 run_events、记忆合一、删项目模式、删决策闸门
 - **后端结构**：从 handlers 拆出 18 个 `rpc/*` 模块（每轮一个域，见各"…面搬出 handlers"）
-- **前端**：交接聚合收进 flowEvents、工单流转表合一、CSS 三轮瘦身、删死组件与死资产
+- **前端**：交接聚合收进 flowEvents、工单流转表合一、CSS 三轮瘦身、删死组件与死资产；聊天时间线换成 DSH 的 ReasoningRow / ToolRow / TurnProcess / RunningStatus
 - **测试体系**：统一 runner + 共享假网关 → 之后每轮都在补"结构防线"（共 16 道）
 - **文档体系**：文档收敛 → 重写 ARCHITECTURE → 数字/链接守卫 → 交接说明 → 决策者摘要
 - **事故与教训**：跨行正则吃文件、给常量赋值、自引用 handlers、乱码注释、空库静默降级
 - **测量口径**：审计里几个数字其实口径不对（"291 个重复 class"、"backend-ts 总行数"），已在对应轮次更正
+
+---
+
+## DSH 聊天时间线移植：思考 / 工具 / 整轮折叠 / 运行中（2026-11-27）
+
+聊天区以前是「气泡 + 思考框 + 实时动作条 + 成员卡」四套各写各的：行高、字号、灰阶、
+折叠箭头都不统一，和 DSH 并排一眼能看出不是一套。这轮只改 `ui-react`，把 DSH 的
+聊天内部行原样移植过来，Agent Teams 的壳（头像、成员执行卡、计划审批卡、文件区、窗口按钮）不动。
+
+- **样式**：新增 `ui-react/src/dsh-chat.css`（普通 CSS，类名 `dsh-` 前缀，不走 CSS Module）。
+  数值逐字照 DSH：24px 行高 + `--dsh-content-font-delta`、13px 次级字号、2px 分隔点、
+  `.5px` 边框、`--ds-font-family-code` 等宽耗时；并补了 DSH 主题里缺的
+  `--dsw-radius-xs/sm/md/lg/xl`（4/8/12/16/20）。
+- **组件**（`ui-react/src/components/dsh-chat/`）：
+  `primitives.jsx`（DisclosureRow / TextShimmer，抄自 dsh-client-ui-primitives）、
+  `icons.jsx`（think / context / chevron / browse / edit / api / search / sparkle，路径逐字抄）、
+  `rows.jsx`（ReasoningRow / ToolRow / ContextInjectionRow / QuestionRow / TurnProcessNode /
+  RunningStatus / UserMessage / AssistantMessage / TurnTail）、`ChatTimeline.jsx`（编排）。
+- **数据映射**：`lib/chatSnapshot.js` 的投影器把 thread 投影成 DSH 的节点树
+  （user / assistant-step / reasoning / tool-call / context / question / turn-process / turn-tail / running）。
+  首行做思考摘要、流式取"最近完成段落"首行；工具行带成员/目标/等宽耗时，失败整行转红；
+  整轮折叠显示「本次处理用时 N 分 N 秒」；提问行「提问 · 1/2 已回答」；
+  `thread.busy` → 运行中（呼吸点 + 秒数 + 成员 chip）。
+- **排序照 DSH 的 ChatSnapshot 契约**（不是自己发明列表）：快照输出
+  `order / nodes / locations / navigation / timeline`，每个节点带
+  `anchorSeq + location{kind:'turn'|'step', turn, step} + data`；
+  `locations.getTurn(turn)` / `getStep(turn,step)` 与 DSH 同名同义。
+  已结算轮只折「最终答案之前」的过程行，答案之后的工具留在原位（DSH 的 answerAnchorSeq 语义）。
+  为此 `rpc/thread.ts` 的消息多返回 `seq`（会话库 rowid）与 `createdAt`（带毫秒 ISO），
+  只加字段、不改表；`anchorSeq` 由「消息落库时间 + 工具开始时间 + 行号」合成。
+- **保留**：WorkerStreams 成员执行卡仍在时间线尾部（运行中行之前）；聊天正文/用户气泡改用
+  DSH 的 MessageItem 口径；`ActivityStrip`（输入框上方活动流）不动。
+  同时删掉被替代的旧实现（StreamBubble / LiveSteps / ThinkingBox / ThinkingBubbles）
+  和它们留下的 30 条死规则（212 行），CSS 总量 21,035 → 20,823。
+- **验收**：`cd ui-react && node verify-chat-timeline.mjs`（50 条：L2 投影 + DSH 的 order/location + L1 SSR + 折叠/展开交互）；
+  并排对比截图 `screenshots/dsh-chat-compare.png`
+  （左：DSH 原始 module CSS + DOM；右：dsh-chat.css 实装；下方 computed style 九项全 ✓）。
+  探针源码 `ui-react/chat-probe/`（不参与产品构建，产物落 `.run/dsh-chat-probe`）。
+  `vite build`、`electron/sync-ui.js`、`verify-css-integrity`、`verify-no-orphan-components` 通过；
+  D-2 预算 21,060（实占 20,823，见 DEBT）。
+- **工具步骤持久化（照 DSH 的 append-only 事件）**：新增 `backend-ts/core/chatStepLedger.ts`，
+  用已有的 `run_events` 写 `chat-tool/start` / `chat-tool/end` 两行（不新增表）：
+  `scene start → 一行`、`结果 → 一行`，读取时按 `callId`（无 callId 用 agent+name+startedAt+target）
+  折叠成 Step。`rpc/thread.ts` 把账本和进程内 `runtime.steps` 合并：live 优先、按开始时间排序，
+  空闲时把"只有 start 没 end"的标成中断。**进程重启后历史工具行仍在**，不再依赖 300 条内存。
+- **已知边界**：工具账本只记 start/end 与尾部输出（tail 截 1000 字），不存完整 args；
+  进程崩溃前没来得及写 end 的工具会显示为"中断"，不会假装成功。reasoning 仍只在内存里留 6 秒，
+  历史轮看不到思考原文（与后端快照口径一致）。
+
+---
+
+## Phase 4：Peek / 大纲 / 格式化 / rename + 10 万行性能（2026-11-27）
+
+- **provider 补齐**：documentSymbol（大纲/面包屑）、documentFormatting、rename；
+  加上已有 hover/definition/references/completion/signature，六类都能在 MonacoPane 里触发。
+- **实测**（Ugly.ts）：symbols 4 个、format 12 处 edits、rename 2 resources / 2 edits；
+  references 打开 Peek `References (2)`；definition 跳到第 1 行；补全/参数提示可见。
+  jdtls 上 hover（`int x ...`）、symbols（2 个）、format（4 处 edits）也返回。
+- **大文件**：`readFile` 增加 `large:true`（16MB 上限），FileWorkspace 打开文件统一带；
+  100,001 行 / 2.88MB：read 38ms、Monaco 打开 353ms、总 391ms（< 2s）；
+  `performance.memory` 约 159MB used / 228MB total / 3.5GB limit。
+  隔离实例 RPC 实测：默认 `tooBig:true/chars:0`，`large:true` 返回 2,877,790 字符。
+- **边界**：rename 未打开文件现在按需建模型并自动落盘，打开文件仍是普通脏状态；
+  foreign model 在页签全关时统一 dispose，页签接管时 `claimForeignModel` 移出临时集合；正式打包
+  target 是 zip（692MB，含 jdtls131 + jdk21），portable target 已移除；JDK 已随包。
+- **证据**：`.run/phase3/electron-pane-lsp/out-features.log`、
+  `.run/phase4/electron-perf/perf-result.json`、`docs/EDITOR-MONACO.md`。
+
+---
+
+## Phase 3：LSP 接线（tsserver + jdtls，2026-11-27）
+
+- **主进程 `electron/lsp-host.js`**：按白名单 spawn tsserver / jdtls，Content-Length 帧
+  与 MessagePort 双向桥；从文件向上找工程根；TMP/TEMP 指 `.run/tmp`；子进程退出/端口关闭清理。
+  jdtls 直接 `java -jar`（不再依赖 Python 启动器）；开发态用 `.run/jdk21` +
+  `.run/ls/jdtls131`（JDK21 + jdtls 1.31），旧 `.run/ls/jdtls` 1.8.0 需要 JavaSE 25，仅备份。
+- **preload + main**：`lsp:connect` IPC；主进程 `webContents.postMessage('lsp:port')`，
+  preload 用 `window.postMessage` 把端口转交页面主世界。
+- **渲染进程 `src/monaco/lsp.js`**：`vscode-languageclient/browser` 的 `LanguageClient` +
+  MessagePort reader/writer；`vscode` API 由 `src/monaco/vscode-shim.js` 最小实现。
+  初始化、didOpen/didChange（250ms 防抖、版本号递增）/didSave/didClose、请求超时取消、
+  退出状态仍由本仓库控制；Monaco provider 由 `lsp-providers.js` 注册。
+- **`src/monaco/lsp-providers.js`**：hover / definition / references / completion / signatureHelp
+  五类 Monaco provider；diagnostics 在 MonacoPane 里 `setModelMarkers(model,'lsp',...)`。
+- **MonacoPane**：状态栏显示 `LSP 启动中/索引中/就绪/不可用`；LSP 就绪后关掉 TS worker
+  语义诊断并清掉旧 marker（避免重复），不可用时保留 worker 兜底。
+- **验证**：tsserver 1.0s ready、2.7s 两条诊断、hover 有内容、5 次 didChange 合并成 1 条；
+  MonacoPane + tsserver 3.2s 就绪、改对 0 错/改错 1 错；MonacoPane + jdtls 9.2s 就绪、
+  改对 0 错/改错 1 错；隔离第二个 App 打开 `frontend/src/main.ts` 显示 `typescript / LSP 就绪`；
+  MonacoPane 里触发 hover（光标在 `f` 上）显示 tsserver 的 `function f(): string`。
+- **崩溃重启**：隔离实例里杀掉 tsserver，状态序列 `LSP 重启中… → LSP 就绪`，新进程已起。
+- **Maven 导入**：jdtls 子进程 `USERPROFILE/HOME=.run/m2home` + `-Dmaven.repo.local=.run/m2`，
+  真实 Maven 工程 13.4s 返回 3 条诊断；旧 workspace 里的失败 project 清一次即可。
+- **日志入口**：`LSP 不可用` 时状态栏显示「日志」「报告」「重启」；「报告」调 `lsp:report`
+  导出会话信息 + 日志尾部 JSON；设置 `AGENTTEAMS_REPORT_URL` 时会 POST 到该地址
+  （本地测试 `uploaded:true`），否则只存本地；「重启」调 `app:restart` 重新加载
+  main/preload（旧 main 第一次仍需手动重启）。
+- **跨文件定义**：F12 自定义 action：LSP definition → `readFile` → `onOpenFile` 开页签 →
+  `pendingReveal` 定位；探针 A.ts → B.ts 实测通过；rename 在跨文件工程返回 3 resources/3 edits。
+- **跨文件 references**：provider 对未打开目标 `readFile` 建模型，Peek 实测 A.ts/B.ts
+  共 3 个引用；foreign model 页签全关时 dispose，页签接管时 claim。
+
+---
+
+## Monaco 迁移 Phase 0 全绿 + Phase 1 MonacoPane（2026-11-27）
+
+用户给的方案里 Phase 0 有两道"不通过就别做 UI"的门。这轮先把门全部跑通，再换编辑器。
+
+- **Phase 0 / worker**：生产构建 + Electron `file://` 下，editor / ts / json 三个 worker 都有真实往返
+  （TS 语义 marker 721ms、JSON 语法 marker 53ms、editor diff 46ms）。见
+  `.run/phase0/electron-monaco/monaco-result.json`。
+- **Phase 0 / MessagePort LSP**：主进程 `MessageChannelMain` 一端接 tsserver stdio，另一端
+  `webContents.postMessage` → preload 用 `window.postMessage` 转交页面主世界；页面初始化 136ms、
+  didOpen 后 1.8s 收到 2 条诊断。见 `.run/phase0/electron-lsp/lsp-result.json`。
+- **Phase 0 / jdtls**：Eclipse Java 工程，jdtls 17.3s ready、18.6s 返回 3 条真实诊断
+  （类型不匹配 / 变量未定义 / 语法）。见 `.run/phase0/jdtls-result.json`。
+- **Phase 1 / MonacoPane**：新增 `components/monaco-pane.jsx`，FileWorkspace 里按
+  `isMonacoEligible` 走 Monaco，否则回退 CodePane；模型按路径缓存、页签关闭 dispose、
+  切页签/差异视图保存 viewState；Ctrl+S、未保存圆点、外部改动「重新加载 / 保留我的修改」、
+  流式写入、状态栏（语言/行列/错误数）、CSS 变量→Monaco theme。
+- **Phase 2（部分）/ Problems 面板**：MonacoPane 底部聚合所有打开模型的 marker
+  （错误/警告/提示，120ms 防抖），点击跳转（跨文件走 `onOpenFile` + `pendingReveal`），
+  修掉后自动清空；CSS 预算 D-2 由 20,000 调到 20,100（面板约 100 行）。
+- **踩到的三个坑**（已写进 `docs/EDITOR-MONACO.md`）：`file://` worker 要 inline Blob；
+  preload 的端口只能靠 `window.postMessage` 转交主世界；LSP 服务端会把 `file:///D:/...`
+  归一化成 `file:///d%3A/...`，且 tsserver 的 `%TEMP%` 在本机 EPERM，必须把 TMP 指到 `.run/tmp`。
+
+**验证**：`node backend-ts/verify-all.mjs`（88 用例；这轮新增的 CSS/组件都在防线内）；
+`cd ui-react && node node_modules/vite/bin/vite.js build` 通过；`node electron/sync-ui.js` 通过；
+`.run/phase1/electron-pane` 独立探针覆盖保存/脏/外部改动/模型 dispose。
+
+**没做**：Phase 3 的 vscode-languageclient / 产品内 jdtls 接线、Phase 4 的性能与打包；
+Phase 2 只做了 Problems 面板，10 万行性能和跨文件 TS 工程还没做。`.run/ls` 还没进 electron-builder files。
+
+---
+
+## 待处理中心补「依赖阻塞」：五类来源齐了（2026-11-27）
+
+CrewVela 的干预中心最后一类 `dependency_blocked`（medium / 打开项目）：下游任务没启动，
+因为上游 blocked/failed。我们之前只在内存里跳过，界面上看不到"谁被连坐"。
+
+- `interventionList` 增第五类来源：查 `work_run_items` 里 `state IN ('ready','blocked')`
+  且 deps 指向同一轮里 blocked/failed/cancelled 的任务 → `dependency_blocked`，
+  medium + review，文案写清"上游 X 未完成，这个任务没有启动；解除后说「继续」"。
+- 只有被连坐的下游才提醒，上游自己不算；指纹含 gid+run+task，不会重复堆。
+- 前端待处理中心加「依赖阻塞」标签。
+- 同轮补 **暂缓**：`interventionDismiss({snoozeMinutes})` 写 `gov.snooze.<gid>`（指纹|到期毫秒），
+  未到期不再提醒、到期自动回来；前端加「暂缓 1 小时」按钮（治理条目）。
+
+**验收**：`verify-interventions-rpc` 加 4 条（连坐产生 medium、上游不报、暂缓返回到期、
+暂缓写 gov.snooze）；`verify-intervention-center` 加 3 条（依赖标签、已复核、暂缓按钮）；
+`--fast` 100 通过 / 0 失败。
+
+---
+
+## 全量回归：103 / 103（第 15 轮，2026-11-27）
+
+治理落地后再跑一次全量（含三个真后端 e2e）：
+
+```
+node backend-ts/verify-all.mjs
+通过 103 / 失败 0 / 跳过 0（共 103）   exit=0
+```
+
+`verify-governance`（16 条）、`verify-interventions-rpc`（23 条）、
+`verify-intervention-center`（10 条）、`verify-task-state-panel`（11 条）都在列且 pass。
+
+---
+
+## 静默期治理：该不该收口（抄 CrewVela evaluate_quiescence，2026-11-27）
+
+分析里唯一还没落的大块：一轮任务都停了以后，系统只知道"跑完了"，不知道**该不该算完成**。
+CrewVela 在项目静默时做三选一：再派一次语义复核（fingerprint 去重）、升级人工、确认完成。
+
+- 新增 `core/governance.ts`：`evaluateQuiescence` 纯函数 + `semanticFingerprint`。
+  规则：还有问题/审批没答 → `waiting_for_human`；全部失败 → `waiting_for_human`（不装成功）；
+  纯通信任务 → `clear_to_complete`；合并验证未过 / 有待复核 → `scheduled`；
+  全部完成 → `scheduled(normal_completion)`（恰好一次收口确认）。
+- 接进待处理中心：新增 `semantic_review` 来源 —— 每个团队**最近一轮**（done/interrupted、
+  任务全停）算一次静默结论：全部失败是 critical、其余 high，标题「本轮已结束，待确认收口」；
+  该团队已有 pending 审批/提问/合并/重试耗尽时不重复提醒。
+- **去重**：`settings` 的 `gov.ack.<gid>` 记住已确认的指纹；`interventionDismiss` 写这个键，
+  任务状态一变指纹就变，会重新提醒一次。前端治理条目多一个「已复核」按钮。
+- 取舍：CrewVela 会再派一个只读 Review 任务做语义复核；我们**不自动再烧一次模型调用**，
+  而是把静默结论交给人确认（测试门 + 合并门已经是确定性复核）。这条差异写进了移植文档。
+
+**验收**：新增 `verify-governance.mjs`（16 条：等待人工/全部失败/纯通信/合并阻塞/待复核/
+正常完成/指纹稳定与变化）；`verify-interventions-rpc` 加 5 条（semantic_review 产生、
+指纹形状、counts.governance、已复核写 settings、缺 fingerprint 拒绝）；
+`verify-intervention-center` 加「待确认收口 + 已复核」2 条并全过；用例数 103（后端 89 + 前端 14）。
+
+---
+
+## 运行面板显示真实任务状态：11 档文案（2026-11-27）
+
+任务状态机从第 1 轮就落库了，但前端一直只有「完成 / 待执行」两档：
+产物交付了但验收没过（`in_review`）、等待批准（`waiting_approval`）、返工中
+（`changes_requested`）、重试耗尽（`failed`）全显示成"待执行"，用户看不出卡在哪。
+
+- 新增 `ui-react/src/lib/taskState.js`：状态 → 文案映射（11 档），老数据没有 `state`
+  时退回 `done` 两档；未知状态同样兜底，不会显示空白。
+- `run-panel.jsx` 的任务行改用它，`title` 里带原始状态值（排查时不用猜）。
+- 线程接口本来就透传 `st.tasks`（含 `state`），后端不用改。
+
+**验收**：新增 `ui-react/verify-task-state-panel.mjs`（11 条：11 档文案、待复核/返工中/
+待批准/阻塞/重试耗尽、done 优先、无状态兜底、未知状态兜底）。`npm run build:electron`
+通过并同步；用例数 102（后端 88 + 前端 14）。
+
+---
+
+## 审批策略补齐 Allow：自动批准但不丢审计（2026-11-27）
+
+CrewVela 的会话级 `approval_policy` 有三档：Ask / Allow / Deny。我们之前只有 ask / never（Deny），
+无人值守时只能"全拒"，没法"全放"。
+
+- **allow 是产品层语义**：DSH 的 `interaction-user-approval` 只认 ask / never，
+  所以对 DSH 映射成 ask（`dshRuntime` 里显式转换，不会把 allow 写进会话策略）；
+  真正"自动批准"发生在 answerer：`approval/request` 直接返回 `allowed-once`，
+  **不弹卡、不排队、不问产品**，但 DSH 仍记 `approval/asked → approval/decided` 审计。
+- 没有 approval 服务时的旧路径（`askProduct`）也尊重 allow，避免依赖哪条链路决定行为。
+- 设置「审批策略」下拉新增「总是允许（自动批准，不弹卡）」；`groupPerm` 校验放开 allow；
+  `resolvedApproval` 返回三值。
+
+**验收**：`verify-approval-policy` 从 16 条扩到 21 条，新增 allow 用例——
+产品"拒绝"时不问产品（asks=0）、危险工具照跑、审计仍有 asked/decided=allowed-once、
+不会把 policy=allow 写进 DSH。全套 21 条通过；`npm run build:electron` 通过并同步；
+UI sync / docs facts 全绿。
+
+---
+
+## 全量回归：101 / 101（2026-11-27）
+
+CrewVela 移植连做 10 轮后第一次跑**全量**（含三个真后端 e2e，不再用 `--fast`）：
+
+```
+node backend-ts/verify-all.mjs
+通过 101 / 失败 0 / 跳过 0（共 101）   exit=0
+```
+
+其中三个慢用例都真起后端：`verify-dsh-planmode-server`（75.5s）、
+`verify-dsh-server-e2e`（28.1s）、`verify-resume-server-e2e`（5.4s）。
+本轮新增的 7 个用例（task-state / run-lease / write-scope / plan-review /
+interventions-rpc / plan-card-structured / intervention-center）全部在列且 pass。
+复跑：`node backend-ts/verify-all.mjs`（约 4 分钟）。
+
+---
+
+## 待处理中心补「重试耗尽」来源（2026-11-27）
+
+CrewVela 的干预中心有 `retry_exhausted`（critical / retry）：任务重试到上限后，再怎么等
+也不会自己好，必须由人决定改需求 / 换人 / 放弃。我们上一版只聚合了审批、提问、待合并。
+
+- `taskStatusOfOutcome` 补上"重试耗尽"事实：任务 blocked 且 attempt ≥ `AT_TASK_ATTEMPTS`
+  （默认 3）时落 `state='failed'`（之前永远是 blocked，failed 从没出现过）。
+- `interventionList` 增第四类来源：`work_run_items.state='failed'` join `work_runs` 取 gid，
+  映射成 `retry_exhausted` / critical / retry，排在列表最前；指纹带 updated_at，
+  同一条失败不会因为轮询重复堆。
+- 前端待处理中心加「重试耗尽」标签。
+
+**验收**：`verify-interventions-rpc` 扩到 18 条（四类来源聚合、critical 排第一、
+counts.run、过滤/limit/降级不变）；`verify-intervention-center` 仍全过；
+`npm run build:electron` 通过并同步 `electron/ui`。
+
+---
+
+## 全局待处理中心（前端）：跨团队入口接上（2026-11-27）
+
+上轮把 `interventionList` 的后端聚合做出来了，但界面上没有任何入口 —— 等于没做。这轮补前端：
+
+- 新增 `ui-react/src/components/intervention-center.jsx`：右下角「待处理 N」常驻
+  （**有活才出现**，没活不占地方）；点开列跨团队条目（待批准 / 等待回复 / 待合并 / 验证未过），
+  每条带团队名、标题、摘要和「打开原团队处理」；打开时 4 秒轮询、收起 20 秒。
+- 挂在 `main.jsx` 顶层（`<InterventionCenter onOpenTeam={selectGroup} />`），
+  所以**切了团队也看得见别的团队在等人**；动作是跳回原会话，不在这里盲批
+  （批准/回答的副作用长在会话里，跳过去看上下文再决定）。
+- 样式全部内联：这批 UI 是"有活才出现"的小挂件，不值得再加一个 CSS 文件/预算。
+- `InterventionList` 登记为测试缝（纯展示，SSR 用例直接钉）。
+
+**验收**：新增 `ui-react/verify-intervention-center.mjs`（8 条：标题/三种 kind 标签/
+跨团队名/标题摘要/三条「打开原团队处理」/空态）。`npm run build:electron` 通过并同步
+`electron/ui`；`verify-ui-sync`、`verify-dead-exports` 通过；用例数 101（后端 88 + 前端 13）。
+
+---
+
+## 结构化计划卡：抄 CrewVela 的 ConversationPlanCard（2026-11-27）
+
+计划评审卡以前只渲染整份 Markdown，用户要自己在表里对"谁负责、依赖谁、写到哪、怎么验收"。
+这轮把它拆成结构化分工行，完整 Markdown 折叠保留（批准的和执行的仍是同一份东西）。
+
+- 新增 `ui-react/src/lib/planTable.js`：纯函数把「任务分工」表解析成行
+  （列名按包含关系认，和后端 `core/planMarkdown.ts` 同一套规则；列顺序/多列不影响）。
+- `plan-approval-card.jsx`：卡片顶部加「待确认分工 · N 项任务」，每行显示
+  任务、负责人（+角色/审查标记）、依赖、写入、验收、审查；审查人由"阶段=test 且依赖它、
+  负责人不同"的那一行自动带出；完整计划放进 `查看完整计划` 折叠。
+- 按钮不变（继续规划 / 批准并开始 / 停止本轮），数据源仍是 `pending_questions(kind=plan-review)`。
+- 样式加在 `plan-dsh.css`（约 120 行，含暗色）；CSS 总量因此 20,921 → 21,036，
+  D-2 预算同步到 21,060 并在 DEBT 写明。
+
+**验收**：新增 `ui-react/verify-plan-card-structured.mjs`（12 条：待确认分工/任务数/
+负责人/依赖/写入/验收/审查/跨成员审查人/验收命令/完整 Markdown 折叠/两个按钮）。
+`npm run build:electron` 通过并同步 `electron/ui`；`verify-ui-sync`、`verify-css-integrity`
+（914 个 class 都有样式）通过。
+
+**并行会话的已知红**：`verify-css-dead-rules` 报 `styles.css` 的 `.bubble-time` 没有源码引用，
+是并行会话 Monaco/dsh-chat WIP 留下的；本轮没有新增死规则（新类全部在 JSX 里用到）。
+
+---
+
+## 全局待处理中心（后端）：抄 CrewVela 的 InterventionCenter（2026-11-27）
+
+审批、成员提问、待合并/验证未过的改动散在 `approvals` / `pending_questions` / `pending_merges`
+三张表里，切到别的团队就看不到别的团队还有活等人。这轮先把**跨团队聚合**做成一个只读 RPC。
+
+- 新增 `rpc/interventions.ts`：`interventionList({ limit?, gid? })` 聚合三类来源，翻译成
+  CrewVela 的 `kind / severity / recommended_action`：
+  approval_required(high/approve)、agent_input_required(high/respond)、
+  merge_pending(medium/review)、merge_blocked(high/review)。
+- 每条带 `gid / groupName / source / sourceId / fingerprint / createdAt`；
+  按严重度 + 时间倒序，`limit` 夹取 1–300；不传 `gid` = 全团队（中心的意义就是切了也能看到）。
+- 只读、不重写动作：处理仍走现有的 `approvalDecide` / `questionAnswer` / `mergeApply`，
+  避免"中心里的批准"和"会话里的批准"两套语义。单表缺失只丢那一路来源，不把中心打挂。
+- 还没做：前端入口与列表（待处理 N + 跳回原团队 + snooze/dismiss）；retry_exhausted /
+  dependency_blocked / semantic_review 三类来源；snooze/dismiss 需要新表（CrewVela 用
+  `ma_interventions`，我们没有）。
+
+**验收**：新增 `verify-interventions-rpc.mjs`（17 条：三类来源聚合与字段映射、跨团队 + 按团队过滤、
+严重度排序与同严重度时间序、指纹唯一、limit 夹取、无库结构化失败、缺表降级）。
+server 接线 2 行（`...createInterventionsRpc({ db })`），行数 10,534 → 10,538，
+D-1 预算同步到 10,545；`handlers` 对象 1,835 → 1,838，仍远低于 D-4 的 2,100。
+
+---
+
+## 计划交叉审查 / 集成任务硬校验：抄 CrewVela 的 P1（2026-11-27）
+
+CrewVela `plan_validation.rs` 的硬政策：并行实现任务 ≥2 且跨 ≥2 个 Runtime 时，
+每个实现任务必须有另一 Runtime 的只读 Review 依赖它，且必须有 Integrator 依赖全部 Review。
+我们之前只有"契约 + 分工"，计划批准后才发现"两个人并行、没人交叉审查、没有集成人"。
+
+- 新增 `core/planValidation.ts`：**Runtime = provider/model**（同一模型的两个成员算同一 Runtime）；
+  Review 任务 = `阶段=test` 或角色含「测试/审查/review/qa/验收」（角色取自计划「角色」列，
+  缺省回退成员档案）；集成任务 = 角色含「集成/整合/integrator」。
+  触发后返回可读问题：缺交叉审查 / 缺集成任务 / 集成漏依赖哪个 Review。
+- 接线在 `validatePlanForExecution`（计划评审 Approve 前）：有问题就 `Keep planning`
+  把反馈回给模型改稿，**不会批准了才发现没人审查**。同模型多任务不触发，不误伤现有团队。
+- 两个刻意的取舍：
+  - **不校验 Worktree**：隔离由 `AT_ISOLATE` 统一控制，计划层写模式会造出"计划说隔离、
+    运行时不隔离"的假承诺；写冲突另有 `core/writeScope.ts` 的串行化兜底。
+  - **不加「审查人」列**：「阶段 + 角色 + 依赖」已经能表达审查图，加列会让规划提示词和
+    解析器同时变复杂，收益为零。
+- 行为变化：跨模型并行的计划从此需要显式 test 行（另一个模型）和「集成」角色任务；
+  单模型团队不受影响。规划提示词（`DSH_PLAN_MODE_POLICY`）已同步写明这条规则，
+  避免"计划被拦了才知道"。
+
+**验收**：新增 `verify-plan-review.mjs`（10 条：单实现/同模型不触发、跨模型缺审查、
+缺集成、集成漏依赖、同模型审查不算交叉、角色回退、phase=test 生效、只有集成不够）。
+相邻回归：`verify-plan-markdown`、`verify-dsh-planmode-server`（真起后端跑计划审批）均通过。
+
+---
+
+## 写范围串行化：抄 CrewVela 的 shared_write（2026-11-27）
+
+CrewVela 对 `shared_write` 和"非 git 的 worktree"串行写，避免两个 Agent 同时改一份目录。
+我们落在**更细的一层**：用计划里的「产出文件」当写范围，只有范围重叠才排队。
+
+- 新增 `core/writeScope.ts`：路径归一化（反斜杠 / 大小写 / 前导 `./`），
+  冲突规则 = 完全相同、目录包含（`a/b` vs `a/b/c`）、通配符字面前缀（`src/*.ts` vs `src/a.ts`）；
+  `src/a.ts` 与 `src/ab.ts` 不算包含。
+- 调度器（`core/orchestrator.ts`）新增 `runningScopes`：放行前检查与正在跑的任务是否重叠，
+  重叠就留在队列里、打日志、等前一个收工；任务收尾（含换人重跑）时清掉自己的范围。
+  没有声明产出物的任务不参与排队 —— 否则整轮退化成串行，4 个成员的并发收益全没了。
+- 为什么不按 CrewVela 那样"shared_write 一律串行"：它的 Runtime 各占目录，串行代价小；
+  我们默认同一工作区，一刀切串行会把吞吐打回单线程。范围重叠是"真会互相覆盖"的最小集合。
+
+**验收**：新增 `verify-write-scope.mjs`（12 条：8 条路径比较 + 同文件两任务不并发/不死锁 +
+不同文件保持并发）。相邻回归全量重跑。
+
+---
+
+## Run 心跳 / 租约回收 / 重试退避 / 停止未确认：抄 CrewVela 的第二个 P0（2026-11-27）
+
+CrewVela 的调度器给每次执行发租约、15 秒心跳、过期回收、失败按指数退避重试，
+并用 `stopUnverified` 明确"停止未确认时不假装已停"。这轮把它落进我们的 `run_checkpoints`。
+
+- **账本列**：`run_checkpoints` 新增 `lease_expires_at / last_heartbeat_at / next_retry_at /
+  stop_unverified`；老库启动自动 ALTER 补列（`ensureLedgerTables`）。
+  函数：`heartbeatCheckpoint`（默认续 120s，30–600 夹取）、`scheduleTaskRetry`、
+  `markStopUnverified`、`recoverExpiredLeases`。`listCheckpoints` 一并带出这四列，证据面板可见。
+- **调度器**（`core/orchestrator.ts`）：每次尝试开始立刻心跳一次，此后每 15s 续一次
+  （timer `unref`，心跳失败不打断执行）；尝试上限默认 **3**（`AT_TASK_ATTEMPTS`，1–5），
+  失败退避 `base·2^(n-1)`（`AT_TASK_RETRY_BACKOFF`，默认 5s，上限 1h）；
+  排期先落 `next_retry_at` 并发 `task_retry_scheduled` 事件，再 sleep。
+  回归安全：`verify-task-evidence` 显式固定 2 次尝试 + 退避 0，避免"证据门"用例被策略拖慢。
+- **停止未确认**：用户终止且任务没跑完 → `markStopUnverified` 落 `stop_unverified=1` +
+  `interrupted` + 原因，发 `stop_unverified` 事件，**不自动重试**；
+  `recoverExpiredLeases` 跳过这类检查点 —— "停止未确认"既不是"已停止"，也不该被回收成普通中断。
+- **启动回收**：`recoverRunsOnBoot` 除把 `work_runs` 收成 interrupted，再跑一次
+  `recoverExpiredLeases`，把心跳早已过期的 running 检查点收成 interrupted 并写证据，
+  日志给出条数（`[recover] 回收过期租约 N 条`）。
+- **不抄 claim 互斥**：CrewVela 用租约防多进程重复接盘；我们单进程、DAG 只派一次、
+  dispatchId 栅栏保证完成权，租约在这里是"存活证据 + 崩溃回收"，不是锁。已在
+  `docs/CREWVELA-PORT.md` §3 写明这条取舍。
+
+**验收**：新增 `verify-run-lease.mjs`（20 条：退避数学含 1h 上限、心跳续租、未到期不回收、
+过期回收留证据、stopUnverified 落库/带原因/被回收跳过、next_retry_at、调度器 3 次尝试 +
+2 次排期回调 + 时间递增）。相邻回归：`verify-task-evidence`、`verify-quick-lane`、
+`verify-task-state`。server 行数因接线 10,498 → 10,524，按 D-1 规矩上调预算到 10,530
+并在 DEBT 里写明原因；`verify-debt-budget` 通过。
+
+---
+
+## 任务状态机：抄 CrewVela 的 P0（2026-11-27）
+
+用户给了 CrewVela（Rust/Tauri 多 Agent 工作台）的对照分析，要求把 P0 的"任务级状态机"先落下来。
+这轮只做状态机这一块，不碰租约/计划校验/干预中心（下一轮）。
+
+- **11 个任务状态**（`core/taskState.ts`）：draft → ready → blocked → claimed → running →
+  waiting_approval → in_review → changes_requested → done / failed / cancelled，迁移表照
+  `domain.rs` 抄；`ready → running` 直连（我们没有单独的 claim 事务，派活即开工）。
+- **状态是记账，不是闸门**：`coerceTaskTransition` 对非法迁移保留先到的结论、不抛错。
+  旧 dispatch 跑完时手里的"完成"晚到，不能把已经 `done` 的任务翻回 `running` ——
+  否则账本上会同时存在两个"最新结论"。
+- **结果 → 状态**（`taskStatusOfOutcome`）：
+  产物齐 + 验收过 = `done`；产物齐但验收没过 = `in_review`（待复核，不再装成 blocked）；
+  等回答 = `running`（run 层才是 waiting_input，blocked 会误导成失败）；
+  真没产出 = `blocked`；重试耗尽 = `failed`。
+  `done` 列保留为兼容位（续跑/完成度判断照旧），`state` 只补语义。
+- **落库**：`work_run_items.state`，`markTask` 多一个目标状态参数并做迁移守卫；
+  老库启动时自动 ALTER 补列，已 `done=1` 的历史行回填 `done`。
+  `loadRun` 读到脏值/旧行时按 done 收口（`in_review` 保留）。
+- **接线**：任务每次尝试开始记 `running`（onTaskAttempt）；结束时按上面的口径落终态。
+  等高危审查/计划审批的 `waiting_approval` 目前只有状态定义，等干预中心那轮一起接。
+
+**验收**：新增 `verify-task-state.mjs`（22 条：7 种结果映射、8 种迁移守卫、账本
+ready→running→in_review→done 全链、迟到回调不覆盖、blocked→ready、老库补列与历史行回填）。
+`verify-resume-server-e2e`（真后端）、`verify-init-db`、`verify-run-meta`、`verify-task-evidence`、
+`verify-decisions-rpc`、`verify-worker-live`、`verify-reassign` 全过；结构防线
+（imports/dead-exports/sql-columns/schema-sql/docs-facts/docs-links/debt-budget）全绿。
+
+**事故与教训（文档被 PowerShell 写坏）**：改文档里的数字时用了
+`Get-Content -Raw` + `Set-Content -Encoding utf8` 批量替换，5 份 UTF-8 中文文档
+（HANDOFF / ARCHITECTURE / AUDIT-STATUS / SUMMARY / README）被 GBK 误解码成乱码。
+HANDOFF 从本轮对话里的完整读取结果重建；其余 4 份从 HEAD 恢复后按实测更新数字，
+**恢复时丢掉了这 4 份文件当时未提交的改动**（HEAD 之后的内容重写）。
+教训：中文文档永远不要用 PowerShell 读写往返，数字替换用 `edit` 工具；
+`verify-no-mojibake` 只扫源码注释，扫不到 docs/ 的正文，这次是人工发现的。
+
+---
+
+## 变更探针 / 契约按 run 持久化 / 重派证据门（2026-11-27）
+
+这轮把"任务到底干没干活"从"拍快照看深度"改成**按证据判**，并让"继续"真正能接上契约。
+四块一起落地（P0 → P2）：
+
+- **ChangeProbe（P0，`core/changeProbe.ts`）**：按工作区自动选策略，**深度不再是产品参数**。
+  ① 有 `.git` → `git status --porcelain -z` + `git diff --name-status -z`（任意深度、自带忽略规则）；
+  ② 非 git + 工具写过文件 → 任务级写账本（`core/writeLedger.ts`，path+version，不扫盘）；
+  ③ 非 git + 纯 shell 副作用 → 内容哈希清单 `.agentteams/state/manifest-<hash>.json`，
+     遍历 64 层安全上限、跳过 node_modules/.git/target/dist/.cache，比 sha256 而不是 mtime。
+  极端大仓的收敛开关是工作区 `.agentteams/config.json` 的 `scan.ignoreGlobs`（不是 depth）。
+  `core/walk.ts` / `worktree.listFiles` 的默认深度 8 → 64（只是防环上限）。
+- **契约按 run 持久化（P0）**：新增 `work_run_meta`（run_id 主键，contract + plan_json）。
+  规划/派活时写；续跑 `getRunMeta(runId)` 读回塞进 `contractBrief` —— **不看当前侧栏工作区**。
+  旧 run 没 meta：trace 明确 `contract missing`，并尽量从 plan_json / 工单交付物反推，不静默变 none。
+- **重派证据门（P1）**：`final.files.length === 0` 不再等于"没干活"。写账本有记录 / 收到
+  `task_complete` / 交付物文件存在 / ChangeProbe 有变化 —— 任一成立就不换人；全都没有才换，
+  且只换一次，之后 blocked。`task_write` / `task_complete` 事件落 run_events，续跑时可回填账本。
+- **换人可见 + 卡片收尾（P1/P2）**：`core/reassign.ts` 落 `task/reassign` 事件 + 聊天系统消息
+  （"GLM 两次无产出，已由 Qwen 接手"；尝试上限改成 3 次时如实说"3 次"）+ 账本 `who` / 工单 `assignee` 一起改；`loadRun` 的 owner
+  取最新 `task_attempt` / `task/reassign` 事件，不读计划初始值。任务 blocked 时 `closeWorkerTask`
+  推 `worker/closed`（live 补丁 + 全量快照 + run_events），前端执行卡显示「已阻塞」并停止转圈。
+
+**验收**：新增 6 个用例 —— `verify-change-probe`（23 条：git/清单/写账本/ignoreGlobs/自触发）、
+`verify-run-meta`（21 条：表结构/换工作区/空值不覆盖/反推/owner 取事件/接线）、
+`verify-task-evidence`（35 条：工具参数解析/version/事件回填/重派门五种证据 + 3 次上限文案）、
+`verify-reassign`（15 条：事件+消息+工单+账本+接线）、`verify-worker-live`（12 条：worker/closed 快照/
+补丁/beginRun 清理）、`verify-resume-server-e2e`（11 条：真起后端 + 假网关，run A 种契约 →
+切工作区 B → 续跑，契约仍进提示词、文件写在 B）；前端 `verify-live-streams` / `verify-worker-streams`
+各补 workers 合并与「已阻塞」渲染。`schema.sql` 重新导出（27 表）；`verify-init-db` 期望值同步。
+
+---
+
+## 把 `dsh-otel` 抄进来：补齐 OTel 服务包（2026-11-27）
+
+用户要求"把这个抄了"——指上一轮说的最后一块：`engine/` 缺 `@deepseek-ai/dsh-otel`，
+`session-telemetry-otel` 挂不上。这轮直接从 npm 把 0.2.2-alpha.2 抄进 `engine/otel`。
+
+- **源码搬运**：`npm pack @deepseek-ai/dsh-otel@0.2.2-alpha.2` → `engine/otel/`（lib/types/locale）。
+  两处适配：① `@deepseek-ai/cordis` 改成仓库内相对导入；② `got` 换成 Node `fetch`
+  （仓库没装 got；fetch 也顺带吃到我们的出站代理）。
+- **依赖已就绪**：`engine/node_modules/@opentelemetry/*` 本来就有（sdk-logs / otlp-transformer /
+  resources 等），导入/上报实测兼容。
+- **接线**：boot 挂 `ctx.otel`（只建通道、不建连接）；配 `AT_OTEL_FEEDBACK_URL`（或从
+  `AT_OTEL_ENDPOINT` 推导 `/v1/logs`）时挂 `session-telemetry-otel` 的 feedback backend。
+- **语义边界（照 DSH）**：backend 是 `FEEDBACK_ONLY`，`emit()` 是 no-op，只有 canonical
+  feedback 提交（`feedback/committed`）才授权上报；产品还没有 feedback 事件来源，
+  所以这条链路是"接好待用"。turn 级 span 仍由 `capability/otelTrace.ts` 负责。
+- **验收**：新增 `verify-otel-feedback.mjs`（11 条）——`ctx.otel`/backend 挂载、
+  `createSessionLogReporter` 发到假 collector 的 `/v1/logs`、`resourceLogs`/`session-log`/
+  事件内容/匿名 `user.id` 资源属性。
+
+验证：`verify-all` **95 通过 / 0 失败 / 0 跳过**（含两个真后端 e2e）；环境开关总表 65 行；
+文档数字 / 链接 / 死导出 / 技术债预算守卫全绿。
+
+---
+
+## 匿名用户 id：补上 DSH identity 的口径（2026-11-27）
+
+「身份与认证」一行原来只有"无登录 + DPAPI 存 key"，telemetry 里没有匿名 id，
+没法把同一台机器的事件关联起来。DSH 的 `identity-anonymous-user-id` 就在 `engine/` 里，
+是纯函数（读/写 `~/.dsh/.anonymous-user-id`），直接用。
+
+- **遥测**：`telemetryRecord` 每条事件带 `anonymousId`（只用于关联，不含个人信息）。
+- **追踪**：OTLP 资源属性带 `anonymous.id`，collector 侧可按匿名用户聚合。
+- **容错**：取不到就留空，不阻塞 telemetry / 不阻塞 turn。
+- **验收**：`verify-otel-export` 增 3 条断言（资源属性 UUID、telemetry.jsonl 带 id、事件名保留）。
+
+验证：`verify-all` **93 通过 / 0 失败 / 0 跳过**（含两个真后端 e2e）；文档数字 / 链接 /
+死导出 / 环境开关 / 技术债预算守卫全绿。
+
+---
+
+## 成员能力预设：最后一块 P2（2026-11-27）
+
+「智能体注册中心」只剩 tools/sandbox 没按成员声明。这轮把成员档案补全成
+**persona + 工具白名单 + 沙箱**（DSH preset 的产品版）。
+
+- **存储**：`settings.memberPreset.<agentId>` = `{"sandbox":"read-only|workspace-write|danger-full-access","tools":["read","grep"]}`；
+  没有/坏 JSON = 跟随角色默认。
+- **安全原则（只能收紧）**：沙箱取更严的那个（read-only < workspace-write < danger-full-access）；
+  工具与角色白名单取交集；角色没有白名单时才用预设自己的。
+- **接线**：`callMember` 读预设 → `dshPermission` / `dshAllowTools` 传给 `runDshTurn`；
+  成员编辑框新增「能力预设」一节（沙箱下拉 + 每行一个工具），保存走 `saveAgent`，
+  初始化走 `memberPreset` RPC。
+- **验收**：新增 `verify-member-preset.mjs`（17 条）—— 解析/坏 JSON、沙箱收紧与不放大、
+  工具交集、settings 读取、坏 db 不抛。
+
+验证：`verify-all` **93 通过 / 0 失败 / 0 跳过**（含两个真后端 e2e）；UI 重新构建并同步；
+D-1 预算上调到 10,530（现 10,524，成员预设接线）；文档数字 / 链接 / 死导出 / 环境开关守卫全绿。
+
+---
+
+## 权限档：把 sandbox + approval 打包成一个选择（2026-11-27）
+
+DSH 的 `interaction-permission-presets` 把 sandbox mode 和 approval policy 打成一个用户级
+选项；它的服务要求 `ctx.settings` + `ctx.shell.sandboxMode`（我们都没挂），所以做**产品版**：
+一个档位 = 一次写 `perm.<gid>` 与 `approval.<gid>` 两个设置，读取方完全不用改。
+
+- **四个档位**（`capability/permissionPresets.ts`）：只读（read-only + ask）、标准
+  （workspace-write + ask）、完全（danger-full-access + ask）、无人值守（danger-full-access + never）。
+- **RPC**：`groupPerm` 收到 `preset` 时一次写两个设置，并用当前值反推 `preset` 返回；
+  单改某个旋钮也能用，对不上任何档位时返回 `custom`。
+- **UI**：设置 → 权限里加「权限档」下拉；下面的「权限模式 / 审批策略」仍保留为自定义旋钮。
+- **验收**：新增 `verify-permission-presets.mjs`（12 条）—— 四个映射、未知档、反推、
+  RPC 一次写两个设置、单改后反推 custom。
+
+验证：`verify-all` **92 通过 / 0 失败 / 0 跳过**（含两个真后端 e2e）；UI 重新构建并同步；
+文档数字 / 链接 / 死导出 / 环境开关 / 技术债预算守卫全绿。
+
+---
+
+## OTLP 追踪导出：`dsh-otel` 缺失下的最小兼容（2026-11-27）
+
+「追踪与可观测性」的 OTel 一直卡在 `engine/` 没有 `dsh-otel` 服务包（`session-telemetry-otel`
+注入不到 `ctx.otel`）。这轮不再等包，按 DSH 的语义自写一个**无依赖**的最小 OTLP 导出。
+
+- **`capability/otelTrace.ts`**：每个 turn 一个 `agent.turn` span，session 事件作为 span events
+  （每轮最多 300 个）；属性含 session.id / cwd / agent.name / llm.model；OTLP/HTTP **JSON**
+  直接 POST 到 `AT_OTEL_ENDPOINT`（自动补 `/v1/traces`）。
+- **默认关闭**：没配 endpoint 就不建 tracer、不发请求；导出异步、5s 超时、失败只告警，
+  不阻塞任务。`AT_OTEL_SERVICE` / `AT_OTEL_HEADERS` 可选。
+- **为什么是"最小"**：不是 DSH 的 per-event telemetry，也没有 Langfuse；但 Jaeger/Tempo/
+  OTel Collector 用标准 OTLP/HTTP JSON 就能收。要完全对齐仍得把 `dsh-otel` 包补进 `engine/`。
+- **验收**：新增 `verify-otel-export.mjs`（11 条）——本地假 collector 收 `/v1/traces`、
+  service.name / span 名 / session.id / turn 事件 / Authorization 头、关闭时不发请求。
+
+验证：`verify-all` **91 通过 / 0 失败 / 0 跳过**（含两个真后端 e2e）；环境开关总表 64 行；
+文档数字 / 链接 / 死导出 / 技术债预算 / imports 守卫全绿。
+
+---
+
+## 成员人格注入：让 `agents.system_prompt` 真正进提示词（2026-11-27）
+
+对照表「智能体注册中心」里写着"persona 可编辑"，但 `agents.system_prompt` 一直只在
+成员编辑框和 RPC 里存在，`callMember` 从没把它交给模型 —— 成员人格是个摆设。
+
+- **per-agent system prompt section**：`runDshTurn` 新增 `memberPersona`，在 agent 的
+  scoped `systemPrompt` 上注册 `product:member-persona`（order=1，紧跟部署 persona，
+  `interpolate:false` 保留字面量）；超长截断到 8k，失败只降级不炸轮。
+- **接上产品数据**：`callMember` 用 `member.systemPrompt`，没有就按 `member.id` 查
+  `agents.system_prompt` 一次；不改任何既有 member 查询。
+- **不串味**：人格按 agent scope 注册，不会带进下一轮/下一位成员。
+- **验收**：新增 `verify-member-persona.mjs`（7 条）——system 提示词里有人格、不混进
+  user 消息、不传时没有上一位的人格、超长截断到 8k 内。
+
+验证：`verify-all` **90 通过 / 0 失败 / 0 跳过**（含两个真后端 e2e）；server.ts 仍压在
+D-1 预算内（10,520 行）；文档数字 / 链接 / 死导出 / 环境开关 / 技术债预算守卫全绿。
+
+---
+
+## 审计导出：抄 DSH 的 `session-log-export`（2026-11-27）
+
+对照表「审计日志存储」之前只有"只读查看"（轨迹页），没有导出；DSH 的
+`session-query-session-log-export` 提供了两个纯函数，正好可以直接用。
+
+- **`core/trajectory.ts` 的 `exportTrajectory`**：冷读会话 →
+  `formatSessionMarkdown(events)`（按轮次整理的可读审计稿）+
+  `serializeSessionLog(header, events)`（原始事件流，一行一条）→ 写到
+  `Release/data/exports/<sessionId>-<时间>.md|.jsonl`。导出物是派生文件，不碰会话日志。
+- **RPC**：`rpc/trace.ts` 新增 `trajectoryExport`；非法/不存在 id 复用同一套校验与中文错误。
+- **UI**：轨迹页头部加「导出」按钮，导出后在页面上显示两条路径 + 「复制路径」。
+- **验收**：`verify-trajectory` 增 6 条（Markdown/JSONL 文件存在、Markdown 含用户正文与工具返回、
+  JSONL 首行是 session 头、事件数一致）；`verify-trajectory-panel` 增 3 条（有 onExport 才渲染按钮、
+  导出路径显示、无 onExport 不渲染）。
+
+验证：`verify-all` **89 通过 / 0 失败 / 0 跳过**（含两个真后端 e2e）；UI 构建同步；
+文档数字 / 链接 / 死导出 / 环境开关 / 技术债预算守卫全绿。
+
+---
+
+## 工具调用超时：补上 `tool-call-timeout-policy` 的语义（2026-11-27）
+
+对照表「工具注册中心 / 评测与安全护栏」的最后一条缺口：engine 这一版没有
+`@deepseek-ai/dsh-tool-call-timeout-policy`（bundle-base 依赖里有、拷贝没带），
+一条卡死的工具调用会把整轮拖到 watchdog 才收。这轮按 DSH 的接缝（`tools/execute` 包装）自写最小版。
+
+- **`capability/toolTimeout.ts` + `tools/execute` 包装**：每次执行一个预算
+  （`AT_TOOL_TIMEOUT_MS`，默认 600000ms；0 关闭；每轮动态读），超时 abort 工具信号并抛
+  **结构化超时错误**，文案直接教模型改用 `run_in_background` + `job_output`，不要原样重试。
+- **优先级**：工具定义自己声明的 `timeoutMs` > 全局 `AT_TOOL_TIMEOUT_MS`。
+- **豁免**：`ask_user_question` / `exit_plan_mode` / `job_output` / `job_list` / `subagent*` /
+  `workflow` —— 它们"慢"是等用户/等子 agent/轮询后台，不是卡死。
+- **不误杀**：超时后原工具的 reject 被吃掉（避免 unhandled rejection）；恢复 `exec.signal`，
+  不影响其它并行调用。
+- **验收**：新增 `verify-tool-timeout.mjs`（10 条）——400ms 预算下 5s 睡眠被中止、错误含"工具执行超时"
+  与 `run_in_background`、`AT_TOOL_TIMEOUT_MS=0` 关闭后正常跑完、豁免清单、声明优先。
+
+验证：`verify-all` **89 通过 / 0 失败 / 0 跳过**（含两个真后端 e2e）；`verify-env-docs` 61 行
+（新开关 `AT_TOOL_TIMEOUT_MS`）；文档数字 / 链接 / 死导出 / 技术债预算守卫全绿。
+
+---
+
+## 出站 HTTP 代理：抄 DSH 的 `util-http-proxy`（2026-11-27）
+
+对照表「评测与安全护栏」里的网络策略：`web-fetch-http` 有了，但 `http-proxy` 一直没接，
+带 `HTTPS_PROXY` 的用户抓网页仍会直连失败。这轮接上（也是第 5 轮被打断收尾后的补验轮）。
+
+- **boot 时装代理**：`dshRuntime.doBoot` 调 `installProxyFromEnvironment`，把
+  `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY`（大小写都认）装成 undici 的全局 dispatcher；
+  走 fetch 的能力（`web_fetch`、MCP streamable-http）自动生效。没有变量时策略 `none`，行为不变。
+- **API 适配**：DSH 这个函数吃"启动环境"对象（`env.get(name)?.value`），不是 `process.env` 本体；
+  这里用一个只读 adapter 传进去，并在安装失败时只告警、不拖垮 boot（下次 boot 重试）。
+- **进程级只装一次**；MCP 热更新重置运行时不会重复叠 dispatcher。
+- **边界**：自研的 LLM HTTP 客户端（`own/llm.ts`）不走 undici dispatcher —— 要代理模型请求请把
+  base_url 配成可达地址；这条写进了 RUNTIME。
+- **验收**：新增 `verify-http-proxy.mjs`（本地假代理）——`web_fetch` 抓一个不存在的域名，
+  断言假代理收到的是**绝对 URL** 请求且返回内容来自代理（5 条）。
+- **补验上一轮**：第 5 轮的 `verify-repeat-guard`（10 条）+ `verify-trajectory` 的 FTS 断言本次全量复跑通过。
+
+验证：`verify-all` **88 通过 / 0 失败 / 0 跳过**（含两个真后端 e2e）；`npm run build:electron`
+（包含并行会话的 Monaco 编辑器改动）后 `verify-ui-sync` 通过；文档数字 / 链接 / 死导出守卫全绿。
+
+---
+
+## 重复调用守卫 + 长期记忆 FTS：抄 DSH 的两条 P2（2026-11-27）
+
+对照表「工具注册中心 / 评测与安全护栏」还缺 `repeat-tool-reminder`，`engine/` 这一版没有
+对应包（bundle-base 依赖里有、拷贝没带）；「记忆服务」的 `session-query-sqlite` 也没挂。
+这轮两条一起补。
+
+- **重复工具调用守卫**（`capability/repeatGuard.ts`）：同一工具 + 同一组参数前 N 次放行
+  （`AT_REPEAT_TOOL_LIMIT`，默认 3；0 关闭），第 N+1 次在 `tools/pre-execute` **直接 deny**，
+  把"已第几次 / 上限多少 / 换方法或改参数"写进工具结果；`job_output` / `job_list` 豁免
+  （轮询后台任务是正常用法）；计数**每轮重置**（不会跨轮误杀）。
+  - 签名归一化：对象 key 排序后再序列化，`{a,b}` 与 `{b,a}` 视为同一调用。
+  - 为什么在 pre-execute 拒绝而不是 post-execute 提醒：侧效应已经发生，提醒太晚；
+    拒绝能直接省掉第 N+1 次执行和 token。
+- **长期记忆 FTS**：`core/trajectory.ts` 的只读归档 Context 改挂 `session-query-sqlite`
+  （DSH 的 FTS5 后端，索引 `Release/data/dsh-sessions/session-query.sqlite`）；
+  `searchTrajectory` 走 `searchSessions` —— 按"最强匹配事件"给会话排序、返回带上下文的
+  snippet，不再逐会话扫最多 30 个。`node:sqlite` 不可用 / 索引损坏时自动回退到原扫描逻辑。
+  索引是派生缓存，删掉会自动重建，不影响会话日志。
+- **验收**：新增 `verify-repeat-guard.mjs`（10 条：第 4 次拒绝、前 3 次放行、跨轮重置、
+  不同参数不计数、job_* 豁免、limit=0 关闭、key 顺序不影响签名）；`verify-trajectory`
+  新增"归档挂上 FTS 后端 + 索引文件已生成"两条断言，原搜索命中/空结果语义不变。
+
+验证：本轮完成时 `verify-all` **80 通过 / 0 失败 / 0 跳过**（含两个真后端 e2e）；随后并行会话
+又补了 write-ledger 等 3 个用例，当前全量 **83 通过 / 0 失败**；`verify-env-docs` 58 行
+（新开关 `AT_REPEAT_TOOL_LIMIT`）；文档数字 / 链接 / CSS / 死导出守卫全绿。
+
+---
+
+## 审批策略：抄 DSH 的 ask / never、一次性 grant、fail-closed（2026-11-27）
+
+对照表第 9 行「审批队列」一直是我们和 DSH 差得最远的一块：DSH 的
+`interaction-user-approval` 是 per-session `ask` / `never` + 一次性 grant + 无人答 fail-closed，
+审批记录在 session 事件里；我们只有产品自己的 `approvals` 表 + 弹卡，没有"从不询问"这个档，
+也没有审批审计事件。这轮把 DSH 的协议接在产品 UI 前面。
+
+- **挂 `interaction-user-approval`**：`dshRuntime.boot` mount（service 名 `approval`）。
+  `approval.request()` 一次性授权、`approval/asked` → `approval/decided` 落 session 事件、
+  没有 answerer 就 `unavailable`（fail-closed）。
+- **产品 UI 当 answerer**：`approval/request` 瀑布里把"要不要批准"透传给
+  `capability/approvals.ts`（落 `approvals` 表 + `publishQuestion` 推弹卡）—— 弹卡/队列不变，
+  只是接在 DSH 的协议后面。风险判定（`own/approval.ts` 的 `assessRisk`）仍然决定"要不要问"。
+- **never 模式**：会话设置新增「审批策略」下拉（`approval.<gid>` = ask / never）。
+  never 下需要审批的动作直接 `rejected`，**不弹卡、不排队**，适合无人值守跑长任务。
+- **策略按会话写事件**：`setApprovalPolicy` 只在和当前生效值不同时追加 `approval/policy`，
+  避免每轮重复写。`ask` 默认值来自 service config，不会每轮落事件。
+- **轨迹页回放审批**：`core/trajectory.ts` 把 `approval/policy`、`approval/asked`、`approval/decided`
+  归一化成「审批」步骤（一次性批准 / 已拒绝 / 耗时），统计条加「审批 N」；UI 标签与详情同步。
+- **子 agent 语义（照 DSH）**：DSH 的委托会话默认 `approvalPolicy=never`（子 agent 不能弹卡），
+  所以子 agent 的危险命令**不问父轮产品闸门**、直接 fail-closed 拒绝。两条既有用例
+  （`verify-dsh-extras` / `verify-dsh-subagent`）已按 DSH 语义更新断言。
+- **验收**：新增 `verify-approval-policy.mjs`（18 条）——never 不弹卡且审计 rejected、
+  ask 批准后工具真的跑（allowed-once）、ask 拒绝后工具失败、安全动作不触发审批、策略切换落事件。
+  `verify-trajectory` 增 5 条审批归一化断言；`verify-trajectory-panel` 增审批步骤渲染断言。
+
+验证：`verify-all` **79 通过 / 0 失败 / 0 跳过**（含两个真后端 e2e）；`verify-approval-policy` 18/18；
+`verify-trajectory` 全过；UI 面板用例全过；`npm run build:electron` 同步 `electron/ui`。
+
+---
+
+## MCP 收敛：删掉第二套协议实现，统一走 DSH `mcp-client`（2026-11-27）
+
+对照表第 11 行「MCP 网关」是这个仓库最后一个"两份实现"的架构分叉：
+`own/mcpClient.ts`（273 行手写 JSON-RPC）负责成员轮和设置面板，engine 的 `mcp-mcp-client`
+一直没接。这轮收敛，并修掉两个真实缺口。
+
+- **删掉旧实现**：`own/mcpClient.ts` 删除；面板动作改走 `own/mcpPanel.ts` ——
+  起一个一次性 cordis Context（systemPrompt + tools + mcp-client），列工具 / 调工具 / 销毁。
+- **成员轮走 DSH**：`server.ts` 每轮把 `settings.mcp_servers` 翻成 `mcpServers` 传给
+  `bootDshRuntime`；`dshRuntime` 在 servers 非空时自动启用 mcp 能力组（不用再传 `features:['mcp']`）。
+  工具注册为 `mcp__<serverName>__<tool>`，resources 由 `mcp-mcp-resources` 提供。
+- **修缺口 1：成员任务轮拿不到 MCP**。以前 MCP 工具走 extraTools + `MEMBER_TOOLS` 白名单，
+  白名单里没有 `mcp__*` → 全被滤掉。现在按前缀单独放行；只读 / 计划轮**遮住** MCP
+  （外部副作用不受 sandbox 约束，不能当只读工具用）。
+- **修缺口 2：默认关**。以前要开环境变量才注入；现在设置里配了就生效。
+- **修一个 restrict 崩溃**：`allowTools` 名单里可能有"当前 features 没挂载"的工具名
+  （todo_write / web_fetch / job_*），`tools.restrict` 会抛 unknown global tool 把整轮打挂。
+  现在名单先按"实际挂载的全局工具"过滤；`mcp__*` 也从这份名单里取。
+- **热更新**：配置签名变化 → 下一轮起轮前 `resetDshRuntime()` 再 boot（**不用重启 App**）；
+  有成员正在跑时**延后到空闲轮**（不打断在途请求）；serverName 归一化成 `[A-Za-z0-9_-]{1,32}`，
+  中文名撞车自动加 `_2`。
+- **纯映射单测**：`own/mcpPanel.ts` 的 `mcpServersFromSetting` / `safeMcpServerName` 有直接断言。
+
+验证：`verify-mcp-client` 12 条（列工具/调工具/报错/归一化/撞名/坏 JSON）；
+`verify-dsh-mcp` 17 条（工具注册、调用、资源、成员白名单、只读遮住、计划遮住）；
+`verify-dsh-server-e2e` 新增 `dsh-mcp` 与 `dsh-mcp-reload` 两个真后端场景
+（后者先无 MCP 跑一轮 → saveMcp → 下一轮自动生效，日志里能看到 `MCP 配置变了`）。
+`verify-all` **78 通过 / 0 失败 / 0 跳过**；env 总表 57 行（`AT_OWN_MCP` 退役）。
+
+---
+
+## 文件观察策略：抄 DSH 的 read-before-write / 版本 CAS（2026-11-27）
+
+对照表「评测与安全护栏」里唯一还能一行接上的 DSH 护栏是 `fs-fs-observation-policy` ——
+多个成员共用一个工作区时，它能挡住"读到旧内容 → 写回去 → 把别人这期间的改动静默抹掉"。
+这轮接上，并顺手抓出一个**会让所有新建文件写失败**的真 bug。
+
+- **接入**：`dshRuntime.boot` 在 fs/shell 之后挂 `fs-fs-observation-policy`（默认开，
+  `AT_DSH_OBSERVATION=0` 可关）。语义照抄 DSH：
+  - `write` 未观测过 + 文件不存在 → 新建（`createIfAbsent`）；
+  - `write` 未观测过 + 文件已存在 → 拒绝（`FS_NOT_OBSERVED`，提示"先读再重试"）；
+  - `write` 观测过 → 版本 CAS（`replaceIfVersion`），被人改过就 `FS_STALE_VERSION`；
+  - `edit` / `delete` 一律要求本会话先读过。
+- **真 bug（live-write 预建空文件）**：产品的 `onLiveWrite` 以前一看到写路径就
+  `writeFileSync(path,'')`，为的是文件树立刻显示"正在写"。策略接上后，那个 0 字节文件让
+  真正的 `write` 全部命中"未读覆写"→ **每个成员新建文件都失败**，验收门判"产物 0 个"，
+  任务重派两次后 blocked。拿掉预建（预览仍由 `r.liveWrite` 提供），planmode e2e 当场转绿。
+- **契约同步**：`core/orchestrator.ts` 的任务契约新增「改已存在的文件前先读」四条
+  （新建直接写 / 覆盖先读 / 被改过就重读再写 / 一次读一批再连续写）；
+  快速通道的任务文案也补了一句。
+- **边界（写进用例）**：我们的 `runDshTurn` 每轮 create/resume 后 `dispose`，观察状态挂在
+  DSH 的 Session 对象上（WeakMap），所以**跨轮不共享** —— 上一轮读过、这一轮写已存在文件
+  仍会被要求"先读"。不影响防覆盖：只要写前必须读，CAS 再兜住"读完又被改"。
+  要跨轮记住只能让 agent handle 常驻（D12 不划算），现在不做。
+- **用例**：新增 `backend-ts/verify-dsh-observation.mjs`（16 条）——同一轮 read → 外部改 →
+  write 必须失败且不覆盖、没读就 edit 拒绝、read→edit 成功、新建成功、跨轮边界、
+  **沙箱栈（workspace-write）下同样生效**。
+- **既有用例适配**：`verify-dsh-planmode-server` 的假模型每枪前清掉同名交付物（测的是派活不是文件策略）；
+  `verify-dsh-server-e2e` 每个场景都从"交付物不存在"开始。
+
+验证：`verify-all` **78 通过 / 0 失败 / 0 跳过**（含两个真后端 e2e：planmode 27s / server-e2e 38s）；
+`verify-all dsh` 单独跑 **17/17**；`verify-dsh-observation` 16/16；`verify-env-docs` 58 行全表（新开关已登记）；
+文档数字 / 链接 / CSS 死规则 / 技术债预算守卫全绿。
+
+---
+
+## 会话轨迹：抄 DSH 的「事件溯源 + session-query 冷读」做成可回放页（2026-11-27）
+
+用户给的对照表里「全流程追踪与回放」只对到 `core-session` / `session-projection` / `session-telemetry`，
+而我们的回放只有产品 `run_events`（粗粒度）。这轮把 **DSH 会话事件本身**接成了一页：
+
+- **后端冷读（新）**：`core/trajectory.ts` 用 `engine/session-query`（DSH 自己的
+  `listSessions / readSession / readTitleSnapshots`）读 `Release/data/dsh-sessions` 的
+  append-only JSONL（v4 zstd），归一化成「轮次 → 步骤」：用户/注入上下文、助手（正文+推理+用量）、
+  工具（参数/返回/成败/耗时）、计划模式、压缩摘要、todo、后台 job、沙箱模式。
+  **不重新实现 zstd/格式版本/断轮修复**；只读，不写产品库。
+- **为什么另开一个只读 Context**：`bootDshRuntime` 是幂等"先到先得"，从只读 RPC 抢先 boot 会丢掉
+  server 传的 `sandboxMode`；轨迹只需要 sessions + persistence，不该把整条引擎拖进 RPC 路径。
+  按数据根缓存，`closeTrajectoryArchive` 收尾。
+- **共享会话根**：`core/dshSessionsRoot.ts` 成为 `AT_DSH_SESSIONS / AT_ROOT` 的唯一解析处，
+  `dshRuntime.defaultDataRoot()` 改为调它（以前两处各写一份，改一个变量就分叉）。
+- **RPC**：`rpc/trace.ts` —— `trajectorySessions`（按工作区/条数列会话，带预览/模型/工具计数）、
+  `trajectoryGet`（整份轨迹 + stats）、`trajectorySearch`（跨会话字面量搜索，工具返回也能搜到）。
+- **UI**：`components/trajectory-tab.jsx`（FlowBoard 新增「轨迹」页签）+ `lib/trajectory.js`（纯函数）：
+  左列会话列表（默认只看本工作区）+ 搜索；右列回放（默认全展开，点「从头回放」每 320ms 出一条，
+  可暂停/继续，进度 N/M 步），步骤详情折叠参数/返回/推理/压缩摘要。
+- **顺带**：`docs/DSH-PARITY.md` —— 用户那张 17 模块 + 5 能力对照表逐行落到我们的文件，
+  标 ✅/🟡/⚠️/❌ 并排了下一步 P0/P1/P2（P0：`fs-fs-observation-policy`、MCP 收敛到 DSH 客户端）。
+- **预算**：D-2 CSS 19,800 → 20,000（轨迹页新增约 90 行样式，按 DEBT 规矩登记理由）。
+
+验证：`backend-ts/verify-trajectory.mjs`（真引擎两轮：read 命中 + read 失败；冷读断言 2 轮 /
+工具成败与耗时 / 用量 / 预览 / 工作区过滤 / 搜索命中 / 非法 id 拒绝）；`ui-react/verify-trajectory-panel.mjs`
+（SSR：轮次顺序、visible=3 时第 2 轮不铺出来、失败 ✗、详情正文、空态、列表计数）；
+`verify-dsh-server-e2e.mjs` 真后端新增三条轨迹断言（列会话 / 回放出轮次步骤 / 搜索命中提示词）。
+`verify-all --fast` **75 通过 / 0 失败 / 2 跳过**（共 77）；CSS 死规则 / 完整性 / UI 同步 /
+文档数字 / 技术债预算守卫全绿；`npm run build:electron` 已同步 `electron/ui`。
+
+---
+
+## 待确认改成输入框接管（2026-11-27）
+
+用户截图：Qwen 的 `pwsh` 高危操作弹了居中「待确认」框，要求"**直接以扩大输入框的方式实现，要和之前的计划审批一样**"。
+
+- 新增 [`components/approval-takeover.jsx`](ui-react/src/components/approval-takeover.jsx)：
+  `待确认` 状态条 + 每项「类型 / 标题 / 风险详情」+ 批准/拒绝（合并/阻塞保留专门动作）+ 折叠的审批历史。
+  复用了计划评审的 `.plan-takeover` 外壳，所以它和计划审批一样**整块接管输入框**，不再弹居中框。
+- `main.jsx`：删掉旧的 `ApprovalInbox` 弹窗和「待确认 N」胶囊；`Composer` 的 `planTakeover` 现在按优先级
+  `计划评审 > 计划草稿 > 待确认` 渲染接管卡；有 pending 时取一次 `/approvals` 历史，清空后收起。
+- 风险详情里除了 taskId / risks，补上了高危操作的实际命令（`args.command`），批准前能看清要跑什么。
+- `composer.jsx` 移除 `approvalBtn` 参数；`flow.css` 删掉弹窗/chip 样式，保留列表/行/历史样式。
+
+验证：临时在 `approvals` 表插一条 pending（`ap-test-takeover`，用完删除），真窗口里：
+`.approval-takeover=true`、`.approval-dlg=false`、`.approval-chip=false`、普通 `.dock textarea=false`，
+只有接管卡和「批准/拒绝」；清理后 reload 恢复普通输入框（`.takeover=false`、`textarea=true`）。
+截图 `screenshots/approval-takeover.png`；CSS 死规则 / 完整性 / 文档数字守卫全绿。
+
+---
+
+## 文件页铺到窗口 + 修代码区横向滚动条（2026-11-27）
+
+用户先："**不要在卡片上，要直接放窗口上**"；随后贴了代码区截图（横向滚动条/一条黑线浮在代码中间）："**怎么回事**"。
+
+### 铺到窗口
+- `.fws` 去掉卡片外框与圆角（`border: 0; border-radius: 0`）。
+- `.stage-pane.mode-files.fws-mode` 改成 `padding: 8px 0 0`、`margin: 0 -16px -16px 0`：
+  文件页直接贴到窗口右/下边缘；顶部只留 8px 避开 43–65 的窗口级文件开关。
+
+### 横向滚动条
+根因不在外层：`styles.css` 里 `.code-hl` 自己有 `overflow-x: auto !important` + `.pane-scroll .code-pre { height: 100% }`，
+长文件时是 `<pre>` 自己在滚 —— 横向条出现在 pre 内容底部（代码中间），看起来像一条压在代码上的灰条/黑线。
+
+修法（files.css）：
+```css
+.fws-editor > .code-scroll-wrap .code-pre,
+.fws-editor > .code-scroll-wrap .code-hl {
+  height: auto !important;
+  overflow: visible !important;
+}
+```
+只让外层 `.fws-editor > .code-scroll-wrap` 滚；实测 wrap `scrollWidth 3318 / clientWidth 402`，
+pre `overflow visible`，行号 27 / 代码 27 行对齐，横向条回到编辑器底部。
+
+验证：`scripts/e2e-file-workspace.mjs` 全过；截图 `screenshots/file-workspace-flush.png`；
+CSS 死规则 / 完整性 / UI 同步 / 文档数字 / 死导出守卫全绿。
+
+---
+
+## 文件页再去一层：去掉「打开文件」+ 把线减到两条（2026-11-27）
+
+用户："**打开文件去掉，各种线太多，还是不好看**"。
+
+- 删掉标签条左边的 `.fws-open-tab`（整块 JSX + CSS），标签条空着时只显示一个 12px 的「文件」弱标签（不是按钮）。
+- **线条清理**（从 7 条减到 2 条）：
+  - 去掉：标签条底边、侧栏左边、分组「文件」上边、搜索框边框、活跃标签下划线、空态图标边框、次按钮边框。
+  - 只保留：卡片外框（且降到 55% 透明度的浅线）+ 路径栏底边。
+- 标签条/路径栏背景改成透明；活跃标签用浅灰填充；搜索框改成浅灰填充 + focus 外环；
+  侧栏靠 `bg-layer-1` 底色区分，不再靠边线。
+- 侧栏仍全高 224px，路径栏动作仍是 4 个（对比范围 / 差异 / 文件 / 刷新 / 定位，其中对比范围是 select）。
+
+验证：真窗口（CDP 9222）标签条 `border-bottom-width=0`、侧栏 `border-left=0`、分组上边 `0`、
+搜索框 `0`、空态图标 `0`，只剩卡片和路径栏两条 1px（dpr 1.5 下 0.67）线；
+`scripts/e2e-file-workspace.mjs` 全过，文件页文本里已没有「打开文件」。
+截图 `screenshots/file-workspace-clean.png` / `file-workspace-clean-blank.png`。
+
+---
+
+## 文件工作台重做：上移 + 按 IDE 文件区重画（2026-11-27）
+
+用户贴了文件页截图："**太靠下了，而且太丑了，去 github 找一些开源项目的文件区域是如何设计的，直接抄代码**"。
+
+### 定位
+- 太靠下：`.stage-pane.mode-files.fws-mode` 顶部留了 **50px** 旧顶带（标题栏其实已经另有 42px 占位），
+  卡片顶 = 42 + 16 + 50 = **108px**。
+- 太丑：48px 标签条 + 62px 大圆角搜索胶囊/面包屑、右侧 31px 行高、文字三角、重复的「打开文件 / ＋ / 刷新」、
+  空状态只有一行居中灰字。
+
+### 抄了哪些开源设计
+- **VS Code Explorer**（microsoft/vscode）：分组标题 + 计数、文件树 22–26px 行高、twisty 折叠箭头、
+  当前行高亮、编辑器标签条 + 面包屑两级结构（参考仓库与官方 UI，没有引入它的代码）。
+- **GitHub Primer TreeView**（MIT，https://github.com/primer/react/tree/main/packages/react/src/TreeView）：
+  行高 2rem、12px toggle、圆角 hover、`aria-current` 选中态、按层级 `--depth` 做缩进。
+- 代码仍是本项目自己的 React/CSS 实现，没有新增依赖。
+
+### 改了什么
+- 顶部留白 **50 → 10px**：卡片顶 108 → **69px**（窗口按钮下面的 `.win-file-toggle` 在 43–65，刚好不压）。
+- 标签条 **48 → 40px**：去掉重复的「＋」，只留「打开文件」、标签、展开/关闭；标签改成 28px 圆角块 + 底部 2px 活跃线。
+- 路径栏 **62 → 40px**：面包屑改成纯文本 + 文件夹图标 + `/` 分隔（不再是大胶囊）；对比范围/差异/文件/刷新/定位
+  全部改成 28px 幽灵图标按钮；分栏宽度不足时自动隐藏根目录名，只留「/ 文件名」。
+- 侧栏改成**全高 224px**（原来和编辑器一起被标签条/路径栏压在下面）：顶部「资源管理器 + 根目录」，
+  下面是 30px 圆角搜索框、`更改(0)` / `文件` 两个分组（SVG 折叠箭头 + 计数）、26px 树行、SVG twisty、
+  `--depth` 缩进、当前文件高亮；删掉侧栏里重复的刷新按钮。
+- 空状态重做：图标 + 标题 + 说明 + 主/次按钮。未选文件 → 「选择一个文件 / 浏览文件」；
+  无差异 → 「没有可显示的差异 / 查看文件 / 浏览文件」；加载/错误也走同一套。
+- 修复：未选文件时不再误显示「没有可显示的差异」，而是提示选择文件。
+
+### 验证
+真实窗口（CDP 9222，dpr 1.5）：`.fws` top **69**、高 788；侧栏宽 **224**、顶 69（全高）；
+编辑器宽 385；树行高 26；打开 `.npmrc` 后面包屑「/ .npmrc」、当前行高亮 1 个、代码正常；
+`scripts/e2e-file-workspace.mjs` 全过（含展开/还原、筛选、差异/文件切换、图标收回）。
+截图 `screenshots/file-workspace-final.png` / `file-workspace-final-blank.png` / `file-workspace-final-nodiff.png`；
+CSS 死规则 / 完整性 / UI 同步 / 文档数字守卫全绿。
+
+---
+
+## 窗口按钮下面加文件开关图标（2026-11-26）
+
+用户给了窗口按钮 + 面板图标两张图，说"加一个这样的按钮"，随后明确："**这个按钮是用来展开文件的**"；
+再后来问"为什么是收回这两个字"，选定了"换成图标"。
+
+- 窗口按钮正下方、右侧对齐的位置放一个 `.win-file-toggle`（fixed，top 43 / right 10，纯图标、无胶囊、无文字）：
+  - 面板没开 → 图标箭头朝左，`aria-label=展开文件页`，点击打开文件页；
+  - 面板开着（文件/代码）→ 同一图标箭头朝右，`aria-label=收回右侧面板`，点击收回聊天区。
+- 原来那个「收回」文字删掉；侧栏折叠仍由标题栏左侧 `.win-side` 负责，这里不管。
+
+验证：真实窗口（CDP 9222）—— 关闭态 `aria=展开文件页`、`innerText=''`、polyline `16→13`（朝左）；
+打开后 `aria=收回右侧面板`、polyline `13→16`（朝右）；两次点击在 `pane:false ↔ true` 间切换，
+图标位置始终 `x=1489..1511, y=43..65`（窗口按钮 `bottom=34` 下面、右对齐）。
+截图 `screenshots/win-file-toggle-closed.png` / `win-file-toggle-opened.png`；
+`scripts/e2e-file-workspace.mjs` 已改为断言这个图标（aria/无文字/箭头方向/点击切换）。
+CSS 死规则 / 完整性 / UI 同步 / 文档数字守卫全绿。
+
+---
+
+## 聊天列表顶部上移 18px（2026-11-26）
+
+用户截图："聊天区域有点太靠下"。实测（真实窗口，dpr 1.5）列表模式下第一行内容的顶部叠了四层留白：
+
+| 层 | 值 |
+|---|---|
+| 标题栏 `.layout` padding-top | 42 |
+| `.grid` padding-top | 16（卡片外留白） |
+| `.grid-scroll` padding-top | 20（给卡片墙投影扩散留的） |
+| `.thread-head` padding-top | 8 |
+
+合计 **87 CSS px** 才开始第一行（EWSR / 成员那一行）。
+
+- `.stage-main .grid-scroll.as-list { padding-top: 4px }`：聊天列表不需要卡片墙那 20px 阴影空间；
+- `.stage-main .thread-head` 顶部 8 → 6。
+- 结果：头部贴顶位置 79 → 63、第一行内容 90 → 72（**上移 18px**），截图 `screenshots/chat-top-tight.png`。
+- 只动列表模式，卡片墙（.grid-scroll 默认 padding）保持原样。
+
+验证：真窗口量 `stageMain.top=59 / gridScroll.paddingTop=4 / threadHead.top=63 / 首行 72`，
+CSS 死规则 / 完整性 / 文档数字 / 技术债预算守卫全绿。
+
+---
+
+## 侧栏头部去掉「收起侧边栏」按钮（2026-11-26）
+
+用户截图指向侧栏标题左边那个「收起侧边栏」图标："这里的收回按钮去掉"。
+
+- 删掉 `.side-head-left` 里的 `.side-toggle` 按钮，侧栏标题（工作区 / 会话）直接靠左；
+  收起侧栏的入口保留在标题栏左侧的 `.win-side`（这是窗口级动作，不需要两处重复）。
+- 连 `.side-toggle` 的三条样式一起删（死 CSS 守卫会盯着），`.side-head-left` 保留。
+
+验证：真实窗口（CDP 9222）里 `.side-toggle` 数量 = 0、标题仍是「工作区」、标题栏 `.win-side` 点击后
+`layout.side-collapsed` 正常生效/恢复；截图 `screenshots/sidebar-head-no-toggle.png`；
+CSS 死规则 / 完整性 / UI 同步 / 文档数字守卫全绿。
+
+---
+
+## 设置弹窗：打开提速 + 虚化和「团队」弹窗一致（2026-11-26）
+
+用户："点击设置出现设置弹窗的过程还是有些慢，还有将虚化程度改为点击团队按钮出现的虚化一样"。
+
+- **打开动画换成和「团队」同一套**：设置原来用 420ms FLIP + 双 requestAnimationFrame
+  （从齿轮 36px 缩放到 880×760，前 300ms 内容看不清；窗口被遮挡时 rAF 被节流还会卡在按钮大小）。
+  现在直接复用团队的 `sheet-in`（淡入 + 上浮 + 轻微缩放，**220ms**），几何一次算到最终位置；
+  关闭也立即卸载（和团队一致）。
+- **虚化完全对齐团队**：设置遮罩原来是两层全屏 `backdrop-filter`（2px + 7px）+ 440ms 交叠淡入，
+  现在改成和 `.sheet-mask` 相同的 `rgba(10,16,34,.24)` 纯暗化：
+  `backdrop-filter: none`、伪层 `content: none`。实测两边 `maskBg / maskBlur / animationName / duration` 全一致。
+- 顺手去掉 `settingsFrom` 状态和 `from` 入参（不再需要 FLIP 起点），设置入口只 setShowSettings(true)。
+
+验证：真实窗口（CDP 9222）里对比两个弹窗的 computed style ——
+`settings.anim = sheet-in / 0.22s`、`team.anim = sheet-in / 0.22s`；
+`maskBg` 两边都是 `rgba(10, 16, 34, 0.24)`、`maskBlur` 都是 `none`；设置卡打开后为整窗大小（867×749，动画首帧比例），
+截图 `screenshots/settings-dialog-v2.png`；CSS 死规则 / 完整性 / 文档数字守卫全绿。
+
+---
+
+## 标题栏入口：去掉「文件」胶囊，窗口按钮下面只留「收回」（2026-11-26）
+
+用户先后两次明确：①"这下面放一个收回按钮，文件就在这里面"；②看到「文件」文字后纠正
+"**是收回按钮，不是文件**"。最终形态：
+
+- 标题栏去掉「文件」胶囊；「团队」也去掉胶囊，改成纯文字（`.win-text`，透明底/无边框）。
+- 窗口按钮（最小化/最大化/关闭）正下方是**只有面板开着才出现**的纯文字「收回」
+  （`.win-pane-retract`，`position: fixed; top: 44px; right: 10px`，和关闭按钮右对齐）：
+  点一下把右侧文件/代码面板收回聊天区，入口随之消失。
+- **文件页的打开入口不在标题栏**：窗口按钮下面是「展开文件」图标（2026-11-26 晚些加的），
+  另外还有输入框上方工作区菜单的「打开文件」和聊天里的文件链接；e2e 脚本覆盖了这两条。
+- 面板顶部留白保留（文件 50px / 代码 `.has-retract` 44px），「收回」不会压住代码标签。
+- 旧的面板内 `.pane-retract` 按钮已删，同一个动作不再有两个入口。
+
+验证：真实 Electron 窗口（CDP 9222）——
+面板关闭时 `.win-pane-retract` 不存在、标题栏也没有「文件」；
+经工作区菜单打开文件后入口出现：`label=收回`、`x=1479..1511, y=44..62`，
+窗口按钮 `bottom=34 / right=1515`（在下面、右对齐 4px 内），`background=transparent / border=0`；
+点「收回」后面板消失、入口也消失。
+截图 `screenshots/win-retract-hidden.png` / `win-retract-visible.png`；
+`scripts/e2e-file-workspace.mjs` / `scripts/e2e-portable-ui.mjs` 都改成"工作区菜单 → 打开文件"，
+并断言了「收回」的位置、纯文字样式和点击后消失。
+
+---
+
+## 按 DSH 的方式推：事件驱动 live + 计划卡不再等轮询（2026-11-26）
+
+用户追问"live 流和计划审批卡能不能也按 DSH 来，审批卡出得特别慢"。核对后两处都改：
+
+- **live 流从"150ms 快照轮询"改成事件订阅**：`core/live.ts` 新增进程内总线
+  （`publishLive/subscribeLive`，40ms 合并一帧）；`callMember` 的 `onDelta / onToolCall /
+  onTool / onToolUpdate / onPlanDraft` 直接丢增量，`/events` 订阅后转发。
+  打开流时 + 每 2 秒补一帧 `full:true` 快照做首屏/断线/丢帧自愈；前端 `applyLive`
+  按"补丁合并 / 全量替换"处理。首 token 不再被固定节拍拖慢，空闲时也不再空转算快照。
+- **计划审批卡改推送**：`askUserThroughProduct` 落库后立刻 `publishQuestion`，
+  前端 `onLive` 收到 `question` 帧就弹卡；`questionAnswer` 落库后推 `question:null` 收卡。
+  `questionList` 轮询只在断线时兜底（1.2s → 5s）。
+- **计划草稿边写边显示**：`exit_plan_mode` 的 `plan` 参数是流式生成的（tool-call-delta），
+  `dshRuntime` 新增 `onPlanDraft`，产品存 `r.planDraft` 并推给界面；前端在审批卡出现前
+  显示「正在生成计划…」草稿卡（`PlanDraftCard`，带字数/提交状态）——这就是 DSH 客户端
+  "工具参数边生成边渲染"的做法，也是"审批卡出现慢"的主因：以前这几十秒界面全空。
+- **顺手搬出 server 的行数**：等待回答的轮询/取消/超时/计划评审回调搬进
+  `capability/questions.ts`（`waitQuestionAnswer`），server.ts 回到行数预算内（10,483 ≤ 10,500），
+  并补了直接调用它的 `verify-question-wait.mjs`。
+
+验证：新增 `verify-question-wait.mjs`、`verify-plan-draft.mjs`；`verify-live-runtime.mjs`
+扩了总线合并/草稿/问题推送断言，`verify-live-streams.mjs` 扩了 `applyLive`，`verify-thread-rpc.mjs`
+扩了"快照带草稿/待审批问题"；`verify-dsh-planmode-server` 补了三条真后端断言
+（**问题帧是推的 / 草稿帧先到 / 回答后推收卡帧**）。
+`verify-all --fast` **73 通过 / 0 失败 / 2 跳过**（共 75）；两个真后端 e2e 均通过；
+`npm run build:electron` + UI 同步 / CSS / 死导出 / 文档守卫全绿。
+
+---
+
+## 抄 DSH 的实时性：worker 流式 / 会话复用 / 后台日志（2026-11-26）
+
+用户逐条列出"我们和 DSH 的 8 个差距"：worker 流式被藏、每任务开新会话、计划轮独立会话 +
+先诊断、长命令同步死等、工具串行、工具输出无流、推理只有"思考中"、事件靠轮询。
+这一轮按 DSH 的真实做法逐条改：
+
+- **worker 流式上屏（收益最大）**：`thread.streams` 早就收到了每个成员的 delta，是前端
+  `.filter((x) => !workerNames.has(x.nm))` 把它丢掉的。现在拆成两路（`lib/liveStreams.js` 纯函数）：
+  接活成员进「成员执行卡」（一行实时预览 + 点开展开最近 1200 字），负责人/群聊成员照旧进聊天气泡。
+- **任务不再每单新建会话**：`taskSessionTag()` 默认 `member` —— 每个成员一个项目会话跨任务复用，
+  系统提示 / AGENTS.md / 项目上下文留在前缀里，KV cache 能命中；任务边界靠消息头
+  「【新任务 t3 开始…】」声明。`AT_TASK_SESSION=task` 可退回旧行为（排查上下文串味用）。
+- **计划轮复用主会话**：去掉 `sessionTag: 'plan'`（DSH 的 plan mode 本来就是同会话软提示）；
+  报错类需求不再先跑一轮独立的只读诊断（省一次完整往返），诊断折进 plan mode 的探索步骤。
+- **后台命令三件套**：`MEMBER_TOOLS` / `NATIVE` 白名单补 `job_output` / `job_list` / `job_kill`
+  —— 以前白名单一 restrict，成员起了后台 job 也读不到输出；任务契约新增
+  「长命令：不许同步干等」（>60s 用 `run_in_background`，普通命令带 `timeoutMs`）。
+- **工具输出有流了**：`dshRuntime` 订阅 DSH `jobs` 的 output 事件（job↔callId 的对应关系从
+  session 事件 `job/registered` 里拿，JobView 不带 toolCall），按游标 `readAt` 读增量 →
+  `onToolUpdate` → 步骤 `tail`（尾部 4000 字）→ 执行卡显示最后两行。Maven 跑三分钟不再是三分钟空白。
+- **推理实时预览**：思考框新增 `think-live` 一行滚动预览（推理尾部），「思考原文」仍默认收起。
+- **/events 多一条 live 流**：150ms 只推内存里的 `streams / reasoning / thinking / 最近 12 条步骤`，
+  JSON 没变不发；前端合并进 thread，不再等 1.2 秒的整份快照（thread 仍是重查询兜底）。
+- **顺带修的**：`onTool` 之前没把 callId 传给产品，并行工具只能按"最后一条未完成"猜；
+  现在按 callId 精确收尾。`verify-css-integrity` 里历史遗留的 `.win-ctrl` 重复声明也清了。
+
+验证：新增 `verify-live-runtime.mjs`（尾截断 / 版本号 / thread 的 tail / live 快照 / 会话档位）、
+`verify-live-streams.mjs`（拆分、尾部行、推理预览、live 步骤合并）、`verify-worker-streams.mjs`
+（SSR 渲染成员执行卡：一行预览、不铺全文）；`verify-dsh-tools-extra.mjs` 扩了 jobout 场景
+（后台 pwsh 真跑，断言拿到增量 + done）；`verify-dsh-planmode-server.mjs` 补了"任务卡写了
+长命令后台/timeout 与并行调用"两条断言。
+`node backend-ts/verify-all.mjs --fast` **71 通过 / 0 失败 / 2 跳过**（73 个用例，慢用例单独跑）；
+`verify-dsh-planmode-server` / `verify-dsh-server-e2e` 两个真后端 e2e 均通过
+（后者新增"`/events` 的 live 流能推 streams/steps/rev 快照"断言）；
+`npm run build:electron` + `verify-ui-sync` / `verify-css-integrity` / `verify-css-dead-rules` /
+`verify-dead-exports` / `verify-docs-facts` 全绿。
+
+---
+
+## 文件工作台 + 快速通道验收缺口（2026-11-26）
+
+用户要求把「文件」页改成参考 Codex 的整页工作台，并保证文件功能等价。实现上保留原有编辑 / 保存 / LSP，
+新增独立的 `FileWorkspace`：多文件标签、路径面包屑、未暂存 / 全部未提交 / 已暂存 diff、变更树、
+全部文件树、路径筛选、差异与编辑切换；「文件」页铺满主内容区，旧 `FilesPane + CodePane` 分栏仍保留给
+代码模式兼容。
+
+同时修掉快速通道的验收漏洞：
+
+- `ok` 只代表文件落盘，快速通道现在必须 `verified + gateOk` 才能显示 ✅；
+- 跳过冒烟且没有验收命令时明确显示 🟡 待验证，不再把“无验收动作”伪造成 verified；
+- 计划批准前校验负责人、依赖和重复编号，不合格退回 `Keep planning`，不静默少跑任务；
+- 文件 owner 路由补齐 JS/TS 目录推断，并对同名裸文件歧义回退负责人。
+
+验证：`npm run build:electron`；真实 Electron CDP 点击并截图
+`screenshots/file-workspace-v1.png`；`verify-tool-rpc`（含 git status/diff）、`verify-file-workspace`、
+`verify-quick-lane`、`verify-owner-route`、`verify-plan-markdown`、`verify-css-integrity`、
+`verify-no-orphan-components`、`verify-ui-sync`、`verify-docs-facts`、`verify-debt-budget` 全通过。
 
 ---
 

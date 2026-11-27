@@ -28,6 +28,30 @@ export type Step = {
   ms: number
   ts: string
   detail?: string
+  /** 引擎的 tool callId：把后台 job 的增量输出归位到这一条 */
+  callId?: string
+  /** 开始时间（毫秒）：界面据此显示实时耗时 */
+  startedAt?: number
+  /** 后台 job id（pwsh run_in_background 返回的 id） */
+  jobId?: string
+  /**
+   * 后台 job 的输出尾部（只保留最后若干字符）。
+   *
+   * DSH 的 jobs 有 output ring，`job_output` 就是读它；这里把 ring 的增量
+   * 接到工具步骤上，界面就能在 Maven 跑的三分钟里一直看到日志，
+   * 而不是只有一个"运行命令"的转圈。
+   */
+  tail?: string
+}
+
+/** 单条步骤保留的输出尾部上限（字符）：界面只展示最后几行，存多了白占内存 */
+export const STEP_TAIL_CHARS = 4000
+
+/** 把一段增量追加到尾部，只保留最后 max 个字符（纯函数，测试直接调） */
+export function appendTail(prev: string, add: string, max = STEP_TAIL_CHARS): string {
+  const next = String(prev ?? '') + String(add ?? '')
+  if (!next) return ''
+  return next.length > max ? next.slice(-max) : next
 }
 
 /** 一个组的运行时缓冲 */
@@ -45,12 +69,40 @@ export type Runtime = {
   liveWrite: Record<string, unknown> | null
   /** 本轮写出/正在写的文件路径（相对工作区）：文件树靠它做增量插入 */
   livePaths: string[]
+  /**
+   * plan mode 正在生成的计划草稿（`exit_plan_mode` 的参数增量，2026-11-26）。
+   *
+   * DSH 的客户端会把工具调用参数边生成边渲染；我们以前只在 `exit_plan_mode`
+   * 执行完、`pending_questions` 落库后才弹审批卡 —— 计划写几十秒，界面上什么都没有。
+   * 这里存草稿尾部，前端在审批卡出现前先显示「计划生成中」。
+   */
+  planDraft: { text: string; chars: number; closed: boolean; at: number } | null
+  /**
+   * 工人卡终态（成员名 → 终态）。任务结束 blocked/done 时写入；
+   * 同一成员下一次 beginRun 时清掉（否则卡片永远停在"已阻塞"）。
+   */
+  workers: Map<string, WorkerState>
 }
 
 /** 一个（团队|会话|成员）在引擎里的会话 */
 export interface SessState {
   id: string
   turns: number
+}
+
+/**
+ * 工人卡终态（2026-11-27）
+ *
+ * `worker/closed` 事件的内容：任务结束（blocked / done）后，
+ * 界面上的成员执行卡要停止转圈、显示终态，并清掉"正在调用工具"。
+ * 只放**终态**，运行中的状态仍由 watchdog 的 activity 负责。
+ */
+export interface WorkerState {
+  agent: string
+  taskId: string
+  status: 'done' | 'blocked'
+  reason: string
+  at: number
 }
 
 // ── 状态本体 ────────────────────────────────────────────────────
@@ -61,6 +113,21 @@ export const RUN_PAUSE = new Set<string>()
 export const SESSIONS = new Map<string, SessState>()
 /** 这条（团队|会话|成员）在本次进程里是否已经喂过历史（决定要不要补灌） */
 export const ENGINE_SEEN = new Set<string>()
+/**
+ * 运行时版本号（每个组一个）：任何会改变界面内容的动作（delta / 工具 / 后台输出）
+ * 都 +1。`/events` 的 live 流靠它做"有变化才推"，不用等 1.2 秒的整份 thread 轮询。
+ */
+const RUNTIME_REV = new Map<string, number>()
+
+/** 标记这个组的运行时内容变了（前端下一次 live 推送会带上新内容） */
+export function bumpRuntime(gid: string): void {
+  RUNTIME_REV.set(gid, (RUNTIME_REV.get(gid) ?? 0) + 1)
+}
+
+/** 这个组当前的运行时版本号 */
+export function runtimeRev(gid: string): number {
+  return RUNTIME_REV.get(gid) ?? 0
+}
 
 /** 取（必要时创建）一个组的运行时缓冲 */
 export function rt(gid: string): Runtime {
@@ -76,6 +143,8 @@ export function rt(gid: string): Runtime {
       steps: [],
       liveWrite: null,
       livePaths: [],
+      planDraft: null,
+      workers: new Map(),
     }
     runtime.set(gid, r)
   }

@@ -1,4 +1,4 @@
-# 数据字典（26 张表）
+# 数据字典（27 张表）
 
 > 数据来源：`Release/data/agentteams.db`（只读查 `sqlite_master` + 行数）+ `backend-ts` 代码引用扫描。
 > 生成于 2026-11-25。**行数是当天快照**，会随使用变化；结构与引用关系以 `backend-ts/schema.sql` 为准。
@@ -37,8 +37,9 @@
 | `work_runs` | 9 | `core/runledger.ts` | 一轮工作模式运行 | ✅ |
 | `work_run_items` | 16 | `core/runledger.ts` | 每轮每个任务的执行结果 | ✅ |
 | `run_checkpoints` | 135 | `core/runledger.ts` | 断点续跑检查点 | ✅ |
-| `run_events` | 361 | `core/runledger.ts` | **事实日志**（调度 / 交接 / 闸门 / 工单流转） | ✅ |
+| `run_events` | 361 | `core/runledger.ts` / `core/chatStepLedger.ts` | **事实日志**（调度 / 交接 / 闸门 / 工单流转 / `task/reassign` / `worker/closed` / 聊天工具步骤 `chat-tool` 的 start/end） | ✅ |
 | `run_idempotency` | 57 | `core/runledger.ts` | 幂等回执（同一请求重放不重复开单） | ✅ |
+| `work_run_meta` | 0 | `core/runledger.ts` | 按 `run_id` 存契约正文 + 计划 JSON（续跑/换工作区后仍能恢复，2026-11-27） | ✅ |
 
 ## 四、人工决策
 

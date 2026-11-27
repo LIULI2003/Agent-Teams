@@ -13,6 +13,7 @@
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { createToolRpc } from './rpc/tool.ts'
 
 let failures = 0
@@ -95,6 +96,25 @@ const call = (name, input) => {
     err = e
   }
   check('未知工具名返回错误而不抛', err === null && r.length > 0, `${err} / ${r.slice(0, 60)}`)
+}
+
+// ── 8) 文件页的 Git 状态 / 差异 ──
+{
+  const git = (args) => spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', windowsHide: true })
+  git(['init'])
+  git(['config', 'user.email', 'test@example.com'])
+  git(['config', 'user.name', 'AgentTeams Test'])
+  writeFileSync(join(ROOT, 'tracked.txt'), 'before\n', 'utf8')
+  git(['add', '.'])
+  git(['commit', '-m', 'init'])
+  writeFileSync(join(ROOT, 'tracked.txt'), 'after\n', 'utf8')
+  const status = call('git_status', {})
+  check('git_status 列出未暂存改动', /tracked\.txt/.test(status), status.slice(0, 160))
+  const diff = call('git_diff', { mode: 'worktree', path: 'tracked.txt' })
+  check('git_diff 返回指定文件差异', /before/.test(diff) && /after/.test(diff), diff.slice(0, 160))
+  git(['add', 'tracked.txt'])
+  const staged = call('git_diff', { mode: 'staged', path: 'tracked.txt' })
+  check('git_diff 支持已暂存差异', /before/.test(staged) && /after/.test(staged), staged.slice(0, 160))
 }
 
 function existsSafe(p) {

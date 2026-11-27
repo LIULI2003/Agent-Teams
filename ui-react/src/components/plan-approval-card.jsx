@@ -6,8 +6,9 @@
  *
  * 照 DSH 的 composer takeover：有待确认交互时，输入框整块被卡片接管。
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { MarkdownText } from "../markdown/MarkdownText.tsx";
+import { parsePlanTable } from "../lib/planTable.js";
 
 /**
  * Markdown 文案：引用稳定（DSH 的 MarkdownText 会按 identity 丢流式缓存）。
@@ -30,8 +31,11 @@ const REVIEW_LABELS = {
  */
 export function PlanReviewCard({ question, busy, onAnswer, onCancel }) {
   const [feedback, setFeedback] = useState("");
+  const plan = String(question?.detail || question?.question || "");
+  // 结构化分工（照 CrewVela 计划卡）：每行显示负责人/依赖/写入/验收/审查；
+  // 完整 Markdown 折叠保留 —— 批准的和执行的是同一份东西。
+  const { tasks } = useMemo(() => parsePlanTable(plan), [plan]);
   if (!question) return null;
-  const plan = String(question.detail || question.question || "");
   const send = (answer) => {
     if (busy) return;
     onAnswer(answer);
@@ -54,7 +58,48 @@ export function PlanReviewCard({ question, busy, onAnswer, onCancel }) {
       </div>
 
       <div className="plan-review-scroll">
-        <MarkdownText text={plan} labels={REVIEW_LABELS} />
+        {tasks.length ? (
+          <div className="plan-rows" role="table" aria-label="待确认分工">
+            <div className="plan-rows-head">
+              <span>待确认分工</span>
+              <em>{tasks.length} 项任务</em>
+            </div>
+            {tasks.map((t) => (
+              <div className="plan-row" role="row" key={t.id}>
+                <div className="plan-row-main">
+                  <b>{t.ask}</b>
+                  <span className="plan-row-owner">
+                    {t.owner}
+                    {t.role ? ` · ${t.role}` : ""}
+                    {t.phase === "test" ? " · 审查" : ""}
+                  </span>
+                </div>
+                <dl className="plan-row-meta">
+                  <div>
+                    <dt>依赖</dt>
+                    <dd>{t.deps.join("、") || "无"}</dd>
+                  </div>
+                  <div>
+                    <dt>写入</dt>
+                    <dd>{t.files.join("、") || "未指定"}</dd>
+                  </div>
+                  <div>
+                    <dt>验收</dt>
+                    <dd>{t.verify || "未指定"}</dd>
+                  </div>
+                  <div>
+                    <dt>审查</dt>
+                    <dd>{t.reviewer || "—"}</dd>
+                  </div>
+                </dl>
+              </div>
+            ))}
+          </div>
+        ) : null}
+        <details className="plan-review-full">
+          <summary>查看完整计划</summary>
+          <MarkdownText text={plan} labels={REVIEW_LABELS} />
+        </details>
       </div>
 
       <div className="plan-takeover-foot plan-review-foot">

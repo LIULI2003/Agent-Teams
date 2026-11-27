@@ -116,7 +116,27 @@ export function createToolRpc() {
             break
           }
           case 'git_diff': {
-            const r = spawnSync('git', ['diff', '--stat'], { cwd: root, encoding: 'utf8', windowsHide: true })
+            const mode = String(input.mode ?? '').trim()
+            const onePath = String(input.path ?? '').trim()
+            const args =
+              mode === 'staged'
+                ? ['diff', '--cached', '--no-ext-diff', '--unified=3']
+                : mode === 'head'
+                  ? ['diff', 'HEAD', '--no-ext-diff', '--unified=3']
+                  : mode === 'worktree'
+                    ? ['diff', '--no-ext-diff', '--unified=3']
+                    : ['diff', '--stat']
+            if (onePath) args.push('--', onePath)
+            const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true })
+            text = r.error ? `Error: ${String(r.error.message ?? r.error)}` : String(r.stdout ?? '')
+            break
+          }
+          case 'git_status': {
+            const r = spawnSync(
+              'git',
+              ['status', '--porcelain=v1', '--untracked-files=all'],
+              { cwd: root, encoding: 'utf8', windowsHide: true },
+            )
             text = r.error ? `Error: ${String(r.error.message ?? r.error)}` : String(r.stdout ?? '')
             break
           }

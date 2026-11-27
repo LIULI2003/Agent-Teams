@@ -6,7 +6,9 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win portable"
+    "dist": "node build-short.mjs --zip",
+    "pack:dir": "node build-short.mjs --dir",
+    "pack:zip": "node build-short.mjs --zip"
   },
   "devDependencies": {
     "electron": "44.7.0"
@@ -16,6 +18,8 @@
     "productName": "AgentTeams",
     "files": [
       "main.js",
+      "lsp-host.js",
+      "env-refresh.js",
       "preload.js",
       "ui/**"
     ],
@@ -28,8 +32,33 @@
         ]
       },
       {
+        "from": "../engine",
+        "to": "engine",
+        "filter": ["**/*"]
+      },
+      {
+        "from": "../engine/node_modules",
+        "to": "engine/node_modules",
+        "filter": ["**/*"]
+      },
+      {
         "from": "../vendor/node/node.exe",
         "to": "vendor/node/node.exe"
+      },
+      {
+        "from": "../.run/ls/jdtls131",
+        "to": "ls/jdtls131",
+        "filter": ["**/*"]
+      },
+      {
+        "from": "../.run/jdk21",
+        "to": "ls/jdk21",
+        "filter": ["**/*"]
+      },
+      {
+        "from": "../.run/ls/node_modules",
+        "to": "ls/node_modules",
+        "filter": ["**/*"]
       },
       {
         "from": "../Release/data/agentteams.db",
@@ -38,9 +67,9 @@
     ],
     "win": {
       "target": [
-        "portable"
+        "zip"
       ],
-      "requestedExecutionLevel": "requireAdministrator"
+      "requestedExecutionLevel": "asInvoker"
     }
   }
 }

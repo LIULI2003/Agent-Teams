@@ -121,7 +121,14 @@ let taskRequests = 0
 let taskPromptText = ''
 const mock = await startMockLlm(({ body, tools, hasToolResult, toolCall, send, end }) => {
   const toolNames = tools.map((t) => String(t?.function?.name ?? t?.name ?? ''))
-  const isPlanTurn = toolNames.includes('exit_plan_mode')
+  // 2026-11-26：计划轮复用主会话后，`exit_plan_mode` 会**一直留在工具表里**
+  // （DSH 的 plan 投影 `entered` 是粘性的，防止审批流半路丢工具）。
+  // 所以"是不是计划轮"不能只看工具表，还要看 plan:policy 是否真的进了 system prompt。
+  const sysText = (Array.isArray(body?.messages) ? body.messages : [])
+    .filter((m) => m.role === 'system')
+    .map((m) => String(m.content ?? ''))
+    .join('\n')
+  const isPlanTurn = toolNames.includes('exit_plan_mode') && sysText.includes('计划模式')
   if (isPlanTurn) {
     planRequests += 1
     if (!hasToolResult) {
@@ -136,6 +143,9 @@ const mock = await startMockLlm(({ body, tools, hasToolResult, toolCall, send, e
       '\n' + (Array.isArray(body?.messages) ? body.messages.map((m) => String(m.content ?? '')).join('\n') : '')
     if (!hasToolResult && toolNames.includes('write')) {
       // 每次写不同内容：否则同名文件内容没变，快照 diff 视为"没交付"，会触发换人重派
+      // 2026-11-27：观察策略要求"覆盖已存在文件前先 read"。这里测的是派活/计划审批，
+      // 不是文件策略 —— 每枪前清掉上一轮的同名交付物，让 write 始终是新建。
+      rmSync(join(WS, 'MEMBER-DONE.txt'), { force: true })
       toolCall('write', { file_path: 'MEMBER-DONE.txt', content: `ok-${Date.now()}-${Math.random()}` }, 'call_task_write_1')
     } else {
       send({ choices: [{ index: 0, delta: { content: '任务完成。' } }] })
@@ -178,6 +188,11 @@ await mock.close()
   process.exit(1)
 }
 
+// ★ 2026-11-26：订阅 /events 的 live 流，验证计划草稿/审批问题是**推过来的**。
+//   以前前端只能每 1.2 秒轮询 questionList —— 用户体感就是"审批卡出现得慢"。
+const live = openLiveCollector(PORT, GID)
+await live.ready
+
 const pending = postJson(PORT, { cmd: 'send', groupId: GID, text: '给项目加一个登录页 ZZPLANZZ' })
 let review = null
 let reviewAnswer = ''
@@ -189,6 +204,22 @@ for (let i = 0; i < 150; i += 1) {
   await new Promise((r) => setTimeout(r, 200))
 }
 check('规划轮挂出了计划评审问题', !!review, JSON.stringify((await postJson(PORT, { cmd: 'questionList', groupId: GID, status: 'pending' }))?.value?.items?.map((x) => x.kind)))
+// live 推送：问题帧 + 计划草稿帧（不依赖轮询）
+if (review) {
+  for (let i = 0; i < 60 && !live.frames.some((f) => f.question?.id === review.id); i += 1) {
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  check(
+    '审批问题是 /events 推过来的（live question 帧）',
+    live.frames.some((f) => f.question?.id === review.id && String(f.question?.kind ?? '') === 'plan-review'),
+    JSON.stringify(live.frames.map((f) => Object.keys(f))).slice(0, 300),
+  )
+  check(
+    '审批卡出现前有计划草稿帧（计划边写边显示）',
+    live.frames.some((f) => 'planDraft' in f && String(f.planDraft?.text ?? '').includes('计划')),
+    JSON.stringify(live.frames.filter((f) => 'planDraft' in f).slice(-2)).slice(0, 300),
+  )
+}
 if (review) {
   let options = []
   try {
@@ -210,6 +241,15 @@ if (review) {
   }
   const ans = await postJson(PORT, { cmd: 'questionAnswer', groupId: GID, questionId: review.id, answer: 'Approve', by: '用户' })
   reviewAnswer = JSON.stringify(ans?.value ?? ans?.error ?? '')
+  // 回答落库 → 服务端推 question:null，所有窗口立刻收卡（不靠轮询）
+  for (let i = 0; i < 60 && !live.frames.some((f) => 'question' in f && f.question === null); i += 1) {
+    await new Promise((r) => setTimeout(r, 50))
+  }
+  check(
+    '回答后推出收卡帧（question:null）',
+    live.frames.some((f) => 'question' in f && f.question === null),
+    JSON.stringify(live.frames.filter((f) => 'question' in f).map((f) => (f.question === null ? null : f.question?.id))).slice(0, 300),
+  )
 }
 const sendRes = await pending
 const replies = Array.isArray(sendRes?.value?.replies) ? sendRes.value.replies : []
@@ -230,6 +270,17 @@ check(
   '成员提示带"能力不足就明说"的退出口',
   taskPromptText.includes('ask_coordinator') && taskPromptText.includes('不要写占位'),
   taskPromptText.slice(0, 800),
+)
+// 2026-11-26 抄 DSH：长命令必须后台 / 带超时；互不依赖的工具调用可以并行发。
+check(
+  '任务卡写了长命令要后台/带超时（run_in_background + timeoutMs）',
+  taskPromptText.includes('run_in_background') && taskPromptText.includes('timeoutMs'),
+  taskPromptText.slice(-800),
+)
+check(
+  '任务卡允许并行发独立工具调用',
+  taskPromptText.includes('互不依赖的调用可以在同一条消息里并行发'),
+  taskPromptText.slice(-800),
 )
 {
   const roleDb = new DatabaseSync(dbPath, { readOnly: true })
@@ -416,10 +467,56 @@ if (extraRecruitName) {
   check('停止把 pending 高危审批拒掉', stopRes?.ok === true && String(stopRow?.status ?? '') === 'rejected', JSON.stringify(stopRow))
 }
 
+live.close()
 killTree(child)
 await mock.close()
 console.log(`\n${failures === 0 ? '产品级 plan mode 验收通过' : `${failures} 项失败`}`)
 process.exitCode = failures === 0 ? 0 : 1
+
+/**
+ * 订阅 /events 的 live 流并收集帧（2026-11-26）。
+ * 用来证明计划草稿/审批问题是**推过来的**，不是前端轮询出来的。
+ */
+function openLiveCollector(port, gid) {
+  const frames = []
+  let ws
+  const ready = new Promise(async (resolve) => {
+    try {
+      const { WebSocket } = await import('ws')
+      ws = new WebSocket(`ws://127.0.0.1:${port}/events?gid=${encodeURIComponent(gid)}`)
+    } catch {
+      return resolve()
+    }
+    ws.on('open', () => {
+      try {
+        ws.send(JSON.stringify({ type: 'open', stream: 'live', gid }))
+      } catch {
+        /* ignore */
+      }
+      resolve()
+    })
+    ws.on('message', (raw) => {
+      try {
+        const m = JSON.parse(String(raw))
+        if (m?.type === 'item' && m.stream === 'live' && m.value) frames.push(m.value)
+      } catch {
+        /* ignore */
+      }
+    })
+    ws.on('error', () => resolve())
+  })
+  return {
+    frames,
+    ready,
+    close: () => {
+      try {
+        ws?.close()
+      } catch {
+        /* ignore */
+      }
+    },
+  }
+}
 
 function countPendingPlans(dbFile, gid) {
   try {

@@ -10,6 +10,8 @@
  * 没有巡检时只能靠用户手动点"停止"。
  */
 
+import { bumpRuntime, rt } from '../core/runtime.ts'
+
 export type RunPhase = 'starting' | 'thinking' | 'tooling' | 'streaming' | 'stalled' | 'done' | 'failed'
 
 export interface RunState {
@@ -80,6 +82,13 @@ export function beginRun(gid: string, member: string, channel: string, attempt =
     stalled: false,
   }
   runs.set(key(gid, member), state)
+  // 新一次调用开始：清掉上一单留下的 worker/closed 终态，否则执行卡永远停在 blocked
+  try {
+    rt(gid).workers.delete(member)
+  } catch {
+    /* 运行时还没建：无所谓 */
+  }
+  bumpRuntime(gid)
   pushEvent({ ts: now, gid, member, kind: 'start', detail: `${channel} 第 ${attempt} 次尝试` })
   return state
 }
@@ -92,6 +101,8 @@ export function markProgress(gid: string, member: string, phase: RunPhase): void
   state.phase = phase
   state.progressEvents += 1
   state.stalled = false
+  // 阶段/活跃时间变了：live 流要立刻推一次（否则界面只能等整份 thread 的 1.2 秒轮询）
+  bumpRuntime(gid)
 }
 
 /** 结束（正常或失败） */
@@ -107,6 +118,7 @@ export function endRun(gid: string, member: string, ok: boolean): void {
     detail: ok ? `完成，耗时 ${Date.now() - state.startedAt}ms` : `失败，耗时 ${Date.now() - state.startedAt}ms`,
   })
   runs.delete(k)
+  bumpRuntime(gid)
 }
 
 /** 记录一次"重试"事件（调用方在重试前调用） */

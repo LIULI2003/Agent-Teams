@@ -82,7 +82,7 @@ node backend-ts/verify-all.mjs        # rpc-contract 会告诉你还有没有 UI
 
 ---
 
-### ③ `!important` 3,255：还要不要降？（建议：**先不降**）
+### ③ `!important` 3,241：还要不要降？（建议：**先不降**）
 
 分布（实测）：
 

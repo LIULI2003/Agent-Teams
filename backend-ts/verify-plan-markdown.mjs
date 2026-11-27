@@ -4,6 +4,7 @@
  * 用法：node --experimental-strip-types backend-ts/verify-plan-markdown.mjs
  */
 import { parsePlanMarkdown, parsedPlanToJson } from './core/planMarkdown.ts'
+import { normalizeDeps, planTasks, validatePlannedTasks } from './core/taskplan.ts'
 
 let failures = 0
 const check = (name, cond, detail = '') => {
@@ -100,6 +101,55 @@ check('加角色列不影响其他字段', withRole.tasks[0].to === 'kimi' && wi
 // 给旧计划卡/落库用的 JSON
 const json = parsedPlanToJson(plan)
 check('parsedPlanToJson 字段对齐', Array.isArray(json.tasks) && json.goal === plan.goal && json.contract === plan.contract, JSON.stringify(Object.keys(json)))
+
+// 计划执行前校验：找不到人 / 依赖写错 / 编号重复都不能静默执行
+{
+  const resolved = planTasks(
+    [
+      { id: 't1', to: '后端', ask: '实现接口', deps: ['t404'] },
+      { id: 't2', to: '不存在的人', ask: '页面联调' },
+    ],
+    (name) => (name === '后端' ? 'GLM' : null),
+  )
+  const dep = normalizeDeps(resolved.tasks)
+  const issues = validatePlannedTasks(resolved.tasks, resolved.unmatched, dep.unresolved)
+  check('校验拦住找不到负责人', issues.some((x) => x.includes('找不到负责人')), JSON.stringify(issues))
+  check('校验拦住无效依赖', issues.some((x) => x.includes('依赖对不上')), JSON.stringify(issues))
+  const dup = planTasks(
+    [
+      { id: 't1', to: '后端', ask: '实现接口' },
+      { id: 't1', to: '前端', ask: '页面联调' },
+    ],
+    (name) => (name === '后端' ? 'GLM' : name === '前端' ? 'Qwen' : null),
+  )
+  const dupIssues = validatePlannedTasks(dup.tasks, dup.unmatched, [])
+  check('校验拦住重复编号', dupIssues.some((x) => x.includes('任务编号重复')), JSON.stringify(dupIssues))
+
+  const devBuild = planTasks(
+    [{ id: 't1', to: '前端', ask: '实现页面', verify: 'npm --prefix frontend run build' }],
+    (name) => (name === '前端' ? 'Qwen' : null),
+  )
+  const devBuildIssues = validatePlannedTasks(devBuild.tasks, devBuild.unmatched, [])
+  check('校验拦住 dev 任务里的全量构建', devBuildIssues.some((x) => x.includes('dev 任务') && x.includes('全量构建')), JSON.stringify(devBuildIssues))
+
+  const testBuild = planTasks(
+    [{ id: 't1', to: '前端', ask: '验证页面', phase: 'test', verify: 'npm --prefix frontend run build' }],
+    (name) => (name === '前端' ? 'kimi' : null),
+  )
+  const testBuildIssues = validatePlannedTasks(testBuild.tasks, testBuild.unmatched, [])
+  check('test 任务可以跑一次全量构建', !testBuildIssues.some((x) => x.includes('全量构建')), JSON.stringify(testBuildIssues))
+}
+{
+  const resolved = planTasks(
+    [
+      { id: 't1', to: '后端', ask: '实现接口', deps: [] },
+      { id: 't2', to: '前端', ask: '接入接口', deps: ['t1'] },
+    ],
+    (name) => (name === '后端' ? 'GLM' : name === '前端' ? 'Qwen' : null),
+  )
+  const dep = normalizeDeps(resolved.tasks)
+  check('有效计划没有执行校验问题', validatePlannedTasks(resolved.tasks, resolved.unmatched, dep.unresolved).length === 0)
+}
 
 console.log(`\n${failures === 0 ? 'Markdown 计划解析验收通过' : `${failures} 项失败`}`)
 process.exitCode = failures === 0 ? 0 : 1

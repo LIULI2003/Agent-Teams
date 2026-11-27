@@ -8,10 +8,11 @@
  *   mcpCalls   最近 30 次调用记录（mcp.calls.jsonl）
  *   saveMcp    保存服务器配置（只校验 JSON 合法性）
  *
- * MCP 协议本身在 `own/mcpClient.ts` —— 这里只做"配置 + 面板"这一层。
+ * MCP 协议本身走 engine 的 `mcp-mcp-client`（面板动作在 `own/mcpPanel.ts`，
+ * 成员轮由 `dshRuntime` boot 时按配置挂载）—— 这里只做"配置 + 面板"这一层。
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { callMcpTool, listMcpTools } from '../own/mcpClient.ts'
+import { callMcpTool, listMcpTools } from '../own/mcpPanel.ts'
 
 type Row = Record<string, unknown>
 

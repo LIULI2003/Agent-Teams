@@ -24,6 +24,8 @@ export function AgentPanel({ onClose, pickName, embedded = false }) {
   // 从网关实时拉到的模型列表（按厂商 id 存）
   const [liveModels, setLiveModels] = useState({});
   const [pulling, setPulling] = useState(false);
+  // 成员能力预设（工具白名单 + 沙箱档）：空 = 跟随角色/会话默认
+  const [preset, setPreset] = useState({ sandbox: "", tools: [] });
 
   const load = useCallback(async () => {
     const r = await ask("agents");
@@ -44,6 +46,23 @@ export function AgentPanel({ onClose, pickName, embedded = false }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  // 选中成员后读它自己的能力预设（新建成员没有 id，先清空）
+  useEffect(() => {
+    let alive = true;
+    if (!cur?.id) {
+      setPreset({ sandbox: "", tools: [] });
+      return () => { alive = false; };
+    }
+    ask("memberPreset", { agentId: cur.id }).then((r) => {
+      if (!alive) return;
+      setPreset({
+        sandbox: String(r?.data?.preset?.sandbox || ""),
+        tools: Array.isArray(r?.data?.preset?.tools) ? r.data.preset.tools : [],
+      });
+    });
+    return () => { alive = false; };
+  }, [cur?.id]);
 
   // 厂商目录：只读一次
   useEffect(() => {
@@ -209,6 +228,9 @@ export function AgentPanel({ onClose, pickName, embedded = false }) {
       contextWindow: Number(cur.contextWindow) || 131072,
       // 头像一起存（后端 UPDATE 里以前没有 avatar 这一列，会被丢掉）
       avatar: cur.avatar || "",
+      // 能力预设：工具白名单 + 沙箱（空 = 跟随角色/会话默认）
+      presetSandbox: preset.sandbox,
+      presetTools: preset.tools,
     });
     setMsg("已保存");
     setTimeout(() => setMsg(""), 1200);
@@ -404,6 +426,30 @@ export function AgentPanel({ onClose, pickName, embedded = false }) {
                     {cur.apiKey || cur.hasKey ? null : null}
                   </div>
                 </div>
+                <section>
+                  <h4>能力预设（可选）</h4>
+                  <label className="row">
+                    <span>沙箱</span>
+                    <select
+                      value={preset.sandbox}
+                      onChange={(e) => setPreset({ ...preset, sandbox: e.target.value })}
+                    >
+                      <option value="">跟随会话权限</option>
+                      <option value="read-only">只读</option>
+                      <option value="workspace-write">工作区可写</option>
+                      <option value="danger-full-access">完全权限</option>
+                    </select>
+                  </label>
+                  <label className="row">
+                    <span>工具白名单</span>
+                    <textarea
+                      rows={3}
+                      placeholder="每行一个工具名（read / grep / write…）；留空 = 角色默认。只能收紧，不会放大"
+                      value={preset.tools.join("\n")}
+                      onChange={(e) => setPreset({ ...preset, tools: e.target.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) })}
+                    />
+                  </label>
+                </section>
                 <section>
                   <h4>思考强度</h4>
                   <div className="think-level">
