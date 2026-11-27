@@ -226,10 +226,10 @@ export function QuestionRow({ node }) {
   )
 }
 
-/** 整轮折叠：DSH 的「本次处理用时 1 分 23 秒」+ 箭头 */
+/** 整轮折叠：DSH 的「本次处理用时 1 分 23 秒」+ 箭头；运行中可折「更早的 N 步」 */
 export function TurnProcessNode({ node, open, onToggle }) {
-  const label = node.durationMs ? '本次处理用时 ' : '本轮处理过程'
-  const parts = node.durationMs ? formatDurationParts(node.durationMs) : []
+  const label = node.label || (node.durationMs ? '本次处理用时 ' : '本轮处理过程')
+  const parts = !node.label && node.durationMs ? formatDurationParts(node.durationMs) : []
   return (
     <button
       type="button"

@@ -581,6 +581,46 @@ export function chatSnapshotFromThread(thread, options = {}) {
       turn.processNode = processNode
       turnKeys.get(turn.index)?.push(processNode.key)
       turn.topNodes = [userNode, processNode, finalAssistant, ...afterAnswer].filter(Boolean)
+    } else if (status === 'open' && content.length > 6) {
+      // 照 DSH Desktop 默认的 standard 模式：运行中的过程也收成一个「step group」，
+      // 默认收起，只显示一行活动摘要；点开才铺开每一项工具/思考。
+      // 小轮次（≤6 行）保持直接可见，避免一个工具也藏起来。
+      const children = content
+      const firstChild = children[0]
+      const runningTool = children.some((node) => node.kind === 'tool-call' && node.state === 'running')
+      const hasReasoning = children.some((node) => node.kind === 'reasoning')
+      const label = `${runningTool ? '正在调用工具…' : hasReasoning ? '正在思考…' : '本轮过程'} · ${children.length} 步`
+      const processNode = makeNode(
+        {
+          key: `process:${turn.index}`,
+          kind: 'turn-process',
+          anchorSeq: firstChild.anchorSeq - 5,
+          location: { kind: 'turn', turn: turnLoc },
+        },
+        {
+          children: children.map((node) => node.key),
+          messageCount: children.filter((node) => node.kind === 'assistant-step').length,
+          toolCallCount: children.filter((node) => node.kind === 'tool-call').length,
+          subagentCount: 0,
+          foldable: true,
+          hasContent: true,
+          open: false,
+          status: 'closed',
+          live: true,
+          label,
+          durationMs: null,
+          turn: turn.index,
+          controlAnchorSeq: firstChild.anchorSeq - 5,
+          processStartSeq: firstChild.anchorSeq,
+          answerAnchorSeq: null,
+          answerStep: null,
+          inlineReasoning: hasReasoning,
+        },
+      )
+      nodes[processNode.key] = processNode
+      turn.processNode = processNode
+      turnKeys.get(turn.index)?.push(processNode.key)
+      turn.topNodes = [userNode, processNode].filter(Boolean)
     } else {
       turn.processNode = null
       turn.topNodes = [userNode, ...content].filter(Boolean)
@@ -702,15 +742,24 @@ export function chatSnapshotFromThread(thread, options = {}) {
     else if (starts.length) runningStartTime = Math.min(...starts)
     else if (lastTurn?.startAt) runningStartTime = Math.min(lastTurn.startAt, now)
     else runningStartTime = now
+    // 新会话/新消息之前的旧工具步骤不能把计时起点拉回上一轮
+    if (lastTurn?.startAt) {
+      runningStartTime = Math.min(now, Math.max(Number(lastTurn.startAt), Number(runningStartTime)))
+    }
 
     runningAgents = (Array.isArray(thread?.activity) ? thread.activity : [])
       .map((a) => String(a.agent || ''))
       .filter(Boolean)
-    const label = runningSteps.length
-      ? '正在调用工具…'
-      : (thread?.activity || []).some((a) => String(a.text || '').includes('工具'))
+    // 已经收成 step group 时，组头已经写了「正在调用工具/思考」；底部只留通用计时，
+    // 避免同一行活动在上下两处重复。
+    const hasLiveGroup = Boolean(lastTurn?.processNode?.live)
+    const label = hasLiveGroup
+      ? '正在处理…'
+      : runningSteps.length
         ? '正在调用工具…'
-        : '正在思考…'
+        : reasoning.length || thinking.length
+          ? '正在思考…'
+          : '正在处理…'
     const runningStep = runningSteps.length ? lastStep : lastStep
     pushTail(
       makeNode(

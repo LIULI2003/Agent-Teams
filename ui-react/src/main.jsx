@@ -1498,6 +1498,9 @@ function App() {
   // 规划轮在 exit_plan_mode 里等这个回答；答完当轮就继续（批准 → 直接派活）。
   const [planReviewQuestion, setPlanReviewQuestion] = useState(null);
   const [planReviewSending, setPlanReviewSending] = useState(false);
+  // 已在本端点过「批准/继续规划」的问题 id：轮询和 WS 的旧快照可能晚到，
+  // 不能再把同一张卡塞回来（否则会停在卡上等下一帧，看起来像"批准后卡住"）。
+  const answeredPlanIds = useRef(new Set());
   // 时间线里的「提问」行：待回答 + 已回答都要（DSH 的 QuestionRow 摘要会写 1/1 已回答）。
   // 推送仍以 planReviewQuestion / live 为主，这里只是按需补全历史，不参与审批逻辑。
   const [chatQuestions, setChatQuestions] = useState([]);
@@ -1533,6 +1536,7 @@ function App() {
   useEffect(() => {
     let alive = true;
     const gid = sidebar?.current || "";
+    answeredPlanIds.current = new Set();
     if (!gid) {
       setPlanReviewQuestion(null);
       return undefined;
@@ -1542,7 +1546,12 @@ function App() {
         const r = await ask("questionList", { groupId: gid, status: "pending" });
         if (!alive) return;
         const items = Array.isArray(r?.data?.items) ? r.data.items : [];
-        const hit = items.find((q) => String(q.kind || "") === "plan-review") || null;
+        const hit =
+          items.find(
+            (q) =>
+              String(q.kind || "") === "plan-review" &&
+              !answeredPlanIds.current.has(String(q.id || "")),
+          ) || null;
         // 同一张卡不要每 5s 换一个新对象，否则整块 Markdown 会白重渲染
         setPlanReviewQuestion((prev) => (prev?.id === hit?.id ? prev : hit));
       } catch {
@@ -1591,12 +1600,17 @@ function App() {
     async (answer) => {
       const q = planReviewQuestion;
       if (!q || planReviewSending) return;
+      const id = String(q.id);
+      // 先乐观收起卡片：批准后立刻进入「正在派活」，不等 RPC/下一帧。
+      // 失败再把卡放回来（后端可能已拒绝/超时，用户需要重试）。
+      answeredPlanIds.current.add(id);
+      setPlanReviewQuestion(null);
       setPlanReviewSending(true);
       try {
         await ask("questionAnswer", { questionId: q.id, answer, by: "负责人" });
-        setPlanReviewQuestion(null);
       } catch {
-        /* 回答失败：卡片留在原地，让人再点一次 */
+        answeredPlanIds.current.delete(id);
+        setPlanReviewQuestion(q);
       } finally {
         setPlanReviewSending(false);
       }
@@ -1761,7 +1775,11 @@ function App() {
         // 刷新/重连后：thread 快照里带着待审批的计划问题，第一帧就上卡（不等兜底轮询）
         if ("pendingPlanQuestion" in value) {
           const q = value.pendingPlanQuestion || null;
-          setPlanReviewQuestion((prev) => (prev?.id === q?.id ? prev : q));
+          const qid = q?.id ? String(q.id) : "";
+          // 晚到的旧快照里可能还带着刚批准的那张卡，别把它塞回来
+          if (!qid || !answeredPlanIds.current.has(qid)) {
+            setPlanReviewQuestion((prev) => (prev?.id === q?.id ? prev : q));
+          }
         }
       },
       onSteps: (value) =>
@@ -1772,7 +1790,10 @@ function App() {
         const q = liveQuestion(value);
         if (q.present) {
           const hit = q.question && String(q.question.kind || "") === "plan-review" ? q.question : null;
-          setPlanReviewQuestion((prev) => (prev?.id === hit?.id ? prev : hit));
+          const hid = hit?.id ? String(hit.id) : "";
+          if (!hid || !answeredPlanIds.current.has(hid)) {
+            setPlanReviewQuestion((prev) => (prev?.id === hit?.id ? prev : hit));
+          }
         }
         setThread((t) => (t ? applyLive(t, value) : t));
       },

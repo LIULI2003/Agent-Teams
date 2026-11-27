@@ -9,7 +9,8 @@
  *   3. `thread` 回给前端的步骤带后台 job 的 `tail`，但会截断到 2000 字
  *      （1.2 秒推一次，整份 Maven 日志会把响应撑爆）。
  */
-import { appendTail, bumpRuntime, rt, runtimeRev } from './core/runtime.ts'
+import { appendTail, bumpRuntime, resetRuntimeForSession, rt, runtimeRev } from './core/runtime.ts'
+import { beginRun, clearRuns, snapshot as watchSnapshot } from './capability/watchdog.ts'
 import {
   applyToolUpdate,
   liveSnapshot,
@@ -43,6 +44,24 @@ bumpRuntime(gid)
 bumpRuntime(gid)
 check('bumpRuntime 让版本号按次递增', runtimeRev(gid) === before + 2, `${before} → ${runtimeRev(gid)}`)
 check('不同组的版本号互不影响', runtimeRev('g-other-live') === 0, String(runtimeRev('g-other-live')))
+
+// ── 2b) 切换会话必须清空上一会话的瞬时状态 ─────────────────────────
+const resetGid = 'g-session-reset'
+const rr = rt(resetGid)
+rr.busy = true
+rr.streams.set('GLM', '旧输出')
+rr.thinking.set('GLM', '旧思考')
+rr.reasoning.set('GLM', '旧推理')
+rr.steps = [{ agent: 'GLM', name: 'read', label: 'read', target: 'old', args: '', ok: true, ms: 1, ts: '' }]
+rr.livePaths = ['old.ts']
+rr.workers.set('GLM', { agent: 'GLM', taskId: 'old', status: 'done', reason: '', at: 1 })
+beginRun(resetGid, 'GLM', 'dsh')
+resetRuntimeForSession(resetGid)
+clearRuns(resetGid)
+check('切换会话清掉 busy / 输出 / 思考 / 步骤 / 工人终态',
+  !rr.busy && rr.streams.size === 0 && rr.thinking.size === 0 && rr.reasoning.size === 0 &&
+    rr.steps.length === 0 && rr.livePaths.length === 0 && rr.workers.size === 0)
+check('切换会话清掉旧巡检 run', watchSnapshot(resetGid).runs.length === 0)
 
 // ── 3) thread 的步骤带 tail，但会截断 ────────────────────────────────
 const db = {

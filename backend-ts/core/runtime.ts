@@ -151,6 +151,23 @@ export function rt(gid: string): Runtime {
   return r
 }
 
+/** 切换/新建会话时清空只属于上一会话的瞬时视图状态 */
+export function resetRuntimeForSession(gid: string): void {
+  const r = rt(gid)
+  r.busy = false
+  r.streams.clear()
+  r.thinking.clear()
+  r.thinkingAt.clear()
+  r.reasoning.clear()
+  r.reasoningAt.clear()
+  r.steps = []
+  r.liveWrite = null
+  r.livePaths = []
+  r.planDraft = null
+  r.workers.clear()
+  bumpRuntime(gid)
+}
+
 /** 这个组最近一次停止请求是否发生在 sinceMs 之后（编排循环用它判断"该退了"） */
 export function stopRequestedSince(gid: string, sinceMs: number): boolean {
   const t = LAST_STOP.get(gid) || 0

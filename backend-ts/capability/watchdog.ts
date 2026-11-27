@@ -144,6 +144,14 @@ export function clearEvents(gid: string): void {
   events.delete(gid)
 }
 
+/** 会话切换时清掉旧会话仍在界面上的巡检 run */
+export function clearRuns(gid: string): void {
+  for (const [k, state] of runs) {
+    if (state.gid === gid) runs.delete(k)
+  }
+  bumpRuntime(gid)
+}
+
 /** 启动巡检循环；stallHandler 收到卡死的 run，应当把它打断 */
 export function startWatchdog(options: {
   stallMs?: number

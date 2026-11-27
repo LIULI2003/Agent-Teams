@@ -121,6 +121,88 @@ check('thinking 也进时间线', allOf('reasoning').some((n) => n.text === '内
 check('计划草稿投影成 context 节点', nodeOf('context')?.summary.includes('计划'), nodeOf('context')?.summary)
 check('提问节点合并 pending + answered', nodeOf('question')?.total === 2 && nodeOf('question')?.answered === 1, JSON.stringify(nodeOf('question')))
 check('运行中节点带起始时间与工具文案', nodeOf('running')?.label === '正在调用工具…' && nodeOf('running')?.startTime === todayAt(10, 6, 0), JSON.stringify(nodeOf('running')))
+const staleStepTurn = projector.chatSnapshotFromThread(
+  {
+    ...thread,
+    messages: [
+      { id: 'new-user', seq: 9, role: 'user', author: '你', text: '新会话问题', time: '10:05', createdAt: isoAt(10, 5), color: '#6E8BFF' },
+    ],
+    steps: [
+      { agent: 'GLM', name: 'read', label: '读取', target: 'old.ts', ok: true, ms: 10, ts: '09:50:00', startedAt: todayAt(9, 50) },
+    ],
+    reasoning: { 'GLM::main': '正在思考' },
+    thinking: {},
+    questions: undefined,
+    pendingPlanQuestion: null,
+    busy: true,
+  },
+  { now, questions: [] },
+)
+check(
+  '旧会话步骤不能把新会话计时起点拉回过去',
+  staleStepTurn.nodes.running?.startTime === todayAt(10, 5),
+  String(staleStepTurn.nodes.running?.startTime),
+)
+// 工具都结束、只剩思考时，底部状态不能继续写「调用工具」（会和上面的工具行重复）
+const thinkingOnly = projector.chatSnapshotFromThread(
+  {
+    ...thread,
+    steps: thread.steps.map((step) => ({ ...step, ok: true })),
+    activity: [{ agent: 'deepseek', text: 'deepseek 正在调用工具…（31s，无新内容）' }],
+  },
+  { now, questions },
+)
+check(
+  '工具结束后运行状态改成「正在思考…」',
+  thinkingOnly.nodes.running?.label === '正在思考…',
+  thinkingOnly.nodes.running?.label,
+)
+const idleNoReason = projector.chatSnapshotFromThread(
+  { ...thread, steps: thread.steps.map((step) => ({ ...step, ok: true })), reasoning: {}, thinking: {} },
+  { now, questions },
+)
+check('没有思考/工具时状态是「正在处理…」', idleNoReason.nodes.running?.label === '正在处理…', idleNoReason.nodes.running?.label)
+
+// 运行中轮次也不能把几十行工具全铺开：最近 4 步在外面，更早的折成一行
+const longSteps = Array.from({ length: 10 }, (_, i) => ({
+  agent: 'GLM',
+  name: 'read',
+  label: '读取',
+  target: `src/f${i}.ts`,
+  ok: true,
+  ms: 100,
+  ts: `10:00:${String(i).padStart(2, '0')}`,
+  startedAt: todayAt(10, 0, i),
+}))
+const longThread = projector.chatSnapshotFromThread(
+  {
+    gid: 'g-long',
+    busy: true,
+    messages: [
+      { id: 'l1', seq: 1, role: 'user', author: '你', text: '跑一遍', time: '10:00', createdAt: isoAt(10, 0) },
+    ],
+    steps: longSteps,
+    reasoning: {},
+    thinking: {},
+  },
+  { now: todayAt(10, 1), questions: [] },
+)
+const longTop = longThread.order.map((key) => longThread.nodes[key])
+check(
+  '运行中超过 6 步：收成一个 step group',
+  longTop.some((n) => n.kind === 'turn-process' && n.label === '本轮过程 · 10 步') &&
+    longTop.filter((n) => n.kind === 'tool-call').length === 0,
+  longTop.map((n) => `${n.kind}:${n.label || ''}`).join(','),
+)
+check(
+  '折叠里装着全部 10 个工具',
+  (longTop.find((n) => n.kind === 'turn-process')?.children || []).length === 10,
+)
+check(
+  'step group 已显示活动时，底部只留通用计时',
+  longThread.nodes.running?.label === '正在处理…',
+  longThread.nodes.running?.label,
+)
 check('turnProcess 快照字段齐全', ['foldable', 'open', 'hasContent', 'messageCount', 'toolCallCount', 'subagentCount'].every((k) => k in snapshot.turnProcess), JSON.stringify(snapshot.turnProcess))
 check('turn 快照是 open（本轮还在跑）', snapshot.turn?.status === 'open', JSON.stringify(snapshot.turn))
 check('没有 browser/DOM 依赖（纯函数可测）', typeof projector.chatSnapshotFromThread === 'function')

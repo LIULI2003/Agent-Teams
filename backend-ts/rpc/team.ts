@@ -7,7 +7,8 @@
  * 第四批（会话轮换）：newSession / selectSession / clearMessages
  */
 import { existsSync, mkdirSync, statSync } from 'node:fs'
-import { SESSIONS, rt } from '../core/runtime.ts'
+import { SESSIONS, killActiveRuns, resetRuntimeForSession, rt } from '../core/runtime.ts'
+import { clearRuns } from '../capability/watchdog.ts'
 import { permissionPresetOf, presetFor } from '../capability/permissionPresets.ts'
 type Row = Record<string, unknown>
 type Db = {
@@ -568,6 +569,7 @@ export function createTeamRpc(deps: TeamRpcDeps) {
     newSession: (body: Row) => {
       const gid = deps.currentGroupId(body)
       if (!gid) throw new Error('还没有选中会话')
+      killActiveRuns(gid)
       const sid = deps.newConvSession(gid)
       if (!sid) throw new Error('新建会话失败')
       let rotated = 0
@@ -576,7 +578,8 @@ export function createTeamRpc(deps: TeamRpcDeps) {
         SESSIONS.delete(key)
         rotated += 1
       }
-      rt(gid).streams.clear()
+      resetRuntimeForSession(gid)
+      clearRuns(gid)
       deps.runTrace(`new-session ${gid} id=${sid} rotated=${rotated}`)
       return { ok: true, id: sid, rotatedSessions: rotated }
     },
@@ -585,13 +588,15 @@ export function createTeamRpc(deps: TeamRpcDeps) {
     selectSession: (body: Row) => {
       const gid = deps.currentGroupId(body)
       if (!gid) throw new Error('还没有选中会话')
+      killActiveRuns(gid)
       const sid = String(body.sessionId ?? '')
       if (!sid) throw new Error('缺少 sessionId')
       if (!deps.setConvSession(gid, sid)) throw new Error('这条会话不属于当前团队')
       for (const key of [...SESSIONS.keys()]) {
         if (key.startsWith(`${gid}::`)) SESSIONS.delete(key)
       }
-      rt(gid).streams.clear()
+      resetRuntimeForSession(gid)
+      clearRuns(gid)
       deps.runTrace(`select-session ${gid} id=${sid}`)
       return { ok: true, id: sid }
     },
