@@ -850,6 +850,8 @@ function DockTerminal({ onClose, wsPath = "" }) {
           key={tab.id}
           className={"dock-term-pty" + (activeTab === tab.id ? " active" : "")}
           hidden={activeTab !== tab.id}
+          style={{ display: activeTab === tab.id ? "flex" : "none" }}
+          aria-hidden={activeTab !== tab.id}
         >
           <PtyTerminal cwd={wsPath} height={Math.max(120, height - 42)} />
         </div>

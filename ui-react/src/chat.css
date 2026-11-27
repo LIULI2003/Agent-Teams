@@ -1929,7 +1929,8 @@ body[data-ds-dark-theme] .ticket.t-task { background: rgba(255,255,255,.04) !imp
   font-size: 10.5px;
   pointer-events: none;
 }
-.dock-term-pty { flex: 1 1 auto; min-height: 0; display: flex; }
+.dock-term-pty { flex: 1 1 auto; min-height: 0; display: none; }
+.dock-term-pty.active { display: flex; }
 .dock-term-pty > .pty-wrap { flex: 1 1 auto; }
 
 /* == pane-board 承载看板 (2026-11-10) ============================
