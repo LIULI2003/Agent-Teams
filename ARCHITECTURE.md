@@ -135,7 +135,7 @@ Electron main (electron/main.js)
 | `ui-react/src/main.jsx` | 应用外壳与大部分页面逻辑（4,150 行） |
 | `ui-react/src/components/` | 29 个顶层组件；另有 `dsh-chat/` 时间线行组件，聊天、计划、文件工作台和待处理中心均已拆出 |
 | `ui-react/src/lib/` | 12 个纯函数模块：工单、交接、实时流、计划表、任务状态、轨迹等 |
-| CSS | 8 个文件共 **21,166 行**（`styles` 最大），由 `verify-css-integrity.mjs` 与 `verify-css-dead-rules.mjs` 守着 |
+| CSS | 8 个文件共 **21,179 行**（`styles` 最大），由 `verify-css-integrity.mjs` 与 `verify-css-dead-rules.mjs` 守着 |
 | 构建 | `npm run build:electron` = vite build + `electron/sync-ui.js` 同步到 `electron/ui` |
 
 ---

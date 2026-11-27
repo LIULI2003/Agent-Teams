@@ -393,18 +393,6 @@ body[data-ds-dark-theme] .dock-term-out::-webkit-scrollbar-thumb:hover {
 .dock-term-grip:hover { background: var(--line-strong); }
 .dock-term { height: 300px; }   /* 默认值；实际高度由内联 style 覆盖 */
 
-/* 已退出的进程：标签上补一行小字 */
-.dock-term-dead {
-  margin-left: 4px;
-  padding: 0 5px;
-  border-radius: 5px;
-  background: rgba(120, 128, 145, 0.14);
-  color: var(--subtle);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 15px;
-}
-
 /* 正在写入、还没落盘的文件（2026-11-07） */
 .tree-pending {
   margin-left: 6px;
@@ -2538,12 +2526,37 @@ body[data-ds-dark-theme] .pane-board .flow-canvas {
   color: var(--dsw-alias-label-primary, #1f2328);
 }
 .dock-term-tab-label {
+  flex: none;
   max-width: min(220px, 28vw);
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--dsw-alias-label-tertiary, #6e7781);
   font-size: 11px;
   font-weight: 400;
+}
+.dock-term-tab-title {
+  flex: none;
+  max-width: min(260px, 34vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dock-term-tab-x {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin-left: 1px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--dsw-alias-label-tertiary, #6e7781);
+  font-size: 13px;
+  line-height: 1;
+  opacity: .72;
+}
+.dock-term-tab-x:hover {
+  background: var(--dsw-alias-bg-layer-2, rgba(0, 0, 0, .08));
+  color: var(--dsw-alias-label-primary, #1f2328);
+  opacity: 1;
 }
 .dock-term-add {
   width: 28px;

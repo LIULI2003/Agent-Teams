@@ -632,10 +632,10 @@ function WebBrowser({ url, onNavigate, onClose }) {
 
 function DockTerminal({ onClose, wsPath = "" }) {
   const [items, setItems] = useState([]);
-  const [sel, setSel] = useState(0);
-  const [showShell, setShowShell] = useState(true);   // 真终端默认打开 Shell；进程日志是旁边的页签
-  const [shellEpoch, setShellEpoch] = useState(0);
-  const [msg, setMsg] = useState("");
+  const shellSeq = useRef(2);
+  const [shellTabs, setShellTabs] = useState(() => [{ id: "shell-1", title: "PowerShell" }]);
+  const [activeTab, setActiveTab] = useState("shell-1");
+  const [dismissedProcesses, setDismissedProcesses] = useState(() => new Set());
   const [auto, setAuto] = useState(true);
   // ★ 可调高度（2026-11-06）：默认 300px，拖上边缘可以往上拉，记在 localStorage
   const [height, setHeight] = useState(() => {
@@ -673,7 +673,6 @@ function DockTerminal({ onClose, wsPath = "" }) {
   const pull = async () => {
     const r = await ask("runStatus");
     if (r?.error) {
-      setMsg("当前后端版本较旧，重启应用后这里才能显示运行输出");
       return;
     }
     const list = (r?.data?.items || []).slice();
@@ -698,7 +697,42 @@ function DockTerminal({ onClose, wsPath = "" }) {
     return () => clearInterval(t);
   }, [auto]);
 
-  const cur = items[sel] || null;
+  const shellLabel = String(wsPath || "").split(/[\\/]/).filter(Boolean).pop() || "PowerShell";
+  const processTabs = items
+    .map((it) => ({ ...it, key: `process:${it.pid}:${it.label}` }))
+    .filter((it) => it.alive && !dismissedProcesses.has(it.key));
+  const activeProcess = processTabs.find((it) => it.key === activeTab) || null;
+  const cur = activeProcess || items.find((it) => it.alive) || null;
+
+  useEffect(() => {
+    if (activeTab.startsWith("process:") && !processTabs.some((it) => it.key === activeTab)) {
+      setActiveTab(shellTabs[shellTabs.length - 1]?.id || "");
+    }
+  }, [activeTab, items, dismissedProcesses, shellTabs]);
+
+  const addShell = () => {
+    const id = `shell-${shellSeq.current++}`;
+    setShellTabs((prev) => [...prev, { id, title: `PowerShell ${prev.length + 1}` }]);
+    setActiveTab(id);
+  };
+
+  const closeShell = (id) => {
+    const index = shellTabs.findIndex((tab) => tab.id === id);
+    if (index < 0) return;
+    if (shellTabs.length === 1) {
+      onClose();
+      return;
+    }
+    const rest = shellTabs.filter((tab) => tab.id !== id);
+    setShellTabs(rest);
+    if (activeTab === id) setActiveTab(rest[Math.max(0, index - 1)]?.id || rest[0].id);
+  };
+
+  const closeProcess = (key) => {
+    setDismissedProcesses((prev) => new Set(prev).add(key));
+    if (activeTab === key) setActiveTab(shellTabs[shellTabs.length - 1]?.id || "");
+  };
+
   // ★ 从输出里认出"本地地址"（2026-11-06）
   //
   // 用户踩过的坑：项目 vite 被别的东西占了 5173，实际起在 5174，
@@ -709,8 +743,6 @@ function DockTerminal({ onClose, wsPath = "" }) {
     const hits = t.match(/https?:\/\/(?:localhost|127\.0\.0\.1):\d+\/?/g);
     return hits && hits.length ? hits[hits.length - 1] : '';
   })();
-  const shellLabel = String(wsPath || "").split(/[\\/]/).filter(Boolean).pop() || "PowerShell";
-
   return (
     <div className="dock-term" style={{ height }}>
       <div className="dock-term-grip" title="拖动调整终端高度" onMouseDown={onGripDown} />
@@ -722,36 +754,58 @@ function DockTerminal({ onClose, wsPath = "" }) {
           </svg>
         </span>
         <div className="dock-term-tabs">
-          {/* 真终端页签：背后是 node-pty，可输入、有颜色 */}
-          <button
-            className={"dock-term-tab" + (showShell ? " on" : "")}
-            onClick={() => setShowShell(true)}
-            title="真终端（可输入命令）"
-          >
-            <span className={"term-dot" + (showShell ? " live" : "")} />
-            PowerShell
-            <span className="dock-term-tab-label">{shellLabel}</span>
-          </button>
-          {items.map((it, i) => (
+          {shellTabs.map((tab) => (
             <button
-              key={it.pid + it.label}
-              className={"dock-term-tab" + (i === sel ? " on" : "")}
-              onClick={() => { setSel(i); setShowShell(false); }}
+              key={tab.id}
+              className={"dock-term-tab" + (activeTab === tab.id ? " on" : "")}
+              onClick={() => setActiveTab(tab.id)}
+              title={`${tab.title} · ${wsPath || "默认目录"}`}
+            >
+              <span className="term-dot live" />
+              <span className="dock-term-tab-title">{tab.title}</span>
+              <span className="dock-term-tab-label">{shellLabel}</span>
+              <span
+                className="dock-term-tab-x"
+                role="button"
+                aria-label={`关闭 ${tab.title}`}
+                title="关闭终端"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeShell(tab.id);
+                }}
+              >
+                ×
+              </span>
+            </button>
+          ))}
+          {processTabs.map((it) => (
+            <button
+              key={it.key}
+              className={"dock-term-tab" + (activeTab === it.key ? " on" : "")}
+              onClick={() => setActiveTab(it.key)}
               title={it.log || ""}
             >
-              <span className={"term-dot" + (it.alive ? " live" : "")} />
-              {it.label}
-              {!it.alive ? <span className="dock-term-dead">已退出</span> : null}
+              <span className="term-dot live" />
+              <span className="dock-term-tab-title">{it.label}</span>
+              <span
+                className="dock-term-tab-x"
+                role="button"
+                aria-label={`删除 ${it.label} 标签`}
+                title="删除标签"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeProcess(it.key);
+                }}
+              >
+                ×
+              </span>
             </button>
           ))}
           <button
             className="dock-term-tab dock-term-add"
-            title="重新连接 Shell"
-            aria-label="重新连接 Shell"
-            onClick={() => {
-              setShellEpoch((v) => v + 1);
-              setShowShell(true);
-            }}
+            title="新建终端"
+            aria-label="新建终端"
+            onClick={addShell}
           >
             ＋
           </button>
@@ -780,8 +834,7 @@ function DockTerminal({ onClose, wsPath = "" }) {
             title="停止全部进程"
             aria-label="停止全部进程"
             onClick={async () => {
-              const r = await ask("fileStop");
-              setMsg(r?.data?.ok ? "已停止全部" : "没有在跑的进程");
+              await ask("fileStop");
               setTimeout(pull, 400);
             }}
           >
@@ -792,14 +845,16 @@ function DockTerminal({ onClose, wsPath = "" }) {
           </button>
         </div>
       </div>
-      {showShell ? (
-        // 真终端：背后是 node-pty 的 shell，可输入命令、有 ANSI 颜色
-        <div className="dock-term-pty">
-          <PtyTerminal key={shellEpoch} cwd={wsPath} height={Math.max(120, height - 42)} />
+      {shellTabs.map((tab) => (
+        <div
+          key={tab.id}
+          className={"dock-term-pty" + (activeTab === tab.id ? " active" : "")}
+          hidden={activeTab !== tab.id}
+        >
+          <PtyTerminal cwd={wsPath} height={Math.max(120, height - 42)} />
         </div>
-      ) : (
-        <pre className="dock-term-out">{cur ? (cur.tail || "（等待输出…）") : msg || "选择一个进程查看输出"}</pre>
-      )}
+      ))}
+      {activeProcess ? <pre className="dock-term-out">{activeProcess.tail || "（等待输出…）"}</pre> : null}
     </div>
   );
 }

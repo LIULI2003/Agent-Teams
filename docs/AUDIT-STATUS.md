@@ -21,7 +21,7 @@
 | 6 | 团队工具 2 套且漂移 | ✅ | 只剩 `own/teamTools.ts`，补齐到 **23 个工具**（2026-11-26 加 `recruit_agent` → **24**）；`mcp-delegate.mjs`(826 行) 删除。**2026-11-25 又发现 MCP 协议本身也写了两遍**（`own/mcpClient.ts` vs `server.ts` 内联 150 行），已合并成一份 |
 | 7a | 记忆 2 套 | ✅ | 只剩 `memory_pool`；`agent_memory` / `memoryfeed` 删除，设置页「长期记忆」改读写记忆池 |
 | 7b | 身份 4 处 | ✅ | **2026-11-25 删除**：`identity-panel.jsx`(561 行) + `identity_docs/chunks` + `workspace_identities` + 9 个 RPC（identityCards / saveCard / deleteCard / refreshCard / syncFromDesktop + 知识库 kdocs / kDelete / kClear / kIngest）全下线。删前导出 4 张卡 / 6 行工作区身份到 `Release/data/identity-backup-2026-11-25T07-19-48.json`。**核对代码后更正**：面板入口 11-09 就关了，`refreshCard` 写的本来就是 settings，不是 0 行表 |
-| 8 | 前端 5 个看板 + 25,354 行 CSS | 🟡 | 数据层已统一（`flowEvents.js` 交接聚合、`lib/tickets.js` 流转表）；CSS **25,355 → 21,166**（含身份库 413 行；死规则、整条重复、重复声明、被覆盖声明、空规则都已清），并由 `verify-css-integrity.mjs` 与 `verify-css-dead-rules.mjs` 守着。**"视图 5 → 3"经核对没有可删的重复入口**：`TicketBoard` 早在死组件清理时就删了，工单现在只在 MemberBoard 卡片 + 详情弹窗出现；FlowBoard 剩 5 个 tab（看板/动态/任务图/运行/验收）。另外审计说的"291 个 class 在 2 个以上文件重复定义"**口径有误导**：实测 274 个是"同名 class 出现在多个文件"（`.on`/`.mini`/`.chip` 这类修饰类本就该各自定义），按"同选择器 + 同声明"的真重复只有 **1 处**（`.pick-card`），已删 |
+| 8 | 前端 5 个看板 + 25,354 行 CSS | 🟡 | 数据层已统一（`flowEvents.js` 交接聚合、`lib/tickets.js` 流转表）；CSS **25,355 → 21,179**（含身份库 413 行；死规则、整条重复、重复声明、被覆盖声明、空规则都已清），并由 `verify-css-integrity.mjs` 与 `verify-css-dead-rules.mjs` 守着。**"视图 5 → 3"经核对没有可删的重复入口**：`TicketBoard` 早在死组件清理时就删了，工单现在只在 MemberBoard 卡片 + 详情弹窗出现；FlowBoard 剩 5 个 tab（看板/动态/任务图/运行/验收）。另外审计说的"291 个 class 在 2 个以上文件重复定义"**口径有误导**：实测 274 个是"同名 class 出现在多个文件"（`.on`/`.mini`/`.chip` 这类修饰类本就该各自定义），按"同选择器 + 同声明"的真重复只有 **1 处**（`.pick-card`），已删 |
 
 ## 二、纯死代码
 

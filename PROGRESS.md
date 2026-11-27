@@ -39,7 +39,7 @@
   后端用 `ptyStarting` + generation 防并发和取消竞态。
   新增 `verify-terminal-layout.mjs` 守住单实例、单层头部和主题切换。
 - **质量门清理**：删掉旧会话下拉、旧文件路径栏和旧工作区初始会话共 203 行无引用 CSS。
-  CSS 21,316 → 21,166，`!important` 3,304 → 3,305，死 CSS 规则 37 → 0，D-2 预算恢复通过。
+  CSS 21,316 → 21,179，`!important` 3,304 → 3,305，死 CSS 规则 37 → 0，D-2 预算恢复通过。
 - **文档与入口**：同步 107 个用例、27 张表、20 个 RPC 模块、真实 CSS/`handlers` 数字；
   删除未被启动链引用的根目录 `main.js`。发布说明统一为 zip，direct `--portable` 现在会明确拒绝。
 

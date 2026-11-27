@@ -78,7 +78,7 @@ const thread = {
     asked_by: 'GLM',
     question: '批准这个计划吗？',
     status: 'pending',
-    created_at: '2026-11-27T10:06:00+08:00',
+    created_at: isoAt(10, 6),
   },
   tickets: [],
   workers: {},
@@ -93,7 +93,7 @@ const questions = [
     question: '用哪个方案？',
     answer: '方案 A',
     status: 'answered',
-    created_at: '2026-11-27T10:06:00+08:00',
+    created_at: isoAt(10, 6),
   },
 ]
 
