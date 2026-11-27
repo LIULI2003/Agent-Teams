@@ -5,16 +5,24 @@
  * 在 main.jsx（13k 行、60+ 组件）里被几十处引用。抽出来不会牵动任何状态或 hook 顺序，
  * 是验证"按域拆组件"这条路是否安全的最小样本。
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 /** 单个成员头像：有联网抓到的图标就显示图标，没有则退回首字母 */
 export function Avatar({ name, src, big }) {
   const [bad, setBad] = useState(false);
+  useEffect(() => setBad(false), [src]);
   const ok = src && !bad;
   return (
     <span className={"avatar" + (big ? " big" : "") + (ok ? " img" : "")}>
       {ok ? (
-        <img src={src} alt={name || ""} onError={() => setBad(true)} />
+        <img
+          src={src}
+          alt={name || ""}
+          draggable={false}
+          loading="lazy"
+          decoding="async"
+          onError={() => setBad(true)}
+        />
       ) : (
         (name || "?").trim().charAt(0).toUpperCase()
       )}

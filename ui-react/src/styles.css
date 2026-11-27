@@ -4003,10 +4003,10 @@ body { background: var(--bg) !important; }
 .thread-members .tm-label { font-size: 12px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
 .thread-members .tm-ava {
   width: 22px; height: 22px; border-radius: 7px; overflow: hidden;
-  background: var(--dsw-alias-bg-base); border: 1px solid var(--dsw-alias-state-business-primary); display: grid; place-items: center;
+  background: var(--dsw-alias-bg-base); border: 1px solid var(--dsw-alias-border-l2); display: grid; place-items: center;
 }
 .thread-members .tm-ava .avatar { width: 100% !important; height: 100% !important; font-size: 10px !important; box-shadow: none !important; background: transparent !important; }
-.thread-members .tm-ava img {     box-sizing: border-box; }
+.thread-members .tm-ava img { box-sizing: border-box; }
 
 /* == scrollbar-fix-v2 == */
 /* 根因：只要设了标准属性 scrollbar-width，Chromium 就会忽略 ::-webkit-scrollbar 样式，
@@ -4033,15 +4033,16 @@ body { background: var(--bg) !important; }
 /* 实测这个环境里 ::-webkit-scrollbar 的宽度设置被系统原生 overlay 滚动条忽略，
    设 4px 仍显示 11px 的系统条。这里直接把聊天区的滚动条隐藏：
    滚轮/触控板照常滚动，只是不再出现那根粗条。 */
-/* == tm-ava-fill == */
-/* 成员头像统一填满圆角方块：kimi 这种本身就是方形 logo 的才不会显得"不方不圆" */
+/* == tm-ava-balance == */
+/* 成员 Logo 的留白和底色各不相同：统一用完整显示 + 内边距，避免 cover 裁掉图形 */
 .thread-members .tm-ava { padding: 0 !important; }
 .thread-members .tm-ava .avatar { border-radius: 7px !important; overflow: hidden; }
 .thread-members .tm-ava img {
   width: 100% !important; height: 100% !important;
-  object-fit: cover !important;   /* 之前是 contain，四周留白导致观感不统一 */
+  object-fit: contain !important;
   border-radius: 7px !important;
-  padding: 0 !important;
+  padding: 2px !important;
+  background: transparent !important;
 }
 
 /* == dock-match-text-width == */
