@@ -12,7 +12,7 @@
 | **Phase 0** Monaco worker（editor/ts/json） | ✅ 通过 | `.run/phase0/electron-monaco/monaco-result.json`：三个 worker 都有真实往返（TS 语义 marker 721ms、JSON 语法 marker 53ms、editor diff 46ms）；页面是 `file://` + 生产构建 |
 | **Phase 0** 最小 LSP（tsserver）走 MessagePort | ✅ 通过 | `.run/phase0/electron-lsp/lsp-result.json`：preload 把 `MessagePort` 交给页面主世界，页面直连 tsserver；`initialize` 136ms，`didOpen` 后 1.8s 收到 2 条 `publishDiagnostics` |
 | **Phase 0** jdtls 打开真实 Java 文件出诊断 | ✅ 通过 | `.run/phase0/jdtls-result.json`：Eclipse Java 工程，17.3s ready、18.6s 拿到 3 条诊断（类型不匹配 / 变量未定义 / 语法） |
-| **Phase 1** MonacoPane 替换 FileWorkspace 的 CodePane | ✅ 主体完成（真实窗口已走查） | `ui-react/src/components/monaco-pane.jsx` + `file-workspace.jsx`；生产构建通过；独立 Electron 探针验证保存/脏/外部改动/模型生命周期；**运行中的 App 通过 CDP 实测**：FileWorkspace 打开 `VendorMapper.java` 显示 Monaco（java / 0 错误），打开 `frontend/src/main.ts` 显示 3 条 TS 错误；明暗主题背景分别与 `--dsw-alias-bg-base` 一致 |
+| **Phase 1** MonacoPane 替换 FileWorkspace 的 CodePane | ✅ 主体完成（真实窗口已走查） | `ui-react/src/components/monaco-pane.jsx` + `file-workspace.jsx`；生产构建通过；独立 Electron 探针验证保存/脏/外部改动/模型生命周期；**运行中的 App 通过 CDP 实测**：FileWorkspace 打开 `VendorMapper.java` 显示 Monaco（java / 0 错误），打开 `frontend/src/main.ts` 显示 3 条 TS 错误；代码区使用本机 Codex 应用的 Codex Light / Codex Dark 完整主题 |
 | **Phase 2** Problems 列表 / 本地检查 | 🟡 Problems 面板已落地 | TS worker 的 marker 已经在编辑器里显示；Problems 面板聚合所有打开模型的 marker，点击跳转，修掉后自动清空；独立探针验证了"3 错误 → 改对 → 面板消失" |
 | **Phase 3** vscode-languageclient / jdtls 接进产品 | 🟡 `vscode-languageclient/browser` + `vscode-shim` + jdtls 1.31/JDK21 已落地；隔离实例已走查 | `.run/phase3/electron-pane-lsp/pane-lsp-result.json`（LanguageClient：TS 3.9s / Java 20.9s 就绪，providers 全过） |
 | **Phase 4** Peek / 大纲 / 格式化 / rename / 性能 / 打包 | 🟡 编辑体验大部分落地 | Peek 引用、大纲/面包屑（documentSymbol + `breadcrumbs`）、格式化（12 处 edits）、rename（2 resources / 2 edits）全部实测；10 万行 2.88MB 文件 read 38ms、Monaco 打开 353ms（总 391ms < 2s，159MB used）；`pack:dir` 已打出 1.34GB 完整包，portable 未跑通 |
@@ -67,8 +67,23 @@
 | [`ui-react/src/components/file-workspace.jsx`](../ui-react/src/components/file-workspace.jsx) | 只换 `<CodePane>` 这一处：`isMonacoEligible(file)` 走 `MonacoPane`（`React.lazy`），否则回退 `CodePane`；页签增加未保存圆点 |
 | [`ui-react/src/monaco/workers.js`](../ui-react/src/monaco/workers.js) | editor/ts/json worker 安装 |
 | [`ui-react/src/monaco/languages.js`](../ui-react/src/monaco/languages.js) | 路径 → Monaco languageId；不支持/大文件/二进制 → 回退 |
-| [`ui-react/src/monaco/theme.js`](../ui-react/src/monaco/theme.js) | 读 `--dsw-alias-bg-base` / `--text` / `--fg-*` 定义 `agentteams` 主题，监听 body 主题属性 |
+| [`ui-react/src/monaco/theme.js`](../ui-react/src/monaco/theme.js) | 根据 body 明暗属性定义唯一的 `agentteams` 主题 |
+| [`ui-react/src/monaco/code-theme.js`](../ui-react/src/monaco/code-theme.js) | Codex Light / Codex Dark 的完整 tokenColors、semanticTokenColors 到 Monaco 映射 |
 | [`ui-react/src/files.css`](../ui-react/src/files.css) | `.mp-shell/.mp-status/.mp-banner/.mp-problems/.fws-tab-dirty/.fws-loading` |
+
+### 代码配色来源
+
+代码区不再手写少量 token 颜色，也不提供第二套主题切换。颜色数据从本机
+Codex `26.1120.6357.0` 安装包中的 **Codex Light / Codex Dark** 主题提取并固化到
+`codex-theme-data.js`；浅色使用 `#ffffff` 背景，暗色使用 `#111111` 背景。
+
+`code-theme.js` 会：
+
+1. 将两侧主题各 245 组 `tokenColors` 和 `semanticTokenColors` 转成 Monaco rules；
+2. 同时覆盖 TextMate scope 和 Monaco 内置 tokenizer 的短 token 名（如 `number`、`type`、`tag`）；
+3. 用 `inherit: false` 防止未声明 token 落回 Monaco 自带的蓝绿红色。
+
+回归：`node ui-react/verify-monaco-theme.mjs`。
 
 **保留的行为**：页签、文件树、路径栏、差异入口、`chromeless`、`rev` 流式刷新、
 Ctrl+S、`onOpenFile` 定义跳转入口、`tooBig` 提示（走 CodePane 回退）。

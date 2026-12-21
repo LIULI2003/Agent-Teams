@@ -39,7 +39,7 @@ init.stdout.on('data', (d) => (initOut += d.toString()))
 init.stderr.on('data', (d) => (initOut += d.toString()))
 const initCode = await new Promise((r) => init.on('exit', r))
 check('init-db 退出码 0', initCode === 0, initOut.split('\n').slice(-4).join(' | '))
-check('建出了 27 张表', /建成 27 张表/.test(initOut), initOut.split('\n').find((l) => l.includes('张表')) ?? '')
+check('建出了 29 张表', /建成 29 张表/.test(initOut), initOut.split('\n').find((l) => l.includes('张表')) ?? '')
 check('没有失败的语句', /0 条失败/.test(initOut), initOut.split('\n').find((l) => l.includes('条失败')) ?? '')
 check('库文件存在', fs.existsSync(dbPath))
 

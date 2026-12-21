@@ -9,7 +9,7 @@
  *   · locations.getTurn(turn) / getStep(turn, step) 与 DSH 同名同语义
  *
  * 数据来源：thread.messages（带 createdAt/seq）、thread.steps（startedAt）、
- * thinking/reasoning、pending_questions、planDraft、busy。
+ * thinking/reasoning、pending_questions、busy。
  *
  * 和 DSH 的唯一差异是**数据源没有 Session 事件流**：DSH 的 anchorSeq 来自 append-only
  * 的 session 事件序号，我们只有消息落库时间 + 工具开始时间，所以用二者合成一个
@@ -17,37 +17,40 @@
  * 但前提是 runtime.steps 还在内存里（进程重启后没有持久化，见文件末尾边界说明）。
  */
 import { TOOL_LABEL } from './constants.js'
+import { buildRound, isMultiAgentRound } from './output-model.js'
 
 const SECOND = 1000
 const STEP_ANCHOR_GAP = 10
 
-/** 工具名 → 人话（比 constants 多补了 DSH 原生的 read/grep/glob/apply_patch） */
+/** 工具名 → 人话（比 constants 多补了 DSH 原生的 read/grep/glob/apply_patch）；
+    动作词对齐 Qoder 执行块：读取文件 / 终端命令 / 搜索内容 */
 const TOOL_LABELS = {
-  read: '读取',
-  read_file: '读取',
-  grep: '搜索',
+  // 先铺 constants 的兜底，再用下面这套 Qoder 口径覆盖同名项
+  ...TOOL_LABEL,
+  read: '读取文件',
+  read_file: '读取文件',
+  grep: '搜索内容',
   grep_search: '搜索内容',
-  glob: '查找',
+  glob: '查找文件',
   glob_workspace: '查找文件',
   list_dir: '列目录',
-  write: '写入',
-  write_file: '写入',
-  edit: '编辑',
-  edit_file: '编辑',
+  write: '写入文件',
+  write_file: '写入文件',
+  edit: '编辑文件',
+  edit_file: '编辑文件',
   apply_patch: '改动',
   str_replace_editor: '改动',
-  pwsh: '运行命令',
-  powershell: '运行命令',
-  bash: '运行命令',
-  shell: '运行命令',
-  terminal: '运行命令',
-  exec: '运行命令',
+  pwsh: '终端命令',
+  powershell: '终端命令',
+  bash: '终端命令',
+  shell: '终端命令',
+  terminal: '终端命令',
+  exec: '终端命令',
   todo_write: '更新计划',
   web_search: '网页搜索',
   web_fetch: '访问网页',
   ask_user_question: '提问',
   task_complete: '交付结果',
-  ...TOOL_LABEL,
 }
 
 /** 一段文本的第一行（ReasoningRow 的 settled summary） */
@@ -189,6 +192,26 @@ function stepPayload(step, index) {
   }
 }
 
+/** 组头要显示的成员名单：成员名只出现一次（模型徽标只在组头挂一次，行内不再重复） */
+function agentsOf(children) {
+  const out = []
+  for (const node of children || []) {
+    const agent = String(node?.agent || '').split('::')[0]
+    if (agent && !out.includes(agent)) out.push(agent)
+  }
+  return out
+}
+
+/** 组头右侧的计时起点：组内最早开始的那一步 */
+function startAtOf(children) {
+  let start = 0
+  for (const node of children || []) {
+    const at = Number(node?.startedAt || node?.at || 0)
+    if (at > 0 && (start === 0 || at < start)) start = at
+  }
+  return start
+}
+
 /** DSH 节点：data 承载业务字段，同时把字段摊平方便本仓库的行组件直接读 */
 function makeNode(meta, payload) {
   return {
@@ -282,9 +305,20 @@ export function chatSnapshotFromThread(thread, options = {}) {
 
   // ── 2) 工具步骤 / 问题 / 思考按同一时间线归位 ──
   const steps = Array.isArray(thread?.steps) ? thread.steps : []
-  const questionRows = Array.isArray(options.questions) ? options.questions.slice() : []
-  const planQuestion = thread?.pendingPlanQuestion
-  if (planQuestion && !questionRows.some((q) => q.id === planQuestion.id)) questionRows.push(planQuestion)
+  // 同一道题可能同时出现在 pending / answered 两份列表里，或者被重新问了一遍（换了 id、题面一样）。
+  // 不去重就会在时间线上叠出两行一模一样的「提问 1/2 已回答」；同 key 只留最新的一条，
+  // 这样重新问的那次（可能还没回答）不会被旧记录顶掉。
+  const questionByKey = new Map()
+  const pushQuestionRow = (row) => {
+    if (!row) return
+    const text = String(row.question || row.detail || '').trim()
+    const key = String(row.id || '') ? `id:${row.id}` : `text:${text}`
+    if (!text && !row.id) return
+    questionByKey.set(key, row)
+  }
+  for (const row of Array.isArray(options.questions) ? options.questions : []) pushQuestionRow(row)
+  pushQuestionRow(thread?.pendingPlanQuestion)
+  const questionRows = [...questionByKey.values()]
 
   const findTurnAt = (at) => {
     if (!turns.length) return null
@@ -300,6 +334,16 @@ export function chatSnapshotFromThread(thread, options = {}) {
     const turn = findTurnAt(at)
     if (turn) turn.loose.push({ type: 'step', step, at, index })
   })
+  // 工单按创建时间归到轮次：多 agent 轮次要按"这一轮有几张工单"判定
+  const ticketRows = Array.isArray(thread?.tickets) ? thread.tickets.filter(Boolean) : []
+  const ticketsByTurn = new Map()
+  for (const ticket of ticketRows) {
+    const at = epochOf(ticket?.createdAt, now) ?? epochOf(ticket?.updatedAt, now) ?? now
+    const turn = findTurnAt(at)
+    if (!turn) continue
+    if (!ticketsByTurn.has(turn.index)) ticketsByTurn.set(turn.index, [])
+    ticketsByTurn.get(turn.index).push(ticket)
+  }
   for (const question of questionRows) {
     const at = epochOf(question?.created_at, now) ?? now
     const turn = findTurnAt(at)
@@ -308,7 +352,28 @@ export function chatSnapshotFromThread(thread, options = {}) {
 
   const reasoning = Object.entries(thread?.reasoning || {}).filter(([, text]) => String(text || '').trim())
   const thinking = Object.entries(thread?.thinking || {}).filter(([, text]) => String(text || '').trim())
-  if ((reasoning.length || thinking.length) && !turns.length) {
+  // thinking / reasoning 是同一段思考的两个出口（有的后端只填一个，有的两个都填）。
+  // 同一个成员只留一条：一条包含另一条时留长的，内容互不相干才两条都留 ——
+  // 否则时间线上会出现两条一模一样的「思考」。
+  const reasoningRows = []
+  const reasoningSlot = new Map()
+  for (const [name, text] of [...thinking, ...reasoning]) {
+    const agent = String(name || '').split('::')[0]
+    const value = String(text || '')
+    const slot = reasoningSlot.get(agent)
+    if (slot === undefined) {
+      reasoningSlot.set(agent, reasoningRows.length)
+      reasoningRows.push({ agent: name, text: value })
+      continue
+    }
+    const prev = reasoningRows[slot]
+    if (prev.text.includes(value) || value.includes(prev.text)) {
+      if (value.length > prev.text.length) reasoningRows[slot] = { agent: name, text: value }
+    } else {
+      reasoningRows.push({ agent: name, text: value })
+    }
+  }
+  if (reasoningRows.length && !turns.length) {
     turns.push({
       index: 0,
       user: null,
@@ -325,16 +390,15 @@ export function chatSnapshotFromThread(thread, options = {}) {
   }
   if (turns.length) {
     const last = turns[turns.length - 1]
-    for (const [name, text] of thinking) {
-      last.loose.push({ type: 'reasoning', agent: name, text: String(text), at: now, index: 0 })
-    }
-    for (const [name, text] of reasoning) {
-      last.loose.push({ type: 'reasoning', agent: name, text: String(text), at: now, index: 0 })
+    for (const row of reasoningRows) {
+      last.loose.push({ type: 'reasoning', source: 'merged', agent: row.agent, text: row.text, at: now, index: 0 })
     }
   }
 
   const busy = Boolean(thread?.busy)
-  if (turns.length) turns[turns.length - 1].endAt = null
+  // 正在运行的最后一轮还没有真正结束；已结算的最后一轮必须保留回复时间，
+  // 否则“运行”这类没有工具步骤、只有一问一答的轮次算不出耗时。
+  if (turns.length && busy) turns[turns.length - 1].endAt = null
 
   // ── 3) 按 anchorSeq 排序的 Turn 内事件 → DSH 节点 ──
   const nodes = {}
@@ -364,11 +428,13 @@ export function chatSnapshotFromThread(thread, options = {}) {
     for (const item of turn.assistants) {
       events.push({ type: 'assistant', at: item.at, seq: item.seq, rank: 2, message: item.message })
     }
-    for (const item of turn.loose) {
+    for (const [li, item] of turn.loose.entries()) {
       events.push({
         type: item.type,
         at: item.at,
-        seq: item.index + 1,
+        // 每个 loose 事件给唯一 seq：否则 thinking / reasoning 都从 1 开始，
+        // 思考行的稳定 key 会撞在一起，其中一个被覆盖（2026-12-06）。
+        seq: li + 1,
         rank: item.type === 'step' ? 1 : 3,
         ...item,
       })
@@ -517,10 +583,20 @@ export function chatSnapshotFromThread(thread, options = {}) {
 
       if (event.type === 'reasoning') {
         const step = ensureStep(currentStep, event.at, event.seq)
+        // 稳定 key：优先事件 seq；thinking 聚合出来的行没有 seq，用「成员@时间」。
+        // 绝不能带 text 长度 —— 流式增长会让 key 一直变、整行重挂载，看起来一直闪。
+        const rkey =
+          event.seq != null
+            ? `s${event.seq}`
+            : event.source
+              ? `${event.source}:${event.agent || 'a'}`
+              : event.index != null
+                ? `i${event.index}`
+                : `${event.agent || 'a'}@${event.at || ''}`
         pushNode(
           makeNode(
             {
-              key: `reason:${turn.index}:${turn.nodes.length}`,
+              key: `reason:${turn.index}:${rkey}`,
               kind: 'reasoning',
               anchorSeq: nextAnchor(),
               location: { kind: 'step', turn: turnLoc, step },
@@ -563,6 +639,8 @@ export function chatSnapshotFromThread(thread, options = {}) {
           children: turn.processChildren.map((node) => node.key),
           messageCount: turn.processChildren.filter((node) => node.kind === 'assistant-step').length,
           toolCallCount: turn.processChildren.filter((node) => node.kind === 'tool-call').length,
+          reasoningCount: turn.processChildren.filter((node) => node.kind === 'reasoning').length,
+          agents: agentsOf(turn.processChildren),
           subagentCount: 0,
           foldable: true,
           hasContent: true,
@@ -594,9 +672,9 @@ export function chatSnapshotFromThread(thread, options = {}) {
         const children = buffer.slice()
         buffer = []
         const firstChild = children[0]
-        const runningTool = children.some((node) => node.kind === 'tool-call' && node.state === 'running')
         const hasReasoning = children.some((node) => node.kind === 'reasoning')
-        const label = `${runningTool ? '正在调用工具…' : hasReasoning ? '正在思考…' : '本轮过程'} · ${children.length} 步`
+        // 组头只说"这一整块在跑"（Qoder 的执行块口径），步数/状态交给下面每一行
+        const label = '正在执行中'
         const processNode = makeNode(
           {
             key: `process:${turn.index}:${groupIndex++}`,
@@ -608,6 +686,9 @@ export function chatSnapshotFromThread(thread, options = {}) {
             children: children.map((node) => node.key),
             messageCount: 0,
             toolCallCount: children.filter((node) => node.kind === 'tool-call').length,
+            reasoningCount: children.filter((node) => node.kind === 'reasoning').length,
+            agents: agentsOf(children),
+            startAt: startAtOf(children),
             subagentCount: 0,
             foldable: true,
             hasContent: true,
@@ -645,8 +726,44 @@ export function chatSnapshotFromThread(thread, options = {}) {
       turn.topNodes = [userNode, ...content].filter(Boolean)
     }
 
-    // 收尾行：只给最后一轮（DSH 每个 turn/end 都有，但历史轮的耗时已经在 process 行里，不重复占行）
-    if (status === 'closed' && turnIndex === turns.length - 1 && turn.topNodes.length) {
+    // ── 4b) 多 agent 轮次：这一轮的流水收敛成一张轮次卡 ──
+    // 原始流水不删：`turn-process` 节点仍留在原位，作为「查看原始流水」的次级入口。
+    const turnSteps = turn.loose.filter((item) => item.type === 'step').map((item) => item.step)
+    const turnTickets = ticketsByTurn.get(turn.index) || []
+    if (isMultiAgentRound({ steps: turnSteps, tickets: turnTickets })) {
+      const round = buildRound({
+        steps: turnSteps,
+        tickets: turnTickets,
+        members: thread?.members,
+        now,
+        goal: String(userNode?.text || ''),
+      })
+      // 一个任务都归不出来（没有工单、也没有派活记录）就不画轮次卡：
+      // 宁可退回原 DSH 行，也不要把一屏日志挂到「（无标题任务）」上。
+      if (round.tasks.length) {
+        const anchorBase =
+          turn.processNode?.anchorSeq ?? turn.topNodes[1]?.anchorSeq ?? (turn.topNodes[0]?.anchorSeq ?? 0) + 10
+        const roundNode = makeNode(
+          {
+            key: `round:${turn.index}`,
+            kind: 'round',
+            anchorSeq: anchorBase - 1,
+            location: { kind: 'turn', turn: turnLoc },
+          },
+          { turn: turn.index, round, rawKey: turn.processNode?.key ?? null },
+        )
+        nodes[roundNode.key] = roundNode
+        turn.roundNode = roundNode
+        turnKeys.get(turn.index)?.push(roundNode.key)
+        const at = turn.topNodes.indexOf(turn.processNode)
+        turn.topNodes.splice(at > 0 ? at : Math.min(1, turn.topNodes.length), 0, roundNode)
+      }
+    }
+
+    // 收尾行：只给最后一轮，且必须有可解释的耗时。
+    // 只有用户消息、没有回复/工具的单条轮次不应留下空的“本轮交互”。
+    const tailDuration = turnDuration(turn, now)
+    if (status === 'closed' && turnIndex === turns.length - 1 && tailDuration !== null) {
       const tail = makeNode(
         {
           key: `tail:${turn.index}`,
@@ -660,7 +777,7 @@ export function chatSnapshotFromThread(thread, options = {}) {
           time: turn.endAt,
           closing: finalAssistant?.data ?? null,
           branchUnavailable: false,
-          durationMs: turnDuration(turn, now),
+          durationMs: tailDuration,
           tokens: null,
         },
       )
@@ -706,26 +823,6 @@ export function chatSnapshotFromThread(thread, options = {}) {
     }
   }
 
-  if (thread?.planDraft?.text) {
-    pushTail(
-      makeNode(
-        {
-          key: 'context:plan-draft',
-          kind: 'context',
-          anchorSeq: (anchor += STEP_ANCHOR_GAP),
-          location: { kind: 'turn', turn: lastTurnLoc },
-        },
-        {
-          source: '计划草稿',
-          producer: '负责人',
-          form: 'plan',
-          summary: `计划生成中 · ${Number(thread.planDraft.chars || String(thread.planDraft.text).length)} 字`,
-          content: String(thread.planDraft.text),
-        },
-      ),
-    )
-  }
-
   const live = Array.isArray(options.liveStreams) ? options.liveStreams : []
   for (const item of live) {
     const text = String(item?.text || '')
@@ -769,17 +866,12 @@ export function chatSnapshotFromThread(thread, options = {}) {
     runningAgents = (Array.isArray(thread?.activity) ? thread.activity : [])
       .map((a) => String(a.agent || ''))
       .filter(Boolean)
-    // 已经收成 step group 时，组头已经写了「正在调用工具/思考」；底部只留通用计时，
-    // 避免同一行活动在上下两处重复。
-    const hasLiveGroup = Boolean(lastTurn?.processNode?.live)
-    const label = hasLiveGroup
-      ? '正在处理…'
-      : runningSteps.length
-        ? '正在调用工具…'
-        : reasoning.length || thinking.length
-          ? '正在思考…'
-          : '正在处理…'
-    const runningStep = runningSteps.length ? lastStep : lastStep
+    // Qoder 的执行块模板：组头写「正在执行中 · 计时」，底部再挂一行「思考中… / 正在调用工具…」——
+    // 一个说的是整块日志，一个说的是此刻在干什么，不算重复。
+    const label = runningSteps.length
+      ? '正在调用工具…'
+      : '思考中…'
+    const runningStep = lastStep
     pushTail(
       makeNode(
         {
@@ -873,7 +965,7 @@ export function chatSnapshotFromThread(thread, options = {}) {
     counts: {
       messages: messages.length,
       steps: steps.length,
-      reasoning: reasoning.length + thinking.length,
+      reasoning: reasoningRows.length,
       questions: questionRows.length,
     },
   }
@@ -884,7 +976,12 @@ function turnDuration(turn, now) {
     .filter((item) => item.type === 'step')
     .map((item) => Number(item.step?.startedAt || 0))
     .filter((n) => n > 0)
-  if (!starts.length) return null
-  const end = turn.endAt ?? (turn.location?.status === 'open' ? now : Math.max(...starts))
-  return Math.max(SECOND, end - Math.min(...starts))
+  const turnStart = Number(turn.startAt || 0) || null
+  const start = starts.length ? Math.min(...starts) : turnStart
+  if (!start) return null
+  const end =
+    Number(turn.endAt || 0) ||
+    (turn.location?.status === 'open' ? now : starts.length ? Math.max(...starts) : null)
+  if (!end || end < start) return null
+  return Math.max(SECOND, end - start)
 }

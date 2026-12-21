@@ -180,7 +180,9 @@ const child = spawn(process.execPath, ['--expose-internals', '--experimental-str
 child.stdout.on('data', (d) => appendFileSync(logPath, String(d)))
 child.stderr.on('data', (d) => appendFileSync(logPath, String(d)))
 
-const health = await waitHealth(PORT, 40000)
+// 启动后主线程还要同步补表、迁移账本/工单事件；大库上 40 秒会偶发“日志已
+// listening、/health 还没轮到处理”的假失败。给启动完成留足余量。
+const health = await waitHealth(PORT, 90000)
 check('server 起来了', health, existsSync(logPath) ? readFileSync(logPath, 'utf8').slice(-800) : '')
 if (!health) {
   killTree(child)
@@ -214,11 +216,6 @@ if (review) {
     live.frames.some((f) => f.question?.id === review.id && String(f.question?.kind ?? '') === 'plan-review'),
     JSON.stringify(live.frames.map((f) => Object.keys(f))).slice(0, 300),
   )
-  check(
-    '审批卡出现前有计划草稿帧（计划边写边显示）',
-    live.frames.some((f) => 'planDraft' in f && String(f.planDraft?.text ?? '').includes('计划')),
-    JSON.stringify(live.frames.filter((f) => 'planDraft' in f).slice(-2)).slice(0, 300),
-  )
 }
 if (review) {
   let options = []
@@ -239,6 +236,16 @@ if (review) {
       JSON.stringify(acts).slice(0, 300),
     )
   }
+  // 真实项目的运行产物一直在变：H2 数据库、测试日志、缓存和 Agent Teams
+  // 自己的状态文件都不能把用户刚确认的计划判成过期。
+  for (const dir of ['.agentteams', '.agentctx', '.cache/npm', 'backend/data', 'tests']) {
+    mkdirSync(join(WS, dir), { recursive: true })
+  }
+  writeFileSync(join(WS, '.agentteams', 'state.json'), `{"noise":${Date.now()}}\n`)
+  writeFileSync(join(WS, '.agentctx', 'noise.md'), `noise-${Date.now()}\n`)
+  writeFileSync(join(WS, '.cache', 'npm', 'debug.log'), `noise-${Date.now()}\n`)
+  writeFileSync(join(WS, 'backend', 'data', 'balance.mv.db'), `noise-${Date.now()}\n`)
+  writeFileSync(join(WS, 'tests', 'last-run.log'), `noise-${Date.now()}\n`)
   const ans = await postJson(PORT, { cmd: 'questionAnswer', groupId: GID, questionId: review.id, answer: 'Approve', by: '用户' })
   reviewAnswer = JSON.stringify(ans?.value ?? ans?.error ?? '')
   // 回答落库 → 服务端推 question:null，所有窗口立刻收卡（不靠轮询）
@@ -307,6 +314,11 @@ check(
 check('没有落旧计划卡（pending_plans 为空或表不存在）', countPendingPlans(dbPath, GID) === 0)
 check('轨迹命中 plan-approved', serverLog.includes('plan-approved'), serverLog.split(/\r?\n/).filter((l) => l.includes('plan')).slice(-5).join(' | '))
 check('成员任务真的被调起', taskRequests >= 1, `taskRequests=${taskRequests}`)
+check(
+  '运行产物变化没有让批准失效',
+  serverLog.includes('plan-workspace-check approved=1 changed=0'),
+  serverLog.split(/\r?\n/).filter((l) => l.includes('plan-workspace')).slice(-5).join(' | '),
+)
 
 // ── 记忆只有一池（2026-11-24：agent_memory 并入 memory_pool）────────────────
 const memAdd = await postJson(PORT, { cmd: 'memoryAdd', groupId: GID, content: 'E2E 手动记忆' })

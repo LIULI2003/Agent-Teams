@@ -1,0 +1,111 @@
+{
+  "provider": "Uiverse",
+  "sourceLabel": "Uiverse Galaxy 官方快照",
+  "sourceUrl": "https://uiverse.io",
+  "repository": "https://github.com/uiverse-io/galaxy",
+  "repositoryCommitUrl": "https://github.com/uiverse-io/galaxy/commit/adbd2adde0a299a3956ea288fb444ec01891ca41",
+  "commit": "adbd2adde0a299a3956ea288fb444ec01891ca41",
+  "version": "adbd2adde0a2",
+  "license": "MIT",
+  "licenseUrl": "https://github.com/uiverse-io/galaxy/blob/adbd2adde0a299a3956ea288fb444ec01891ca41/LICENSE",
+  "fetchedAt": "2026-11-29T11:56:03.087Z",
+  "snapshotSchema": 1,
+  "total": 3802,
+  "categories": {
+    "Buttons": 1231,
+    "Cards": 726,
+    "Inputs": 226,
+    "Forms": 180,
+    "loaders": 718,
+    "Toggle-switches": 260,
+    "Checkboxes": 171,
+    "Radio-buttons": 102,
+    "Tooltips": 62,
+    "Notifications": 23,
+    "Patterns": 103
+  },
+  "files": [
+    {
+      "file": "buttons.json",
+      "category": "Buttons",
+      "count": 1231,
+      "bytes": 6310572,
+      "sha256": "f2073b03bafd0f7ebd920771c5c23717a3ccc4cd6d007db9c4e32881330c075f"
+    },
+    {
+      "file": "cards.json",
+      "category": "Cards",
+      "count": 726,
+      "bytes": 6741101,
+      "sha256": "1bab0f9a10589ea9398927f9349e9e19e11b8d907879d47eb96c9695dfc43f0d"
+    },
+    {
+      "file": "inputs.json",
+      "category": "Inputs",
+      "count": 226,
+      "bytes": 1042366,
+      "sha256": "2d5fd7acd15d425ec4916a20ad2f9a7c280cd6cad6a3f49817e79881126ac992"
+    },
+    {
+      "file": "forms.json",
+      "category": "Forms",
+      "count": 180,
+      "bytes": 1445105,
+      "sha256": "0a3e9e7605835796746c8ee0e403fca7d387f773d2819a63c6bc977f7280f58b"
+    },
+    {
+      "file": "loaders.json",
+      "category": "loaders",
+      "count": 718,
+      "bytes": 3545993,
+      "sha256": "f0cae5cb89ef9000ce51fb600b2be6af2423c0fe2e53314bd6bc765258fb43a2"
+    },
+    {
+      "file": "toggle-switches.json",
+      "category": "Toggle-switches",
+      "count": 260,
+      "bytes": 1378280,
+      "sha256": "b03dd98186ccb506d3eebf876b456981ca2175dc2ea5a677e75bc5bc111ee773"
+    },
+    {
+      "file": "checkboxes.json",
+      "category": "Checkboxes",
+      "count": 171,
+      "bytes": 781945,
+      "sha256": "b6a7c1745fc2be7e47bbf9dd324e223c7cfdeda0e9445c9eb586a68431b7a5b3"
+    },
+    {
+      "file": "radio-buttons.json",
+      "category": "Radio-buttons",
+      "count": 102,
+      "bytes": 824472,
+      "sha256": "c5e994ea56d50f664c416b9bd5be4d073b5c57f6ce9dc407df4f1c5768b4edc7"
+    },
+    {
+      "file": "tooltips.json",
+      "category": "Tooltips",
+      "count": 62,
+      "bytes": 523877,
+      "sha256": "8d2a614bbfef9f3a27ab896e9d6775fd643dcabd689c7ab598f04b53feb1cc2a"
+    },
+    {
+      "file": "notifications.json",
+      "category": "Notifications",
+      "count": 23,
+      "bytes": 463220,
+      "sha256": "b69b7c1c6d84f49a193c94f8a4e2af916e407afe273bd4b074705d9524783cac"
+    },
+    {
+      "file": "patterns.json",
+      "category": "Patterns",
+      "count": 103,
+      "bytes": 195030,
+      "sha256": "d49b345c072d47ce11e6b6165bb56c3fd3fb3b8eae8b766f2bb86b9765b80782"
+    }
+  ],
+  "catalog": {
+    "file": "catalog.json",
+    "bytes": 1765873,
+    "sha256": "9b8fd3f80e091156e04e29f903dee51c1c22d91338b11f0a70881f3e0d65176c"
+  }
+}

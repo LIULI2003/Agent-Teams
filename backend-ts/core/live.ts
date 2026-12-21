@@ -21,8 +21,6 @@ export const LIVE_THINKING_CHARS = 6000
 /** live 快照里步骤的条数 / 单条 tail 上限 */
 export const LIVE_STEPS = 12
 export const LIVE_STEP_TAIL_CHARS = 1200
-/** 计划草稿预览保留的尾部字符数（完整计划在审批问题的 detail 里） */
-export const LIVE_PLAN_DRAFT_CHARS = 6000
 
 // ── 事件总线（2026-11-26：抄 DSH 的事件订阅，不再 150ms 轮询快照）──────────
 //
@@ -41,7 +39,6 @@ export type LivePatch = {
   reasoning?: Record<string, string>
   /** 变更的步骤（前端按 callId 合并） */
   steps?: Step[]
-  planDraft?: { text: string; chars: number; closed: boolean } | null
   /** 计划审批/提问：出现即弹卡，null 表示收起 */
   question?: Record<string, unknown> | null
   /** 工人卡终态（worker/closed）：任务结束 blocked/done 时推一条，卡片停止转圈 */
@@ -78,7 +75,6 @@ function mergePatch(into: LivePatch, patch: LivePatch): LivePatch {
   if (patch.thinking) out.thinking = { ...out.thinking, ...patch.thinking }
   if (patch.reasoning) out.reasoning = { ...out.reasoning, ...patch.reasoning }
   if (patch.steps?.length) out.steps = [...(out.steps ?? []), ...patch.steps].slice(-48)
-  if ('planDraft' in patch) out.planDraft = patch.planDraft ?? null
   if ('question' in patch) out.question = patch.question ?? null
   if (patch.workers) out.workers = { ...out.workers, ...patch.workers }
   return out
@@ -124,25 +120,10 @@ export function publishText(
   publishLive(gid, { [kind]: { [tag]: capped } })
 }
 
-/** 计划草稿增量（`exit_plan_mode` 的参数还在生成）：存尾部并推送 */
-export function publishPlanDraft(gid: string, text: string, closed: boolean): void {
-  const r = rt(gid)
-  if (!text.trim()) {
-    r.planDraft = null
-    publishLive(gid, { planDraft: null })
-    return
-  }
-  const capped = text.length > LIVE_PLAN_DRAFT_CHARS ? text.slice(-LIVE_PLAN_DRAFT_CHARS) : text
-  r.planDraft = { text: capped, chars: text.length, closed, at: Date.now() }
-  publishLive(gid, { planDraft: { text: capped, chars: text.length, closed } })
-}
-
 /** 计划审批/提问出现或收起：推给 /events，前端立刻弹卡（不再等 1.2s 轮询） */
 export function publishQuestion(gid: string, question: Record<string, unknown> | null): void {
   if (!question) {
-    const r = rt(gid)
-    r.planDraft = null
-    publishLive(gid, { question: null, planDraft: null })
+    publishLive(gid, { question: null })
     return
   }
   publishLive(gid, { question })
@@ -233,12 +214,10 @@ export function liveSnapshot(gid: string): {
   thinking: Record<string, string>
   reasoning: Record<string, string>
   steps: Step[]
-  planDraft: { text: string; chars: number; closed: boolean } | null
   /** 工人卡终态（断线重连/刷新后仍能显示 blocked） */
   workers: Record<string, WorkerState>
 } {
   const r = rt(gid)
-  const draft = r.planDraft
   return {
     full: true,
     rev: runtimeRev(gid),
@@ -249,7 +228,6 @@ export function liveSnapshot(gid: string): {
     steps: r.steps
       .slice(-LIVE_STEPS)
       .map((s) => (s.tail && s.tail.length > LIVE_STEP_TAIL_CHARS ? { ...s, tail: s.tail.slice(-LIVE_STEP_TAIL_CHARS) } : s)),
-    planDraft: draft ? { text: draft.text, chars: draft.chars, closed: draft.closed } : null,
     workers: Object.fromEntries(r.workers),
   }
 }
@@ -319,4 +297,16 @@ export function taskSessionTag(taskId: string, runId: string): string | undefine
   if (mode === 'task') return taskId ? `task-${taskId}` : undefined
   if (mode === 'run') return runId ? `run-${runId}` : undefined
   return undefined
+}
+
+/**
+ * 测试关卡复用一条“本轮测试员会话”。
+ *
+ * 任务轮默认已经复用成员项目会话；但测试关卡以前用 test-<taskId>，
+ * 每测一个新任务都新建上下文，等同于重新热身。测试员在同一轮内串行
+ * 处理多个任务，任务边界由 buildTestAsk 显式声明，因此可以安全复用。
+ */
+export function testGateSessionTag(runId: string): string | undefined {
+  const id = String(runId ?? '').trim()
+  return id ? `test-gate-${id}` : undefined
 }

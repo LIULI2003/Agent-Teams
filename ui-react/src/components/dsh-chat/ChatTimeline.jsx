@@ -14,9 +14,11 @@
  */
 import React, { useEffect, useMemo, useState } from 'react'
 import { chatSnapshotFromThread } from '../../lib/chatSnapshot.js'
+import { RoundCard } from '../output/RoundCard.jsx'
 import {
   AssistantMessage,
   ContextInjectionRow,
+  ProcessRows,
   QuestionRow,
   ReasoningRow,
   RunningStatus,
@@ -66,7 +68,8 @@ export function ChatTimeline({
 
   const [processOpen, setProcessOpen] = useState({})
   const isProcessOpen = (node) =>
-    expandProcess || (node.key in processOpen ? !!processOpen[node.key] : !!node.open)
+    expandProcess
+    || (node.key in processOpen ? !!processOpen[node.key] : (busy && node.live ? true : !!node.open))
 
   const renderNode = (key) => {
     const node = snapshot.nodes[key]
@@ -88,6 +91,8 @@ export function ChatTimeline({
         return <ReasoningRow key={node.key} node={node} />
       case 'tool-call':
         return <ToolRow key={node.key} node={node} now={now} />
+      case 'round':
+        return <RoundCard key={node.key} node={node} />
       case 'context':
         return <ContextInjectionRow key={node.key} node={node} />
       case 'question':
@@ -108,11 +113,12 @@ export function ChatTimeline({
             <TurnProcessNode
               node={node}
               open={open}
+              now={now}
               onToggle={() => setProcessOpen((prev) => ({ ...prev, [node.key]: !open }))}
             />
             {open ? (
               <div className="dsh-turn-process__body">
-                {node.children.map((childKey) => renderNode(childKey))}
+                <ProcessRows node={node} nodes={snapshot.nodes} renderNode={renderNode} />
               </div>
             ) : null}
           </React.Fragment>

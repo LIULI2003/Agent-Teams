@@ -9,7 +9,7 @@
  * 档位刻意只给四个，避免又长出一堆组合：
  *   readonly  只读 + 需要时问        —— 看代码/审计
  *   standard  工作区可写 + 需要时问  —— 默认
- *   full      完全权限 + 需要时问    —— 本机可信项目
+ *   full      完全权限 + 自动批准    —— 本机可信项目
  *   yolo      完全权限 + 从不询问    —— 无人值守（危险操作直接拒绝）
  */
 
@@ -27,7 +27,7 @@ export interface PermissionPreset {
 export const PERMISSION_PRESETS: readonly PermissionPreset[] = [
   { key: 'readonly', label: '只读（看代码 / 审计）', sandbox: 'read-only', approval: 'ask', hint: '不许写文件、不许跑命令' },
   { key: 'standard', label: '标准（工作区可写，推荐）', sandbox: 'workspace-write', approval: 'ask', hint: '能改工作区，高危操作弹卡' },
-  { key: 'full', label: '完全权限（可信项目）', sandbox: 'danger-full-access', approval: 'ask', hint: '不限制路径，高危操作仍弹卡' },
+  { key: 'full', label: '完全权限（可信项目）', sandbox: 'danger-full-access', approval: 'allow', hint: '不限制路径，系统自动批准操作' },
   { key: 'yolo', label: '无人值守（完全权限 + 从不询问）', sandbox: 'danger-full-access', approval: 'never', hint: '需要审批的操作直接 fail-closed 拒绝' },
 ]
 

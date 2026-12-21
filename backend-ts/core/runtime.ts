@@ -28,6 +28,21 @@ export type Step = {
   ms: number
   ts: string
   detail?: string
+  /**
+   * 步骤的语义分类（2026-12-08）：dispatch 调派 / deliver 交付 / reassign 换人 / tool 工具。
+   * 老数据没有这个字段，前端按 name 推（delegate / delegate_result / task_reassign）。
+   */
+  kind?: 'dispatch' | 'deliver' | 'reassign' | 'tool'
+  /** target 被截到 80 字给单行显示；这里放不截断的原文（产出卡默认展开要看全） */
+  fullTarget?: string
+  /** 承接人（调派/交付/换人的另一方）：以前只藏在 label 字符串里 */
+  model?: string
+  /** 换人时被换掉的那一位 */
+  from?: string
+  /** 任务坐标：工单行 id（换人步骤给的是计划任务号 t1/t2，前端按 taskKey 对齐） */
+  taskId?: string
+  /** 工单号 */
+  ticketNo?: number
   /** 引擎的 tool callId：把后台 job 的增量输出归位到这一条 */
   callId?: string
   /** 开始时间（毫秒）：界面据此显示实时耗时 */
@@ -69,14 +84,6 @@ export type Runtime = {
   liveWrite: Record<string, unknown> | null
   /** 本轮写出/正在写的文件路径（相对工作区）：文件树靠它做增量插入 */
   livePaths: string[]
-  /**
-   * plan mode 正在生成的计划草稿（`exit_plan_mode` 的参数增量，2026-11-26）。
-   *
-   * DSH 的客户端会把工具调用参数边生成边渲染；我们以前只在 `exit_plan_mode`
-   * 执行完、`pending_questions` 落库后才弹审批卡 —— 计划写几十秒，界面上什么都没有。
-   * 这里存草稿尾部，前端在审批卡出现前先显示「计划生成中」。
-   */
-  planDraft: { text: string; chars: number; closed: boolean; at: number } | null
   /**
    * 工人卡终态（成员名 → 终态）。任务结束 blocked/done 时写入；
    * 同一成员下一次 beginRun 时清掉（否则卡片永远停在"已阻塞"）。
@@ -143,7 +150,6 @@ export function rt(gid: string): Runtime {
       steps: [],
       liveWrite: null,
       livePaths: [],
-      planDraft: null,
       workers: new Map(),
     }
     runtime.set(gid, r)
@@ -163,7 +169,6 @@ export function resetRuntimeForSession(gid: string): void {
   r.steps = []
   r.liveWrite = null
   r.livePaths = []
-  r.planDraft = null
   r.workers.clear()
   bumpRuntime(gid)
 }
@@ -189,4 +194,28 @@ export function killActiveRuns(gid: string): number {
   }
   ACTIVE_RUNS.delete(gid)
   return n
+}
+
+/**
+ * 团队被解绑/删除时彻底丢弃它的进程内状态。
+ *
+ * 只清数据库不够：busy、流式正文、工具步骤、巡检会话和引擎会话仍在内存里，
+ * 团队重新绑回同一 gid 后会立刻恢复成“正在调用工具”的旧状态。
+ */
+export function purgeRuntimeForTeam(gid: string): number {
+  if (!gid) return 0
+  const killed = killActiveRuns(gid)
+  // 保留一个新的停止时间戳，让旧轮次的异步循环尽快退出；
+  // 之后的团队重新绑定会以新的 roundStartedAt 开始，不受它影响。
+  LAST_STOP.set(gid, Date.now())
+  RUN_PAUSE.delete(gid)
+  runtime.delete(gid)
+  for (const key of [...SESSIONS.keys()]) {
+    if (key.startsWith(`${gid}::`)) SESSIONS.delete(key)
+  }
+  for (const key of [...ENGINE_SEEN]) {
+    if (key.startsWith(`${gid}|`)) ENGINE_SEEN.delete(key)
+  }
+  bumpRuntime(gid)
+  return killed
 }

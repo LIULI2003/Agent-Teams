@@ -10,9 +10,9 @@ server.ts 的 callMember()
    └─ runDshTurn()                    dshRuntime.ts：boot + 跑一轮
         ├─ engine/ 的 231 个包        插件容器（cordis / agent-loop / tools / sandbox…）
         ├─ OwnGatewayAdapter           dshLlmAdapter.ts → llm.ts 的 streamChat
-        ├─ teamTools()                 团队协作工具（board / mail / delegate / task）
+        ├─ teamTools()                 团队工具（board / mail / delegate / task / Uiverse）
         ├─ engine mcp-mcp-client       外部 MCP 工具（boot 时按设置挂载；面板动作走 mcpPanel.ts）
-        └─ ApprovalGate                approval.ts：三级风险判定
+        └─ ApprovalGate                approval.ts：DSH 原生审批的产品应答器
 ```
 
 ## 模块地图
@@ -22,22 +22,24 @@ server.ts 的 callMember()
 | `dshRuntime.ts` | 1346 | DSH 运行时 | `bootDshRuntime()` 幂等启动（含 MCP / 观察策略 / 审批 / 重复守卫 / 工具超时 / 出站代理 / 沙箱）；`runDshTurn()` 把 DSH 的 `assistant-stream` / `session/event` 转成产品的 onDelta / onUsage / onToolCall / onTool / onLiveWrite；`cancelDshTurn()` 给「停止」用；`resetDshRuntime()` 给 MCP 热更新用 |
 | `dshLlmAdapter.ts` | 222 | DSH LlmAdapter | 把 `streamChat` 包成 DSH 的模型接口；必须报 contextWindow（压缩阈值靠它） |
 | `llm.ts` | 381 | 模型网关 | 五家网关的思考字段写法（全部来自实测）+ 流式 tool_calls 拼接 |
-| `approval.ts` | 224 | 危险操作判定 | 三级：safe / sensitive / destructive；闸门异常 = 拒绝 |
-| `teamTools.ts` | 533 | 团队协作工具 | 走本机 `/cmd`，复用后端 handler 的权限与落库 |
+| `approval.ts` | 47 | 原生审批适配 | 权限模式映射为 ask / never / allow；应答器异常 = fail-closed |
+| `teamTools.ts` | 580 | 28 个团队工具 | 走本机 `/cmd`，复用后端 handler 的权限与落库 |
 | `mcpPanel.ts` | 183 | MCP 面板动作 | 起最小 cordis Context 挂 DSH `mcp-client`，列工具 / 调工具；设置 → DSH 配置的纯映射（`mcpServersFromSetting`） |
 | `shell.ts` | 384 | 一次性命令执行 | 给 `capability/smoke.ts` / `verify.ts` 跑构建与测试用 |
 | `toolTypes.ts` | 18 | 工具类型 | `AgentTool`（原来在 `agent.ts` 里，引擎删了但工具还要用它） |
 
 ## 关键设计决策（都是踩过坑之后定的）
 
-### 1. 审批：闸门出错 = 拒绝
+### 1. 审批：由 DSH 决定是否问，产品只负责应答
 
 ```ts
-try { allowed = await gate.ask(req) } catch { allowed = false }
+try { outcome = await gate.ask(req) ? 'allowed-once' : 'rejected' }
+catch { outcome = 'unavailable' }
 ```
 
-闸门自己炸了也不能放行危险操作。同一轮里被拒绝过的操作会记住，
-模型换写法重试时直接告知"别试了"，不再弹审批 —— 否则用户会被轰炸。
+DSH 只在原生 `approval/request`（例如工具申请更宽的沙箱权限）时询问。
+产品不再扫描命令、文件内容或工具参数来判断危险动作；应答器异常按
+`unavailable` fail-closed。
 
 ### 2. 工具结果无论成败都要回填
 

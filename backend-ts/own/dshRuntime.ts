@@ -102,7 +102,6 @@ import ApprovalService, { setApprovalPolicy as setDshApprovalPolicy } from '../.
 import { createUserMessage } from '../../engine/llm-llm/lib/index.js'
 
 import { OwnGatewayAdapter } from './dshLlmAdapter.ts'
-import { assessRisk } from './approval.ts'
 import type { ApprovalGate } from './approval.ts'
 import { createRepeatGuard, repeatToolLimit } from '../capability/repeatGuard.ts'
 import { toolTimeoutBudget, toolTimeoutMessage } from '../capability/toolTimeout.ts'
@@ -208,7 +207,7 @@ export interface DshTurnParams {
   allowTools?: string[]
   /** 团队协作 / MCP 工具，注册进 agent 的 scoped 工具层。 */
   extraTools?: DshExtraTool[]
-  /** 产品审批闸门：危险工具执行前问一次（和 own 引擎同一套判定）。 */
+  /** 产品审批应答器：承接 DSH 原生 approval/request（如沙箱提权）。 */
   gate?: ApprovalGate
   /** 产品问答桥：模型调 ask_user_question 时把问题交给前端并等答案。 */
   askUser?: (request: {
@@ -253,14 +252,6 @@ export interface DshTurnParams {
    * job 结束时再来一次 `done: true`，`ok` 是终态。
    */
   onToolUpdate?: (u: { callId: string; text: string; jobId: string; done?: boolean; ok?: boolean }) => void
-  /**
-   * plan mode 正在生成的计划草稿（2026-11-26）。
-   *
-   * `exit_plan_mode` 的 `plan` 参数是流式生成的（tool-call-delta）；DSH 的客户端
-   * 会把工具参数边生成边渲染，我们以前要等整个参数收完、工具执行、问题落库才弹卡。
-   * 这里把未完成的计划文本也给产品，界面先显示「计划生成中」。
-   */
-  onPlanDraft?: (d: { text: string; closed: boolean }) => void
 }
 
 /** 一轮的结果：和 own/engine.ts 的返回值同构。 */
@@ -269,6 +260,8 @@ export interface DshTurnResult {
   text: string
   usage: { input: number; output: number; reasoning: number; estimated: boolean }
   rawError?: string
+  timedOut?: boolean
+  timeoutReason?: 'first-event' | 'no-visible-output' | 'idle'
   steps: number
   elapsedMs: number
   firstTextMs: number | null
@@ -293,6 +286,8 @@ interface ProviderSlot {
 }
 
 const providerSlots = new Map<string, ProviderSlot>()
+/** 正在跑的 DSH 回合：产品 sessionKey → 中止函数。 */
+const activeTurnCancels = new Map<string, (reason?: 'user' | 'plan-approved' | 'timeout') => void>()
 
 /** 成员 → 稳定 provider 名（同一成员跨轮、跨子 agent 复用）。 */
 function providerNameOf(member: DshMember): string {
@@ -305,6 +300,7 @@ function ensureProvider(
   ctx: any,
   member: DshMember,
   maxTokens: number,
+  signal?: AbortSignal,
 ): ProviderSlot {
   const provider = providerNameOf(member)
   const nextOptions = {
@@ -313,6 +309,7 @@ function ensureProvider(
     thinking: member.thinking,
     maxTokens,
     contextWindow: member.contextWindow,
+    signal,
   }
   const existing = providerSlots.get(provider)
   if (existing) {
@@ -366,6 +363,7 @@ export function bootDshRuntime(options?: DshRuntimeOptions): Promise<DshRuntime>
 export async function resetDshRuntime(): Promise<void> {
   const pending = booting
   booting = null
+  activeTurnCancels.clear()
   if (!pending) return
   try {
     const runtime = await pending
@@ -373,6 +371,31 @@ export async function resetDshRuntime(): Promise<void> {
   } catch {
     /* 释放失败不改变"已重置"的事实 */
   }
+}
+
+/**
+ * 用户点「停止」时中止指定产品会话的 DSH 回合。
+ *
+ * 必须直接调用 core-agent 的 `cancel({kind:'user'})`：只把数据库问题行标成
+ * cancelled 不会打断正在等待计划审批或长期工具调用的 agent loop。
+ */
+export function cancelDshTurn(sessionKey: string): boolean {
+  const key = String(sessionKey ?? '')
+  const cancel = activeTurnCancels.get(key)
+  if (!cancel) return false
+  try {
+    cancel('user')
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 计划卡点「Approve」后，规划回合应立即结束，交给产品调度器建图/拉人。 */
+export function approvedPlanNeedsTurnStop(intent: unknown, answer: unknown): boolean {
+  const value = intent as { kind?: unknown; approve?: unknown } | null | undefined
+  if (String(value?.kind ?? '') !== 'plan-review') return false
+  return String(answer ?? '').trim() === String(value?.approve ?? 'Approve')
 }
 
 /** 逐级挂载并等待每个插件装载完成；失败时带上阶段名。 */
@@ -768,8 +791,21 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
   const runtime = await bootDshRuntime()
   const ctx: any = runtime.ctx
   const startedAt = Date.now()
+  const turnAbort = new AbortController()
+  const firstEventTimeoutMs = Math.max(
+    1_000,
+    Number(process.env.AT_DSH_FIRST_EVENT_MS ?? 180_000) || 180_000,
+  )
+  const firstVisibleOutputMs = Math.max(
+    firstEventTimeoutMs,
+    Number(process.env.AT_DSH_FIRST_OUTPUT_MS ?? 180_000) || 180_000,
+  )
+  const idleTimeoutMs = Math.max(
+    1_000,
+    Number(process.env.AT_DSH_IDLE_MS ?? 180_000) || 180_000,
+  )
 
-  const { provider } = ensureProvider(ctx, params.member, params.maxTokens)
+  const { provider } = ensureProvider(ctx, params.member, params.maxTokens, turnAbort.signal)
 
   const sessionId = dshSessionIdOf(params.sessionKey)
   const agentOptions = {
@@ -786,12 +822,19 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
   let steps = 0
   let firstTextMs: number | null = null
   let lastAgentError = ''
+  let cancelledByUser = false
+  let timeoutReason: DshTurnResult['timeoutReason'] | undefined
+  let lastActivityAt = startedAt
+  let sawModelActivity = false
+  let waitingForUser = 0
+  const markActivity = () => {
+    sawModelActivity = true
+    lastActivityAt = Date.now()
+  }
   /** 工具调用开始时间：callId → { name, args, at } */
   const pendingCalls = new Map<string, { name: string; args: string; at: number }>()
   /** 参数增量按 index 累积：index → { name, args }（tool-call-delta 用 index 归位）。 */
   const liveArgs = new Map<string, { name: string; args: string }>()
-  /** 计划草稿上一次推给产品的文本（避免同一段重复回调） */
-  let planDraftText = ''
   /**
    * 本轮起的后台 job：jobId → { callId, owner, cursor }。
    *
@@ -831,6 +874,7 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
     tracer.addEvent(event)
     const type = String(event?.type ?? '')
     if (type === 'tool/call') {
+      markActivity()
       const data: any = event.data ?? event
       const callId = String(data.callId ?? '')
       steps += 1
@@ -857,6 +901,7 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
         }
       }
     } else if (type === 'tool/result') {
+      markActivity()
       const data: any = event.data ?? event
       const message: any = data.message ?? {}
       const callId = String(message.toolCallId ?? data.callId ?? '')
@@ -874,6 +919,7 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
         /* 观测回调不影响主流程 */
       }
     } else if (type === 'job/registered') {
+      markActivity()
       // 后台 job 与 tool call 的对应关系只在 session 事件里（JobView 不带 toolCall）。
       // jobs 服务的 registered 事件拿不到 callId，所以这里登记，output 事件按 jobId 找回来。
       const data: any = event.data ?? event
@@ -893,6 +939,7 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
     if (!isParent && !isChild) return
     const frame: any = payload?.frame
     if (!frame) return
+    markActivity()
     if (frame.type === 'chunk') {
       const chunk: any = frame.chunk
       if (chunk?.type === 'text-delta') {
@@ -924,19 +971,6 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
         if (typeof chunk.name === 'string' && chunk.name) cur.name = chunk.name
         cur.args += String(chunk.argumentsDelta ?? '')
         liveArgs.set(key, cur)
-        // 计划模式：exit_plan_mode 的 plan 参数边生成边给界面，
-        // 审批卡出现前用户就能看到计划在写（DSH 的客户端也是流式渲染工具参数）。
-        if (cur.name === 'exit_plan_mode' && params.onPlanDraft) {
-          const planField = partialStringField(cur.args, 'plan')
-          if (planField && planField.value !== planDraftText) {
-            planDraftText = planField.value
-            try {
-              params.onPlanDraft({ text: planField.value, closed: planField.closed })
-            } catch {
-              /* 预览失败不影响主流程 */
-            }
-          }
-        }
         if (!cur.name || !LIVE_WRITE_TOOLS.has(cur.name) || !params.onLiveWrite) return
         const pathField =
           partialStringField(cur.args, 'path') ?? partialStringField(cur.args, 'file_path')
@@ -1092,77 +1126,34 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
     }
   }))
 
-  // 产品审批闸门：按 lineage 过滤，父 agent 和它本轮派出的子 agent 都走同一道闸。
-  // 不能用 agentCtx 局部注册：子 agent 有自己的 scope，会绕过审批。
+  // DSH 原生审批的产品应答器：按 lineage 过滤，父 agent 和它本轮派出的子 agent
+  // 都走同一个产品队列。
   //
-  // 2026-11-27 起改走 DSH 的 `interaction-user-approval`：
-  //   · per-session policy ask/never（never 时不需要审批的动作直接 fail-closed，不弹卡、不落库）；
-  //   · 每次请求是一次性 grant（allowed-once），没有人回答就 unavailable；
-  //   · 审计落在 session 事件 approval/asked + approval/decided（轨迹页能回放）。
-  // 产品 UI 通过 `approval/request` 瀑布当 answerer（落 approvals 表 + 推送），
-  // 所以"弹卡/队列"这套产品能力不变，只是接在 DSH 的协议后面。
+  // 审批是否发生完全由 DSH 决定，例如工具申请 sandbox_permissions 提权。
+  // 产品不再根据命令文本、文件内容或工作区路径自行判断危险动作。
+  // per-session policy ask/never、一次性 grant 和 approval/asked → decided
+  // 审计都由 interaction-user-approval 负责；这里只负责把请求交给产品 UI。
   if (params.gate) {
     const gate = params.gate
-    /** callId → 这一枪的参数与风险判定（approval/request 只带 toolName/reason）。 */
-    const pendingRisk = new Map<string, { args: Record<string, unknown>; verdict: any }>()
-    /** 没有 approval 服务时的旧路径：直接问产品。 */
-    const askProduct = async (tool: string, args: Record<string, unknown>, verdict: any): Promise<boolean> => {
-      // allow：产品层自动批准（照 CrewVela ApprovalPolicy::Allow），不弹卡、不排队。
-      if (params.approvalPolicy === 'allow') return true
-      try {
-        return await gate.ask({ tool, args, verdict, agent: params.member.name })
-      } catch {
-        return false
-      }
-    }
 
     // DSH 的 answerer：把"要不要批准"透传给产品前端（Web UI 弹卡 / approvals 表排队）。
-    offs.push(ctx.on('approval/request', async (req: any) => {
-      if (!trackSession(req?.agent?.session)) return 'unavailable'
+    offs.push(ctx.on('approval/request', async (req: any, next: () => Promise<any>) => {
+      // 并发回合各有自己的 answerer；不是本回合 lineage 的请求交给下一个，
+      // 不能直接返回 unavailable 抢答。
+      if (!trackSession(req?.agent?.session)) return next()
       // allow：直接放行，但仍然经过 DSH 的 approval/asked → decided 审计。
       if (params.approvalPolicy === 'allow') return 'allowed-once'
-      const callId = String(req?.callId ?? '')
-      const known = callId ? pendingRisk.get(callId) : undefined
-      const allowed = await askProduct(
-        String(req?.toolName ?? ''),
-        known?.args ?? {},
-        known?.verdict ?? { level: 'sensitive', reason: String(req?.reason ?? '需要审批') },
-      )
-      return allowed ? 'allowed-once' : 'rejected'
-    }))
-
-    offs.push(ctx.on('tools/pre-execute', async (exec: any, next: () => Promise<any>) => {
-      if (!trackSession(exec?.agent?.session)) return next()
-      const args = (exec?.arguments ?? {}) as Record<string, unknown>
-      const toolName = String(exec?.name ?? '')
-      const verdict = assessRisk(toolName, args, { root: params.workspace })
-      if (verdict.level === 'safe') return next()
-      const callId = String(exec?.callId ?? exec?.toolCallId ?? '')
-      const approval = ctx.get('approval')
-      if (approval?.request && exec?.agent) {
-        if (callId) pendingRisk.set(callId, { args, verdict })
-        try {
-          const outcome = await approval.request({
-            agent: exec.agent,
-            toolName,
-            ...(callId ? { callId } : {}),
-            reason: verdict.reason || verdict.level,
-            ...(exec?.signal ? { signal: exec.signal } : {}),
-          })
-          return outcome === 'allowed-once'
-            ? next()
-            : { kind: 'deny', reason: `未获得审批（${String(outcome)}：${verdict.reason || verdict.level}）` }
-        } catch {
-          // approval 服务自己出错：退回"直接问产品"，仍然 fail-closed。
-          const allowed = await askProduct(toolName, args, verdict)
-          return allowed ? next() : { kind: 'deny', reason: `用户未批准（${verdict.reason || verdict.level}）` }
-        } finally {
-          if (callId) pendingRisk.delete(callId)
-        }
+      try {
+        const allowed = await gate.ask({
+          tool: String(req?.toolName ?? ''),
+          reason: String(req?.reason ?? 'DSH 原生审批请求'),
+          agent: params.member.name,
+        })
+        return allowed ? 'allowed-once' : 'rejected'
+      } catch {
+        // 产品 UI 不可用时 fail-closed；不把异常抛给 DSH 的审批服务。
+        return 'unavailable'
       }
-      // 精简 boot（没挂 approval 服务）：保持旧行为。
-      const allowed = await askProduct(toolName, args, verdict)
-      return allowed ? next() : { kind: 'deny', reason: `用户未批准（${verdict.reason || verdict.level}）` }
     }))
   }
 
@@ -1178,16 +1169,26 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
       for (const question of questions) {
         const options = (Array.isArray(question.options) ? question.options : [])
           .map((option: any) => String(option?.label ?? option))
-        const text = String(await askUser({
-          question: String(question.question ?? ''),
-          ...(question.detail === undefined ? {} : { detail: String(question.detail) }),
-          ...(question.header === undefined ? {} : { header: String(question.header) }),
-          options,
-          ...(question.multiSelect === true ? { multiSelect: true } : {}),
-          // 计划评审（exit_plan_mode）带着 intent 过来：交给产品渲染成计划卡。
-          ...(question.intent === undefined ? {} : { intent: question.intent }),
-          ...(request?.signal === undefined ? {} : { signal: request.signal }),
-        }))
+        waitingForUser += 1
+        let text = ''
+        try {
+          text = String(await askUser({
+            question: String(question.question ?? ''),
+            ...(question.detail === undefined ? {} : { detail: String(question.detail) }),
+            ...(question.header === undefined ? {} : { header: String(question.header) }),
+            options,
+            ...(question.multiSelect === true ? { multiSelect: true } : {}),
+            // 计划评审（exit_plan_mode）带着 intent 过来：交给产品渲染成计划卡。
+            ...(question.intent === undefined ? {} : { intent: question.intent }),
+            ...(request?.signal === undefined ? {} : { signal: request.signal }),
+          }))
+        } finally {
+          waitingForUser = Math.max(0, waitingForUser - 1)
+          markActivity()
+        }
+        if (approvedPlanNeedsTurnStop(question.intent, text)) {
+          activeTurnCancels.get(params.sessionKey)?.('plan-approved')
+        }
         const selected = options.includes(text) ? [text] : []
         answers.push({
           id: String(question.id ?? ''),
@@ -1200,6 +1201,8 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
   }
 
   let handle: any
+  let activeCancel: ((reason?: 'user' | 'plan-approved' | 'timeout') => void) | null = null
+  let watchdogTimer: ReturnType<typeof setInterval> | null = null
   try {
     // 工具约束：plan 是唯一例外（DSH plan mode 不摘工具）；readonly 仍摘到只读集。
     const readonly = params.mode === 'readonly' || params.mode === 'plan'
@@ -1252,8 +1255,20 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
       // 安全由 sandbox（plan 一律 read-only）+ 审批闸门负责；plan:policy 只负责“先设计后执行”。
       // 工具的“有没有”不再用来表达模式，否则模型没法读代码、只能靠猜（我们之前 0 工具的问题）。
       if (params.mode === 'plan') {
-        // 但 MCP 工具不受沙箱约束（可能写外部系统）：和产品旧行为一致，计划轮不暴露。
-        if (mcpNames.length) agentCtx.tools.restrict({ deny: mcpNames })
+        // 规划阶段只留只读探索：不再把 skill / pwsh / 写文件 / todo / job 等
+        // 重工具塞给模型。实测模型会先加载三个技能，再花 8000 字思考角色语义，
+        // 计划还没写就烧掉两分钟。exit_plan_mode 不在 deny 里，提交计划不受影响。
+        const planDeny = [
+          'skill', 'pwsh', 'write', 'edit', 'apply_patch', 'str_replace_editor',
+          'web_fetch', 'ask_user_question', 'todo_write', 'present',
+          'job_output', 'job_list', 'job_kill',
+          // MCP 资源读取工具不走 `mcp__` 前缀（是平台内置的全局工具），
+          // 只按 mcpNames 过滤会漏掉它们 —— 计划轮同样不该碰外部系统。
+          'list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource',
+        ].filter((name) => mounted.has(name))
+        // MCP 工具不受沙箱约束（可能写外部系统）：和产品旧行为一致，计划轮不暴露。
+        const deny = [...planDeny, ...mcpNames]
+        if (deny.length) agentCtx.tools.restrict({ deny })
       } else if (allow) {
         // 成员任务白名单 + 用户显式配置的 MCP 工具
         agentCtx.tools.restrict({ allow: [...allowKnown, ...mcpNames] })
@@ -1299,6 +1314,48 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
         setup,
       })
     }
+    const cancelThisTurn = (reason: 'user' | 'plan-approved' | 'timeout' = 'user') => {
+      if (reason === 'user') cancelledByUser = true
+      if (!turnAbort.signal.aborted) {
+        turnAbort.abort(
+          new Error(
+            reason === 'timeout'
+              ? `timeout: dsh ${timeoutReason ?? 'canceled'}`
+              : reason === 'plan-approved'
+                ? 'plan-approved'
+                : '用户已停止本轮',
+          ),
+        )
+      }
+      try {
+        handle.agent.cancel({ kind: 'user' })
+      } catch {
+        /* 已经结束的回合无需再取消 */
+      }
+    }
+    activeCancel = cancelThisTurn
+    activeTurnCancels.set(params.sessionKey, cancelThisTurn)
+
+    // 模型网关可能建立连接后永远不吐任何数据。以前 only 用户点停止能退出，
+    // 实测会出现 20+ 分钟“正在处理”。这里同时约束首事件、首个可见产出和流式静默；
+    // 等用户回答或工具正在执行时暂停，避免把正常等待误杀。
+    watchdogTimer = setInterval(() => {
+      if (timeoutReason || waitingForUser > 0 || pendingCalls.size > 0) return
+      const now = Date.now()
+      if (!sawModelActivity && now - startedAt >= firstEventTimeoutMs) {
+        timeoutReason = 'first-event'
+      } else if (!text.trim() && steps === 0 && now - startedAt >= firstVisibleOutputMs) {
+        timeoutReason = 'no-visible-output'
+      } else if (sawModelActivity && now - lastActivityAt >= idleTimeoutMs) {
+        timeoutReason = 'idle'
+      }
+      if (!timeoutReason) return
+      lastAgentError =
+        `timeout: dsh ${timeoutReason} ` +
+        `(first-event=${firstEventTimeoutMs}ms, first-output=${firstVisibleOutputMs}ms, idle=${idleTimeoutMs}ms)`
+      cancelThisTurn('timeout')
+    }, 1000)
+    if (typeof watchdogTimer.unref === 'function') watchdogTimer.unref()
 
     // 权限 → 会话级 sandbox mode。read-only/plan 一律按 read-only 执行。
     // 没挂沙箱栈（测试/不支持平台）时不写事件，行为回退到 local provider。
@@ -1361,7 +1418,8 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
         ok: false,
         text,
         usage: { input, output, reasoning: reasoningTokens, estimated: false },
-        rawError: String(error?.message ?? error),
+        rawError: timeoutReason ? lastAgentError : String(error?.message ?? error),
+        ...(timeoutReason ? { timedOut: true, timeoutReason } : {}),
         steps,
         elapsedMs: Date.now() - startedAt,
         firstTextMs,
@@ -1369,10 +1427,16 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
     }
 
     return {
-      ok: lastAgentError === '',
+      ok: lastAgentError === '' && !cancelledByUser && !timeoutReason,
       text,
       usage: { input, output, reasoning: reasoningTokens, estimated: false },
-      ...(lastAgentError ? { rawError: lastAgentError } : {}),
+      ...(timeoutReason
+        ? { rawError: lastAgentError, timedOut: true, timeoutReason }
+        : cancelledByUser
+        ? { rawError: '用户已停止本轮' }
+        : lastAgentError
+          ? { rawError: lastAgentError }
+          : {}),
       steps,
       elapsedMs: Date.now() - startedAt,
       firstTextMs,
@@ -1382,12 +1446,17 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
       ok: false,
       text,
       usage: { input, output, reasoning: reasoningTokens, estimated: false },
-      rawError: String(error?.message ?? error),
+      rawError: timeoutReason ? lastAgentError : String(error?.message ?? error),
+      ...(timeoutReason ? { timedOut: true, timeoutReason } : {}),
       steps,
       elapsedMs: Date.now() - startedAt,
       firstTextMs,
     }
   } finally {
+    if (watchdogTimer) clearInterval(watchdogTimer)
+    if (activeCancel && activeTurnCancels.get(params.sessionKey) === activeCancel) {
+      activeTurnCancels.delete(params.sessionKey)
+    }
     // 本轮结束若还留在 plan mode：直接落一条 plan/mode(false)。
     // 不走 controller.set()：那条路径会 inject“用户切回默认模式”的提示，可能唤醒下一轮；
     // 这里只是把会话状态收干净。注意 2026-11-26 起计划轮**复用主会话**，

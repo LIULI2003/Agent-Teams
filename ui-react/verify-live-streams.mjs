@@ -16,14 +16,15 @@ const check = (name, cond, detail = '') => {
   if (!cond) failures += 1
 }
 
-// ── 1) 谁算"接活中"：只认 assigned / fixing 的接单人 ────────────────────
+// ── 1) 谁算"接活中"：assigned / fixing / testing 的接单人都要进实时区 ──
 const workers = workerSet([
   { assignee: 'GLM', status: 'assigned' },
   { assignee: 'Qwen', status: 'fixing' },
-  { assignee: 'kimi', status: 'done' },
+  { assignee: 'kimi', status: 'testing' },
+  { assignee: 'deepseek', status: 'done' },
   { assignee: '', status: 'assigned' },
 ])
-check('接单人集合只含 assigned/fixing', workers.size === 2 && workers.has('GLM') && workers.has('Qwen'), JSON.stringify([...workers]))
+check('接单人集合含 assigned/fixing/testing', workers.size === 3 && workers.has('GLM') && workers.has('Qwen') && workers.has('kimi'), JSON.stringify([...workers]))
 
 // ── 2) 拆分：worker 进执行卡，负责人进聊天气泡 ──────────────────────────
 const { chat, workers: w } = splitStreams(
@@ -66,18 +67,15 @@ check('没有 callId 的步骤追加到末尾', merged[2].callId === 'c3')
     streams: { GLM: 'old', Lead: 'lead-old' },
     reasoning: { GLM: 'r1' },
     steps: [{ callId: 'c1', name: 'pwsh', ok: null, tail: 'a' }],
-    planDraft: null,
   }
   const patch = {
     streams: { GLM: 'new', Qwen: 'q' },
     steps: [{ callId: 'c1', name: 'pwsh', ok: true, tail: 'ab' }],
-    planDraft: { text: '# 计划', chars: 4, closed: false },
   }
   const next = applyLive(state, patch)
   check('补丁按成员合并正文（没动的成员保留）', next.streams.GLM === 'new' && next.streams.Qwen === 'q' && next.streams.Lead === 'lead-old', JSON.stringify(next.streams))
   check('补丁不动消息数组（引用不变）', next.messages === state.messages)
   check('补丁按 callId 更新步骤', next.steps.length === 1 && next.steps[0].ok === true && next.steps[0].tail === 'ab', JSON.stringify(next.steps))
-  check('补丁里的 planDraft 被接收', next.planDraft?.text === '# 计划', JSON.stringify(next.planDraft))
   check('补丁不覆盖 busy（全量帧才带）', next.busy === true)
 
   const withWorker = applyLive(next, { workers: { GLM: { agent: 'GLM', taskId: 't1', status: 'blocked', reason: '无产出', at: 1 } } })
@@ -96,7 +94,6 @@ check('没有 callId 的步骤追加到末尾', merged[2].callId === 'c3')
   check('全量帧更新 busy', full.busy === false)
   check('全量帧整体替换 workers（已清空的终态不残留）', !full.workers?.GLM, JSON.stringify(full.workers))
   check('全量帧合并步骤且保留历史', full.steps.length === 2 && full.steps[1].callId === 'c2', JSON.stringify(full.steps))
-  check('全量帧没带 planDraft 时保留原值', full.planDraft?.text === '# 计划', JSON.stringify(full.planDraft))
 }
 
 // ── 9) 审批卡信号：只有带 question 字段的帧才动作 ───────────────────────

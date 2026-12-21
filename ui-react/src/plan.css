@@ -67,7 +67,7 @@
   border: 1px solid #e3e9f2;
   border-radius: 10px;
 
-  box-shadow: 0 16px 40px rgba(15, 23, 42, .18), 0 2px 6px rgba(15, 23, 42, .08);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--hc-ink) 18%, transparent), 0 2px 6px color-mix(in srgb, var(--hc-ink) 8%, transparent);
 }
 .fp-menu button {
   display: flex;
@@ -136,7 +136,7 @@
   font-size: 12px;
   color: #111827;
 }
-.fp-prompt input:focus { border-color: #2f6bff; box-shadow: 0 0 0 3px rgba(47, 107, 255, .12); }
+.fp-prompt input:focus { border-color: #2f6bff; box-shadow: 0 0 0 3px color-mix(in srgb, var(--hc-accent) 12%, transparent); }
 .fp-prompt-acts {
   display: flex;
   justify-content: flex-end;
@@ -183,7 +183,7 @@
   position: fixed !important;
   inset: 0 !important;
   z-index: 10000 !important;
-  background: rgba(15, 23, 42, .22) !important;
+  background: color-mix(in srgb, var(--hc-ink) 22%, transparent) !important;
 }
 .fp-prompt {
   background: #ffffff !important;
@@ -254,7 +254,7 @@
 .pane-board .run-feedback-row span {
   flex: 1 1 auto;
   min-width: 0;
-  color: #334155;
+  color: var(--hc-ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
   display: -webkit-box;
@@ -268,7 +268,7 @@
   color: #94a3b8;
   font-size: 9px;
 }
-.pane-board .run-feedback-row.test b { color: #a16207; }
+.pane-board .run-feedback-row.test b { color: var(--hc-warn-2); }
 .pane-board .run-feedback-row.test { background: #fffbeb; }
 .pane-board .run-feedback-row.retry b { color: #2f6bff; }
 .pane-board .run-feedback-row.retry { background: #f7faff; }
@@ -296,7 +296,7 @@
 /* 验收项不再用绿色 —— 黑白体系里靠"边框更实、字更黑"来区分 */
 .plan-card-chip.ok {
   background: rgba(255, 255, 255, .82);
-  border-color: rgba(15, 23, 42, .2);
+  border-color: color-mix(in srgb, var(--hc-ink) 20%, transparent);
   color: #0b1220;
 }
 body[data-ds-dark-theme] .plan-card-chip.ok {
@@ -359,7 +359,7 @@ body[data-ds-dark-theme] .chat-overlay {
   font-weight: 700;
   line-height: 22px;
   flex: none;
-  background: linear-gradient(135deg, #dbe7ff, #eef4ff) !important;
+  background: linear-gradient(135deg, #dbe7ff, var(--hc-surface-6)) !important;
   color: #1d4ed8 !important;
   box-shadow: inset 0 0 0 1px #cbd9f7;
 }
@@ -384,7 +384,7 @@ body[data-ds-dark-theme] .chat-overlay {
   padding: 0 !important;
   overflow: hidden;
   border-radius: 50% !important;
-  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .08);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hc-ink) 8%, transparent);
 }
 .pane-board .run-panel .avatar.img img,
 .pane-board .run-collab .rc-node .avatar.img img {
@@ -417,7 +417,7 @@ body[data-ds-dark-theme] .chat-overlay {
   border: 1px solid rgba(23, 32, 58, .1);
   color: #475569;
   font-weight: 650;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--hc-ink) 4%, transparent);
 }
 /* ============================================================================
    协作胶囊统一尺寸（2026-11-21 用户：几个 AI 成员的胶囊不一样大）
@@ -477,35 +477,5 @@ body[data-ds-dark-theme] .chat-overlay {
      · 选中态：黑底白字（不是蓝底白字）
      · 所有彩色底：换成 rgba(15,23,42,.05~.08) 的灰
    ========================================================================== */
-/* 顶部统计胶囊：进行中 / 待接取 / 待验收 / 异常 —— 全部灰 */
-.pane-board .fb-stat.run,
-.pane-board .fb-stat.wait,
-.pane-board .fb-stat.done,
-.pane-board .fb-stat.bad {
-  color: #475569 !important;
-  background: rgba(15, 23, 42, .05) !important;
-  border-color: rgba(15, 23, 42, .1) !important;
-}
-.pane-board .fb-stat.run i,
-.pane-board .fb-stat.wait i,
-.pane-board .fb-stat.done i,
-.pane-board .fb-stat.bad i {
-  background: #64748b !important;
-}
-/* 进行中稍微强调一点（深灰点 + 深字），其余保持中灰 */
-.pane-board .fb-stat.run { color: #334155 !important; }
-.pane-board .fb-stat.run i { background: #0f172a !important; }
-
-/* 协作筛选胶囊：全部 / 负责人→成员 */
-.pane-board .mb-edge {
-  background: rgba(15, 23, 42, .05) !important;
-  border-color: rgba(15, 23, 42, .1) !important;
-  color: #334155 !important;
-}
-.pane-board .mb-edge b { color: #0f172a !important; }
-.pane-board .mb-edge i { color: #64748b !important; }
-.pane-board .mb-edge em {
-  background: rgba(15, 23, 42, .08) !important;
-  color: #475569 !important;
-}
-.pane-board .mb-edge:hover { background: rgba(15, 23, 42, .09) !important; }
+/* 2026-12-08：这里的 .fb-stat / .mb-edge 是旧看板的类名，
+   新看板（flow-board.css，wb-*）已经不用它们了 —— 规则一起删掉。 */

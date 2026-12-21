@@ -8,7 +8,7 @@
  * 这里做的是一个**跟技术栈无关**的 runner：
  *   · 项目根放 `.agentteams/test.json` → 完全按配方跑；
  *   · 没有配方 → 按 pom.xml / package.json / pyproject / go.mod 猜一套默认值；
- *   · 步骤固定：install(可选) → build(可选) → start(后台) → 等端口(硬超时) →
+ *   · 步骤固定：install(可选) → build(可选) → 端口预检 → start(后台) → 等端口(硬超时) →
  *     逐个 probe(HTTP 断言) → 杀进程树 → 写 tests/last-run.json + .log。
  * 整个过程有界、可观测，模型只需要读结论。
  *
@@ -17,7 +17,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { connect } from 'node:net'
+import { connect, createServer } from 'node:net'
 import { request } from 'node:http'
 // 我们自己的命令执行器（超时杀树 / 输出截断 / 编码固定 都走它，见 own/shell.ts）
 import { ownShell } from '../own/shell.ts'
@@ -35,6 +35,17 @@ export interface SmokeProbe {
   timeoutMs?: number
 }
 
+export interface SmokeLogin {
+  /** 登录接口，例如 /api/v1/auth/login */
+  path: string
+  method?: string
+  body?: unknown
+  headers?: Record<string, string>
+  /** 默认自动寻找 data.token / token / accessToken */
+  tokenField?: string
+  expect?: number | number[]
+}
+
 export interface SmokeRecipe {
   name?: string
   install?: string
@@ -44,6 +55,11 @@ export interface SmokeRecipe {
   health?: string
   readyTimeoutMs?: number
   probes?: SmokeProbe[]
+  /**
+   * 可选的登录步骤。成功后自动把 Bearer token 注入后续 probes，
+   * 用来真实验证“登录 → 列表 → CRUD”，而不是只探测首页 200。
+   */
+  login?: SmokeLogin
   /**
    * ★ 2026-11-22：命令实际在哪个子目录跑（相对 workspace）。
    *
@@ -348,7 +364,29 @@ function waitPort(port: number, timeoutMs: number, isAlive: () => boolean): Prom
   })
 }
 
-function httpProbe(port: number, p: SmokeProbe): Promise<SmokeProbeResult> {
+/**
+ * 测试只能连接本 runner 刚启动的进程。
+ *
+ * 以前没有这道检查：遗留服务占着 8080 时，waitPort 会在几毫秒内成功，
+ * 测试其实打到了旧进程；随后 runner 杀掉的是刚启动、可能已经退出的新进程，
+ * 旧服务继续占端口，下一轮又以同样方式失败。
+ */
+function portAvailable(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const server = createServer()
+    const done = (ok: boolean): void => {
+      server.removeAllListeners()
+      resolve(ok)
+    }
+    server.once('error', () => done(false))
+    server.once('listening', () => {
+      server.close(() => done(true))
+    })
+    server.listen({ host: '127.0.0.1', port })
+  })
+}
+
+function httpProbe(port: number, p: SmokeProbe, authToken = ''): Promise<SmokeProbeResult> {
   const method = String(p.method || 'GET').toUpperCase()
   const expect = Array.isArray(p.expect) ? p.expect : [p.expect ?? 200]
   const t0 = Date.now()
@@ -365,6 +403,9 @@ function httpProbe(port: number, p: SmokeProbe): Promise<SmokeProbeResult> {
         headers: {
           ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}),
           ...(p.headers || {}),
+          ...(authToken && !Object.keys(p.headers || {}).some((key) => key.toLowerCase() === 'authorization')
+            ? { Authorization: `Bearer ${authToken}` }
+            : {}),
         },
       },
       (res) => {
@@ -418,6 +459,81 @@ function httpProbe(port: number, p: SmokeProbe): Promise<SmokeProbeResult> {
   })
 }
 
+function readToken(body: string, tokenField?: string): string {
+  try {
+    let value: unknown = JSON.parse(body)
+    const path = String(tokenField || '').trim()
+    if (path) {
+      for (const key of path.split('.').filter(Boolean)) {
+        value = value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined
+      }
+    } else if (value && typeof value === 'object') {
+      const root = value as Record<string, unknown>
+      const data = root.data && typeof root.data === 'object' ? (root.data as Record<string, unknown>) : root
+      value = data.token ?? data.accessToken ?? root.token
+    }
+    return typeof value === 'string' ? value : ''
+  } catch {
+    return ''
+  }
+}
+
+function loginForSmoke(
+  port: number,
+  login: SmokeLogin,
+): Promise<{ ok: boolean; token: string; detail: string; ms: number }> {
+  const started = Date.now()
+  const method = String(login.method || 'POST').toUpperCase()
+  const expect = Array.isArray(login.expect) ? login.expect : login.expect ? [login.expect] : [200, 201]
+  const payload = login.body === undefined ? '' : JSON.stringify(login.body)
+  return new Promise((resolve) => {
+    const req = request(
+      {
+        host: '127.0.0.1',
+        port,
+        path: login.path,
+        method,
+        timeout: PROBE_TIMEOUT_MS,
+        headers: {
+          ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}),
+          ...(login.headers || {}),
+        },
+      },
+      (res) => {
+        let body = ''
+        res.on('data', (chunk) => {
+          body += chunk.toString('utf8')
+          if (body.length > 50_000) body = body.slice(0, 50_000)
+        })
+        res.on('end', () => {
+          const status = res.statusCode || 0
+          const token = readToken(body, login.tokenField)
+          const statusOk = expect.includes(status)
+          resolve({
+            ok: statusOk && Boolean(token),
+            token,
+            ms: Date.now() - started,
+            detail: !statusOk
+              ? `登录状态码 ${status} 不在 [${expect.join('/')}]`
+              : token
+                ? '已取得 token（内容不写入日志）'
+                : '响应里没有找到 token',
+          })
+        })
+      },
+    )
+    req.on('timeout', () => {
+      req.destroy()
+      resolve({ ok: false, token: '', ms: Date.now() - started, detail: '登录请求超时' })
+    })
+    req.on('error', (error) => {
+      resolve({ ok: false, token: '', ms: Date.now() - started, detail: `登录请求失败：${String(error).slice(0, 200)}` })
+    })
+    if (payload) req.write(payload)
+    req.end()
+  })
+}
+
 function killTree(pid: number | undefined): void {
   if (!pid) return
   try {
@@ -429,9 +545,27 @@ function killTree(pid: number | undefined): void {
 }
 
 /** 跑一次验收：有界、可观测，返回结构化结果 */
-export async function runSmoke(workspace: string, opts: { port?: number; skipBuild?: boolean } = {}): Promise<SmokeResult> {
+export async function runSmoke(
+  workspace: string,
+  opts: {
+    port?: number
+    skipBuild?: boolean
+    /** 依赖/构建已在 readiness/verify 阶段成功时，避免重复安装。 */
+    skipInstall?: boolean
+    /** 从机器契约取一条受保护 GET 路径，检查未登录时确实返回 401/403。 */
+    authProbePath?: string
+  } = {},
+): Promise<SmokeResult> {
   const t0 = Date.now()
   const { recipe, stack, recipePath, custom } = loadRecipe(workspace)
+  if (!custom && opts.authProbePath) {
+    const auth = (recipe.probes ?? []).find((probe) => /auth|401|unauth/i.test(String(probe.name ?? '')))
+    if (auth) {
+      auth.path = opts.authProbePath
+      auth.expect = [401, 403]
+      auth.json = { code: 40100 }
+    }
+  }
   const port = Number(opts.port || recipe.port) || 0
   // ★ 2026-11-22：命令实际在哪个目录跑（前后端分离时是 backend/ 或 frontend/）
   const workDir = recipe.cwd ? join(workspace, recipe.cwd) : workspace
@@ -465,8 +599,29 @@ export async function runSmoke(workspace: string, opts: { port?: number; skipBui
     /* ignore */
   }
 
+  // 端口归属先于 install/build：端口已被旧服务占用时，构建结果没有意义，
+  // 更不能先花几十秒构建再报端口冲突。
+  const portT0 = Date.now()
+  const portFree = await portAvailable(port)
+  steps.push({
+    name: 'port-preflight',
+    ok: portFree,
+    ms: Date.now() - portT0,
+    output: portFree ? `端口 ${port} 空闲` : `端口 ${port} 已被其他进程占用`,
+  })
+  if (!portFree) {
+    const result: SmokeResult = {
+      ...base,
+      ms: Date.now() - t0,
+      steps,
+      error: `端口 ${port} 已被其他进程占用；为避免误测旧服务，本次没有启动新进程`,
+    }
+    writeReports(result, '', logPath, reportPath)
+    return result
+  }
+
   // ① install（可跳过）
-  if (recipe.install) {
+  if (recipe.install && !opts.skipInstall) {
     const r = await runCommand(recipe.install, workDir, BUILD_TIMEOUT_MS)
     steps.push({ name: 'install', ok: r.ok, ms: r.ms, output: r.output })
   }
@@ -482,7 +637,7 @@ export async function runSmoke(workspace: string, opts: { port?: number; skipBui
     }
   }
 
-  // ③ start（后台，不阻塞）—— 走 own/shell 的后台句柄
+  // ④ start（后台，不阻塞）—— 走 own/shell 的后台句柄
   //
   // 2026-11-22：原来是自研 spawn + 手动收 stdout。现在换成 own/shell：
   //   句柄的 done 表示进程结束、readOutput() 增量读、kill() 杀整棵树。
@@ -514,7 +669,7 @@ export async function runSmoke(workspace: string, opts: { port?: number; skipBui
     return result
   }
 
-  // ④ 等端口（硬超时）
+  // ⑤ 等端口（硬超时）
   const ready = await waitPort(port, Number(recipe.readyTimeoutMs || READY_TIMEOUT_MS), () => alive)
   steps.push({ name: 'start', ok: ready.ok, ms: ready.ms, output: ready.ok ? `端口 ${port} 就绪` : `等待端口 ${port} 超时` })
 
@@ -528,14 +683,38 @@ export async function runSmoke(workspace: string, opts: { port?: number; skipBui
     }
   }
 
-  // ⑤ probes
+  // ⑥ probes
   let result: SmokeResult
   if (!ready.ok) {
     teardown()
     result = { ...base, started: false, ms: Date.now() - t0, steps, probes, error: `服务没有在 ${recipe.readyTimeoutMs || READY_TIMEOUT_MS}ms 内监听 ${port}` }
   } else {
+    let authToken = ''
+    if (recipe.login) {
+      const login = await loginForSmoke(port, recipe.login)
+      steps.push({
+        name: 'login',
+        ok: login.ok,
+        ms: login.ms,
+        output: login.detail,
+      })
+      if (login.ok) authToken = login.token
+    }
+    if (steps.some((step) => step.name === 'login' && !step.ok)) {
+      teardown()
+      result = {
+        ...base,
+        started: true,
+        ms: Date.now() - t0,
+        steps,
+        probes,
+        error: '登录失败，未执行需要鉴权的列表/CRUD 探针',
+      }
+      writeReports(result, serverOut, logPath, reportPath)
+      return result
+    }
     for (const p of recipe.probes || []) {
-      probes.push(await httpProbe(port, p))
+      probes.push(await httpProbe(port, p, authToken))
     }
     teardown()
     const ok = steps.every((s) => s.ok) && probes.length > 0 && probes.every((p) => p.ok)

@@ -155,6 +155,10 @@ check('普通描述不误判', extractVerifyCommand('这个地方有点慢') ===
   const verifyAsk = '起后端(8080)，登录拿 token 后 POST /api/v1/vendors，确认返回 200'
   check('验收步骤识别', isVerificationAsk(verifyAsk))
   check('开发任务不误判', !isVerificationAsk('实现 POST /api/v1/vendors 接口并补单测'))
+  check(
+    '接口清单型后端实现不误判为验收',
+    !isVerificationAsk('后端：JWT 登录鉴权 + 商品管理，接口 POST /api/v1/auth/login、GET/POST /api/v1/products、GET/PUT/DELETE /api/v1/products/{id}'),
+  )
   check('样式调整不误判', !isVerificationAsk('登录页样式调整'))
   const planned = planTasks([{ to: 'GLM', ask: verifyAsk }], () => 'GLM')
   check('验收步骤自动进 test 阶段', planned.tasks[0]?.phase === 'test', JSON.stringify(planned.tasks[0]))

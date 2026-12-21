@@ -1,18 +1,22 @@
 /**
  * 成员（agent）管理 RPC（从 server.ts 的 handlers 里拆出，2026-11-25）
  *
- * 五个 RPC 覆盖「成员」这一面：
+ * 六个 RPC 覆盖「成员」这一面：
  *   saveAgent     新增/编辑成员（含 API key 加密落库、模型列表）
  *   agentModels   用这个成员的 key 拉一次可用模型（"刷新模型"按钮）
  *   agentTest     用这个成员的配置真的发一句话（"测试连接"）
  *   cards         看板用的成员卡（名字 / 角色 / 头像 / 最后一句 / 消息数）
  *   avatarResolve 头像解析（内置 id → 图片字节，或 data URL / http 地址）
+ *   memberCli     读成员的原生 CLI 执行后端配置
  *
  * 依赖都是纯数据/纯函数：db、会话库、几个头像与密钥助手 —— 所以能整块搬，
  * 也意味着可以用假 db 单测（见 verify-members-rpc.mjs）。
  */
 import { icoToPng } from '../capability/ico2png.ts'
 import { parseMemberPreset, readMemberPreset } from '../capability/memberPreset.ts'
+import { parseMemberCliConfig, probeMemberCli, readMemberCliConfig } from '../capability/memberCli.ts'
+import { ADAPTERS, resolveAgentAdapter } from '../capability/agentAdapters/index.ts'
+import { adapterProbeVerdict } from '../capability/agentAdapters/probe.ts'
 import { encryptKey, invalidateKeys } from '../core/dpapi.ts'
 
 type Row = Record<string, unknown>
@@ -119,6 +123,20 @@ export function createMembersRpc(deps: MembersRpcDeps) {
       } else {
         db.prepare('DELETE FROM settings WHERE key = ?1').run(`memberPreset.${id}`)
       }
+      const cli = parseMemberCliConfig({
+        mode: body.cliMode,
+        preset: body.cliPreset,
+        command: body.cliCommand,
+        args: body.cliArgs,
+        useMemberModel: body.cliUseMemberModel,
+      })
+      if (cli.mode === 'cli') {
+        db.prepare(
+          'INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+        ).run(`memberCli.${id}`, JSON.stringify(cli))
+      } else {
+        db.prepare('DELETE FROM settings WHERE key = ?1').run(`memberCli.${id}`)
+      }
       return { ok: true, id }
     },
 
@@ -127,6 +145,90 @@ export function createMembersRpc(deps: MembersRpcDeps) {
       ok: true,
       preset: readMemberPreset(db, String(body.agentId ?? '')),
     }),
+
+    /** 读成员原生 CLI 配置（成员编辑框初始化用）。 */
+    memberCli: async (body) => ({
+      ok: true,
+      config: readMemberCliConfig(db, String(body.agentId ?? '')),
+    }),
+
+    /** 探测成员 CLI 是否可用（只跑 --version，不消耗模型额度）。 */
+    memberCliProbe: async (body) => {
+      const preset = String(body.preset ?? 'codex')
+      const cfg = parseMemberCliConfig({
+        mode: 'cli',
+        preset,
+        command: body.command,
+        args: body.args,
+      })
+      const probe = await probeMemberCli(cfg)
+      // ★ R5：探测顺带给出适配器信息（分层/能力/版本/是否在支持范围），设置页直接展示。
+      const adapter = resolveAgentAdapter(cfg.preset)
+      const verdict = adapterProbeVerdict(adapter, `${probe.output}\n${probe.error}`, probe.ok ? 0 : 1)
+      return {
+        ok: probe.ok,
+        output: probe.output,
+        error: probe.error,
+        ms: probe.ms,
+        preset: cfg.preset,
+        command: cfg.command,
+        adapter: {
+          id: adapter.id,
+          label: adapter.label,
+          tier: adapter.tier,
+          parse: adapter.parse,
+          caps: adapter.caps,
+          setupHint: adapter.setupHint ?? '',
+          minVersion: adapter.minVersion ?? '',
+          maxVersion: adapter.maxVersion ?? '',
+        },
+        version: verdict.version,
+        supported: verdict.ok ? verdict.supported : false,
+        errorCode: verdict.errorCode,
+      }
+    },
+
+    /** 适配器注册表（设置页渲染 CLI 类型/能力/安装提示；不探测、不耗额度）。 */
+    agentAdapters: async () => ({
+      ok: true,
+      adapters: ADAPTERS.filter((a) => a.tier <= 2).map((a) => ({
+        id: a.id,
+        label: a.label,
+        tier: a.tier,
+        command: a.command,
+        parse: a.parse,
+        caps: a.caps,
+        setupHint: a.setupHint ?? '',
+        minVersion: a.minVersion ?? '',
+        maxVersion: a.maxVersion ?? '',
+      })),
+      custom: (() => {
+        const c = resolveAgentAdapter('custom')
+        return { id: c.id, label: c.label, tier: c.tier, setupHint: c.setupHint ?? '' }
+      })(),
+    }),
+
+    /** 只写原生 CLI 配置：下拉框改完立即落库，不依赖整张成员表单的“保存”。 */
+    memberCliSet: async (body) => {
+      if (!db) throw new Error('数据库不可用')
+      const agentId = String(body.agentId ?? '').trim()
+      if (!agentId) throw new Error('缺少 agentId')
+      const cli = parseMemberCliConfig({
+        mode: body.mode,
+        preset: body.preset,
+        command: body.command,
+        args: body.args,
+        useMemberModel: body.useMemberModel,
+      })
+      if (cli.mode === 'cli') {
+        db.prepare(
+          'INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+        ).run(`memberCli.${agentId}`, JSON.stringify(cli))
+      } else {
+        db.prepare('DELETE FROM settings WHERE key = ?1').run(`memberCli.${agentId}`)
+      }
+      return { ok: true, config: cli }
+    },
 
     agentModels: async (body) => {
       const base = String(body.baseUrl ?? '').trim().replace(/\/+$/, '')
@@ -188,6 +290,13 @@ export function createMembersRpc(deps: MembersRpcDeps) {
         .prepare("SELECT COALESCE(base_url,'') AS base, COALESCE(model,'') AS model, COALESCE(api_key,'') AS key FROM agents WHERE id=?1")
         .get(agentId) as { base?: string; model?: string; key?: string } | undefined
       if (!row) throw new Error('找不到这个 AI：Query returned no rows')
+      const cli = readMemberCliConfig(db, agentId)
+      if (cli.mode === 'cli') {
+        const probe = await probeMemberCli(cli)
+        return probe.ok
+          ? { ok: true, ms: probe.ms, reply: `${cli.preset} CLI · ${probe.output || cli.command}` }
+          : { ok: false, ms: probe.ms, error: `CLI 不可用：${probe.error}` }
+      }
       const plain = row.key ? ((await decryptOne(row.key)) ?? row.key) : ''
       if (!plain) return { ok: false, error: '这个 AI 还没配 API Key' }
       const base = (row.base ?? '').replace(/\/+$/, '')

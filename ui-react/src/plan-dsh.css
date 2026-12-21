@@ -58,39 +58,6 @@
 .plan-takeover-review > b.safe { color: #15803d; }
 .plan-takeover-review > b.unsafe { color: #b42318; }
 
-.plan-takeover-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px 12px;
-  border-top: 1px solid #f1f5f9;
-}
-
-.plan-takeover-secondary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.plan-takeover-secondary > button {
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: #fff;
-  color: #475569;
-  font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.plan-takeover-secondary > button:hover {
-  border-color: #cbd5e1;
-  background: #f8fafc;
-  color: #0f172a;
-}
-
 .plan-takeover-primary {
   height: 34px;
   padding: 0 16px;
@@ -120,16 +87,6 @@ body[data-ds-dark-theme] .plan-takeover-strip {
   color: #e0b15a;
 }
 
-body[data-ds-dark-theme] .plan-takeover-foot {
-  border-top-color: #2a3446;
-}
-
-body[data-ds-dark-theme] .plan-takeover-secondary > button {
-  border-color: #344256;
-  background: #1d2636;
-  color: #c2cddd;
-}
-
 body[data-ds-dark-theme] .plan-takeover-primary {
   background: #eef4ff;
   color: #0f172a;
@@ -139,331 +96,14 @@ body[data-ds-dark-theme] .plan-takeover-primary {
   .plan-takeover {
     max-width: none;
   }
-
-  .plan-takeover-foot {
-    padding: 9px 12px 11px;
-  }
 }
 
-/* ── 待确认（2026-11-27：从居中弹窗改成输入框接管，和计划评审一致） ── */
-
-.approval-takeover {
-  max-height: min(62vh, 560px);
-}
-
-.approval-takeover-body {
-  padding: 8px 12px 12px;
-  overflow: auto;
-}
-
-.approval-takeover .approval-list {
-  padding-top: 0;
-}
-
-.approval-hint {
-  margin-left: 2px;
-  color: #b45309;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.5;
-  opacity: .85;
-}
-
-.approval-takeover .approval-history {
-  margin-top: 10px;
-}
-
-body[data-ds-dark-theme] .approval-hint {
-  color: #e0b15a;
-}
+/* 待确认卡已删除（2026-12-06）：.approval-takeover / .approval-hint 样式随之移除 */
 
 /* ── 计划评审（DSH plan mode 的 Approve / Keep planning）2026-11-24 ── */
 
 .plan-review .plan-takeover-strip {
   gap: 8px;
-}
-
-.plan-review-hint {
-  margin-left: 2px;
-  color: #b45309;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.5;
-  opacity: .85;
-}
-
-.plan-review-cancel {
-  margin-left: auto;
-  padding: 2px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #a16207;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.plan-review-cancel:hover {
-  background: rgba(161, 98, 7, .1);
-}
-
-.plan-review-scroll {
-  max-height: 46vh;
-  overflow: auto;
-  padding: 12px 18px 14px;
-  border-top: 1px solid #f8fafc;
-  color: #1f2937;
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.plan-review-scroll > *:first-child { margin-top: 0; }
-.plan-review-scroll > *:last-child { margin-bottom: 0; }
-
-.plan-review-foot {
-  align-items: center;
-  gap: 10px;
-}
-
-.plan-review-feedback {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 34px;
-  padding: 0 12px;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  background: #fff;
-  color: #0f172a;
-  font: inherit;
-  font-size: 13px;
-  outline: none;
-}
-
-.plan-review-feedback:focus {
-  border-color: #94a3b8;
-  box-shadow: 0 0 0 3px rgba(148, 163, 184, .14);
-}
-
-.plan-review-actions {
-  flex: none;
-}
-
-.plan-review-actions > button:disabled,
-.plan-review-feedback:disabled,
-.plan-review-cancel:disabled {
-  opacity: .55;
-  cursor: default;
-}
-
-body[data-ds-dark-theme] .plan-review-hint {
-  color: #e0b15a;
-}
-
-body[data-ds-dark-theme] .plan-review-scroll {
-  border-top-color: #232d3d;
-  color: #dbe4f0;
-}
-
-body[data-ds-dark-theme] .plan-review-feedback {
-  border-color: #344256;
-  background: #1d2636;
-  color: #e5edf9;
-}
-
-body[data-ds-dark-theme] .plan-review-feedback:focus {
-  border-color: #5b6b84;
-}
-
-body[data-ds-dark-theme] .plan-review-cancel {
-  color: #e0b15a;
-}
-
-/*
- * 计划生成中（2026-11-26）
- *
- * `exit_plan_mode` 的 plan 参数还在流式生成：审批卡出现前先把草稿显示出来。
- * 照 DSH 客户端的做法（工具调用参数边生成边渲染），写完立刻换成正式评审卡。
- */
-.plan-draft-card {
-  width: 100%;
-  padding: 10px 14px 12px;
-  border: 1px dashed #c7d2fe;
-  border-radius: 16px;
-  background: #f8faff;
-  color: #0f172a;
-}
-
-.plan-draft-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  line-height: 20px;
-}
-
-.plan-draft-title {
-  font-weight: 600;
-}
-
-.plan-draft-meta {
-  margin-left: auto;
-  font-size: 11px;
-  color: #64748b;
-  font-variant-numeric: tabular-nums;
-}
-
-.plan-draft-body {
-  margin: 8px 0 6px;
-  max-height: 220px;
-  overflow: auto;
-  padding: 8px 10px;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  background: #fff;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 10.5px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-word;
-  color: #334155;
-}
-
-.plan-draft-hint {
-  font-size: 11px;
-  color: #64748b;
-}
-
-body[data-ds-dark-theme] .plan-draft-card {
-  border-color: #2f3d55;
-  background: #171e2b;
-  color: #e5edf9;
-}
-
-body[data-ds-dark-theme] .plan-draft-body {
-  border-color: #232d3d;
-  background: #1d2636;
-  color: #dbe4f0;
-}
-
-body[data-ds-dark-theme] .plan-draft-meta,
-body[data-ds-dark-theme] .plan-draft-hint {
-  color: #9aa6b8;
-}
-
-/* ── 结构化分工（2026-11-27，照 CrewVela ConversationPlanCard） ── */
-
-.plan-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.plan-rows-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #a16207;
-}
-
-.plan-rows-head em {
-  margin-left: auto;
-  font-style: normal;
-  font-weight: 400;
-  color: #64748b;
-}
-
-.plan-row {
-  padding: 8px 10px;
-  border: 1px solid #eef2f7;
-  border-radius: 10px;
-  background: #fbfcfe;
-}
-
-.plan-row-main {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.plan-row-main b {
-  font-weight: 600;
-  color: #0f172a;
-}
-
-.plan-row-owner {
-  margin-left: auto;
-  flex: none;
-  font-size: 11.5px;
-  color: #64748b;
-}
-
-.plan-row-meta {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 2px 12px;
-  margin: 6px 0 0;
-}
-
-.plan-row-meta > div {
-  display: flex;
-  gap: 6px;
-  min-width: 0;
-  font-size: 11.5px;
-  line-height: 1.5;
-}
-
-.plan-row-meta dt {
-  flex: none;
-  color: #94a3b8;
-}
-
-.plan-row-meta dd {
-  margin: 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #475569;
-}
-
-.plan-review-full > summary {
-  cursor: pointer;
-  font-size: 11.5px;
-  color: #94a3b8;
-}
-
-.plan-review-full[open] > summary {
-  margin-bottom: 6px;
-}
-
-body[data-ds-dark-theme] .plan-rows-head {
-  color: #e0b15a;
-}
-
-body[data-ds-dark-theme] .plan-rows-head em,
-body[data-ds-dark-theme] .plan-row-owner,
-body[data-ds-dark-theme] .plan-row-meta dt,
-body[data-ds-dark-theme] .plan-review-full > summary {
-  color: #9aa6b8;
-}
-
-body[data-ds-dark-theme] .plan-row {
-  border-color: #232d3d;
-  background: #1d2636;
-}
-
-body[data-ds-dark-theme] .plan-row-main b {
-  color: #e5edf9;
-}
-
-body[data-ds-dark-theme] .plan-row-meta dd {
-  color: #c2cddd;
 }
 
 /* ── Plan review visual refresh（2026-11-27）──────────────────────────── */
@@ -498,34 +138,6 @@ body[data-ds-dark-theme] .plan-row-meta dd {
   font-weight: 700;
   letter-spacing: .02em;
   color: #8a5a00;
-}
-
-.plan-review .plan-review-hint {
-  flex: 1 1 auto;
-  margin: 0;
-  color: #8a6a34;
-  font-size: 11.5px;
-  font-weight: 400;
-  line-height: 1.55;
-  opacity: 1;
-}
-
-.plan-review .plan-review-cancel {
-  flex: none;
-  margin-left: 6px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  color: #9a6a18;
-  font-size: 11px;
-  line-height: 18px;
-  white-space: nowrap;
-}
-
-.plan-review .plan-review-scroll {
-  max-height: 44vh;
-  padding: 14px 18px 8px;
-  border-top: 0;
-  background: #fff;
 }
 
 .plan-review .plan-rows {
@@ -621,14 +233,6 @@ body[data-ds-dark-theme] .plan-row-meta dd {
   font-size: 11px;
 }
 
-.plan-review .plan-takeover-foot {
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 11px 14px 12px;
-  border-top: 1px solid #eef2f7;
-  background: #fbfcfe;
-}
-
 .plan-review .plan-review-feedback {
   height: 36px;
   border-color: #dfe6f0;
@@ -682,14 +286,6 @@ body[data-ds-dark-theme] .plan-review .plan-takeover-kicker {
   color: #e0b15a;
 }
 
-body[data-ds-dark-theme] .plan-review .plan-review-hint {
-  color: #c9a45c;
-}
-
-body[data-ds-dark-theme] .plan-review .plan-review-scroll {
-  background: #171e2b;
-}
-
 body[data-ds-dark-theme] .plan-review .plan-row {
   border-color: #232d3d;
   border-left-color: #2b3a55;
@@ -711,11 +307,6 @@ body[data-ds-dark-theme] .plan-review .plan-row-meta {
 
 body[data-ds-dark-theme] .plan-review .plan-row-meta dd {
   color: #c2cddd;
-}
-
-body[data-ds-dark-theme] .plan-review .plan-takeover-foot {
-  border-top-color: #2a3446;
-  background: #141b27;
 }
 
 body[data-ds-dark-theme] .plan-review .plan-takeover-primary {
@@ -755,12 +346,6 @@ body[data-ds-dark-theme] .plan-review .plan-takeover-primary:hover {
   color: #111;
 }
 
-.plan-review .plan-review-hint {
-  color: #6b7280;
-  line-height: 1.5;
-}
-
-.plan-review .plan-review-cancel,
 .plan-review .plan-review-action,
 .plan-review .plan-review-full > summary {
   border: 1px solid #dedede;
@@ -772,12 +357,6 @@ body[data-ds-dark-theme] .plan-review .plan-takeover-primary:hover {
   transition: transform .14s ease, box-shadow .14s ease, border-color .14s ease;
 }
 
-.plan-review .plan-review-cancel {
-  padding: 5px 10px;
-  border-radius: 9px;
-}
-
-.plan-review .plan-review-cancel:hover,
 .plan-review .plan-review-action:hover,
 .plan-review .plan-review-full > summary:hover {
   border-color: #b8b8b8;
@@ -789,15 +368,10 @@ body[data-ds-dark-theme] .plan-review .plan-takeover-primary:hover {
     0 10px 22px -10px rgba(0, 0, 0, .42);
 }
 
-.plan-review .plan-review-cancel:active,
 .plan-review .plan-review-action:active,
 .plan-review .plan-review-full > summary:active {
   transform: translateY(0);
   box-shadow: 0 2px 5px rgba(0, 0, 0, .12);
-}
-
-.plan-review .plan-review-scroll {
-  color: #111;
 }
 
 .plan-review .plan-rows-head {
@@ -809,6 +383,57 @@ body[data-ds-dark-theme] .plan-review .plan-takeover-primary:hover {
   border: 1px solid #dedede;
   background: #fff;
   color: #555;
+}
+
+.plan-review .plan-feature-summary {
+  padding: 13px 15px 14px;
+  border: 1px solid #e6e6e6;
+  border-radius: 12px;
+  background: #fafafa;
+}
+
+.plan-review .plan-feature-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #111;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.plan-review .plan-feature-head em {
+  margin-left: auto;
+  padding: 2px 8px;
+  border: 1px solid #dedede;
+  border-radius: 999px;
+  background: #fff;
+  color: #555;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.plan-review .plan-feature-goal {
+  margin: 7px 0 0;
+  color: #333;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.plan-review .plan-feature-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 18px;
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: #333;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.plan-review .plan-feature-list li::marker {
+  color: #999;
 }
 
 .plan-review .plan-row {
@@ -860,11 +485,6 @@ body[data-ds-dark-theme] .plan-review .plan-takeover-primary:hover {
 
 .plan-review .plan-review-full > summary::-webkit-details-marker {
   display: none;
-}
-
-.plan-review .plan-takeover-foot {
-  border-top: 1px solid #ededed;
-  background: #fff;
 }
 
 .plan-review .plan-review-feedback {
@@ -919,9 +539,7 @@ body[data-ds-dark-theme] .plan-review.plan-takeover {
   color: #f7f7f7;
 }
 
-body[data-ds-dark-theme] .plan-review .plan-takeover-strip,
-body[data-ds-dark-theme] .plan-review .plan-review-scroll,
-body[data-ds-dark-theme] .plan-review .plan-takeover-foot {
+body[data-ds-dark-theme] .plan-review .plan-takeover-strip {
   border-color: #2b2b2b;
   background: #0f0f0f;
 }
@@ -937,14 +555,12 @@ body[data-ds-dark-theme] .plan-review .plan-row-main b {
   color: #fff;
 }
 
-body[data-ds-dark-theme] .plan-review .plan-review-hint,
 body[data-ds-dark-theme] .plan-review .plan-row-meta dd {
   color: #a9a9a9;
 }
 
 body[data-ds-dark-theme] .plan-review .plan-rows-head em,
 body[data-ds-dark-theme] .plan-review .plan-row-owner,
-body[data-ds-dark-theme] .plan-review .plan-review-cancel,
 body[data-ds-dark-theme] .plan-review .plan-review-action,
 body[data-ds-dark-theme] .plan-review .plan-review-full > summary {
   border-color: #3a3a3a;
@@ -959,6 +575,23 @@ body[data-ds-dark-theme] .plan-review .plan-row {
   border-color: #303030;
   background: #171717;
   box-shadow: 0 12px 28px -22px rgba(0, 0, 0, .9);
+}
+
+body[data-ds-dark-theme] .plan-review .plan-feature-summary {
+  border-color: #303030;
+  background: #151515;
+}
+
+body[data-ds-dark-theme] .plan-review .plan-feature-head,
+body[data-ds-dark-theme] .plan-review .plan-feature-goal,
+body[data-ds-dark-theme] .plan-review .plan-feature-list {
+  color: #f2f2f2;
+}
+
+body[data-ds-dark-theme] .plan-review .plan-feature-head em {
+  border-color: #3a3a3a;
+  background: #202020;
+  color: #bbb;
 }
 
 body[data-ds-dark-theme] .plan-review .plan-row:hover {

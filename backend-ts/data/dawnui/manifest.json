@@ -1,0 +1,154 @@
+{
+  "provider": "DawnUI",
+  "sourceLabel": "DawnUI 官方快照",
+  "sourceUrl": "https://dawnuix.vercel.app",
+  "repository": "https://github.com/csuyincs-creator/dawnui",
+  "repositoryCommitUrl": "https://github.com/csuyincs-creator/dawnui/commit/adbee9041d7f74d7f44da250656eef1cdcaa86be",
+  "commit": "adbee9041d7f74d7f44da250656eef1cdcaa86be",
+  "version": "adbee9041d7f",
+  "license": "PolyForm Noncommercial 1.0.0",
+  "licenseUrl": "https://polyformproject.org/licenses/noncommercial/1.0.0",
+  "licenseNotice": "DawnUI 仅限非商业用途；商业使用（含客户项目、产品、公司网站）须先取得作者许可。Required Notice: Copyright 2026 清晨方白晓 (Fang Baixiao in the morning)",
+  "commercialUse": "需作者书面许可",
+  "author": "清晨方白晓 · Fang Baixiao in the morning",
+  "fetchedAt": "2026-12-18T15:52:23.157Z",
+  "snapshotSchema": 1,
+  "total": 205,
+  "sets": {
+    "11": {
+      "setId": "11",
+      "setNo": "06",
+      "name": {
+        "en": "Blocks",
+        "zh": "构件"
+      },
+      "count": 17
+    },
+    "12": {
+      "setId": "12",
+      "setNo": "06",
+      "name": {
+        "en": "Blocks · source 12",
+        "zh": "构件 · 源 12"
+      },
+      "count": 1
+    },
+    "04": {
+      "setId": "04",
+      "setNo": "01",
+      "name": {
+        "en": "Elastic",
+        "zh": "弹性"
+      },
+      "count": 36
+    },
+    "05": {
+      "setId": "05",
+      "setNo": "02",
+      "name": {
+        "en": "Instant",
+        "zh": "瞬间"
+      },
+      "count": 36
+    },
+    "06": {
+      "setId": "06",
+      "setNo": "03",
+      "name": {
+        "en": "Mechanisms",
+        "zh": "机制"
+      },
+      "count": 36
+    },
+    "07": {
+      "setId": "07",
+      "setNo": "04",
+      "name": {
+        "en": "Instruments",
+        "zh": "仪器"
+      },
+      "count": 36
+    },
+    "08": {
+      "setId": "08",
+      "setNo": "05",
+      "name": {
+        "en": "Essentials",
+        "zh": "精简"
+      },
+      "count": 36
+    },
+    "09": {
+      "setId": "09",
+      "setNo": "06",
+      "name": {
+        "en": "Dashboard",
+        "zh": "仪表盘"
+      },
+      "count": 7
+    }
+  },
+  "files": [
+    {
+      "file": "set-04.json",
+      "setId": "04",
+      "count": 36,
+      "bytes": 68279,
+      "sha256": "c5c4ff740d845246dedcb2600dd6e0406610cddd741a1d497f894ee160089289"
+    },
+    {
+      "file": "set-05.json",
+      "setId": "05",
+      "count": 36,
+      "bytes": 83168,
+      "sha256": "d7a5c1d673c96aeec2e80b2461973d2b7570ce9a5f18a3a5754dc9b249e5096a"
+    },
+    {
+      "file": "set-06.json",
+      "setId": "06",
+      "count": 36,
+      "bytes": 75239,
+      "sha256": "dbf86e36a1241a48adfb4282e15b84c9a0a2b483b178622900c2d0156baa54ff"
+    },
+    {
+      "file": "set-07.json",
+      "setId": "07",
+      "count": 36,
+      "bytes": 401902,
+      "sha256": "f78a2ddf196e8d57c6fce3f5733027f8d168af6f4d36343b0d3ce09e088cce9c"
+    },
+    {
+      "file": "set-08.json",
+      "setId": "08",
+      "count": 36,
+      "bytes": 98309,
+      "sha256": "a303ffea00de7994f411642297224b565a6f802883b4f975a2f5ff5489fa0bb5"
+    },
+    {
+      "file": "set-09.json",
+      "setId": "09",
+      "count": 7,
+      "bytes": 28163,
+      "sha256": "d82d33a8053facfc31ebb7419d4d4726216131ad6810fc782e04f64024f75fdc"
+    },
+    {
+      "file": "set-11.json",
+      "setId": "11",
+      "count": 17,
+      "bytes": 36546,
+      "sha256": "6ab180f1901b920d38c5ea1cc1bb50fd6764e0376e7b5c21b1141a3d9cefcd13"
+    },
+    {
+      "file": "set-12.json",
+      "setId": "12",
+      "count": 1,
+      "bytes": 8104,
+      "sha256": "338a21448b47c2618544247ba2b51b8fd82d18569592efb264fff58167a6227c"
+    }
+  ],
+  "catalog": {
+    "file": "catalog.json",
+    "bytes": 186606,
+    "sha256": "53837f573d50aeff0c510bc52010e24e89c5a511c80f972568b03cc7bda60df6"
+  }
+}

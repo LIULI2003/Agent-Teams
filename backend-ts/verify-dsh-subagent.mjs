@@ -31,7 +31,12 @@ const mock = await startMockLlm(({ messages, tools, hasToolResult, toolCall, sen
   } else if (has('subagent') && userText.includes('派一个子任务') && !hasToolResult) {
     call('subagent', { description: '写文件', prompt: '写一个文件 child.txt，内容 child-ok' })
   } else if (has('pwsh') && userText.includes('清理测试目录') && !hasToolResult) {
-    call('pwsh', { command: 'Remove-Item -Recurse -Force C:\\definitely-not-exist-sub' })
+    call('pwsh', {
+      command: 'Write-Output SUBAGENT-NATIVE-APPROVAL',
+      description: '子 agent 申请沙箱提权',
+      sandbox_permissions: 'danger-full-access',
+      justification: '验收子 agent 原生审批',
+    })
   } else if (has('write') && userText.includes('child.txt') && !hasToolResult) {
     call('write', { file_path: 'child.txt', content: 'child-ok' })
   } else if (userText.includes('fork-child-ok') && !hasToolResult) {
@@ -57,7 +62,7 @@ const mock = await startMockLlm(({ messages, tools, hasToolResult, toolCall, sen
 const PORT = mock.port
 
 const { bootDshRuntime, runDshTurn } = await import('./own/dshRuntime.ts')
-const rt = await bootDshRuntime({ dataRoot: DATA, features: ['subagent', 'resilience'] })
+const rt = await bootDshRuntime({ dataRoot: DATA, features: ['subagent', 'resilience'], sandboxMode: 'workspace-write' })
 
 const toolEvents = []
 const result = await runDshTurn({
@@ -101,7 +106,7 @@ check('fork 子任务 turn ok', forkTurn.ok, forkTurn.rawError ?? '')
 check('fork 工具被调用且成功', forkEvents[0]?.name === 'subagent_fork' && forkEvents[0]?.ok === true, JSON.stringify(forkEvents))
 check('父收到 fork 结果', forkTurn.text.includes('父收到 fork 结果'), JSON.stringify(forkTurn.text))
 
-// 审批闸门覆盖子 agent：子 agent 执行危险命令也必须先问用户
+// DSH 原生审批：子 agent 默认 never，不能把提权请求弹给用户
 let gateCalls = 0
 const deniedEvents = []
 const denied = await runDshTurn({
@@ -120,11 +125,11 @@ const denied = await runDshTurn({
 })
 check('危险子任务 turn ok', denied.ok, denied.rawError ?? '')
 // 2026-11-27：DSH 的委托会话默认 approvalPolicy=never（子 agent 不能弹卡），
-// 所以子 agent 的危险命令**不问产品闸门**，直接 fail-closed 拒绝（approval/decided=rejected）。
+// 所以子 agent 的提权请求**不问产品闸门**，直接 fail-closed 拒绝（approval/decided=rejected）。
 check('子 agent 的危险命令不问产品闸门（DSH 委托默认 never）', gateCalls === 0, String(gateCalls))
 const pwshEvent = deniedEvents.find((e) => e.name === 'pwsh')
 check('审批拒绝后子 agent 命令失败', pwshEvent?.ok === false, JSON.stringify(deniedEvents))
-check('拒绝原因带 DSH 审批结果', String(pwshEvent?.text ?? '').includes('未获得审批'), JSON.stringify(pwshEvent ?? null))
+check('拒绝原因带 DSH 审批结果', /reject/i.test(String(pwshEvent?.text ?? '')), JSON.stringify(pwshEvent ?? null))
 
 await rt.dispose()
 await mock.close()

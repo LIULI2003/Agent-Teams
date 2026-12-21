@@ -2,9 +2,12 @@
  * DSH 聊天时间线验收（2026-11-27，L1 + L2）
  *
  * 两段：
- *   1. 投影器 chatSnapshotFromThread：消息/步骤/思考/提问/草稿 → DSH 节点树；
- *   2. SSR 渲染 ChatTimeline：思考首行摘要 + streaming 遮罩、工具行（成员/目标/耗时/失败红）、
- *      Turn 折叠、运行中呼吸点、提问 1/1 已回答、用户/助手行。
+ *   1. 投影器 chatSnapshotFromThread：消息/步骤/思考/提问/草稿 → DSH 节点树（含去重）；
+ *   2. SSR 渲染 ChatTimeline：Qoder 执行块模板（组头「正在执行中 · 秒」、行内
+ *      状态图标/文件胶囊/思考摘要、底部「思考中…」点阵）、Turn 折叠、
+ *      提问 1/1 已回答、用户/助手行；
+ *   3. 过程流水整合（2026-12-19）：整块按工具种类各合一行、失败/运行中留在原位、
+ *      只有一步的种类不套合并行、合并行点开还是逐行明细。
  *
  * 用法：cd ui-react && node verify-chat-timeline.mjs
  */
@@ -71,7 +74,6 @@ const thread = {
   },
   activity: [{ agent: 'Qwen', kind: 'think', text: 'Qwen 正在调用工具…（12s，持续产出中）', ts: '10:06:05' }],
   streams: { Qwen: '正在跑测试…' },
-  planDraft: { text: '# 计划\n1. 改登录页', chars: 15, closed: false },
   pendingPlanQuestion: {
     id: 'q-plan',
     kind: 'plan-review',
@@ -130,9 +132,43 @@ check(
     projector.latestCompletedParagraphFirstLine(allOf('reasoning').find((n) => n.text.includes('第二段')).text) === '第一段思考',
 )
 check('thinking 也进时间线', allOf('reasoning').some((n) => n.text === '内部规划书正文'))
-check('计划草稿投影成 context 节点', nodeOf('context')?.summary.includes('计划'), nodeOf('context')?.summary)
+check('计划草稿不投影成 context 节点', !nodeOf('context'), JSON.stringify(nodeOf('context')))
 check('提问节点合并 pending + answered', nodeOf('question')?.total === 2 && nodeOf('question')?.answered === 1, JSON.stringify(nodeOf('question')))
-check('运行中节点带起始时间与工具文案', nodeOf('running')?.label === '正在处理…' && nodeOf('running')?.startTime === todayAt(10, 6, 0), JSON.stringify(nodeOf('running')))
+check(
+  '组头 + 底部实时行同时存在（Qoder 执行块口径）',
+  topOf(snapshot, 'turn-process').some((n) => n.live && n.label === '正在执行中') &&
+    nodeOf('running')?.label === '正在调用工具…' &&
+    snapshot.runningStartTime === todayAt(10, 6, 0),
+  JSON.stringify({ live: topOf(snapshot, 'turn-process').filter((n) => n.live).map((n) => n.label), running: nodeOf('running')?.label }),
+)
+
+// 去重：thinking / reasoning 是同一段思考的两个出口；同一道题可能被下发两次
+const dupThread = {
+  gid: 'g-dup',
+  busy: false,
+  messages: [{ id: 'du1', seq: 1, role: 'user', author: '你', text: '问题', time: '10:00', createdAt: isoAt(10, 0) }],
+  steps: [],
+  reasoning: { 'GLM::main': '同一段思考' },
+  thinking: { 'GLM::main': '同一段思考' },
+}
+const dupSnap = projector.chatSnapshotFromThread(dupThread, {
+  now,
+  questions: [
+    { id: 'qd', question: '同一道题', status: 'answered', answer: 'A', created_at: isoAt(10, 0) },
+    { id: 'qd', question: '同一道题', status: 'answered', answer: 'A', created_at: isoAt(10, 0) },
+  ],
+})
+check(
+  'thinking / reasoning 同文只投影一条思考',
+  Object.values(dupSnap.nodes).filter((n) => n.kind === 'reasoning').length === 1,
+  String(Object.values(dupSnap.nodes).filter((n) => n.kind === 'reasoning').length),
+)
+check(
+  '同一道题重复下发只留一行提问',
+  Object.values(dupSnap.nodes).filter((n) => n.kind === 'question').length === 1 &&
+    Object.values(dupSnap.nodes).find((n) => n.kind === 'question')?.total === 1,
+  JSON.stringify(Object.values(dupSnap.nodes).filter((n) => n.kind === 'question').map((n) => n.total)),
+)
 const staleStepTurn = projector.chatSnapshotFromThread(
   {
     ...thread,
@@ -152,10 +188,10 @@ const staleStepTurn = projector.chatSnapshotFromThread(
 )
 check(
   '旧会话步骤不能把新会话计时起点拉回过去',
-  staleStepTurn.nodes.running?.startTime === todayAt(10, 5),
-  String(staleStepTurn.nodes.running?.startTime),
+  staleStepTurn.runningStartTime === todayAt(10, 5),
+  String(staleStepTurn.runningStartTime),
 )
-// 工具都结束、只剩思考时，底部状态不能继续写「调用工具」（会和上面的工具行重复）
+// 工具都结束、只剩思考时，组头不能继续写「调用工具」（会和上面的工具行重复）
 const thinkingOnly = projector.chatSnapshotFromThread(
   {
     ...thread,
@@ -165,16 +201,28 @@ const thinkingOnly = projector.chatSnapshotFromThread(
   { now, questions },
 )
 check(
-  '工具结束后 step group 改成「正在思考…」',
-  topOf(thinkingOnly, 'turn-process').some((n) => n.live && n.label?.startsWith('正在思考…') && n.label?.includes('2 步')),
-  JSON.stringify(topOf(thinkingOnly, 'turn-process').filter((n) => n.live).map((n) => n.label)),
+  '运行中的组头统一写「正在执行中」，步数/成员留在数据里',
+  topOf(thinkingOnly, 'turn-process').some(
+    (n) => n.live && n.label === '正在执行中' && n.reasoningCount === 2 && (n.agents || []).includes('GLM'),
+  ) &&
+    topOf(thinkingOnly, 'turn-process').some((n) => n.live && n.toolCallCount === 2),
+  JSON.stringify(
+    topOf(thinkingOnly, 'turn-process')
+      .filter((n) => n.live)
+      .map((n) => ({ label: n.label, tools: n.toolCallCount, reasons: n.reasoningCount, agents: n.agents })),
+  ),
 )
-check('step group 已显示活动时底部只留「正在处理…」', thinkingOnly.nodes.running?.label === '正在处理…', thinkingOnly.nodes.running?.label)
+check('没有在跑的工具时底部实时行写「思考中…」', thinkingOnly.nodes.running?.label === '思考中…', thinkingOnly.nodes.running?.label)
 const idleNoReason = projector.chatSnapshotFromThread(
   { ...thread, steps: thread.steps.map((step) => ({ ...step, ok: true })), reasoning: {}, thinking: {} },
   { now, questions },
 )
-check('没有思考/工具时状态是「正在处理…」', idleNoReason.nodes.running?.label === '正在处理…', idleNoReason.nodes.running?.label)
+check(
+  '没有思考时组头仍是「正在执行中」',
+  topOf(idleNoReason, 'turn-process').some((n) => n.live && n.label === '正在执行中'),
+  JSON.stringify(topOf(idleNoReason, 'turn-process').map((n) => n.label)),
+)
+check('底部实时行照样在（思考中…）', idleNoReason.nodes.running?.label === '思考中…')
 
 // 运行中轮次也不能把几十行工具全铺开：最近 4 步在外面，更早的折成一行
 const longSteps = Array.from({ length: 10 }, (_, i) => ({
@@ -203,7 +251,7 @@ const longThread = projector.chatSnapshotFromThread(
 const longTop = longThread.order.map((key) => longThread.nodes[key])
 check(
   '运行中超过 6 步：收成一个 step group',
-  longTop.some((n) => n.kind === 'turn-process' && n.label === '本轮过程 · 10 步') &&
+  longTop.some((n) => n.kind === 'turn-process' && n.label === '正在执行中' && n.toolCallCount === 10) &&
     longTop.filter((n) => n.kind === 'tool-call').length === 0,
   longTop.map((n) => `${n.kind}:${n.label || ''}`).join(','),
 )
@@ -212,8 +260,8 @@ check(
   (longTop.find((n) => n.kind === 'turn-process')?.children || []).length === 10,
 )
 check(
-  'step group 已显示活动时，底部只留通用计时',
-  longThread.nodes.running?.label === '正在处理…',
+  '底部实时行与组头并存（一个是整块，一个是此刻）',
+  longThread.nodes.running?.label === '思考中…',
   longThread.nodes.running?.label,
 )
 check('turnProcess 快照字段齐全', ['foldable', 'open', 'hasContent', 'messageCount', 'toolCallCount', 'subagentCount'].every((k) => k in snapshot.turnProcess), JSON.stringify(snapshot.turnProcess))
@@ -297,6 +345,104 @@ check(
   (interleaved.nodes['process:0']?.children || []).some((key) => interleaved.nodes[key]?.target === 'before-answer.ts'),
 )
 
+const commandThread = {
+  gid: 'g-command',
+  busy: false,
+  messages: [
+    { id: 'c1', seq: 1, role: 'user', author: '你', text: '运行', time: '10:00', createdAt: isoAt(10, 0) },
+    { id: 'c2', seq: 2, role: 'ai', author: 'deepseek', text: '运行结果：已启动 2 个服务。', time: '10:00', createdAt: isoAt(10, 0, 12) },
+  ],
+  steps: [],
+}
+const commandSnapshot = projector.chatSnapshotFromThread(commandThread, { now: todayAt(10, 1) })
+const commandTail = commandSnapshot.entries
+  .map((entry) => commandSnapshot.nodes[entry.key])
+  .find((node) => node.kind === 'turn-tail')
+check('只有命令回执的轮次也能计算真实耗时', commandTail?.durationMs >= 12000, String(commandTail?.durationMs))
+
+const orphanThread = {
+  gid: 'g-orphan',
+  busy: false,
+  messages: [
+    { id: 'o1', seq: 1, role: 'user', author: '你', text: '运行', time: '10:00', createdAt: isoAt(10, 0) },
+  ],
+  steps: [],
+}
+const orphanSnapshot = projector.chatSnapshotFromThread(orphanThread, { now: todayAt(10, 1) })
+check(
+  '没有回复的用户消息不生成空的“本轮交互”',
+  !orphanSnapshot.entries.some((entry) => orphanSnapshot.nodes[entry.key]?.kind === 'turn-tail'),
+  orphanSnapshot.entries.map((entry) => orphanSnapshot.nodes[entry.key]?.kind).join(','),
+)
+
+// ── 多 agent 轮次：收敛成 round 节点，原始流水仍留作次级入口 ──
+const multiThread = {
+  gid: 'g-multi',
+  busy: false,
+  messages: [
+    { id: 'u1', seq: 1, role: 'user', author: '你', text: '把登录页和接口一起改了', time: '10:00', createdAt: isoAt(10, 0) },
+    { id: 'a1', seq: 2, role: 'ai', author: '负责人', text: '已分工完成', time: '10:03', createdAt: isoAt(10, 3) },
+  ],
+  members: [
+    { name: '负责人', role: '负责人', avatar: '', color: '#111' },
+    { name: 'GLM', role: '后端', avatar: '', color: '#222' },
+    { name: 'Qwen', role: '前端', avatar: '', color: '#333' },
+  ],
+  tickets: [
+    { id: 'tk1', no: 1, title: '后端骨架', assignee: 'GLM', taskKey: 't1', deps: [], deliverable: ['backend/Api.java'], touchPaths: [], createdAt: isoAt(10, 0) },
+    { id: 'tk2', no: 2, title: '前端页面', assignee: 'Qwen', taskKey: 't2', deps: ['t1'], deliverable: ['web/Page.vue'], touchPaths: [], createdAt: isoAt(10, 0) },
+  ],
+  steps: [
+    { agent: '负责人', name: 'delegate', kind: 'dispatch', label: '调派 → GLM', target: '后端骨架', fullTarget: '后端骨架', model: 'GLM', taskId: 'tk1', ticketNo: 1, ok: true, ms: 0, ts: '10:00:00' },
+    { agent: '负责人', name: 'delegate', kind: 'dispatch', label: '调派 → Qwen', target: '前端页面', fullTarget: '前端页面', model: 'Qwen', taskId: 'tk2', ticketNo: 2, ok: true, ms: 0, ts: '10:00:01' },
+    { agent: 'GLM', name: 'pwsh', label: '运行命令', target: 'mvn -q test', ok: true, ms: 3000, ts: '10:00:30', startedAt: todayAt(10, 0, 27), tail: 'BUILD SUCCESS' },
+    { agent: '负责人', name: 'delegate_result', kind: 'deliver', label: '交付 ← GLM', target: '接口写好了', fullTarget: '接口写好了，共 3 个文件', model: 'GLM', taskId: 'tk1', ticketNo: 1, ok: true, ms: 60000, ts: '10:01:00' },
+    { agent: '负责人', name: 'delegate_result', kind: 'deliver', label: '交付 ← Qwen', target: '页面没写出来', fullTarget: '页面没写出来', model: 'Qwen', taskId: 'tk2', ticketNo: 2, ok: false, ms: 30000, ts: '10:01:30' },
+  ],
+}
+const multi = projector.chatSnapshotFromThread(multiThread, { now: todayAt(10, 2) })
+const multiTop = multi.order.map((key) => multi.nodes[key])
+check('多 agent 轮次投影出 round 节点', multiTop.some((n) => n.kind === 'round'), multiTop.map((n) => n.kind).join(','))
+check('单 agent 轮次不生成 round 节点', !interleavedTop.some((n) => n.kind === 'round'))
+check('原始流水仍留作次级入口', multiTop.some((n) => n.kind === 'turn-process'))
+const roundNode = multiTop.find((n) => n.kind === 'round')
+check('round 节点在用户消息之后', multiTop.indexOf(roundNode) === 1, multiTop.map((n) => n.kind).join(','))
+check('round 节点带目标一句话', roundNode?.round?.goal === '把登录页和接口一起改了')
+check('round 节点按工单归出两个任务', roundNode?.round?.tasks?.length === 2, String(roundNode?.round?.tasks?.length))
+check('round 节点带三段条数据', ['wallMs', 'busyMs', 'idleMs', 'peak'].every((k) => k in (roundNode?.round?.totals || {})))
+const multiHtml = renderToStaticMarkup(
+  h(timeline.ChatTimeline, { thread: multiThread, members: multiThread.members, questions: [] }),
+)
+check('渲染出轮次卡', multiHtml.includes('ou-round'))
+check('渲染出产出卡并默认展开产物清单', multiHtml.includes('ou-card__files') && multiHtml.includes('backend/Api.java'))
+check('渲染出三段条', multiHtml.includes('ou-strip') && multiHtml.includes('峰值并发'))
+check('协同轨默认展开', multiHtml.includes('ou-rail') && multiHtml.includes('ou-rail__body'))
+check('失败任务显示原因', multiHtml.includes('交付失败'))
+check('轮次头列出参与人花名册', multiHtml.includes('ou-roster') && multiHtml.includes('ou-agent__role'))
+check('任务卡带角色徽章与工单号', multiHtml.includes('ou-card__role') && multiHtml.includes('#1'))
+check('验收命令放在内层块里', multiHtml.includes('ou-card__verify') && multiHtml.includes('mvn -q test'))
+
+// 只有"两个 agent 各自调工具"、没有工单也没有派活记录 → 一个任务都归不出来，不画轮次卡
+const noEvidenceThread = {
+  gid: 'g-none',
+  busy: false,
+  messages: [
+    { id: 'u1', seq: 1, role: 'user', author: '你', text: '继续', time: '10:00', createdAt: isoAt(10, 0) },
+    { id: 'a1', seq: 2, role: 'ai', author: '负责人', text: '好了', time: '10:03', createdAt: isoAt(10, 3) },
+  ],
+  members: multiThread.members,
+  tickets: [],
+  steps: [
+    { agent: 'deepseek', name: 'pwsh', label: '运行命令', target: 'Get-ChildItem -Recurse', ok: true, ms: 1000, ts: '10:00:10', startedAt: todayAt(10, 0, 9), tail: 'x'.repeat(1000) },
+    { agent: 'GLM', name: 'read', label: '读取', target: 'src/a.ts', ok: true, ms: 10, ts: '10:01:00', startedAt: todayAt(10, 1) },
+  ],
+}
+const noEvidence = projector.chatSnapshotFromThread(noEvidenceThread, { now: todayAt(10, 2) })
+check(
+  '没有工单也没有派活记录 → 不画轮次卡（退回原 DSH 行）',
+  !noEvidence.order.map((key) => noEvidence.nodes[key]).some((n) => n.kind === 'round'),
+)
+
 // ── L1 SSR 渲染 ──────────────────────────────────────────────────
 const html = renderToStaticMarkup(
   h(timeline.ChatTimeline, {
@@ -314,23 +460,85 @@ check('渲染出 dsh-flow 时间线', html.includes('dsh-flow'))
 check('用户行是 DSH 右对齐气泡', html.includes('dsh-msg-user__bubble') && html.includes('把登录页改一下'))
 check('助手行保留成员名与头像', html.includes('dsh-msg-ai__who') && html.includes('GLM'))
 check('助手正文按 Markdown 渲染', html.includes('我先读一下 Login.vue'))
-check('思考行显示标题与首行摘要', html.includes('dsh-reasoning') && html.includes('第一段思考'))
-check('流式思考带 data-streaming 遮罩', /dsh-reasoning__summary[^>]*data-streaming/.test(html))
+check('思考行：○ + 「思考中/思考」+ 首行摘要', html.includes('dsh-status') && html.includes('第一段思考') && html.includes('dsh-reasoning__summary'))
+check('思考行状态图标在（空心 = 进行中）', /dsh-status[^>]*data-state="pending"/.test(html))
 check('思考原文默认收起（不把全文铺开）', !html.includes('这一行不该出现在摘要里') && !html.includes('思考原文（'))
-check('工具行带目标 / 成员 / 等宽耗时', html.includes('src/Login.vue') && html.includes('dsh-tool__agent') && html.includes('dsh-tool__duration'))
+check(
+  '工具行：状态图标 + 目标（命令等宽），成功行不写「已运行」',
+  !html.includes('已运行') && html.includes('dsh-tool__target') && html.includes('data-kind="cmd"') && !html.includes('dsh-tool__agent'),
+)
+check('本轮两条成功读取合并成一行（明细默认收起）', html.includes('读取 2 次') && !html.includes('src/App.vue'))
 check('失败的工具行是 error 态（红色由 CSS 接管）', /dsh-tool[^>]*data-state="error"/.test(html))
-check('运行中：文案 + 呼吸点 + 秒数', html.includes('正在调用工具…') && html.includes('dsh-running__dot') && html.includes('dsh-running__text'))
-check('整轮折叠显示「本次处理用时」+ 箭头', html.includes('本次处理用时') && html.includes('dsh-turn-process__chevron'))
+check('组头：「正在执行中」+ 圆圈箭头 + 计时', html.includes('正在执行中') && html.includes('dsh-exec-caret') && html.includes('dsh-turn-process__duration'))
+check('底部实时行：点阵图标 + 正在调用工具…', html.includes('dsh-running__grid') && html.includes('正在调用工具…'))
+check('过程行不再挂模型徽标 / 逐行耗时', !html.includes('dsh-turn-process__agent') && !html.includes('dsh-tool__duration'))
+check('整轮折叠显示「执行过程」+ 耗时 + 圆圈箭头', html.includes('执行过程') && html.includes('dsh-turn-process__duration') && html.includes('dsh-exec-caret'))
 check('提问行摘要「1/2 已回答」', html.includes('提问') && html.includes('1/2 已回答'))
-check('计划草稿进入上下文行', html.includes('上下文') && html.includes('计划生成中'))
+check('计划草稿不在聊天时间线显示', !html.includes('计划生成中') && !html.includes('计划草稿'))
 check('流式消息（Kimi）走 DSH 助手行', html.includes('Kimi') && html.includes('我在补测试用例'))
 check('Agent Teams 成员执行卡仍在（tailSlot）', html.includes('WORKER-CARD'))
-check(
-  '运行中状态排在成员执行卡之后',
-  html.indexOf('WORKER-CARD') > -1 && html.indexOf('WORKER-CARD') < html.indexOf('dsh-running'),
-  `${html.indexOf('WORKER-CARD')} / ${html.indexOf('dsh-running')}`,
-)
 check('不再输出旧的 bubble ai 结构', !/class="bubble ai/.test(html))
+
+// ── 过程流水整合：整块按工具种类各合一行（2026-12-19）─────────────
+const groupThread = {
+  gid: 'g-group',
+  busy: false,
+  messages: [
+    { id: 'gp1', seq: 1, role: 'user', author: '你', text: '整理一下', time: '10:00', createdAt: isoAt(10, 0), color: '#6E8BFF' },
+    { id: 'gp2', seq: 2, role: 'ai', author: 'GLM', text: '整理完了', time: '10:03', createdAt: isoAt(10, 3) },
+  ],
+  members: [
+    { name: 'GLM', avatar: '', color: '#000' },
+    { name: 'Qwen', avatar: '', color: '#111' },
+  ],
+  steps: [
+    // 读：3 次 read_file、两个 agent → 组名用成员自己的标题
+    { agent: 'GLM', name: 'cli:qwen:read_file', label: 'CLI · read_file', target: 'a.ts', ok: true, ms: 10, ts: '10:00:10', startedAt: todayAt(10, 0, 10) },
+    { agent: 'GLM', name: 'cli:qwen:read_file', label: 'CLI · read_file', target: 'b.ts', ok: true, ms: 10, ts: '10:00:20', startedAt: todayAt(10, 0, 20) },
+    { agent: 'Qwen', name: 'cli:qwen:read_file', label: 'CLI · read_file', target: 'c.ts', ok: true, ms: 10, ts: '10:00:30', startedAt: todayAt(10, 0, 30) },
+    // 写：只有一步 → 不套合并行
+    { agent: 'GLM', name: 'cli:qwen:write_file', label: 'CLI · write_file', target: 'a.ts', ok: true, ms: 10, ts: '10:01:00', startedAt: todayAt(10, 1) },
+    // 失败：留在原位单独一行
+    { agent: 'GLM', name: 'cli:qwen:read_file', label: 'CLI · read_file', target: 'missing.ts', ok: false, ms: 10, ts: '10:01:10', startedAt: todayAt(10, 1, 10) },
+    // 联网：工具名不在人话表里 → 组名退回种类名词
+    { agent: 'GLM', name: 'cli:qwen:fetch', label: 'CLI · fetch', target: 'https://a.example', ok: true, ms: 10, ts: '10:01:20', startedAt: todayAt(10, 1, 20) },
+    { agent: 'GLM', name: 'cli:qwen:fetch', label: 'CLI · fetch', target: 'https://b.example', ok: true, ms: 10, ts: '10:01:30', startedAt: todayAt(10, 1, 30) },
+    // 搜索：两个不同工具名同属「搜索」→ 合一行，组名退回种类名词
+    { agent: 'GLM', name: 'cli:qwen:grep_search', label: 'CLI · grep_search', target: 'foo', ok: true, ms: 10, ts: '10:01:40', startedAt: todayAt(10, 1, 40) },
+    { agent: 'GLM', name: 'cli:qwen:ripgrep', label: 'CLI · ripgrep', target: 'bar', ok: true, ms: 10, ts: '10:01:50', startedAt: todayAt(10, 1, 50) },
+    // 思考：CLI 的 thinking 步骤也归到思考
+    { agent: 'GLM', name: 'cli:qwen:thinking', label: 'CLI · thinking', target: '第一句思考\n第二句不该出现在摘要', ok: true, ms: 10, ts: '10:02:00', startedAt: todayAt(10, 2) },
+    { agent: 'GLM', name: 'cli:qwen:thinking', label: 'CLI · thinking', target: '最后一条思考的首句\n更多内容', ok: true, ms: 10, ts: '10:02:10', startedAt: todayAt(10, 2, 10) },
+  ],
+  reasoning: {},
+  thinking: {},
+}
+const groupHtml = renderToStaticMarkup(
+  h(timeline.ChatTimeline, { thread: groupThread, questions: [], members: groupThread.members, expandProcess: true }),
+)
+const groupCount = (groupHtml.match(/class="dsh-group"/g) || []).length
+check('过程块按工具种类各合一行（读 / 联网 / 搜索 / 思考 = 4 行）', groupCount === 4, String(groupCount))
+check('合并行写次数，多 agent 时追加成员名', groupHtml.includes('读文件 3 次') && groupHtml.includes('GLM、Qwen'))
+check('组名用成员自己的标题（都是人话时）', groupHtml.includes('读文件 3 次') && !groupHtml.includes('读取 3 次'))
+check('标题是原始工具名时组名退回种类名词（fetch → 联网）', groupHtml.includes('联网 2 次') && !groupHtml.includes('fetch 2 次'))
+check('同一种类的两个工具名合一行（grep_search + ripgrep → 搜索）', groupHtml.includes('搜索 2 次') && !groupHtml.includes('ripgrep'))
+check(
+  '思考组合并行带最后一条的首句',
+  groupHtml.includes('思考 2 次') && groupHtml.includes('最后一条思考的首句') && !groupHtml.includes('第二句不该出现在摘要'),
+)
+check(
+  '合并行默认收起（明细不在 DOM）',
+  !groupHtml.includes('b.ts') && !groupHtml.includes('c.ts') && !groupHtml.includes('https://a.example') && !groupHtml.includes('bar'),
+)
+check(
+  '只有一步的种类不套合并行（写文件仍是单独一行 + 文件胶囊）',
+  groupHtml.includes('写文件') && groupHtml.includes('data-kind="file"') && !groupHtml.includes('写文件 1 次'),
+)
+check(
+  '失败行留在原位单独一行（不并进合并行）',
+  /dsh-tool[^>]*data-state="error"/.test(groupHtml) && groupHtml.includes('失败') && groupHtml.includes('missing.ts'),
+)
+check('CLI 前缀不再每行重复，成功行不写「已运行」', !groupHtml.includes('CLI · ') && !groupHtml.includes('已运行'))
 
 // ── 交互：折叠 / 展开（DSH 的行为，不只样式）──────────────────────
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -352,7 +560,6 @@ const settled = {
   thinking: {},
   streams: {},
   activity: [],
-  planDraft: null,
   pendingPlanQuestion: null,
 }
 await act(async () => {
@@ -363,16 +570,45 @@ check('已结算的轮次先折成一行', Boolean(processButton), host.innerHTM
 check('整轮折叠默认收起（过程行不在 DOM）', !host.querySelector('.dsh-turn-process__body'))
 await click(processButton)
 check(
-  '点整轮折叠 → 展开过程行',
-  Boolean(host.querySelector('.dsh-turn-process__body')) && host.innerHTML.includes('src/App.vue'),
+  '点整轮折叠 → 展开过程块（两条读取合并成一行，明细仍收起）',
+  Boolean(host.querySelector('.dsh-turn-process__body')) && host.innerHTML.includes('读取 2 次') && !host.innerHTML.includes('src/App.vue'),
 )
+await click(host.querySelector('.dsh-group .dsh-disclosure__row'))
+check(
+  '点合并行 → 逐行明细展开（什么都不丢）',
+  host.innerHTML.includes('src/App.vue') && host.querySelectorAll('.dsh-group__body .dsh-tool').length === 2,
+)
+
+// 合并行为用独立 root 验（同一实例的 processOpen 状态会跨 render 留着）
+const groupHost = document.createElement('div')
+document.body.appendChild(groupHost)
+const groupRoot = createRoot(groupHost)
+await act(async () => {
+  groupRoot.render(h(timeline.ChatTimeline, { thread: groupThread, members: groupThread.members, onOpenLink() {} }))
+})
+check('整轮折叠默认收起（合并行也不铺开）', !groupHost.querySelector('.dsh-turn-process__body'))
+await click(groupHost.querySelector('.dsh-turn-process'))
+check(
+  '展开后 4 个合并行 + 失败行照常单独一行',
+  groupHost.querySelectorAll('.dsh-group').length === 4 && !groupHost.innerHTML.includes('b.ts') && groupHost.innerHTML.includes('missing.ts'),
+)
+await click(groupHost.querySelector('.dsh-group .dsh-disclosure__row'))
+check(
+  '点开读文件组 → 3 条明细，别的组仍收起',
+  groupHost.querySelectorAll('.dsh-group__body .dsh-tool').length === 3 && groupHost.innerHTML.includes('b.ts') && !groupHost.innerHTML.includes('https://a.example'),
+)
+await act(async () => groupRoot.unmount())
+groupHost.remove()
 
 const reasoningNode = { key: 'demo-r', kind: 'reasoning', agent: 'GLM', running: false, text: '第一段思考\n第二段：展开后才可见' }
 await act(async () => {
   root.render(h(rows.ReasoningRow, { node: reasoningNode }))
 })
 const reasoningRow = host.querySelector('.dsh-reasoning .dsh-disclosure__row')
-check('思考行默认只显示首行摘要', !host.innerHTML.includes('思考原文（'))
+check(
+  '思考行默认只显示首行摘要',
+  host.innerHTML.includes('第一段思考') && !host.innerHTML.includes('第二段：展开后才可见') && !host.innerHTML.includes('思考原文（'),
+)
 await click(reasoningRow)
 check(
   '点思考行 → 展开完整 Markdown（带 N 字标签）',
@@ -397,6 +633,12 @@ await act(async () => {
 })
 const toolRow = host.querySelector('.dsh-tool .dsh-disclosure__row')
 check('工具行失败态仍然可点开', Boolean(toolRow))
+check(
+  '工具行：失败态写「失败」，目标是文件胶囊',
+  host.querySelector('.dsh-tool__title')?.textContent === '编辑' &&
+    host.querySelector('.dsh-row__state')?.textContent === '失败' &&
+    host.querySelector('.dsh-tool__target')?.getAttribute('data-kind') === 'file',
+)
 await click(toolRow)
 check(
   '点工具行 → 展开参数/输出卡',
@@ -404,6 +646,18 @@ check(
 )
 await act(async () => root.unmount())
 host.remove()
+
+const { readFileSync } = await import('node:fs')
+const { join } = await import('node:path')
+{
+  const src = readFileSync(join(import.meta.dirname, 'src/lib/chatSnapshot.js'), 'utf8')
+  check(
+    '思考行 key 稳定（seq / 成员@时间；不随追加节点或流式长度变化）',
+    /reason:\$\{turn\.index\}:\$\{rkey\}/.test(src) &&
+      /event\.seq != null/.test(src) &&
+      !/reason:\$\{turn\.index\}:\$\{turn\.nodes\.length\}/.test(src),
+  )
+}
 
 await server.close()
 console.log(`\n${failed === 0 ? 'DSH 聊天时间线验收通过（L1 渲染 + L2 投影）' : `${failed} 项失败`}`)

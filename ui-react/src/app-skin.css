@@ -1,0 +1,1468 @@
+/* ============================================================================
+ * 全局外观层（2026-12-08，shadcn / Vercel ai-chatbot 风的「画布 + 悬浮卡片」）
+ *
+ * 背景：上一版把阴影 / 磨砂 / 大圆角全收成「无」，结果界面只剩一堆 1px 发丝线 ——
+ * 既不扁平也不精致。这一版反过来做：**层级靠「卡片浮在画布上」而不是靠线**。
+ *
+ * 三条纪律：
+ *   1. 画布比卡片暗一点点（侧栏 --fx-panel / 主区 --fx-bg），卡片自己带柔和阴影；
+ *   2. 分割线只在「两块内容必须硬性分界」时留 —— 现在一条都不留：
+ *      侧栏与主区靠底色差分开，列表行靠 hover 底色，页签靠选中底色 + 阴影；
+ *   3. 颜色只在状态点与主按钮上出现，其余全是灰阶。
+ *
+ * ── 为什么几乎每条选择器都带 `#root` 前缀 ────────────────────────────────
+ * styles.css / chat.css / flow.css / files.css 里堆了十几轮补丁，装饰规则大量写成
+ * `body:not([data-ds-dark-theme]) .dock .dock-send { … !important }` 这种
+ * 「高权重 + !important」的形状。`#root .x` 的权重是 (1,1,0)，一个 id 就压过任何
+ * 数量的 class；上游用了 !important 的地方，这里也必须用 !important（非 important
+ * 永远输给 important）。副作用：只对 #root 子树生效（整个应用都在里面）。
+ *
+ * 不碰几何：所有容器的 padding / gap / 定位一律不动（.grid 的 16px、.composer-wrap 的
+ * 绝对定位、.stage-pane 的 -16px 出血都保持原样），只换表面与阴影。
+ *
+ * 不定义 --hc-*：theme-bridge.css 的 49 个桥变量被 verify-theme-bridge 逐字钉住。
+ *
+ * 守卫：verify-css-integrity（结构 + JSX class 覆盖）、verify-css-dead-rules（死规则）、
+ *       verify-debt-budget（CSS 行数 / !important 预算）。
+ * ========================================================================== */
+
+/* ── 1. 令牌：浅色 ─────────────────────────────────────────────────────── */
+:root {
+  --fx-bg: #ffffff;
+  --fx-panel: #f7f8fa;
+  --fx-raise: #ffffff;
+  --fx-sunken: #f2f4f7;
+  --fx-hover: #f1f3f6;
+  --fx-sel: #e8ebf0;
+  --fx-line: #eceef2;
+  --fx-line-2: #dfe3e9;
+  --fx-ink: #111418;
+  --fx-ink-2: #3b4048;
+  --fx-muted: #6b7280;
+  --fx-faint: #9aa1ab;
+  --fx-accent: #2f6bff;
+  --fx-accent-soft: rgba(47, 107, 255, 0.1);
+  --fx-live: #16a34a;
+  --fx-r: 8px;
+  --fx-r-sm: 6px;
+  --fx-r-lg: 12px;
+  --fx-r-xl: 16px;
+
+  /* 阴影：Tailwind 的 sm / md / lg / xl 档位，透明度略收，叠在白底上不脏 */
+  --fx-shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --fx-shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.07), 0 1px 2px -1px rgba(16, 24, 40, 0.05);
+  --fx-shadow-md: 0 4px 10px -2px rgba(16, 24, 40, 0.09), 0 2px 4px -2px rgba(16, 24, 40, 0.06);
+  --fx-shadow-lg: 0 14px 28px -8px rgba(16, 24, 40, 0.14), 0 4px 10px -4px rgba(16, 24, 40, 0.08);
+  --fx-shadow-xl: 0 28px 60px -16px rgba(16, 24, 40, 0.22), 0 10px 20px -10px rgba(16, 24, 40, 0.12);
+  --fx-ring: 0 0 0 3px rgba(47, 107, 255, 0.18);
+  /* 卡片四周均匀发散的光晕：0 偏移 + 大模糊 → 上下左右一样多，
+     不会像 --fx-shadow-* 那样只压在底边（2026-12-17） */
+  --fx-halo: 0 0 18px 2px rgba(16, 24, 40, 0.10);
+  --fx-halo-lg: 0 0 32px 4px rgba(16, 24, 40, 0.15);
+
+  /* 上游的装饰令牌：阴影给真实档位（上游组件靠它浮起来），磨砂关掉 */
+  --shadow-rest: var(--fx-shadow-sm);
+  --shadow-hover: var(--fx-shadow-md);
+  --shadow-pop: var(--fx-shadow-xl);
+  --glass-blur: none;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+}
+
+/* body 语义层 → 同一套灰阶（上游的 --card 是半透明白，玻璃卡靠它才显得浮） */
+body {
+  --bg: var(--fx-bg);
+  --paper: var(--fx-bg);
+  --card: var(--fx-raise);
+  --card-strong: var(--fx-raise);
+  --card-2: var(--fx-sunken);
+  --inner: var(--fx-hover);
+  --line: var(--fx-line);
+  --line-strong: var(--fx-line-2);
+  --text: var(--fx-ink);
+  --subtle: var(--fx-muted);
+  --accent: var(--fx-ink);
+  --accent-2: var(--fx-ink-2);
+  --accent-soft: var(--fx-hover);
+  --on-accent: #ffffff;
+  --lane-card: var(--fx-raise);
+
+  background: var(--fx-bg);
+  color: var(--fx-ink);
+}
+
+/* ── 1b. 令牌：深色（中性近黑，卡片比画布亮一档） ───────────────────────── */
+body[data-ds-dark-theme] {
+  --fx-bg: #0e0f11;
+  --fx-panel: #121316;
+  --fx-raise: #18191d;
+  --fx-sunken: #1d1f24;
+  --fx-hover: rgba(255, 255, 255, 0.06);
+  --fx-sel: rgba(255, 255, 255, 0.1);
+  --fx-line: rgba(255, 255, 255, 0.07);
+  --fx-line-2: rgba(255, 255, 255, 0.14);
+  --fx-ink: #e8eaed;
+  --fx-ink-2: #c4c8cf;
+  --fx-muted: #8b919b;
+  --fx-faint: #5f656f;
+  --fx-accent: #5b8cff;
+  --fx-accent-soft: rgba(91, 140, 255, 0.16);
+  --fx-live: #4ade80;
+
+  --fx-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --fx-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45), 0 1px 2px -1px rgba(0, 0, 0, 0.35);
+  --fx-shadow-md: 0 6px 14px -4px rgba(0, 0, 0, 0.55), 0 2px 6px -2px rgba(0, 0, 0, 0.4);
+  --fx-shadow-lg: 0 18px 36px -10px rgba(0, 0, 0, 0.65), 0 6px 12px -6px rgba(0, 0, 0, 0.5);
+  --fx-shadow-xl: 0 32px 64px -16px rgba(0, 0, 0, 0.75), 0 12px 24px -12px rgba(0, 0, 0, 0.6);
+  --fx-ring: 0 0 0 3px rgba(91, 140, 255, 0.28);
+  /* 深色下的光晕是黑色的（卡片比画布亮，靠四周暗晕拉开层次） */
+  --fx-halo: 0 0 20px 3px rgba(0, 0, 0, 0.55);
+  --fx-halo-lg: 0 0 34px 5px rgba(0, 0, 0, 0.7);
+
+  --shadow-rest: var(--fx-shadow-sm);
+  --shadow-hover: var(--fx-shadow-md);
+  --shadow-pop: var(--fx-shadow-xl);
+
+  --bg: var(--fx-bg);
+  --bg-deep: #0a0b0d;
+  --paper: var(--fx-bg);
+  --glass-1: var(--fx-panel);
+  --glass-2: var(--fx-raise);
+  --glass-3: var(--fx-sunken);
+  --card: var(--fx-raise);
+  --card-strong: var(--fx-raise);
+  --card-2: rgba(255, 255, 255, 0.055);
+  --inner: var(--fx-hover);
+  --line: var(--fx-line);
+  --line-strong: var(--fx-line-2);
+  --text: var(--fx-ink);
+  --subtle: var(--fx-muted);
+  --accent: var(--fx-ink);
+  --accent-2: var(--fx-ink-2);
+  --accent-soft: rgba(255, 255, 255, 0.07);
+  --on-accent: #0e0f11;
+  --lane-card: var(--fx-raise);
+}
+
+/* ── 2. 整层关掉的装饰 ─────────────────────────────────────────────────── */
+/* 赛博光晕 + 生成式背景：界面不再「浮在会呼吸的场上」，画布要干净 */
+#root .cyber-veil,
+#gen-backdrop {
+  display: none !important;
+}
+
+/* ── 3. 外壳：灰底上浮白卡 —— 聊天区与文件区是白色卡，其余一律淡灰 ─────
+   配色分工（2026-12-08，用户指定）：
+     · 画布 / 侧栏 / 顶栏 / 标签栏 → 淡灰（--fx-panel）
+     · 聊天区（.stage-main）与文件区（.stage-pane）→ 白色卡（--fx-raise）
+   以前是反过来的：画布白、侧栏与文件面板淡灰，
+   结果「聊天区」和「其余」糊成一片白，分不出主次。
+   注意：这里只换底色，不动 gap / padding / 定位 ——
+   文件面板的拖拽分栏是按 getBoundingClientRect 算坐标的，
+   改几何会连带把分隔条拖拽搞偏。 */
+#root .app {
+  gap: 0;
+  border-radius: 0;
+  background: var(--fx-panel);
+}
+
+#root .layout {
+  gap: 0;
+  grid-template-columns: 236px minmax(0, 1fr);
+}
+
+#root .stage,
+#root .grid {
+  gap: 0;
+  background: var(--fx-panel);
+}
+
+/* 聊天区：白色卡 */
+#root .stage-main {
+  gap: 0;
+  background: var(--fx-raise);
+}
+
+#root .side {
+  gap: 6px;
+  padding: 10px 8px 8px;
+  background: var(--fx-panel);
+  border: 0;
+  border-radius: 0;
+}
+
+/* 右侧文件 / 代码面板：白色卡（和聊天区同级），不画竖线 */
+#root .stage-pane {
+  background: var(--fx-raise);
+  border-left: 0;
+}
+
+/* 顶栏：胶囊壳拆掉，只留窗口控制本身 */
+#root .float-ctrl {
+  top: 6px;
+  right: 8px;
+  gap: 2px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+#root .wbtn {
+  border-radius: var(--fx-r-sm);
+  color: var(--fx-muted);
+}
+
+#root .wbtn:hover {
+  background: var(--fx-hover);
+  color: var(--fx-ink);
+}
+
+#root .win-title,
+#root .win-text {
+  color: var(--fx-muted);
+}
+
+/* ── 4. 按钮：主按钮是墨色实心，次按钮是幽灵 ───────────────────────────── */
+#root .send {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: var(--fx-r);
+  background: var(--fx-ink);
+  box-shadow: var(--fx-shadow-xs);
+  color: var(--on-accent);
+  transition: background 140ms ease, box-shadow 140ms ease;
+}
+
+#root .send:hover {
+  transform: none;
+  background: var(--fx-ink-2);
+  box-shadow: var(--fx-shadow-sm);
+  filter: none;
+}
+
+#root .send:active {
+  transform: none;
+}
+
+#root .send.ghost {
+  background: transparent;
+  box-shadow: none;
+  color: var(--fx-ink);
+}
+
+#root .send.ghost:hover {
+  background: var(--fx-hover);
+  box-shadow: none;
+}
+
+#root .send.stop {
+  background: var(--dsw-alias-state-error-primary);
+}
+
+#root .send.tiny {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+#root .mini {
+  border: 0;
+  border-radius: var(--fx-r-sm);
+  background: transparent;
+  color: var(--fx-muted);
+}
+
+#root .mini:hover {
+  transform: none;
+  background: var(--fx-hover);
+  color: var(--fx-ink);
+}
+
+/* 小胶囊当 badge 用：灰底 + 圆角，不描边（少一批线）。
+   .big（放大层里的计数）是例外，保留原样。 */
+#root .chip:not(.big) {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--fx-r-sm);
+  background: var(--fx-sunken);
+  color: var(--fx-muted);
+  font-size: 11.5px;
+}
+
+/* ── 5. 侧栏：分段控件 + 工作区卡片 ─────────────────────────────────────── */
+#root .side-title {
+  color: var(--fx-faint);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+/* 工作区 / 会话分段控件：底槽 + 选中片浮起来 */
+#root .side-tabs {
+  gap: 2px !important;
+  margin: 2px 0 6px !important;
+  padding: 3px !important;
+  background: var(--fx-sunken) !important;
+  border-radius: var(--fx-r) !important;
+}
+
+#root .side-tab {
+  border: 0;
+  border-radius: var(--fx-r-sm) !important;
+  color: var(--fx-muted);
+  font-size: 12.5px;
+}
+
+#root .side-tab:hover {
+  background: var(--fx-hover);
+  color: var(--fx-ink);
+}
+
+#root .side-tab.on {
+  background: var(--fx-raise) !important;
+  box-shadow: var(--fx-shadow-xs) !important;
+  color: var(--fx-ink) !important;
+}
+
+/* 工作区卡片：真卡片（白底 + 阴影），里面的会话行仍然是无框行 */
+#root .side .ws-card {
+  border: 0;
+  border-radius: var(--fx-r-lg);
+  background: var(--fx-raise);
+  box-shadow: var(--fx-shadow-xs);
+  transition: box-shadow 140ms ease;
+}
+
+#root .side .ws-card:hover {
+  box-shadow: var(--fx-shadow-sm);
+}
+
+#root .side .ws-card-head {
+  padding: 7px 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+#root .side .ws-card-inner {
+  gap: 2px;
+  padding: 0 4px 6px;
+}
+
+#root .side .ws-session-row,
+#root .side .ws-new-session {
+  padding: 6px 8px;
+  border-radius: var(--fx-r-sm);
+  font-size: 12.5px;
+}
+
+/* 侧栏底部：贴底的小图标钮，不画顶线 */
+#root .side-foot {
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 0;
+}
+
+#root .side-ov,
+#root .side-set {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--fx-r-sm);
+  background: transparent;
+  color: var(--fx-muted);
+}
+
+#root .side-ov:hover,
+#root .side-set:hover {
+  transform: none;
+  background: var(--fx-hover);
+  color: var(--fx-ink);
+}
+
+/* ── 7. 聊天消息：用户气泡是一张浮起来的小卡 ───────────────────────────── */
+#root .dsh-msg-user__bubble {
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--fx-r-lg);
+  background: var(--fx-raise);
+  box-shadow: var(--fx-shadow-sm);
+  color: var(--fx-ink);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+#root .dsh-msg-user__time,
+#root .dsh-msg-ai__time {
+  color: var(--fx-faint);
+}
+
+#root .dsh-turn-tail {
+  border: 0;
+  border-radius: var(--fx-r-sm);
+  background: transparent;
+  color: var(--fx-muted);
+}
+
+#root .dsh-turn-tail:hover {
+  background: var(--fx-hover);
+  color: var(--fx-ink);
+}
+
+/* ── 8. 输入框：一张浮在聊天区上的卡片 ─────────────────────────────────── */
+/* 2026-12-17：白底上放白卡片 = 看不出这是一张卡（用户反馈"卡片效果不明显"）。
+   画布和卡片都是 --fx-raise 那个白，只靠阴影拉不开层次，
+   所以补一条发丝边（--fx-line-2）；
+   阴影改用 --fx-halo：0 偏移的大模糊光晕，四周一样多，
+   不像 --fx-shadow-* 那样只压在底边（用户反馈"不能只有底下有阴影"）。 */
+#root .dock-box {
+  border: 1px solid var(--fx-line-2) !important;
+  border-radius: var(--fx-r-lg) !important;
+  background: var(--fx-raise) !important;
+  box-shadow: var(--fx-halo) !important;
+  transition: box-shadow 140ms ease !important;
+}
+
+#root .dock-box:hover {
+  transform: none;
+  box-shadow: var(--fx-halo-lg) !important;
+}
+
+#root .dock-box:focus-within {
+  transform: none;
+  box-shadow: var(--fx-halo-lg), var(--fx-ring) !important;
+}
+
+/* 发送键：上游是 `.dock .dock-send { background: 蓝 !important }`，停止键保留红色语义 */
+#root .dock-send {
+  border: 0 !important;
+  border-radius: var(--fx-r);
+  background: var(--fx-ink) !important;
+  box-shadow: var(--fx-shadow-xs) !important;
+  color: var(--on-accent) !important;
+}
+
+#root .dock-send:hover:not(:disabled) {
+  transform: none;
+  background: var(--fx-ink-2) !important;
+  box-shadow: var(--fx-shadow-sm) !important;
+  filter: none;
+}
+
+#root .dock-send:disabled {
+  background: var(--fx-sunken) !important;
+  box-shadow: none !important;
+  color: var(--fx-faint) !important;
+  opacity: 1;
+}
+
+#root .dock-send.stop,
+#root .dock-send.stop:disabled {
+  background: var(--dsw-alias-state-error-primary) !important;
+  color: #ffffff !important;
+}
+
+/* 输入框上沿那排胶囊：flow.css 用 !important 画了玻璃渐变，这里按同权重压平 */
+#root .perm-pill,
+#root .perm-pill.full,
+#root .ws-tabchip,
+#root .merge-chip,
+#root .mailbox-chip {
+  height: auto !important;
+  padding: 2px 8px !important;
+  border: 0 !important;
+  border-radius: var(--fx-r-sm) !important;
+  background: var(--fx-sunken) !important;
+  box-shadow: none !important;
+  color: var(--fx-muted) !important;
+  font-size: 11.5px;
+}
+
+#root .perm-pill:hover,
+#root .perm-pill.full:hover,
+#root .ws-tabchip:hover,
+#root .ws-tabchip.on,
+#root .merge-chip:hover,
+#root .mailbox-chip:hover {
+  background: var(--fx-hover) !important;
+  color: var(--fx-ink) !important;
+}
+
+/* ── 9. 弹层：浮在内容之上的卡片 ───────────────────────────────────────── */
+/* .perm-pop 现在 portal 到 body（权限菜单贴着 pill 弹出），不能带 #root 前缀 */
+#root .mode-form,
+.perm-pop,
+#root .ws-pop,
+#root .mcheck-pop,
+#root .auto-pop,
+#root .slash-pop {
+  border: 0;
+  border-radius: var(--fx-r-lg);
+  background: var(--fx-raise);
+  box-shadow: var(--fx-shadow-xl);
+  padding: 6px;
+}
+
+#root .mode-form-head {
+  padding: 2px 6px 6px;
+  border-bottom: 0;
+  color: var(--fx-faint);
+  font-size: 11px;
+}
+
+#root .mode-hint {
+  padding: 0 6px 6px;
+  color: var(--fx-faint);
+  font-size: 11.5px;
+}
+
+#root .mode-opt,
+#root .mode-card {
+  border: 0;
+  border-radius: var(--fx-r);
+  background: transparent;
+}
+
+#root .mode-opt:hover,
+#root .mode-card:hover {
+  background: var(--fx-hover);
+}
+
+#root .mode-opt.on,
+#root .mode-card.on {
+  background: var(--fx-sel);
+}
+
+#root .mode-opt + .mode-opt {
+  margin-top: 2px;
+}
+
+#root .mo-title {
+  color: var(--fx-ink);
+  font-size: 12.5px;
+}
+
+#root .mo-desc {
+  color: var(--fx-muted);
+  font-size: 11.5px;
+}
+
+#root .mo-check {
+  color: var(--fx-ink);
+}
+
+/* ── 10. 弹窗：设置 / 团队 / 工单 / 确认 ───────────────────────────────── */
+#root .sheet-mask,
+#root .ov-mask,
+#root .tk-mask,
+#root .dlg-mask,
+#root .mailbox-mask {
+  background: rgba(15, 23, 42, 0.38);
+}
+
+/* 遮罩层级：上游 .ov-mask(20) / .zoom-mask(20) / .sheet-mask(30) 都被弹窗盖住，
+   抬到 50：仍低于 .mailbox-mask(60) / .trace-mask(70) / .run-mask(80) / .dlg-mask(95)。 */
+#root .ov-mask,
+#root .zoom-mask,
+#root .sheet-mask {
+  z-index: 50;
+}
+
+#root .sheet,
+#root .ov-card,
+#root .tk-card,
+#root .dlg,
+#root .mailbox-modal {
+  border: 0;
+  border-radius: var(--fx-r-xl);
+  background: var(--fx-raise);
+  box-shadow: var(--fx-shadow-xl);
+}
+
+#root .sheet-head,
+#root .tk-head {
+  padding: 12px 16px 8px;
+  border-bottom: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#root .sheet-body {
+  padding: 12px 16px;
+}
+
+/* 设置左侧导航：靠选中底色分层，不画竖线 */
+#root .set-nav {
+  border-right: 0;
+  background: transparent;
+}
+
+#root .set-nav-item {
+  border: 0;
+  border-radius: var(--fx-r-sm);
+  color: var(--fx-muted);
+  font-size: 12.5px;
+}
+
+#root .set-nav-item:hover {
+  background: var(--fx-hover);
+  color: var(--fx-ink);
+}
+
+#root .set-nav-item.on {
+  background: var(--fx-sel);
+  color: var(--fx-ink);
+  font-weight: 600;
+}
+
+#root .memo,
+#root .hit,
+#root .row-model {
+  border: 0;
+  border-radius: var(--fx-r);
+  background: var(--fx-sunken);
+}
+
+#root .dlg-btn {
+  border: 0;
+  border-radius: var(--fx-r);
+  background: var(--fx-sunken);
+  color: var(--fx-ink);
+}
+
+#root .dlg-btn:hover {
+  background: var(--fx-hover);
+}
+
+#root .dlg-btn.danger {
+  background: var(--dsw-alias-interactive-bg-hover-danger);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+/* ── 11. 文件工作台：页签是浮起的片，目录树无框 ─────────────────────────── */
+#root .fws-tabs {
+  gap: 2px;
+  padding: 6px 8px 2px;
+  border-bottom: 0;
+  background: transparent;
+}
+
+#root .fws-tab {
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border: 0;
+  border-radius: var(--fx-r);
+  background: transparent;
+  color: var(--fx-muted);
+  font-size: 12px;
+}
+
+#root .fws-tab:hover {
+  background: var(--fx-hover);
+  color: var(--fx-ink);
+}
+
+#root .fws-tab.on {
+  /* 选中态用淡灰（--fx-sel），不再用 --fx-raise 的纯白：
+     纯白在浅色主题里读作「一块白板」，和标签栏底色分不开；
+     淡灰才是「当前标签」该有的分量。深色下同一令牌是半透明白灰。 */
+  background: var(--fx-sel);
+  box-shadow: var(--fx-shadow-xs);
+  color: var(--fx-ink);
+}
+
+#root .fws-tab-x {
+  border-radius: var(--fx-r-sm);
+  color: var(--fx-faint);
+}
+
+#root .fws-tab-x:hover {
+  background: var(--fx-hover);
+  color: var(--fx-ink);
+}
+
+#root .fws-newtab-btn {
+  border: 0;
+  border-radius: var(--fx-r-sm);
+  background: transparent;
+  color: var(--fx-muted);
+}
+
+#root .fws-newtab-btn:hover {
+  background: var(--fx-hover);
+  color: var(--fx-ink);
+}
+
+/* 文件树面板：和主区同一层底（之前是 --fx-panel 的灰，和左边编辑器不一致） */
+#root .fws-sidebar {
+  border-left: 0;
+  background: transparent;
+}
+
+#root .fws-side-titlebar {
+  padding: 6px 10px;
+  border-bottom: 0;
+  background: transparent;
+  color: var(--fx-faint);
+  font-size: 11px;
+}
+
+#root .fws-tree-row {
+  padding: 3px 8px;
+  border-radius: var(--fx-r-sm);
+  color: var(--fx-ink-2);
+  font-size: 12px;
+}
+
+#root .fws-tree-row:hover {
+  background: var(--fx-hover);
+  color: var(--fx-ink);
+}
+
+#root .fws-filter {
+  border-bottom: 0;
+}
+
+/* 新标签页的入口卡：悬浮 + hover 上浮 */
+#root .fws-newtab-card {
+  border: 0 !important;
+  border-radius: var(--fx-r-lg) !important;
+  background: var(--fx-raise) !important;
+  box-shadow: var(--fx-shadow-sm) !important;
+  transition: transform 140ms ease, box-shadow 140ms ease !important;
+}
+
+#root .fws-newtab-card:hover {
+  transform: translateY(-1px);
+  background: var(--fx-raise) !important;
+  box-shadow: var(--fx-shadow-md) !important;
+}
+
+#root .fws-newtab-search {
+  height: 40px;
+  border: 0;
+  border-radius: var(--fx-r-lg);
+  background: var(--fx-raise);
+  box-shadow: var(--fx-shadow-sm);
+}
+
+#root .fws-newtab-hits {
+  border: 0;
+  border-radius: var(--fx-r-lg);
+  background: var(--fx-raise);
+  box-shadow: var(--fx-shadow-lg);
+}
+
+#root .mp-status {
+  border-top: 0;
+  background: var(--fx-panel);
+  color: var(--fx-muted);
+  font-size: 11.5px;
+}
+
+#root .mp-msg,
+#root .mp-hint {
+  color: var(--fx-muted);
+}
+
+/* ── 12. 设计工作台（ud-*）：面板不再描边，画板与预览窗浮起来 ───────────── */
+#root .ud-studio {
+  background: var(--fx-bg);
+  color: var(--fx-ink);
+}
+
+#root .ud-studio-head,
+#root .ud-studio-foot {
+  border-color: transparent;
+  background: var(--fx-panel);
+}
+
+#root .ud-left-rail,
+#root .ud-inspector {
+  border-color: transparent;
+  background: var(--fx-panel);
+}
+
+#root .ud-canvas-wrap {
+  background: var(--fx-sunken);
+}
+
+#root .ud-artboard {
+  border: 0;
+  border-radius: var(--fx-r-lg);
+  background: var(--fx-raise);
+  box-shadow: var(--fx-shadow-md);
+}
+
+#root .ud-round-btn,
+#root .ud-page-select,
+#root .ud-layer-select,
+#root .ud-component-eye {
+  border: 0;
+  border-radius: var(--fx-r-sm);
+  background: transparent;
+  color: var(--fx-ink-2);
+}
+
+#root .ud-round-btn:hover,
+#root .ud-page-select:hover,
+#root .ud-layer-select:hover,
+#root .ud-component-eye:hover {
+  background: var(--fx-hover);
+  color: var(--fx-ink);
+}
+
+#root .ud-inspector-section {
+  border-color: transparent;
+}
+
+#root .ud-status-banner {
+  border: 0;
+  border-radius: var(--fx-r-sm);
+  background: var(--fx-sunken);
+  color: var(--fx-ink-2);
+}
+
+#root .ud-preview-window {
+  border: 0;
+  border-radius: var(--fx-r-lg);
+  box-shadow: var(--fx-shadow-lg);
+}
+
+/* ── 13. 运行面板 / 轨迹 / 验收：同一套卡片 ─────────────────────────────── */
+#root .run-panel,
+#root .tj-main,
+#root .ac-tab {
+  border-color: transparent;
+  background: var(--fx-raise);
+}
+
+#root .run-panel {
+  border-radius: var(--fx-r-xl);
+  box-shadow: var(--fx-shadow-xl);
+}
+
+#root .tj-main {
+  border-radius: var(--fx-r-lg);
+  box-shadow: var(--fx-shadow-xs);
+}
+
+#root .run-tabs,
+#root .tj-tab {
+  border-color: transparent;
+}
+
+/* ── 14. 工作流程面板里的卡片（.flow-full 子树自带一套 --wb-* 令牌） ─────── */
+#root .flow-full .tg-node {
+  border: 0;
+  border-radius: var(--fx-r-lg);
+  background: var(--fx-raise);
+  box-shadow: var(--fx-shadow-sm);
+  transition: box-shadow 140ms ease;
+}
+
+#root .flow-full .tg-node:hover {
+  box-shadow: var(--fx-shadow-md);
+}
+
+/* ── 15. 压掉上游用 !important 写死的残留 ────────────────────────────────
+ * 上游有几处背景是 `… !important` 写死的（深色下 .layout / .ws-card 各自一套底色，
+ * .ws-acts 上还有一条渐变遮罩）。非 important 的规则压不过它们，这里补上 important。
+ * 权重仍然是 `#root`（1,1,0）起，所以照样压过 `body[data-ds-dark-theme] .x`（0,2,1）。 */
+#root .app,
+#root .layout,
+#root .stage,
+#root .grid,
+#root .stage-main {
+  background: var(--fx-bg) !important;
+  background-image: none !important;
+}
+
+#root .side {
+  background: var(--fx-panel) !important;
+  background-image: none !important;
+  border-right: 0 !important;
+}
+
+/* 工作区卡片：上游深色给的是实色卡 + 描边，这里统一成「白卡 + 阴影，无描边」 */
+#root .side .ws-card,
+#root .side .ws-card.open,
+#root .side .ws-card.on {
+  background: var(--fx-raise) !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-radius: var(--fx-r-lg) !important;
+  box-shadow: var(--fx-shadow-xs) !important;
+}
+
+#root .side .ws-card-head {
+  border-radius: var(--fx-r-lg) !important;
+}
+
+#root .side .ws-card-head:hover {
+  background: var(--fx-hover) !important;
+}
+
+#root .side .ws-session-row.on {
+  background: var(--fx-sel) !important;
+  color: var(--fx-ink) !important;
+}
+
+#root .side .ws-session-row:hover,
+#root .side .ws-new-session:hover {
+  background: var(--fx-hover) !important;
+  color: var(--fx-ink) !important;
+}
+
+/* 代码区状态条上的「报告 / 重启」：只留文字 + hover 底色 */
+#root .mp-log {
+  padding: 1px 6px;
+  border: 0;
+  border-radius: var(--fx-r-sm);
+  background: transparent;
+  font-size: 11.5px;
+}
+
+#root .mp-log:hover {
+  background: var(--fx-hover);
+}
+
+/* ── 16. 会话轨迹抽屉里的会话卡：去描边，靠间距 + 阴影分层 ─────────────────
+ * 抽屉是 createPortal 到 document.body 的，不在 #root 里，所以这里不能用 #root 前缀。 */
+.trace-drawer .tj-row,
+.trace-drawer .tj-hit {
+  border-color: transparent;
+  border-radius: var(--fx-r);
+  background: var(--fx-raise);
+  box-shadow: var(--fx-shadow-xs);
+  transition: box-shadow 140ms ease;
+}
+
+.trace-drawer .tj-row:hover,
+.trace-drawer .tj-hit:hover {
+  border-color: transparent;
+  box-shadow: var(--fx-shadow-sm);
+}
+
+.trace-drawer .tj-row.on {
+  border-color: transparent;
+  box-shadow: var(--fx-ring), var(--fx-shadow-sm);
+}
+
+/* 抽屉里的搜索框 / 按钮：同样去描边 */
+.trace-drawer .tj-search input,
+.trace-drawer .tj-btn {
+  border-color: transparent;
+  background: var(--fx-sunken);
+}
+
+.trace-drawer .tj-btn.primary {
+  background: var(--fx-accent);
+  color: #ffffff;
+}
+
+/* 抽屉里的两条头部分隔线（列表头 / 详情头）也去掉，靠留白分层 */
+.trace-drawer .tj-side-head,
+.trace-drawer .tj-head {
+  border-bottom-color: transparent;
+}
+
+/* ── 17. 侧栏工作区列表：树形层级（2026-12-08 重设计） ─────────────────────
+ * 用户反馈「不好看，团队的位置放得不合理」。两个真问题：
+ *   1. 会话属于当前团队，却固定排在所有团队行下面 —— 层级是错的。
+ *      JSX 已改成「会话块紧跟在它所属的团队行后面」，这里负责把层级画出来。
+ *   2. 工作区头没有展开指示；团队行靠「团队」两个字区分；「＋ 新会话」是悬在末尾的文字按钮。
+ * 这一节：卡片之间留 6px；头 = 箭头 + 文件夹 + 名字 + 悬停操作；展开区一条竖向导轨；
+ *      团队行用首字母方片，会话行用对话气泡，新会话是与其他行等高的幽灵行。 */
+
+#root .side .ws-cards {
+  gap: 6px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+#root .side .ws-card.open {
+  box-shadow: var(--fx-shadow-sm) !important;
+}
+
+/* 头：34px。右侧两个操作钮 22px（原来 17px，太难点） */
+#root .side .ws-card-head {
+  height: 34px !important;
+  padding: 0 6px 0 8px !important;
+  gap: 6px !important;
+  font-size: 12.5px !important;
+}
+
+/* 操作钮绝对定位在头的右侧：平时不占名字的宽度，悬停时浮在名字尾巴上，
+ * 左侧用一段渐变把文字淡出 —— 名字既不会被提前截断，也不会被按钮压住。 */
+#root .side .ws-card-head .ws-acts {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: auto !important;
+  gap: 2px;
+  padding-left: 10px;
+  background: linear-gradient(90deg, transparent, var(--fx-raise) 10px) !important;
+}
+
+#root .side .ws-card-head:hover .ws-acts {
+  background: linear-gradient(90deg, transparent, var(--fx-hover) 10px) !important;
+}
+
+/* 展开的工作区也不常驻操作钮：所有工作区统一「悬停才出现」，名字永远完整可读 */
+#root .side .ws-card.open .ws-card-head .ws-acts {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+#root .side .ws-card.open .ws-card-head:hover .ws-acts {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+#root .side .ws-acts .ws-act {
+  width: 22px !important;
+  height: 22px !important;
+  border-radius: var(--fx-r-sm);
+  color: var(--fx-faint);
+}
+
+#root .side .ws-acts .ws-act:hover {
+  background: var(--fx-hover);
+  color: var(--fx-ink);
+}
+
+/* 展开区：左右不留内边距 —— 会话行的底色要和上面那条工作区行一样长。
+   缩进改由行自己的左内边距提供（点仍和上级工作区的名字左对齐）。 */
+#root .side .ws-card-inner {
+  padding: 0 0 6px !important;
+}
+
+#root .side .ws-card-sessions {
+  padding-left: 0;
+}
+
+/* 行：统一 30px 高、8px 圆角、图标 8px 间距 */
+#root .side .ws-session-row,
+#root .side .ws-new-session {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 8px !important;
+  width: 100%;
+  height: 30px !important;
+  padding: 0 8px 0 22px !important;
+  border-radius: var(--fx-r) !important;
+  font-size: 12.5px !important;
+  text-align: left;
+}
+
+#root .side .ws-session-row span,
+#root .side .ws-new-session span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#root .side .ws-new-ico {
+  flex: none;
+  color: var(--fx-faint);
+}
+
+/* 会话行：左状态点 + 标题 + 右侧时间（对齐参考图的团队行）
+   灰点 = 其他会话，绿点 = 当前会话；时间戳回到右侧，悬停浮层照旧显示完整信息。
+   缩进由行自己的 padding-left: 22px 提供，点位和上级工作区名字左对齐。 */
+#root .side .ws-session-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fx-faint);
+}
+
+#root .side .ws-session-row.on .ws-session-dot {
+  background: var(--fx-live);
+}
+
+#root .side .ws-session-row em {
+  flex: none;
+  margin-left: auto;
+  padding-left: 8px;
+  color: var(--fx-faint) !important;
+  font-size: 11px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 选中：浅灰底 + 深字（底色 / 文字在第 15 节已经压过上游的 !important）
+   不加粗 —— 参考的 IDE 里选中子条目和未选中是同一字重，只靠底色区分。
+   侧栏里只有会话行有选中态，工作区行不画底色。 */
+#root .side .ws-session-row.on {
+  font-weight: 400;
+}
+
+/* 新会话：和其他行一样高的幽灵行 */
+#root .side .ws-new-session {
+  color: var(--fx-muted) !important;
+  cursor: pointer;
+}
+
+#root .side .ws-row-empty {
+  padding: 4px 8px 6px 22px;
+  color: var(--fx-faint);
+}
+
+/* ── 18. 侧栏工作区列表：扁平行 + 悬停浮层；输入框上方的团队栏（2026-12-08） ──
+ * 用户给了参考图：工作区不是"卡片"，是一行行扁平条目 —— 没有卡片底色、圆角和阴影，
+ * 只有悬停 / 选中时才上底色；标题在 166px 宽的侧栏里必然被截断，所以悬停时在列表
+ * 右侧浮一张小卡，把完整标题、所属工作区、时间一次说清。
+ * 团队栏：团队名 + 成员头像 + 「＋ 添加团队」贴在输入框上面，和输入框同宽同对齐。 */
+
+#root .side .ws-cards {
+  gap: 2px !important;
+}
+
+/* 卡片外框整个去掉：列表只靠行本身的悬停 / 选中底色分层 */
+#root .side .ws-card,
+#root .side .ws-card.open,
+#root .side .ws-card.on {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}
+
+#root .side .ws-card-head {
+  border-radius: var(--fx-r) !important;
+}
+
+/* styles.css 给 `.ws-card::after` 挂了悬停霓虹光晕，展开时会把整组又描成一张卡。
+   扁平列表只认行自己的悬停底色（.ws-card-head:hover / .ws-session-row:hover）。 */
+#root .side .ws-card::after,
+#root .side .ws-card:hover::after {
+  content: none !important;
+}
+
+/* 操作钮的渐变遮罩要贴着侧栏底色（卡片已经没有自己的底色了） */
+#root .side .ws-card-head .ws-acts {
+  background: linear-gradient(90deg, transparent, var(--fx-panel) 10px) !important;
+}
+
+/* ── 19. 侧栏工作区行：状态点 + 名字/路径两行 + 团队数药丸（2026-12-08） ──
+ * 用户给的参考图：工作区行不是「文件夹图标 + 一行名字」，而是
+ *   左侧一个状态点（灰 = 空闲，绿 = 当前）· 中间名字在上、路径在下 · 右侧「N 团队」药丸；
+ *   工作区行自己不画选中底色（只有悬停底色）—— 选中态只留给它下面那条会话行。
+ * 点工作区就是进入工作区（JSX 已改），所以不再有「点这一行进入工作区」那种占位行。 */
+
+#root .side .ws-card-head {
+  height: auto !important;
+  align-items: center;
+  gap: 8px !important;
+  padding: 6px 8px !important;
+}
+
+#root .side .ws-card-head:hover { background: var(--fx-hover); }
+
+#root .side .ws-row-mark {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fx-faint);
+}
+
+#root .side .ws-card.on .ws-row-mark { background: var(--fx-live); }
+
+#root .side .ws-row-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+#root .side .ws-row-main b {
+  overflow: hidden;
+  color: var(--fx-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#root .side .ws-row-main span {
+  overflow: hidden;
+  color: var(--fx-faint);
+  font-size: 11px;
+  direction: rtl;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#root .side .ws-row-n {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--fx-sunken);
+  color: var(--fx-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#root .side .ws-row-n.zero {
+  padding: 0;
+  background: none;
+  color: var(--fx-faint);
+}
+
+/* 悬停浮层：createPortal 到 body，不在 #root 里，所以不能带 #root 前缀 */
+.ws-tip {
+  position: fixed;
+  z-index: 95;
+  max-width: 300px;
+  padding: 10px 12px;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-r-lg);
+  background: var(--fx-raise);
+  box-shadow: var(--fx-shadow-md);
+  color: var(--fx-ink);
+  font-size: 12.5px;
+  line-height: 1.45;
+  pointer-events: none;
+}
+
+.ws-tip-title {
+  display: block;
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.ws-tip-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--fx-muted);
+  font-size: 11.5px;
+}
+
+.ws-tip-folder {
+  flex: none;
+  color: var(--fx-faint);
+}
+
+.ws-tip-sub {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ws-tip-time {
+  margin-left: auto;
+  padding-left: 8px;
+  color: var(--fx-faint);
+  font-style: normal;
+  white-space: nowrap;
+}
+
+/* 团队栏（2026-12-21）：输入框正上方一行 —— 团队名 + 头像胶囊 + ＋ 图标钮。
+   原来那个团队按钮在输入框内的下排，是一个 999px 圆角胶囊；现在拆成一行，
+   名字和头像胶囊点开还是同一个团队弹层，＋ 单独做「添加团队」。 */
+.team-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% - 40px);
+  margin: 0 auto 6px;
+}
+
+.team-bar-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fx-ink-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.team-bar-name {
+  max-width: 180px;
+  overflow: hidden;
+  color: var(--fx-ink);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 头像胶囊：成员头像排在一起，超出的人写 +N */
+.team-bar-avas {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px 2px 3px;
+  border: 1px solid var(--fx-line);
+  border-radius: 10px;
+}
+
+.team-bar-ava {
+  display: inline-flex;
+}
+
+/* 全局 `.avatar` 在 chat.css 里写死了 36px !important，这里只能跟着压 */
+.team-bar-ava .avatar {
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  font-size: 9px !important;
+}
+
+.team-bar-more {
+  color: var(--fx-faint);
+  font-size: 11px;
+}
+
+/* ＋ 图标钮：加团队 */
+.team-bar-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--fx-line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fx-muted);
+  cursor: pointer;
+}
+
+.team-bar-add:hover {
+  background: var(--fx-hover);
+  color: var(--fx-ink);
+}
+
+/* 团队弹层：成员 + 模式 / 自检 / 轨迹 / 清空 / 添加团队（原聊天头部那一行） */
+.team-pop {
+  z-index: 80;
+  width: 300px;
+  max-width: calc(100vw - 24px);
+  padding: 10px;
+  border: 1px solid var(--fx-line);
+  border-radius: var(--fx-r-lg);
+  background: var(--fx-raise);
+  box-shadow: var(--fx-shadow-xl);
+  color: var(--fx-ink);
+  font-size: 12px;
+}
+
+.team-pop-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.team-pop-head b {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-pop-n {
+  color: var(--fx-faint);
+  white-space: nowrap;
+}
+
+.team-pop-busy {
+  display: inline-flex;
+  align-items: center;
+  color: var(--fx-muted);
+  white-space: nowrap;
+}
+
+.team-pop-x {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--fx-faint);
+  cursor: pointer;
+}
+
+.team-pop-x:hover {
+  color: var(--fx-ink);
+}
+
+.team-pop-avas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.team-pop-ava .avatar {
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  font-size: 10px !important;
+}
+
+/* 成员 Logo 的留白和底色各不相同：完整显示 + 中性描边，避免 cover 裁掉图形 */
+.team-bar-ava .avatar,
+.team-pop-ava .avatar {
+  border: 1px solid var(--dsw-alias-border-l2) !important;
+  border-radius: 7px !important;
+  overflow: hidden !important;
+}
+
+.team-bar-ava .avatar img,
+.team-pop-ava .avatar img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  padding: 1px !important;
+  box-sizing: border-box;
+  background: transparent !important;
+}
+
+.team-pop-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.team-pop-act,
+.team-pop-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--fx-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fx-ink-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.team-pop-act:hover,
+.team-pop-add:hover {
+  background: var(--fx-hover);
+  color: var(--fx-ink);
+}
+
+.team-pop-add {
+  margin-left: auto;
+}

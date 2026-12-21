@@ -23,7 +23,7 @@ const check = (name, cond, detail = '') => {
 
 const ROOT = path.resolve(import.meta.dirname, '..')
 const SRC = path.join(ROOT, 'ui-react/src')
-const CSS_FILES = ['styles.css', 'flow.css', 'chat.css', 'plan.css', 'files.css', 'browser.css', 'plan-dsh.css']
+const CSS_FILES = ['styles.css', 'flow.css', 'chat.css', 'plan.css', 'files.css', 'browser.css', 'plan-dsh.css', 'app-skin.css']
 
 /** 运行时才生成的 class 前缀：静态源码里 grep 不到是正常的 */
 const RUNTIME_PREFIXES = ['hljs', 'xterm', 'katex', 'mermaid', 'cm-', 'CodeMirror', 'shiki', 'prism', 'code-line', 'token', 'linenumber', 'line-number']

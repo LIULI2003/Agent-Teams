@@ -15,7 +15,7 @@ import { join } from 'node:path'
 
 // 不依赖 cwd：runner 会用 ui-react 作为工作目录启动本文件
 const SRC = join(import.meta.dirname, 'src')
-const FILES = ['styles.css', 'flow.css', 'chat.css', 'plan.css', 'files.css', 'browser.css', 'plan-dsh.css']
+const FILES = ['styles.css', 'flow.css', 'chat.css', 'plan.css', 'files.css', 'browser.css', 'plan-dsh.css', 'design.css', 'app-skin.css', 'qoder-skin.css', 'team-live.css']
 let failures = 0
 const check = (name, cond, detail = '') => {
   console.log(cond ? `✓ ${name}` : `✗ ${name}${detail ? ` — ${detail}` : ''}`)
@@ -146,8 +146,7 @@ for (const f of FILES) {
   check(`${f}: 没有 3 个以上连续空行`, !/\n{4,}/.test(text))
 }
 
-console.log(`\n${failures === 0 ? 'CSS 完整性检查通过' : `${failures} 项失败`}`)
-process.exitCode = failures === 0 ? 0 : 1
+console.log('\n── CSS 结构检查结束，继续查 class 与 CSS Module ──')
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 5. JSX 引用的 class 不能在 CSS 里凭空消失（防"删样式删多了"）
@@ -164,7 +163,7 @@ process.exitCode = failures === 0 ? 0 : 1
 const UNSTYLED_ALLOW = new Set([
   'pty-fail', 'pty-fail-msg', 'solo',
   'fp-problems', 'fp-prob-pos', 'fp-prob-msg', 'fp-runout', 'fp-runout-head', 'fp-runout-body',
-  'wf-task', 'rt-agent', 'rt-type', 'rt-task', 'tg-apply-deps', 'tg-extra-edge',
+  'wf-task', 'rt-agent', 'rt-type', 'rt-task', 'tg-apply-deps',
   'tk-evidence-btn', 'sheet-title', 'act-text', 'ws-act-more', 'code-files-restore',
 ])
 
@@ -287,4 +286,11 @@ const SKIP_MODULE_DIRS = ['node_modules', 'dist']
 
   check('没有没人 import 的 CSS Module', orphanModules.length === 0, `\n    ${orphanModules.slice(0, 6).join('\n    ')}`)
 }
+
+// ⚠️ 2026-12-19 修：原来的 process.exitCode 写在第 5 节末尾（结构检查之后），
+// 后面第 6/7/8 节的检查（class 丢失 / 运行时高亮类 / CSS Module 孤儿）红了也**不影响退出码** ——
+// 守卫形同虚设（2026-12-19 实测：`aw-panel-log` / `aw-panel-charts` 两个 class 早就没样式，
+// 脚本却一直报「通过」）。退出码必须放在所有检查之后。
+console.log(`\n${failures === 0 ? 'CSS 完整性检查通过' : `${failures} 项失败`}`)
+process.exitCode = failures === 0 ? 0 : 1
 

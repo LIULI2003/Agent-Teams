@@ -12,14 +12,19 @@
 | [HANDOFF.md](HANDOFF.md) | **交接说明**：现在什么状态、怎么验证、剩什么、从哪继续 | 第一次接手 / 隔几周回来 |
 | [AUDIT-STATUS.md](AUDIT-STATUS.md) | **当初那份审计的逐条处置状态**（✅/🟡/⛔/⚪ + 待拍板清单） | 想确认"还剩什么、为什么没做" |
 | [DECISIONS.md](DECISIONS.md) | **决策记录**：哪些看起来该合并/该删的，为什么不那样做 | 想改某块之前先看有没有人论证过 |
-| [DATA-DICTIONARY.md](DATA-DICTIONARY.md) | **27 张表的数据字典**：每张表用途、行数、状态、清理建议 | 要判断"哪张表能删"时 |
+| [DATA-DICTIONARY.md](DATA-DICTIONARY.md) | **29 张表的数据字典**：每张表用途、行数、状态、清理建议 | 要判断"哪张表能删"时 |
 | [ROADMAP.md](ROADMAP.md) | **后续路线图**：剩余待定项的可执行步骤、成本、风险 | 想决定"接下来做什么" |
 | [DEBT.md](DEBT.md) | **技术债登记册**：每条都有触发条件，量化的 4 条由测试盯 | 想加功能 / 觉得某处该重构 |
 | [ARCHITECTURE.md](../ARCHITECTURE.md) | 进程拓扑、模块地图、数据表、接口 | 想知道"这块代码在哪、谁调谁" |
 | [RUNTIME.md](RUNTIME.md) | 运行开关、审批、恢复、产物 | 部署 / 排查线上行为 |
 | [WORK-MODE.md](WORK-MODE.md) | **工作模式协作机制**：角色、六个阶段、七条通道、失败与恢复、事实来源 | 想知道"一轮活怎么派下去、怎么收回来"时 |
+| [WORKFLOW-ALIGNMENT.md](WORKFLOW-ALIGNMENT.md) | **DSH / Agent Teams 分层工作流**：会话事实、项目账本、历史追问、长任务控制权与后续设计 | 想调整历史记忆、长期任务或产品编排边界时 |
+| [UI-DESIGN.md](UI-DESIGN.md) | **UI 设计提案 / 画布 / UI 库**：用户选方案、设计令牌、Figma 边界与开源库清单 | 动前端设计生成、画布或 UI 库设置时 |
+| [UI-DESIGN-V2.md](UI-DESIGN-V2.md) | **设计工作台 2.0 方案**：功能驱动页面、实时浏览器预览、成套 UIUXProMax 数据接入与交付闭环 | 重构设计工作台或调整设计交付流程时 |
 | [DSH-PARITY.md](DSH-PARITY.md) | **DSH 架构对照表**：每条能力我们抄到哪一步、边界在哪 | 想再对齐 DSH 之前 |
 | [CREWVELA-PORT.md](CREWVELA-PORT.md) | **CrewVela 移植清单**：P0/P1/P2 每项落到哪、为什么不抄壳 | 想继续借多 Agent 调度的正确性机制时 |
+| [CLI-TEAM-DESIGN.md](CLI-TEAM-DESIGN.md) | **CLI-first 团队执行架构方案**：文件邮箱协议、里程碑 M1–M3、决策记录与落地清单 | 做 CLI-first 编排 / 文件邮箱 / 成员原生 CLI 之前 |
+| [PLAN-ORCA-ALIGN.md](PLAN-ORCA-ALIGN.md) | **Orca 对齐方案**：任务级 worktree、Dispatch 所有权、合并门、Agent 适配器注册表 | 想解决并行文件冲突 / 多 CLI 稳定性时 |
 | [EDITOR-MONACO.md](EDITOR-MONACO.md) | **Monaco 编辑器迁移**（Phase 0–1）：选型、接线、验证边界 | 动编辑器/语言服务之前 |
 | [ADR-plan-mode.md](ADR-plan-mode.md) | 为什么规划轮用 DSH plan mode、旧计划卡为什么删 | 动审批流之前 |
 | [PROGRESS.md](../PROGRESS.md) | 变更日志（最新在上） | 想知道"这轮改了什么、为什么" |
@@ -44,14 +49,14 @@
 ## 怎么跑验证
 
 ```bash
-node backend-ts/verify-all.mjs            # 全跑：后端 91 + 前端 16 = 107 个（含真后端慢用例，约 2 分钟）
-node backend-ts/verify-all.mjs --fast     # 跳过起真后端的两个（91 个，约 40 秒）
+node backend-ts/verify-all.mjs            # 全跑：= 151 个（含真后端慢用例，约 2 分钟）
+node backend-ts/verify-all.mjs --fast     # 跳过起真后端的三个（147 个，约 1 分钟）
 node backend-ts/verify-all.mjs planmode   # 只跑文件名含它的（前后端一起过滤）
 node backend-ts/verify-all.mjs --list     # 只列不跑
 ```
 
-- 用例分两处，**一个入口全跑**：`backend-ts/verify-*.mjs`（90）和 `ui-react/verify-*.mjs`（14）；
-- 其中 **21 道是"结构防线"**（不是测业务逻辑，是守住重构成果不倒退），清单和"红了意味着什么"在
+- 用例分两处，**一个入口全跑**：`backend-ts/verify-*.mjs`（122）和 `ui-react/verify-*.mjs`（29）；
+- 其中 **23 道是"结构防线"**（不是测业务逻辑，是守住重构成果不倒退），清单和"红了意味着什么"在
   [HANDOFF.md](HANDOFF.md) 第二节；
 - 新写用例请用 `backend-ts/verify-lib/mock-llm.mjs` 的 `startMockLlm()` 起假网关，
   别再复制一遍 SSE 拼包代码（`verify-test-hygiene` 会拦）；
@@ -74,3 +79,33 @@ node backend-ts/verify-all.mjs --list     # 只列不跑
    判断标准：读这句话的人需要的是"现在按它做"还是"知道当时怎么想"。
 5. **写不了"何时该改"的文档，就别写**：一条建议若没有触发条件（阈值、事件），
    它只是愿望，会变成下一个腐烂源 —— 需要的话登记进 [DEBT.md](DEBT.md) 并给出触发条件。
+
+<!-- 2026-12-05 全量：= 135 个 -->
+
+<!-- 2026-12-05 最终：= 136 个 -->
+
+<!-- 2026-12-05 交付：= 136 个 -->
+
+<!-- 2026-12-05 计划流式：= 137 个 -->
+
+<!-- 2026-12-05 真流式：= 138 个 -->
+
+<!-- 2026-12-06 成员 CLI 自动保存：= 139 个 -->
+
+<!-- 2026-12-06 CLI-first 文件邮箱：= 140 个 -->
+
+<!-- 2026-12-06 CLI-first 规划：= 142 个 -->
+
+<!-- 2026-12-06 CLI-first 澄清问答：= 142 个 -->
+
+<!-- 2026-12-06 审批卡删除：= 140 个 -->
+
+<!-- 2026-12-06 Orca 对齐 R1（任务级 worktree + 41 项用例）：= 143 个 -->
+
+<!-- 2026-12-06 Orca R3（dispatch 账本 + 19 项用例）：= 144 个 -->
+
+<!-- 2026-12-06 Orca R4（Agent Adapter 注册表 + 29 项用例）：= 145 个 -->
+
+<!-- 2026-12-06 Orca R6（worktree 合并门 RPC + GC）：= 146 个 -->
+
+<!-- 2026-12-18 Uiverse 组件参考源 + DawnUI 全量 205 组件快照（含非商用许可守卫）：= 150 个 -->

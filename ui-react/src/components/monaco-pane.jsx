@@ -22,7 +22,7 @@ import {
 import { jsonDefaults } from "monaco-editor/language/json/monaco.contribution.js";
 import { installMonacoWorkers } from "../monaco/workers.js";
 import { defineAgentTeamsTheme, watchAgentTeamsTheme } from "../monaco/theme.js";
-import { ensureTextMate, isTextMateWired, vscodeTheme, vscodeThemeRules } from "../monaco/textmate.js";
+import { ensureTextMate } from "../monaco/textmate.js";
 import { monacoLanguage } from "../monaco/languages.js";
 import { ensureLsp, lspLanguageForPath, sessionForPath, uriToPath } from "../monaco/lsp.js";
 import { registerLspProviders } from "../monaco/lsp-providers.js";
@@ -81,18 +81,6 @@ export default function MonacoPane({ file, rev = 0, openPaths = [], onDirtyChang
   const lspDiagOffRef = useRef(null);
   const lspStatusOffRef = useRef(null);
   const retryCleanupRef = useRef(null);
-  const [colorMode, setColorMode] = useState(() => {
-    try {
-      return localStorage.getItem("at.monacoColor") || "vscode";
-    } catch {
-      return "vscode";
-    }
-  });
-  const colorModeRef = useRef(colorMode);
-  colorModeRef.current = colorMode;
-  const tmRulesRef = useRef(null);
-  const tmRulesForCurrentTheme = () =>
-    vscodeThemeRules(vscodeTheme(document.body.hasAttribute("data-ds-dark-theme")));
 
   const [dirty, setDirty] = useState(false);
   const [language, setLanguage] = useState("plaintext");
@@ -182,20 +170,23 @@ export default function MonacoPane({ file, rev = 0, openPaths = [], onDirtyChang
   useEffect(() => {
     configureLanguageServices();
     registerLspProviders();
-    const theme = defineAgentTeamsTheme(monaco, colorModeRef.current === "vscode");
+    const theme = defineAgentTeamsTheme(monaco);
     const editor = monaco.editor.create(hostRef.current, {
       theme,
       automaticLayout: true,
       fontFamily: 'ui-monospace, "Cascadia Mono", Consolas, monospace',
-      fontSize: 12.5,
-      lineHeight: 20,
+      fontSize: 13,
+      lineHeight: 21,
       tabSize: 2,
       insertSpaces: true,
       minimap: { enabled: false },
       breadcrumbs: { enabled: true, showIcons: true, showSymbols: true },
       scrollBeyondLastLine: false,
       renderWhitespace: "selection",
-      renderLineHighlight: "all",
+      renderLineHighlight: "gutter",
+      selectionHighlight: false,
+      occurrencesHighlight: "off",
+      cursorBlinking: "smooth",
       folding: true,
       glyphMargin: true,
       lineNumbersMinChars: 3,
@@ -208,19 +199,16 @@ export default function MonacoPane({ file, rev = 0, openPaths = [], onDirtyChang
       scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
       smoothScrolling: false,
       contextmenu: true,
+      bracketPairColorization: { enabled: false },
+      guides: { bracketPairs: true, indentation: false },
       quickSuggestions: { other: true, comments: false, strings: false },
       suggestOnTriggerCharacters: true,
     });
     editorRef.current = editor;
 
-    // VS Code 精确 token 色：先创建编辑器，再异步启动 TextMate；失败不影响编辑。
+    // TextMate 提供更细的语法 token；颜色始终来自应用主题，失败不影响编辑。
     ensureTextMate()
       .then(() => {
-        tmRulesRef.current = tmRulesForCurrentTheme();
-        if (colorModeRef.current === "vscode") {
-          const name = defineAgentTeamsTheme(monaco, true, tmRulesRef.current);
-          monaco.editor.setTheme(name);
-        }
         // 已打开的文件可能已经用内置 tokenizer 画过首屏；未修改的文件重设一次内容，
         // 强制首屏也走 TextMate。已修改的文件不动，避免丢 undo。
         const model = editor.getModel();
@@ -241,8 +229,7 @@ export default function MonacoPane({ file, rev = 0, openPaths = [], onDirtyChang
     });
     const markersSub = monaco.editor.onDidChangeMarkers(() => scheduleMarkerRefresh());
     const themeWatch = watchAgentTeamsTheme(() => {
-      if (isTextMateWired()) tmRulesRef.current = tmRulesForCurrentTheme();
-      const name = defineAgentTeamsTheme(monaco, colorModeRef.current === "vscode", tmRulesRef.current);
+      const name = defineAgentTeamsTheme(monaco);
       monaco.editor.setTheme(name);
     });
 
@@ -664,26 +651,6 @@ export default function MonacoPane({ file, rev = 0, openPaths = [], onDirtyChang
       ) : null}
       <div className="mp-status">
         <span className="mp-lang">{language}</span>
-        <button
-          className="mp-log"
-          title={colorMode === "vscode" ? "当前 VS Code 配色，点击切回应用配色" : "当前应用配色，点击切到 VS Code 配色"}
-          onClick={() => {
-            const next = colorModeRef.current === "vscode" ? "app" : "vscode";
-            colorModeRef.current = next;
-            setColorMode(next);
-            try {
-              localStorage.setItem("at.monacoColor", next);
-            } catch {
-              /* ignore */
-            }
-            if (isTextMateWired()) tmRulesRef.current = tmRulesForCurrentTheme();
-            const name = defineAgentTeamsTheme(monaco, next === "vscode", tmRulesRef.current);
-            monaco.editor.setTheme(name);
-            setMsg(next === "vscode" ? "VS Code 配色" : "应用配色");
-          }}
-        >
-          配色
-        </button>
         <span className={"mp-lsp " + lsp.state}>{lsp.label}</span>
         {lsp.state === "error" && lsp.logPath ? (
           <button

@@ -1,0 +1,116 @@
+/* Prism 用量试管（2026-12-06）。
+   试管本体由 obsidian-prism 的 vial-core.js 画在 canvas 上（GPL-3.0-only，
+   署名见 NOTICE）；外壳与文字仍走 App 已有 CSS 变量，明暗/配色自动跟随。 */
+.prism-vial {
+  display: flex;
+  gap: 14px;
+  align-items: stretch;
+  padding: 14px;
+  border-radius: var(--r-md, 14px);
+  border: 1px solid var(--line, rgba(23, 32, 58, 0.08));
+  background: var(--card, rgba(255, 255, 255, 0.66));
+  backdrop-filter: var(--glass-blur, blur(16px));
+  -webkit-backdrop-filter: var(--glass-blur, blur(16px));
+  box-shadow: var(--shadow-rest, 0 10px 26px rgba(18, 28, 56, 0.16));
+  margin: 10px 0;
+}
+
+.prism-vial-tube {
+  flex: 0 0 auto;
+  width: 78px;
+  height: 179px;
+  display: grid;
+  place-items: center;
+}
+
+.prism-vial-canvas {
+  display: block;
+  width: 78px;
+  height: 179px;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.prism-vial-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.prism-vial-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text, #1b2233);
+  letter-spacing: 0.02em;
+}
+
+.prism-vial-head em {
+  font-style: normal;
+  font-weight: 400;
+  font-size: 11px;
+  color: var(--subtle, #5d6872);
+}
+
+.prism-vial-total {
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--text, #1b2233);
+  line-height: 1.2;
+}
+
+.prism-vial-total small {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--subtle, #5d6872);
+}
+
+.prism-vial-rows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 6px 0;
+  font-size: 11px;
+  color: var(--subtle, #5d6872);
+}
+
+.prism-vial-rows b {
+  color: var(--text, #1b2233);
+  font-weight: 600;
+}
+
+.prism-vial-agents {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.prism-vial-agent {
+  display: grid;
+  grid-template-columns: 64px 1fr 56px;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--subtle, #5d6872);
+}
+
+.prism-vial-agent i {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--fg-accent, #2f6bff), var(--neon-cyan, #22d3ee));
+  min-width: 3px;
+}
+
+.prism-vial-agent em {
+  font-style: normal;
+  text-align: right;
+  color: var(--text, #1b2233);
+}
+
+.prism-vial-empty {
+  font-size: 11px;
+  color: var(--subtle, #5d6872);
+  margin: 4px 0 0;
+}

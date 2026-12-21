@@ -1,0 +1,185 @@
+/* 运行面板：任务分配摘要 + 真实协作路径。 */
+.run-panel .run-collab-map {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 4px 0 8px;
+}
+
+.run-panel .rc-assigns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.run-panel .rc-assign {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 2px 9px 2px 3px;
+  border: 1px solid #e1e7ef;
+  border-radius: 999px;
+  background: #fff;
+  color: #475569;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.run-panel .rc-assign.on {
+  border-color: #94a3b8;
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+.run-panel .rc-assign .avatar {
+  width: 20px !important;
+  height: 20px !important;
+  font-size: 9px !important;
+}
+
+.run-panel .rc-assign b {
+  color: inherit;
+  font-size: 10.5px;
+}
+
+.run-panel .rc-assign em,
+.run-panel .rc-assign i {
+  color: #94a3b8;
+  font-size: 9.5px;
+  font-style: normal;
+}
+
+.run-panel .rc-assign i.bad {
+  color: #b42318;
+}
+
+.run-panel .rc-network {
+  position: relative;
+  height: 292px;
+  overflow: hidden;
+  border: 1px solid #e3e9f1;
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(15, 23, 42, .035), transparent 62%),
+    #fbfdff;
+}
+
+.run-panel .rc-network-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.run-panel .rc-network-edge path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-dasharray: 26 18;
+  stroke-dashoffset: 0;
+  opacity: .92;
+  filter:
+    drop-shadow(0 0 2px rgba(255, 255, 255, .95))
+    drop-shadow(0 0 5px currentColor);
+  animation: rcNetworkDash 1.8s linear infinite, rcNetworkGlow 2.4s ease-in-out infinite;
+}
+
+.run-panel .rc-network-edge.k-review {
+  color: #7c6cf0;
+}
+
+.run-panel .rc-network-edge.k-handoff {
+  color: #b45309;
+}
+
+.run-panel .rc-network-edge.bad {
+  color: #dc2626;
+}
+
+.run-panel .rc-network-pulse {
+  fill: currentColor;
+  filter:
+    drop-shadow(0 0 2px rgba(255, 255, 255, .95))
+    drop-shadow(0 0 5px currentColor);
+}
+
+.run-panel .rc-network-node {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transform: translate(-50%, -50%);
+  min-height: 30px;
+  padding: 3px 8px 3px 4px;
+  border: 1px solid #dbe3ee;
+  border-radius: 999px;
+  background: #fff;
+  color: #0f172a;
+  box-shadow: 0 4px 14px -10px rgba(15, 23, 42, .55);
+  font: inherit;
+  cursor: pointer;
+}
+
+.run-panel .rc-network-node.on {
+  border-color: #64748b;
+  background: #f1f5f9;
+}
+
+.run-panel .rc-network-node .avatar {
+  width: 20px !important;
+  height: 20px !important;
+  font-size: 9px !important;
+}
+
+.run-panel .rc-network-node b {
+  color: inherit;
+  font-size: 10.5px;
+}
+
+.run-panel .rc-network-node em {
+  color: #94a3b8;
+  font-size: 9px;
+  font-style: normal;
+}
+
+@keyframes rcNetworkDash {
+  to { stroke-dashoffset: -44; }
+}
+
+@keyframes rcNetworkGlow {
+  0%, 100% { opacity: .62; }
+  50% { opacity: 1; }
+}
+
+.run-panel .rc-collab-empty {
+  padding: 9px 11px;
+  border: 1px dashed #d9e1ec;
+  border-radius: 9px;
+  color: #7b8798;
+  font-size: 10.5px;
+}
+
+body[data-ds-dark-theme] .run-panel .rc-assign,
+body[data-ds-dark-theme] .run-panel .rc-network-node {
+  border-color: #303845;
+  background: #171b22;
+  color: #b7c1d0;
+}
+
+body[data-ds-dark-theme] .run-panel .rc-network {
+  border-color: #303845;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, .04), transparent 62%),
+    #171b22;
+}
+
+body[data-ds-dark-theme] .run-panel .rc-collab-empty {
+  border-color: #343c49;
+  color: #8d99aa;
+}

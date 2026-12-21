@@ -1,0 +1,208 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title desc">
+  <title id="title">Design Workbench 2.0 UI concept</title>
+  <desc id="desc">Function-driven design studio with todo app pages, live browser build preview, design tokens, and handoff controls.</desc>
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f7f6f2"/>
+      <stop offset="1" stop-color="#efeee9"/>
+    </linearGradient>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#d8d6cf" stroke-width="0.7"/>
+    </pattern>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#171717" flood-opacity="0.08"/>
+    </filter>
+    <style>
+      .sans { font-family: "Microsoft YaHei", "Segoe UI", Arial, sans-serif; }
+      .mono { font-family: Consolas, "SFMono-Regular", monospace; }
+      .muted { fill: #77756e; }
+      .tiny { font-size: 11px; }
+      .small { font-size: 13px; }
+      .body { font-size: 15px; }
+      .label { font-size: 12px; font-weight: 700; letter-spacing: .08em; }
+    </style>
+  </defs>
+
+  <rect width="1600" height="1000" fill="url(#paper)"/>
+  <rect x="28" y="28" width="1544" height="944" rx="22" fill="#fff" stroke="#d7d5ce"/>
+
+  <!-- Header -->
+  <rect x="29" y="29" width="1542" height="78" rx="21" fill="#fbfaf7"/>
+  <line x1="29" y1="107" x2="1571" y2="107" stroke="#dedcd5"/>
+  <circle cx="64" cy="68" r="17" fill="#111"/>
+  <text x="57" y="74" fill="#fff" class="sans" font-size="16" font-weight="700">D</text>
+  <text x="91" y="64" class="sans" font-size="20" font-weight="700" fill="#171717">Design Workbench 2.0</text>
+  <text x="91" y="86" class="sans small muted">功能驱动 · 成套主题 · 实时浏览器搭建</text>
+
+  <g transform="translate(650 43)">
+    <rect width="430" height="50" rx="14" fill="#f0efeb"/>
+    <rect x="5" y="5" width="94" height="40" rx="10" fill="#fff" stroke="#ddd9d0"/>
+    <text x="31" y="30" class="sans small" font-weight="700" fill="#171717">01 简报</text>
+    <text x="126" y="30" class="sans small muted">02 方向</text>
+    <text x="224" y="30" class="sans small muted">03 画布</text>
+    <text x="322" y="30" class="sans small muted">04 交付</text>
+  </g>
+
+  <rect x="1338" y="49" width="104" height="36" rx="10" fill="#fff" stroke="#d9d6ce"/>
+  <text x="1360" y="72" class="sans small" fill="#333">保存草稿</text>
+  <rect x="1451" y="49" width="95" height="36" rx="10" fill="#111"/>
+  <text x="1476" y="72" class="sans small" fill="#fff">应用方案</text>
+
+  <!-- Left rail -->
+  <rect x="29" y="108" width="270" height="836" fill="#f6f5f1"/>
+  <line x1="299" y1="108" x2="299" y2="944" stroke="#dedcd5"/>
+  <text x="52" y="145" class="sans label muted">功能地图</text>
+  <text x="52" y="170" class="sans small muted">页面来自本轮真实任务</text>
+
+  <rect x="44" y="190" width="240" height="68" rx="12" fill="#fff" stroke="#dfdcd4"/>
+  <circle cx="66" cy="216" r="7" fill="#111"/>
+  <text x="82" y="220" class="sans body" font-weight="650" fill="#171717">登录</text>
+  <text x="82" y="240" class="sans tiny muted">账号 / 密码 / 错误反馈 · /login</text>
+
+  <rect x="44" y="268" width="240" height="68" rx="12" fill="#fff" stroke="#dfdcd4"/>
+  <circle cx="66" cy="294" r="7" fill="#9a978f"/>
+  <text x="82" y="298" class="sans body" font-weight="650" fill="#171717">待办总览</text>
+  <text x="82" y="318" class="sans tiny muted">统计 / 快捷新增 / 最近更新 · /</text>
+
+  <rect x="44" y="346" width="240" height="68" rx="12" fill="#fff" stroke="#111" stroke-width="2"/>
+  <circle cx="66" cy="372" r="7" fill="#111"/>
+  <text x="82" y="376" class="sans body" font-weight="700" fill="#171717">待办列表</text>
+  <text x="82" y="396" class="sans tiny" fill="#4f4d47">搜索 / 状态 / 优先级 / 分页 · /todos</text>
+  <rect x="209" y="357" width="59" height="22" rx="11" fill="#111"/>
+  <text x="222" y="372" class="sans tiny" fill="#fff">当前</text>
+
+  <rect x="44" y="424" width="240" height="68" rx="12" fill="#fff" stroke="#dfdcd4"/>
+  <circle cx="66" cy="450" r="7" fill="#9a978f"/>
+  <text x="82" y="454" class="sans body" font-weight="650" fill="#171717">编辑抽屉</text>
+  <text x="82" y="474" class="sans tiny muted">详情 / 更新 / 删除确认 · /todos/:id</text>
+
+  <text x="52" y="539" class="sans label muted">功能约束</text>
+  <g class="sans small" fill="#373631">
+    <text x="52" y="568">✓ 字段来自 OpenAPI</text>
+    <text x="52" y="596">✓ 状态与空态完整</text>
+    <text x="52" y="624">✓ 0 / 1 / 2 优先级</text>
+    <text x="52" y="652">✓ 键盘与移动端</text>
+  </g>
+
+  <rect x="44" y="699" width="240" height="204" rx="14" fill="#ebe9e3"/>
+  <text x="62" y="730" class="sans label" fill="#171717">成套主题</text>
+  <text x="62" y="758" class="sans body" font-weight="700" fill="#171717">Quiet Operator</text>
+  <text x="62" y="782" class="sans small muted">克制生产力套件</text>
+  <rect x="62" y="803" width="32" height="32" rx="8" fill="#171717"/>
+  <rect x="106" y="803" width="32" height="32" rx="8" fill="#f8f7f3" stroke="#ccc8be"/>
+  <rect x="150" y="803" width="32" height="32" rx="8" fill="#d9d6cc"/>
+  <rect x="194" y="803" width="32" height="32" rx="8" fill="#ffffff" stroke="#ccc8be"/>
+  <text x="62" y="864" class="mono tiny muted">#171717 · #F8F7F3 · 10/14px</text>
+
+  <!-- Canvas -->
+  <rect x="316" y="124" width="920" height="628" rx="18" fill="#e9e7e1"/>
+  <rect x="316" y="124" width="920" height="52" rx="18" fill="#faf9f6"/>
+  <rect x="316" y="158" width="920" height="18" fill="#faf9f6"/>
+  <line x1="316" y1="175" x2="1236" y2="175" stroke="#d9d6ce"/>
+  <text x="338" y="156" class="sans body" font-weight="700" fill="#171717">待办列表 / 桌面 1440</text>
+  <rect x="1024" y="136" width="88" height="28" rx="8" fill="#fff" stroke="#d7d4cb"/>
+  <text x="1046" y="155" class="sans tiny">100%</text>
+  <rect x="1124" y="136" width="88" height="28" rx="8" fill="#fff" stroke="#d7d4cb"/>
+  <text x="1144" y="155" class="sans tiny">响应式</text>
+
+  <!-- Artboard todo app -->
+  <rect x="365" y="194" width="822" height="524" rx="12" fill="#f8f7f3" stroke="#c9c6bd" filter="url(#shadow)"/>
+  <rect x="365" y="194" width="822" height="58" fill="#171717"/>
+  <text x="394" y="230" class="sans" font-size="18" font-weight="700" fill="#fff">个人待办工作台</text>
+  <text x="1110" y="229" class="sans small" fill="#d5d3cc">admin  ·  退出</text>
+
+  <text x="398" y="289" class="sans" font-size="21" font-weight="700" fill="#171717">今天要完成什么？</text>
+  <rect x="398" y="306" width="480" height="42" rx="9" fill="#fff" stroke="#d8d5cc"/>
+  <text x="416" y="332" class="sans small muted">输入新待办标题…</text>
+  <rect x="892" y="306" width="88" height="42" rx="9" fill="#111"/>
+  <text x="925" y="332" class="sans small" fill="#fff">新增</text>
+
+  <rect x="398" y="370" width="176" height="82" rx="12" fill="#fff" stroke="#dedbd3"/>
+  <text x="418" y="394" class="sans tiny muted">全部任务</text>
+  <text x="418" y="426" class="sans" font-size="26" font-weight="700" fill="#171717">24</text>
+  <rect x="588" y="370" width="176" height="82" rx="12" fill="#fff" stroke="#dedbd3"/>
+  <text x="608" y="394" class="sans tiny muted">待处理 / 进行中</text>
+  <text x="608" y="426" class="sans" font-size="26" font-weight="700" fill="#171717">8</text>
+  <rect x="778" y="370" width="176" height="82" rx="12" fill="#fff" stroke="#dedbd3"/>
+  <text x="798" y="394" class="sans tiny muted">已完成</text>
+  <text x="798" y="426" class="sans" font-size="26" font-weight="700" fill="#171717">16</text>
+
+  <text x="398" y="491" class="sans" font-size="16" font-weight="700" fill="#171717">我的待办</text>
+  <rect x="590" y="470" width="180" height="32" rx="8" fill="#fff" stroke="#d8d5cc"/>
+  <text x="606" y="490" class="sans tiny muted">搜索标题或内容</text>
+  <rect x="782" y="470" width="92" height="32" rx="8" fill="#fff" stroke="#d8d5cc"/>
+  <text x="800" y="490" class="sans tiny">全部状态</text>
+  <rect x="884" y="470" width="96" height="32" rx="8" fill="#fff" stroke="#d8d5cc"/>
+  <text x="902" y="490" class="sans tiny">全部优先级</text>
+
+  <rect x="398" y="516" width="582" height="41" fill="#efeee9"/>
+  <text x="414" y="542" class="sans tiny muted">任务</text>
+  <text x="684" y="542" class="sans tiny muted">优先级</text>
+  <text x="770" y="542" class="sans tiny muted">状态</text>
+  <text x="856" y="542" class="sans tiny muted">创建时间</text>
+  <text x="946" y="542" class="sans tiny muted">操作</text>
+
+  <g class="sans small" fill="#25241f">
+    <rect x="398" y="557" width="582" height="42" fill="#fff"/>
+    <text x="414" y="583">整理本周项目计划</text><text x="684" y="583">高</text><text x="770" y="583">进行中</text><text x="856" y="583">11-29 09:20</text><text x="946" y="583">编辑  删除</text>
+    <rect x="398" y="599" width="582" height="42" fill="#fbfaf7"/>
+    <text x="414" y="625">检查登录接口异常</text><text x="684" y="625">中</text><text x="770" y="625">待处理</text><text x="856" y="625">11-29 10:04</text><text x="946" y="625">编辑  删除</text>
+    <rect x="398" y="641" width="582" height="42" fill="#fff"/>
+    <text x="414" y="667">补充移动端空态</text><text x="684" y="667">低</text><text x="770" y="667">待处理</text><text x="856" y="667">11-29 10:18</text><text x="946" y="667">编辑  删除</text>
+  </g>
+  <text x="830" y="704" class="sans tiny muted">第 1 / 3 页</text>
+
+  <!-- Inspector -->
+  <rect x="1254" y="124" width="300" height="628" rx="18" fill="#f7f6f2" stroke="#dedbd3"/>
+  <text x="1278" y="157" class="sans label muted">属性检查器</text>
+
+  <text x="1278" y="191" class="sans body" font-weight="700" fill="#171717">当前页面</text>
+  <rect x="1278" y="207" width="252" height="35" rx="8" fill="#fff" stroke="#d8d5cc"/>
+  <text x="1293" y="229" class="sans small">待办列表</text>
+  <rect x="1278" y="251" width="252" height="35" rx="8" fill="#fff" stroke="#d8d5cc"/>
+  <text x="1293" y="273" class="sans small">/todos</text>
+
+  <line x1="1278" y1="307" x2="1530" y2="307" stroke="#ddd9d1"/>
+  <text x="1278" y="337" class="sans body" font-weight="700" fill="#171717">视觉令牌</text>
+  <g transform="translate(1278 354)">
+    <rect width="252" height="34" rx="8" fill="#ecebe6"/><rect x="9" y="8" width="18" height="18" rx="4" fill="#171717"/><text x="39" y="22" class="sans tiny">文本</text><text x="205" y="22" class="mono tiny">#171717</text>
+    <rect y="40" width="252" height="34" rx="8" fill="#ecebe6"/><rect x="9" y="48" width="18" height="18" rx="4" fill="#f8f7f3" stroke="#c9c6bd"/><text x="39" y="62" class="sans tiny">页面底色</text><text x="205" y="62" class="mono tiny">#F8F7F3</text>
+    <rect y="80" width="252" height="34" rx="8" fill="#ecebe6"/><rect x="9" y="88" width="18" height="18" rx="4" fill="#d8d5cc"/><text x="39" y="102" class="sans tiny">边框</text><text x="205" y="102" class="mono tiny">#D8D5CC</text>
+  </g>
+
+  <line x1="1278" y1="459" x2="1530" y2="459" stroke="#ddd9d1"/>
+  <text x="1278" y="489" class="sans body" font-weight="700" fill="#171717">组件映射</text>
+  <g class="sans small" fill="#403f39">
+    <text x="1278" y="518">AppShell</text><text x="1474" y="518" class="tiny muted">已绑定</text>
+    <text x="1278" y="546">SearchField</text><text x="1474" y="546" class="tiny muted">已绑定</text>
+    <text x="1278" y="574">TodoTable</text><text x="1474" y="574" class="tiny muted">已绑定</text>
+    <text x="1278" y="602">EmptyState</text><text x="1474" y="602" class="tiny muted">已绑定</text>
+  </g>
+  <rect x="1278" y="627" width="252" height="80" rx="12" fill="#fff" stroke="#ddd9d1"/>
+  <text x="1293" y="652" class="sans small" font-weight="700" fill="#171717">依据功能生成</text>
+  <text x="1293" y="675" class="sans tiny muted">字段、路由、状态与操作来自任务和</text>
+  <text x="1293" y="693" class="sans tiny muted">OpenAPI，不使用无关商品模板。</text>
+
+  <!-- Live build -->
+  <rect x="316" y="770" width="1238" height="174" rx="18" fill="#171717"/>
+  <text x="340" y="803" class="sans label" fill="#a8a69f">LIVE BROWSER BUILD</text>
+  <circle cx="523" cy="798" r="5" fill="#d7b56d"/>
+  <text x="538" y="803" class="sans tiny" fill="#d7b56d">开发服务器已连接</text>
+  <rect x="1110" y="784" width="212" height="35" rx="9" fill="#272725"/>
+  <text x="1127" y="807" class="mono tiny" fill="#e8e6df">http://localhost:5173</text>
+  <rect x="1332" y="784" width="196" height="35" rx="9" fill="#f4f2eb"/>
+  <text x="1365" y="807" class="sans tiny" font-weight="700" fill="#171717">在浏览器打开</text>
+
+  <line x1="340" y1="832" x2="1530" y2="832" stroke="#393936"/>
+  <g transform="translate(340 853)">
+    <circle cx="8" cy="8" r="8" fill="#f4f2eb"/><text x="26" y="13" class="sans small" fill="#f4f2eb">依赖与开发服务器</text>
+    <circle cx="188" cy="8" r="8" fill="#f4f2eb"/><text x="206" y="13" class="sans small" fill="#f4f2eb">应用壳层与令牌</text>
+    <circle cx="354" cy="8" r="8" fill="#f4f2eb"/><text x="372" y="13" class="sans small" fill="#f4f2eb">登录页</text>
+    <circle cx="474" cy="8" r="8" fill="#d7b56d"/><text x="492" y="13" class="sans small" fill="#f4f2eb">待办列表（构建中）</text>
+    <circle cx="680" cy="8" r="8" fill="#5a5954"/><text x="698" y="13" class="sans small" fill="#aaa8a1">编辑 / 空态 / 错误态</text>
+    <circle cx="918" cy="8" r="8" fill="#5a5954"/><text x="936" y="13" class="sans small" fill="#aaa8a1">接口与页面冒烟</text>
+  </g>
+  <text x="340" y="904" class="sans tiny" fill="#8f8d86">浏览器会随文件写入和 HMR 自动刷新；失败时保留错误日志，不展示静态假页面。</text>
+  <rect x="1181" y="879" width="327" height="40" rx="10" fill="#f4f2eb"/>
+  <text x="1214" y="904" class="sans small" font-weight="700" fill="#171717">完成页面后自动切换到预览</text>
+</svg>

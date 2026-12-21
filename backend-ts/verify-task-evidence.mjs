@@ -19,12 +19,36 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ensureLedgerTables, listRunEvents } from './core/runledger.ts'
 import { ledgerFor, recordToolResult, seedWriteLedger } from './core/writeLedger.ts'
-import { runTaskGraph } from './core/orchestrator.ts'
+import { hasTestEvidence, runTaskGraph, tasksNeedingReplan } from './core/orchestrator.ts'
 
 let failures = 0
 const check = (name, cond, detail = '') => {
   console.log(cond ? `✓ ${name}` : `✗ ${name}${detail ? ` — ${detail}` : ''}`)
   if (!cond) failures += 1
+}
+
+check(
+  '测试证据：完整文本标题可用',
+  hasTestEvidence('【执行命令】npm test\n【命令输出】ok\n【测试结论】PASS'),
+)
+check(
+  '测试证据：真实 shell 工具流水可用',
+  hasTestEvidence('【测试结论】PASS', [{ name: 'pwsh', ok: true, target: 'npm test' }]),
+)
+check(
+  '测试证据：只读工具不算执行证据',
+  !hasTestEvidence('【测试结论】PASS', [{ name: 'read', ok: true, target: 'src/a.ts' }]),
+)
+{
+  const base = { id: 't', title: '阶段测试', owner: 'tester', ok: true, attempt: 1 }
+  check(
+    '文件已交付但测试打回也会进入自动返工',
+    tasksNeedingReplan([{ ...base, testFailed: true, blocked: true }]).length === 1,
+  )
+  check(
+    '正常完成的任务不进入返工',
+    tasksNeedingReplan([{ ...base, testFailed: false, blocked: false }]).length === 0,
+  )
 }
 
 const root = mkdtempSync(join(tmpdir(), 'at-evidence-'))
@@ -209,6 +233,62 @@ async function runGraph(opts) {
   })
   check('探针看到改动：验收视为有产出', outcomes[0]?.ok === true, JSON.stringify(outcomes[0]))
   check('探针看到改动：不换人', reassigns.length === 0, JSON.stringify(reassigns))
+}
+
+// 3.6 旧交付物不能让本轮下游提前开工
+{
+  const workspace = ws('fresh-deps')
+  mkFile(workspace, 'web/base.txt', 'old-upstream')
+  mkFile(workspace, 'web/downstream.txt', 'old-downstream')
+  const writes = new Map()
+  const timeline = []
+  const asks = []
+  const tasks = [
+    {
+      id: 't1',
+      title: '上游',
+      owner: 'GLM',
+      ask: '写 base',
+      deps: [],
+      deliverable: ['web/base.txt'],
+    },
+    {
+      id: 't2',
+      title: '下游',
+      owner: 'Qwen',
+      ask: '写 downstream',
+      deps: ['t1'],
+      deliverable: ['web/downstream.txt'],
+    },
+  ]
+  const outcomes = await runTaskGraph(tasks, {
+    workspace,
+    concurrency: 2,
+    maxAttempts: 1,
+    retryBackoffSeconds: 0,
+    allMembers: ['GLM', 'Qwen'],
+    handoffOf: () => '',
+    addHandoff: () => {},
+    makeProbe: () => fakeProbe([]),
+    taskWrites: (id) => writes.get(id) ?? [],
+    projectBrief: '【本轮任务地图】t1 上游 / t2 下游',
+    call: async (_owner, ask, _persist, _busy, _cwd, taskId) => {
+      asks.push(ask)
+      timeline.push(`start:${taskId}`)
+      if (taskId === 't1') {
+        await new Promise((resolve) => setTimeout(resolve, 80))
+        writes.set('t1', ['web/base.txt'])
+        timeline.push('write:t1')
+      }
+      return { text: 'done', ok: true }
+    },
+    log: () => {},
+  })
+  const writeAt = timeline.indexOf('write:t1')
+  const downstreamAt = timeline.indexOf('start:t2')
+  check('旧文件存在时下游不会立即可运行', downstreamAt > writeAt && writeAt >= 0, JSON.stringify(timeline))
+  check('上游本轮写下文件后下游放行', outcomes.length === 2 && outcomes[1]?.id === 't2', JSON.stringify(outcomes))
+  check('成员任务提示带本轮任务地图', asks.every((ask) => ask.includes('【本轮任务地图】')), JSON.stringify(asks.map((ask) => ask.slice(0, 80))))
 }
 
 rmSync(root, { recursive: true, force: true })

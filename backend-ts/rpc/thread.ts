@@ -170,10 +170,6 @@ export function createThreadRpc(deps: ThreadRpcDeps) {
         stream: unboundWork ? '' : Object.values(liveStreams).join(''),
         // 每个成员的尾部正文（界面只显示最后几段，全文留在后端）
         streams: liveStreams,
-        // 计划草稿（plan mode 正在写的计划）：刷新页面/审批卡出现前也能看到
-        planDraft: unboundWork ? null : r.planDraft
-          ? { text: r.planDraft.text, chars: r.planDraft.chars, closed: r.planDraft.closed }
-          : null,
         // ★ 2026-11-26：待审批的计划问题也进快照 —— 刷新页面/断线重连后
         //   第一帧 thread 就能把审批卡放回来，不用等 5 秒兜底轮询。
         pendingPlanQuestion: (() => {

@@ -34,6 +34,12 @@ export const MEMBER_TOOLS = [
   'todo_write',
   'present',
   'web_fetch',
+  // 前端成员直接读取 Uiverse 真实组件，避免靠记忆重画近似控件。
+  'uiverse_search',
+  'uiverse_get',
+  // DawnUI：成体系的社区控件库（非商用许可，商用交付需先取得作者许可）。
+  'dawnui_search',
+  'dawnui_get',
   'board_list',
   'board_update',
   'mail_send',

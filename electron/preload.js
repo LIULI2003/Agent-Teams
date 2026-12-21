@@ -26,6 +26,13 @@ contextBridge.exposeInMainWorld("agentTeams", {
     pickFolder: () => ipcRenderer.invoke("fs:pickFolder"),
     reveal: (target) => ipcRenderer.invoke("fs:reveal", target),
   },
+  // 外部编辑器：只给「选哪个」和「打开哪个路径」，命令由主进程白名单给（不拼命令行）；
+  // choose = 主进程弹原生对话框挑一个 .exe，路径存在主进程侧，渲染进程只拿得到 id
+  editor: {
+    list: () => ipcRenderer.invoke("editor:list"),
+    open: (id, target) => ipcRenderer.invoke("editor:open", { id, target }),
+    choose: () => ipcRenderer.invoke("editor:choose"),
+  },
   // LSP：主进程起 tsserver/jdtls，端口经这里转交给页面主世界
   lsp: {
     connect: (payload) => ipcRenderer.invoke("lsp:connect", payload),

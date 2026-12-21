@@ -10,10 +10,16 @@ import { ask } from "../bridge.js";
 import { EVENT_LABEL } from "../lib/constants.js";
 import { fmtMs, hhmm } from "../lib/format.js";
 import { taskStateLabel } from "../lib/taskState.js";
+import {
+  buildCollaborationInteractions,
+  interactionLabel,
+  layoutCollaborationNodes,
+} from "../lib/collaborationGraph.js";
 import { Avatar } from "./avatar.jsx";
 import { EvidenceDialog } from "./evidence-dialog.jsx";
+import { UsageVial } from "./usage-vial.jsx";
 
-export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAcceptRisk, onRetry, onVerify, onMerge, onFocusTask, embedded = false }) {
+export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, onAcceptRisk, onRetry, onVerify, onMerge, onFocusTask }) {
   const [events, setEvents] = useState(null);
   const [artifacts, setArtifacts] = useState(null);
   const [q, setQ] = useState("");
@@ -21,8 +27,11 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
   const [taskReviews, setTaskReviews] = useState({});
   const [taskEvidence, setTaskEvidence] = useState(null);
   const [agentFilter, setAgentFilter] = useState("");
+  const [runSection, setRunSection] = useState("overview");
+  const runContentRef = useRef(null);
   const [replay, setReplay] = useState(null);
   const [replayPaused, setReplayPaused] = useState(false);
+  const [workBrief, setWorkBrief] = useState(null);
   const replayRef = useRef(null);
   useEffect(() => {
     if (replay === null || replayPaused) return undefined;
@@ -31,6 +40,9 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
     replayRef.current = setTimeout(() => setReplay((n) => (n === null ? null : n + 1)), 450);
     return () => clearTimeout(replayRef.current);
   }, [replay, replayPaused, events]);
+  useEffect(() => {
+    runContentRef.current?.scrollTo?.({ top: 0 });
+  }, [runSection]);
   const runId = String(thread?.ledger?.runId || "");
   useEffect(() => {
     let alive = true;
@@ -46,6 +58,21 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
     })();
     return () => { alive = false; };
   }, [runId]);
+  // 跨轮任务时间线：runEvents 只回答"这一轮发生了什么"，这里回答
+  // "项目此前做完了哪些任务、留下了哪些验证证据和未关闭问题"。
+  useEffect(() => {
+    let alive = true;
+    ask("workBrief", { runId, maxRuns: 8, maxChars: 12000 })
+      .then((r) => {
+        if (alive) setWorkBrief(r?.data || null);
+      })
+      .catch(() => {
+        if (alive) setWorkBrief(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [runId, busy, events?.length]);
   // ★ B 档第 2 条：待回答的问题 —— 成员问完就结束回合，答案投回它的信箱
   useEffect(() => {
     let alive = true;
@@ -303,14 +330,54 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
 
   // 成员之间的交活（后端测试关卡写的 run_events type=handoff）：聚合实现在 flowEvents.js
   const handoffEdges = useMemo(() => handoffPairs(events), [events]);
+  const collaborationInteractions = useMemo(
+    () => buildCollaborationInteractions(tasks, handoffEdges),
+    [tasks, handoffEdges],
+  );
+  const collaborationNames = useMemo(() => {
+    const names = new Set(agents.map((a) => a.name));
+    for (const edge of collaborationInteractions) {
+      names.add(edge.from);
+      names.add(edge.to);
+    }
+    return [...names];
+  }, [agents, collaborationInteractions]);
+  const collaborationPos = useMemo(
+    () => layoutCollaborationNodes(collaborationNames),
+    [collaborationNames],
+  );
+  const collaborationPaths = useMemo(() => {
+    const pairSeen = new Map();
+    return collaborationInteractions.map((edge) => {
+      const from = collaborationPos.get(edge.from) || { x: 50, y: 50 };
+      const to = collaborationPos.get(edge.to) || { x: 50, y: 50 };
+      const pair = `${edge.from}\u0000${edge.to}`;
+      const lane = pairSeen.get(pair) || 0;
+      pairSeen.set(pair, lane + 1);
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const bend = (lane % 2 === 0 ? 1 : -1) * (1.4 + Math.floor(lane / 2) * 1.6);
+      const cx = (from.x + to.x) / 2 + (-dy / len) * bend;
+      const cy = (from.y + to.y) / 2 + (dx / len) * bend;
+      return { ...edge, fromPos: from, toPos: to, path: `M${from.x},${from.y} Q${cx},${cy} ${to.x},${to.y}` };
+    });
+  }, [collaborationInteractions, collaborationPos]);
   const autoReviewBlocked = (events || []).some((e) => e.type === "task_review_blocked");
   return (
     <div className="tk-mask run-mask" onClick={onClose} role="presentation">
-      <div className="tk-card run-panel" role="dialog" aria-modal="true" aria-label="运行面板" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="tk-card run-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label="运行面板"
+        data-section={runSection}
+        onClick={(e) => e.stopPropagation()}
+      >
         <header className="tk-head">
           <span className="tk-kind task">运行</span>
           <span className="tk-title">Agent 运行面板</span>
-          {!embedded ? <button className="tk-x" onClick={onClose} aria-label="关闭">✕</button> : null}
+          <button className="tk-x" onClick={onClose} aria-label="关闭">✕</button>
         </header>
         <div className="run-summary">
           <span className={"run-dot" + (busy ? " live" : "")} />
@@ -357,6 +424,7 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
             <button className="run-verify" onClick={onVerify}>重跑验证</button>
           ) : null}
         </div>
+        <UsageVial />
         {/* 失败注解：GitHub Actions 把 error/warning 汇总在页头，不用翻日志 */}
         {failedTools.length ? (
           <div className="run-notes">
@@ -368,6 +436,26 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
             <button onClick={() => setOpenTask(String(failedTools[0].tid))}>定位到任务 {String(failedTools[0].tid)}</button>
           </div>
         ) : null}
+        <nav className="run-tabs" role="tablist" aria-label="运行面板分区">
+          {[
+            ["overview", "总览"],
+            ["tasks", `任务 ${tasks.length}`],
+            ["events", `事件 ${traceRows.length}`],
+            ["artifacts", `产物 ${artifacts?.length || 0}`],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className={runSection === key ? "on" : ""}
+              role="tab"
+              aria-selected={runSection === key}
+              onClick={() => setRunSection(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+        <div className="run-content" ref={runContentRef}>
         {agents.length ? (
           <>
         {/* ★ 待回答的问题（B 档第 2 条）：成员问完就结束回合，回答后它会收到一封"回答你的问题"的信 */}
@@ -451,66 +539,73 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
           </>
         ) : null}
 
-        {/* 协作流向：负责人 → 成员，连线上的数字是这一轮派给他的任务数 */}
+        {/* 协作流向：任务依赖 + 真实交接；负责人派发只作为汇总，不再冒充协作关系 */}
         {agents.length > 1 || (agents[0] && agents[0].name !== "待指派") ? (
           <>
-            <div className="run-sec">
+            <div className="run-sec run-sec-collab">
               协作
               <span className="run-sec-meta">
                 {agents.length} 成员 · {agents.reduce((n, a) => n + a.total, 0)} 件活
-                {handoffEdges.length ? ` · ${handoffEdges.reduce((n, h) => n + h.count, 0)} 次交接` : ""}
+                {collaborationInteractions.length
+                  ? ` · ${collaborationInteractions.length} 个交互`
+                  : " · 成员间暂无跨人依赖"}
               </span>
             </div>
-            <div className={"run-collab" + (handoffEdges.length ? " two" : "")}>
-              <div className="rc-block">
-                <div className="rc-cap">派活</div>
-                <div className="rc-flow">
-                  <div className="rc-side">
-                    <span className="rc-node hub">负责人</span>
-                  </div>
-                  <div className="rc-links">
-                    {agents.map((a) => (
-                      <button
-                        key={"rc-" + a.name}
-                        className={"rc-link" + (agentFilter === a.name ? " on" : "") + (busy ? " live" : "")}
-                        onClick={() => setAgentFilter((v) => (v === a.name ? "" : a.name))}
-                        title={`只看 ${a.name} 的任务`}
-                      >
-                        <span className="rc-wire" aria-hidden="true" />
-                        <span className="rc-node">
-                          <Avatar name={a.name} src={a.avatar} />
-                          {a.name}
-                        </span>
-                        <em className="rc-count">{a.total} 件</em>
-                        {toolsByAgent.get(a.name)?.count ? (
-                          <em className="rc-tools">{toolsByAgent.get(a.name).count} 工具</em>
-                        ) : null}
-                        {toolsByAgent.get(a.name)?.fails ? <i className="bad">有失败</i> : null}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+            <div className="run-collab-map">
+              <div className="rc-cap">任务分配</div>
+              <div className="rc-assigns">
+                {agents.map((a) => (
+                  <button
+                    key={"rc-" + a.name}
+                    className={"rc-assign" + (agentFilter === a.name ? " on" : "")}
+                    onClick={() => setAgentFilter((v) => (v === a.name ? "" : a.name))}
+                    title={`只看 ${a.name} 的任务`}
+                  >
+                    <Avatar name={a.name} src={a.avatar} />
+                    <b>{a.name}</b>
+                    <em>{a.total} 件</em>
+                    {toolsByAgent.get(a.name)?.fails ? <i className="bad">有失败</i> : null}
+                  </button>
+                ))}
               </div>
-              {/* 成员之间的交活（开发 → 测试 → 负责人）：
-                  后端在测试关卡里写 run_events(type='handoff')，这里聚合成一行一条 */}
-              {handoffEdges.length ? (
-                <div className="rc-block">
-                  <div className="rc-cap">交接</div>
-                  <div className="rc-handoffs">
-                    {handoffEdges.map((h, i) => (
-                      <span className={"rc-handoff" + (h.fails ? " bad" : "") + (busy ? " live" : "")} key={"h" + i}>
-                        <b>{h.from}</b>
-                        <span className="rc-handoff-line" aria-hidden="true">
-                          <i className="rc-handoff-track" />
-                          <i className="rc-handoff-dot" />
-                          <i className="rc-handoff-head">›</i>
-                        </span>
-                        <b>{h.to}</b>
-                        <em>×{h.count}</em>
-                        {h.fails ? <i className="bad">{h.fails} 次打回</i> : null}
-                      </span>
-                    ))}
-                  </div>
+              <div className="rc-cap">交互网络</div>
+              <div className="rc-network" aria-label="成员交互网络">
+                <svg className="rc-network-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                  <defs>
+                    <marker id="rc-arrow" markerWidth="5" markerHeight="5" refX="4.2" refY="2.5" orient="auto">
+                      <path d="M0,0 L5,2.5 L0,5 z" fill="currentColor" />
+                    </marker>
+                  </defs>
+                  {collaborationPaths.map((edge) => (
+                    <g className={"rc-network-edge k-" + edge.kind + (edge.fails ? " bad" : "")} key={edge.key}>
+                      <title>{`${edge.from} → ${edge.to} · ${interactionLabel(edge.kind)}${edge.task ? ` · ${edge.task}` : ""}`}</title>
+                      <path d={edge.path} markerEnd="url(#rc-arrow)" vectorEffect="non-scaling-stroke" />
+                      <circle r="1" className="rc-network-pulse" vectorEffect="non-scaling-stroke">
+                        <animateMotion dur="1.9s" repeatCount="indefinite" path={edge.path} />
+                      </circle>
+                    </g>
+                  ))}
+                </svg>
+                {collaborationNames.map((name) => {
+                  const pos = collaborationPos.get(name) || { x: 50, y: 50 };
+                  const a = agents.find((x) => x.name === name);
+                  return (
+                    <button
+                      className={"rc-network-node" + (agentFilter === name ? " on" : "")}
+                      style={{ left: `${pos.x}%`, top: `${pos.y}%` }}
+                      key={name}
+                      onClick={() => setAgentFilter((v) => (v === name ? "" : name))}
+                    >
+                      <Avatar name={name} src={a?.avatar} />
+                      <b>{name}</b>
+                      <em>{a?.total || 0} 件</em>
+                    </button>
+                  );
+                })}
+              </div>
+              {!collaborationInteractions.length ? (
+                <div className="rc-collab-empty">
+                  负责人分别给成员派了活，但当前任务之间没有依赖、审查或交接路径。
                 </div>
               ) : null}
             </div>
@@ -539,6 +634,24 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
             <em>{String(thread.pendingMerge.summary || "").split("\n")[0]}</em>
           </div>
         ) : null}
+        <div className="run-sec run-sec-context">
+          项目任务时间线
+          {workBrief?.brief?.runs?.length ? (
+            <span className="run-sec-meta">最近 {workBrief.brief.runs.length} 轮</span>
+          ) : null}
+        </div>
+        {!workBrief?.brief?.runs?.length ? (
+          <p className="tk-miss run-context-miss">还没有跨轮任务账本。</p>
+        ) : (
+          <details className="run-artifact run-context">
+            <summary>
+              <code>工作上下文</code>
+              <span className="ra-bar" aria-hidden="true"><i style={{ width: "100%" }} /></span>
+              <em>{workBrief.text.length} 字符</em>
+            </summary>
+            <pre className="tk-pre">{workBrief.text}</pre>
+          </details>
+        )}
         {results ? (
           <div className="run-search-results">
             {!results.length ? <p className="tk-miss">没有匹配结果。</p> : results.map((r) => (
@@ -552,8 +665,8 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
           </div>
         ) : null}
         <div className="run-body">
-          <div className="run-sec">任务{agentFilter ? ` · ${agentFilter}` : ""}</div>
-          {!visibleTasks.length ? <p className="tk-miss">{agentFilter ? "这个成员没有任务。" : "还没有任务。"}</p> : (
+          <div className="run-sec run-sec-tasks">任务{agentFilter ? ` · ${agentFilter}` : ""}</div>
+          {!visibleTasks.length ? <p className="tk-miss run-tasks-miss">{agentFilter ? "这个成员没有任务。" : "还没有任务。"}</p> : (
             <div className="run-tasks">
               {visibleTasks.map((t) => {
                 const rows = toolsByTask.get(String(t.id)) || [];
@@ -660,7 +773,7 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
             </div>
           )}
           {/* 耗时分布：按时间轴画条（Langfuse / Phoenix 的 trace 瀑布思路） */}
-          <div className="run-sec">
+          <div className="run-sec run-sec-spans">
             耗时分布
             {spans.total > 0 ? (
               <span className="run-sec-meta">
@@ -710,13 +823,13 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
               </div>
             </div>
           ) : (
-            <p className="tk-miss">这一轮还没有可用的时间数据（要有 task_start / 工具耗时）。</p>
+            <p className="tk-miss run-spans-miss">这一轮还没有可用的时间数据（要有 task_start / 工具耗时）。</p>
           )}
-          <div className="run-sec">
+          <div className="run-sec run-sec-artifacts">
             项目产物
             {artifacts?.length ? <span className="run-sec-meta">{artifacts.length} 份</span> : null}
           </div>
-          {!runId ? <p className="tk-miss">当前还没有运行账本；发起一轮任务后这里会出现产物。</p> : artifacts === null ? <p className="tk-miss">加载中…</p> : !artifacts.length ? <p className="tk-miss">还没有 PRD / ARCH / API / PROGRESS 产物。</p> : (
+          {!runId ? <p className="tk-miss run-artifacts-miss">当前还没有运行账本；发起一轮任务后这里会出现产物。</p> : artifacts === null ? <p className="tk-miss run-artifacts-miss">加载中…</p> : !artifacts.length ? <p className="tk-miss run-artifacts-miss">还没有 PRD / ARCH / API / PROGRESS 产物。</p> : (
             <div className="run-artifacts">
               {artifacts.map((f) => {
                 const maxLen = Math.max(...artifacts.map((x) => x.text.length), 1);
@@ -734,7 +847,7 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
               })}
             </div>
           )}
-          <div className="run-sec">
+          <div className="run-sec run-sec-events">
             时间线
             {traceRows.length ? <span className="run-sec-meta">{traceRows.length} 条</span> : null}
           </div>
@@ -770,7 +883,7 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
             ) : null}
             {replay !== null ? <span>事件 {replay + 1} / {Math.min(120, events?.length || 0)}</span> : null}
           </div>
-          {!runId ? <p className="tk-miss">当前还没有运行事件。</p> : events === null ? <p className="tk-miss">加载中…</p> : !events.length ? <p className="tk-miss">还没有运行事件。</p> : (
+          {!runId ? <p className="tk-miss run-events-miss">当前还没有运行事件。</p> : events === null ? <p className="tk-miss run-events-miss">加载中…</p> : !events.length ? <p className="tk-miss run-events-miss">还没有运行事件。</p> : (
             <div className="run-trace">
               {traceRows.map((r, i) => (
                 <div
@@ -813,6 +926,7 @@ export function RunPanel({ thread, busy, onClose, onStop, onPause, onContinue, o
               ))}
             </div>
           )}
+        </div>
         </div>
       </div>
       {taskEvidence ? (

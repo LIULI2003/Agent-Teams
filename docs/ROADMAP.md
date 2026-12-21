@@ -172,8 +172,8 @@ node backend-ts/verify-all.mjs        # rpc-contract 会告诉你还有没有 UI
 
 ### A. 沙箱根改成"按工作区" —— **2026-11-25 决定：暂缓**
 
-现在 `dshRuntime` boot 沙箱时传 `workspaceRoot: process.cwd()`（仓库根），
-所以"写工作区外"只能靠审批拦（`assessRisk` 的路径判定）。
+现在 `dshRuntime` boot 沙箱时传 `workspaceRoot: process.cwd()`（仓库根）。
+审批已交还 DSH 原生规则，不再用产品侧路径/命令正则补拦。
 
 要真隔离：把沙箱按 agent 的 workspace 挂载（每个工作区一个沙箱实例，或改用 per-session root）。
 代价：要动 boot 结构；收益：越界从"问一声"变成"物理做不到"。

@@ -152,10 +152,16 @@ for (const rel of HISTORICAL) {
     'ARCHITECTURE.md',
   ].filter((rel) => existsSync(join(ROOT, rel)))
 
-  const guards = new Set([
-    ...readdirSync(join(ROOT, 'backend-ts')).filter((f) => /^verify-.*\.mjs$/.test(f)).map((f) => `backend-ts/${f}`),
-    ...readdirSync(join(ROOT, 'ui-react')).filter((f) => /^verify-.*\.mjs$/.test(f)).map((f) => `ui-react/${f}`),
-  ])
+  // 守卫脚本不只在 backend-ts / ui-react：Electron 主进程侧也有（electron/verify-editors.mjs），
+  // 漏扫目录会把真实存在的守卫误报成"文档提到但文件没了"。
+  const guardDirs = ['backend-ts', 'ui-react', 'electron'].filter((d) => existsSync(join(ROOT, d)))
+  const guards = new Set(
+    guardDirs.flatMap((d) =>
+      readdirSync(join(ROOT, d))
+        .filter((f) => /^verify-.*\.mjs$/.test(f))
+        .map((f) => `${d}/${f}`),
+    ),
+  )
 
   const phantom = []
   for (const rel of docsToScan) {
@@ -177,7 +183,9 @@ for (const rel of HISTORICAL) {
   const claims = []
   for (const rel of ['docs/README.md', 'docs/SUMMARY.md', 'docs/HANDOFF.md']) {
     const text = readFileSync(join(ROOT, rel), 'utf8')
-    for (const m of text.matchAll(/\*\*(\d+)\s*道[^*]{0,12}防线\*\*/g)) claims.push({ rel, n: Number(m[1]) })
+    // 散文里的写法是「**23 道是"结构防线"**」——旧正则要求"防线"后面紧跟 **，
+    // 遇上那个引号就整条不匹配，等于这道检查一直是空转（2026-12-21 修）。
+    for (const m of text.matchAll(/\*\*(\d+)\s*道[^*]{0,16}防线[^*]{0,4}\*\*/g)) claims.push({ rel, n: Number(m[1]) })
   }
   const wrong = claims.filter((c) => c.n !== rows)
   check(

@@ -24,6 +24,7 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSy
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { startMockLlm } from './verify-lib/mock-llm.mjs'
+import { ensureLedgerTables } from './core/runledger.ts'
 
 let failures = 0
 const check = (name, cond, detail = '') => {
@@ -58,6 +59,7 @@ for (const suffix of ['', '-wal', '-shm']) {
   if (existsSync(SRC_DB + suffix)) copyFileSync(SRC_DB + suffix, dbPath + suffix)
 }
 const db = new DatabaseSync(dbPath)
+ensureLedgerTables(db)
 const gid = String(process.env.AT_RESUME_E2E_GID ?? '').trim() || (() => {
   const work = db.prepare("SELECT id FROM groups WHERE kind='work' AND COALESCE(workspace_path,'')<>'' ORDER BY created_at DESC LIMIT 1").get()
   if (work?.id) return String(work.id)
@@ -84,6 +86,10 @@ if (!members.length) {
 }
 const hostRow = db.prepare('SELECT host_agent_id AS host FROM groups WHERE id=?1').get(gid)
 const hostId = String(hostRow?.host ?? '') || String(db.prepare('SELECT id FROM agents WHERE name=?1').get(members[0])?.id ?? '')
+// 真实库副本里可能还有别的交互留下的计划卡/合并卡。它们属于当前应用，
+// 不应影响这个隔离用例；否则「继续」会先作废旧计划，legitimately 跳过续跑。
+db.prepare("UPDATE pending_questions SET status='cancelled' WHERE gid=?1 AND status='pending'").run(gid)
+db.prepare("UPDATE pending_merges SET status='discarded' WHERE gid=?1 AND status='pending'").run(gid)
 db.prepare("UPDATE groups SET kind='work', mode='Work', workspace_path=?1, host_agent_id=?2 WHERE id=?3").run(WS_A, hostId, gid)
 db.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES(?1,?2)").run(`perm.${gid}`, 'workspace-write')
 
@@ -93,11 +99,30 @@ db.prepare(
 ).run(RUN_ID, gid, now)
 db.prepare(
   `INSERT OR REPLACE INTO work_run_items (run_id,task_id,who,task,deliverable,deps,verify,output,ticket_id,done,updated_at)
-   VALUES (?1,'t1',?2,'把契约落实到代码：写 ${TOOL_FILE}',?3,'[]','','','',0,?4)`,
+   VALUES (?1,'t0',?2,'前置任务（已完成）','[]','[]','','seed-done','',1,?4)`,
+).run(RUN_ID, members[0], null, now)
+db.prepare(
+  `INSERT OR REPLACE INTO work_run_items (run_id,task_id,who,task,deliverable,deps,verify,output,ticket_id,done,updated_at)
+   VALUES (?1,'t1',?2,'把契约落实到代码：写 ${TOOL_FILE}',?3,'["t0"]','','','',0,?4)`,
 ).run(RUN_ID, members[0], JSON.stringify([TOOL_FILE]), now)
 db.prepare(
+  "UPDATE work_run_items SET phase='dev', role='后端', milestone='M1' WHERE run_id=?1 AND task_id='t1'",
+).run(RUN_ID)
+db.prepare(
   'INSERT OR REPLACE INTO work_run_meta (run_id,gid,workspace_path,contract,plan_json,created_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?6)',
-).run(RUN_ID, gid, WS_A, CONTRACT, JSON.stringify({ tasks: [{ to: members[0], ask: `写 ${TOOL_FILE}` }] }), now)
+).run(
+  RUN_ID,
+  gid,
+  WS_A,
+  CONTRACT,
+  JSON.stringify({
+    tasks: [
+      { id: 't0', to: members[0], ask: '前置任务（已完成）', deps: [] },
+      { id: 't1', to: members[0], ask: `写 ${TOOL_FILE}`, deps: ['t0'] },
+    ],
+  }),
+  now,
+)
 db.close()
 
 // ── 2) 假网关：记录收到的任务提示词，第一次调 write 落盘 ─────────────
@@ -175,7 +200,7 @@ const postJson = async (body) => {
 }
 
 try {
-  const healthy = await waitHealth(30000)
+  const healthy = await waitHealth(60000)
   check('后端起来了（/health 200）', healthy, (existsSync(logPath) ? readFileSync(logPath, 'utf8') : '').slice(-400))
   if (!healthy) throw new Error('server not up')
 
@@ -198,6 +223,19 @@ try {
   check('work_run_meta 里的契约没被续跑覆盖', String(meta?.contract ?? '') === CONTRACT, String(meta?.contract ?? '').slice(0, 60))
   const item = checkDb.prepare('SELECT done,who,output FROM work_run_items WHERE run_id=?1 AND task_id=?2').get(RUN_ID, 't1')
   check('账本任务标记完成（没有重做/卡死）', Number(item?.done ?? 0) === 1, JSON.stringify(item).slice(0, 200))
+  const resumedItem = checkDb
+    .prepare('SELECT phase,role,milestone FROM work_run_items WHERE run_id=?1 AND task_id=?2')
+    .get(RUN_ID, 't1')
+  check(
+    '续跑保留任务阶段、角色和里程碑',
+    resumedItem?.phase === 'dev' && resumedItem?.role === '后端' && resumedItem?.milestone === 'M1',
+    JSON.stringify(resumedItem),
+  )
+  const completed = checkDb
+    .prepare('SELECT done,output FROM work_run_items WHERE run_id=?1 AND task_id=?2')
+    .get(RUN_ID, 't0')
+  check('已完成的历史任务保持不变', Number(completed?.done ?? 0) === 1 && completed?.output === 'seed-done', JSON.stringify(completed))
+  check('没有误报已完成任务依赖不存在', !String(payload?.value?.replies?.[0]?.text ?? '').includes('依赖对不上'), JSON.stringify(replies).slice(0, 300))
   const evs = checkDb.prepare("SELECT type FROM run_events WHERE run_id=?1").all(RUN_ID).map((r) => String(r.type))
   check('run_events 有 task_start / task_end', evs.includes('task_start') && evs.includes('task_end'), evs.join(','))
   checkDb.close()

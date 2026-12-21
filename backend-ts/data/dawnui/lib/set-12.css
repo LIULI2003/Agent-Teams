@@ -1,0 +1,190 @@
+/* Fluid Glass UI · https://github.com/csuyincs-creator/fluidglass-ui
+   Apache-2.0 (fluid-glass-LICENSE.txt). Adapted for DawnUI: isolated mounting,
+   four-card layout, pointer interaction and standalone export. */
+.fg-deck {
+  --fg-page-bg: #050706;
+  --fg-page-text: #eefcf8;
+  --fg-gap: 16px;
+  --fg-card-height: 96px;
+  --fg-card-radius: 30px;
+  --fg-panel-radius: 24px;
+  --fg-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI", Arial, sans-serif;
+  --fg-font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+}
+.fg-grid {
+  max-width: 1160px;
+  margin: 0 auto;
+  display: flex;
+  gap: var(--fg-gap);
+}
+.fg-card {
+  flex: 1 0 144px;
+  --fluid-a: #00e7d2;
+  --fluid-b: #3cc8ff;
+  --fluid-c: #075f68;
+  --surface-opacity: .08;
+  --content-shade: .425;
+  --content-shade-mid: .306;
+  --content-shade-soft: .136;
+  --top-glow: .032;
+  --bottom-shade: .092;
+  --stat-text: #f3fffb;
+  --stat-title: #d8eee8;
+  --stat-muted: #8fa9a2;
+  --stat-eyebrow: #82a69d;
+  --stat-change: #819b94;
+  --edge-highlight: .12;
+  position: relative;
+  min-width: 0;
+  height: var(--fg-card-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--fg-card-radius);
+  overflow: hidden;
+  isolation: isolate;
+  color: #eefcf8;
+  background-color: rgba(255,255,255,var(--surface-opacity));
+  -webkit-backdrop-filter: blur(16px) saturate(118%);
+  backdrop-filter: blur(16px) saturate(118%);
+  box-shadow: 0 6px 16px #00000012;
+  cursor: default;
+  transform: translateZ(0);
+  transition: transform .28s cubic-bezier(.2,.8,.2,1), box-shadow .28s ease;
+}
+.fg-card:hover {
+  transform: translateY(-3px);
+  box-shadow:0 8px 20px color-mix(in srgb,var(--fluid-c) 18%,transparent);
+}
+.fg-fluid-canvas,
+.fg-fluid-fallback {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.fg-fluid-canvas {
+  z-index: 0;
+  display: block;
+  opacity: .96;
+  transform: scale(1.035);
+  filter: saturate(1.10) contrast(1.04) blur(1.8px);
+  mix-blend-mode: normal;
+}
+.fg-fluid-fallback {
+  z-index: -1;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse at 82% 18%, color-mix(in srgb,var(--fluid-a),transparent 10%) 0 8%, transparent 42%),
+    radial-gradient(ellipse at 62% 88%, color-mix(in srgb,var(--fluid-b),transparent 18%) 0 13%, transparent 52%),
+    radial-gradient(ellipse at 98% 58%, color-mix(in srgb,var(--fluid-c),transparent 8%) 0 10%, transparent 48%),
+    radial-gradient(ellipse at 48% 45%, rgba(0,231,210,.12), transparent 58%);
+  background-size: 130% 145%, 150% 155%, 135% 150%, 115% 125%;
+  background-color: transparent;
+  mix-blend-mode: normal;
+  animation: fgFluidFallbackDrift 9s ease-in-out infinite alternate;
+}
+.fg-card.is-fallback .fg-fluid-canvas { display: none; }
+.fg-card.is-fallback .fg-fluid-fallback { z-index: 0; opacity: .92; }
+@keyframes fgFluidFallbackDrift {
+  0% { background-position: 100% 0,70% 100%,100% 50%,35% 40%; filter: saturate(1) blur(0); }
+  50% { background-position: 78% 20%,92% 72%,70% 34%,56% 60%; filter: saturate(1.14) blur(.35px); }
+  100% { background-position: 100% 30%,58% 84%,94% 70%,42% 48%; filter: saturate(1.04) blur(0); }
+}
+.fg-card::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg,
+      rgba(2,10,8,var(--content-shade)) 0%,
+      rgba(3,13,11,var(--content-shade-mid)) 28%,
+      rgba(3,14,12,var(--content-shade-soft)) 50%,
+      transparent 76%),
+    linear-gradient(180deg,rgba(208,255,246,var(--top-glow)),transparent 34%,rgba(0,0,0,var(--bottom-shade)));
+}
+.fg-card::after {
+  content: "";
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 1px 1px rgba(255,255,255,var(--edge-highlight)),
+    inset -22px 0 34px rgba(0,231,210,.025);
+}
+.fg-noise {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: .075;
+  mix-blend-mode: soft-light;
+  background-image:
+    radial-gradient(circle at 20% 30%,rgba(220,255,248,.70) 0 .42px,transparent .78px),
+    radial-gradient(circle at 70% 65%,rgba(0,40,34,.78) 0 .4px,transparent .75px);
+  background-size: 4px 4px,5px 5px;
+}
+.fg-content {
+  position: relative;
+  z-index: 3;
+  height: 100%;
+  padding: 18px 20px 16px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  color: var(--stat-text);
+  text-shadow: 0 1px 10px rgba(0,0,0,.34);
+}
+.fg-eyebrow { margin: 0 0 4px; max-width: 78%; color: var(--stat-eyebrow); font-size: 10px; line-height: 1.25; font-weight: 600; letter-spacing: .065em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fg-title { margin: 0 0 5px; color: var(--stat-title); font-size: 15px; line-height: 1.25; font-weight: 600; }
+.fg-value { color: var(--stat-text); font-size: 38px; line-height: .98; font-weight: 500; letter-spacing: -.035em; }
+.fg-unit { color: var(--stat-muted); font-size: 11px; margin-left: 5px; text-shadow: none; }
+.fg-change { margin-top: 6px; color: var(--stat-change); font-size: 10px; line-height: 1.35; }
+.fg-change-positive { color: #35e9bb; font-weight: 500; }
+.fg-change-negative { color: #ff7280; font-weight: 500; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fg-fluid-fallback { animation: none; }
+  .fg-card { transition: none; }
+}
+
+/* The preview and standalone version share the same compact proportions. */
+.fg-deck {
+  container-type:inline-size; width:100%; min-width:0;
+  font: 14px/1.4 var(--fg-font-sans);
+}
+.fg-deck * {box-sizing:border-box}
+.fg-deck .fg-card {
+  background:linear-gradient(rgb(255 255 255/var(--surface-opacity)),rgb(255 255 255/var(--surface-opacity))),var(--fg-page-bg);
+}
+.fg-card[data-surface-tone=light] .fg-content{text-shadow:none}
+.fg-card[data-surface-tone=light] .fg-change-positive{color:#006951}
+.fg-card[data-surface-tone=light] .fg-change-negative{color:#a31638}
+.fg-deck .fg-title,.fg-deck .fg-content>div {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fg-deck .fg-content>div:has(.fg-value){padding:2px 0;margin:-2px 0}
+.fg-deck .fg-grid .fg-card{border-radius:clamp(20px,calc(var(--fg-card-height) * .225),30px)}
+.fg-deck .fg-grid .fg-content{justify-content:center;padding-block:5px}
+.fg-deck .fg-grid .fg-eyebrow{font-size:9px;margin-bottom:2px}
+.fg-deck .fg-grid .fg-title{font-size:13px;margin-bottom:3px}
+.fg-deck .fg-grid .fg-value{font-size:clamp(25px,calc(var(--fg-card-height) * .26),35px)}
+.fg-deck .fg-grid .fg-change{margin-top:3px}
+.fg-deck .fg-grid {max-width:none}
+@container(max-width:640px){
+ .fg-grid{flex-wrap:wrap;gap:12px}
+ .fg-card{flex-basis:calc(50% - 6px)}
+}
+@container(max-width:485px){
+ .fg-deck .fg-content{padding:20px 12px 13px 15px}
+}
+@container(max-width:335px){
+ .fg-deck .fg-content{padding-inline:12px}
+}
+@container(max-width:255px){.fg-card{flex-basis:100%}}

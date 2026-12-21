@@ -25,12 +25,12 @@ export default function PtyTerminal({ cwd = "", apibase = "", height = 320 }) {
   const terminalTheme = (dark) =>
     dark
       ? {
-          background: "#1e1e1e",
-          foreground: "#cccccc",
-          cursor: "#ffffff",
-          cursorAccent: "#1e1e1e",
-          selectionBackground: "#264f78",
-          selectionForeground: "#ffffff",
+          background: "#0e0e0e",
+          foreground: "#eeeeeb",
+          cursor: "#eeeeeb",
+          cursorAccent: "#0e0e0e",
+          selectionBackground: "#31312d",
+          selectionForeground: "#eeeeeb",
           black: "#000000",
           red: "#cd3131",
           green: "#0dbc79",
@@ -50,12 +50,12 @@ export default function PtyTerminal({ cwd = "", apibase = "", height = 320 }) {
         }
       : {
           background: "#ffffff",
-          foreground: "#1f2328",
-          cursor: "#1f2328",
+          foreground: "#141414",
+          cursor: "#141414",
           cursorAccent: "#ffffff",
-          selectionBackground: "#cfe2ff",
-          selectionForeground: "#1f2328",
-          black: "#1f2328",
+          selectionBackground: "#dfdfdf",
+          selectionForeground: "#141414",
+          black: "#141414",
           red: "#cf222e",
           green: "#116329",
           yellow: "#7d4e00",

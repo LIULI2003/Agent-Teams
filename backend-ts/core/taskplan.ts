@@ -13,6 +13,12 @@
  * 抽成纯函数之后就能直接测：丢没丢活、依赖怎么解析、顺序对不对，一眼看得见。
  */
 
+import {
+  isFullBuildCommand,
+  isFullTestSuiteCommand,
+  verificationPlanIssue,
+} from './verificationPolicy.ts'
+
 /** 模型给的原始任务对象（字段名很随意，都兼容） */
 export type RawTask = Record<string, unknown>
 
@@ -30,6 +36,8 @@ export interface PlannedTask {
   milestone?: string
   /** 阶段内的角色：dev=开发（默认） / test=测试。同一里程碑内先全开发，再测试 */
   phase?: 'dev' | 'test'
+  /** 负责人声明的上游产物（相对路径）：有它就不靠文本猜依赖，直接转成文件级依赖 */
+  needs?: string[]
 }
 
 /** 文件级依赖的前缀：file:xxx 表示"等这个文件落盘就行"，不必等上游整个任务跑完 */
@@ -44,10 +52,15 @@ export const FILE_DEP_PREFIX = 'file:'
  */
 export function isVerificationAsk(ask: string): boolean {
   const s = String(ask ?? '')
-  const verify =
-    /(启动后端|起后端|启动服务|起服务|登录.{0,12}(token|拿|获取)|拿\s*token|获取\s*token|POST\s+\/|GET\s+\/|发请求|curl|访问\s*https?:|期望.{0,8}200|确认.{0,8}(返回|状态码)|冒烟|smoke|接口.{0,4}(通|可用)|回归验证|跑一遍接口)/i
+  // 注意：不能因为出现 `POST /api/...` 就判验收 —— 开发任务描述接口清单时
+  // 也会写满 POST/GET。只有出现“起服务 / 登录拿 token / 发请求 / 期望 200”
+  // 这类**验证动作**才交给 runSmoke；否则后端实现任务会被误吞成测试任务，
+  // 直接走 smoke 失败并把整轮结束（2026-12-06 商城 t1 的根因）。
+  const verifyAction =
+    /(启动后端|起后端|启动服务|起服务|登录.{0,12}(token|拿|获取)|拿\s*token|获取\s*token|发请求|curl|访问\s*https?:|期望.{0,8}200|确认.{0,8}(返回|状态码)|冒烟|smoke|回归验证|跑一遍接口)/i.test(s)
+    || /(?:POST|GET|PUT|DELETE)\s+\/[^\n]{0,120}?(?:期望|确认|状态码)/i.test(s)
   const dev = /(实现|开发|编写|新增|修改|修复|创建|重构|设计|调整|优化|改造)/i
-  return verify.test(s) && !dev.test(s)
+  return verifyAction && !dev.test(s)
 }
 
 /** 从一句描述里抠出像路径的词（模型没写 deliverable 时的兜底） */
@@ -110,6 +123,7 @@ export function planTasks(
       ask,
       deliverable,
       deps: asList(raw.deps ?? raw.depends_on ?? raw.dependsOn),
+      needs: asList(raw.needs ?? raw.requires ?? raw.inputs),
       verify: String(raw.verify ?? raw.accept ?? '').trim() || undefined,
       role: role || undefined,
       milestone: String(raw.milestone ?? raw.stage ?? '').trim() || undefined,
@@ -136,7 +150,13 @@ export function planTasks(
  *     不用等上游任务跑完 + 验收 —— 这是效率的关键
  *   · 其余 → 记进 unresolved，由上层报警
  */
-export function normalizeDeps(tasks: PlannedTask[]): { unresolved: string[] } {
+export function normalizeDeps(
+  tasks: PlannedTask[],
+  satisfiedIds: Iterable<string> = [],
+): { unresolved: string[] } {
+  // 续跑时 graph 里只剩未完成任务；对已完成任务的历史依赖必须视为已满足，
+  // 否则每次「继续」都会把 t1/t2 这类已完成编号误判成不存在。
+  const satisfied = new Set([...satisfiedIds].map((id) => String(id ?? '').trim()).filter(Boolean))
   const idOfOwner = new Map<string, string>()
   for (const t of tasks) {
     // 一个成员多个任务时，deps 写成员名只能指向"该成员的第一个任务"
@@ -150,6 +170,7 @@ export function normalizeDeps(tasks: PlannedTask[]): { unresolved: string[] } {
     for (const raw of t.deps) {
       const d = String(raw ?? '').trim()
       if (!d || d === t.id) continue
+      if (satisfied.has(d)) continue
       const byOwner = idOfOwner.get(d)
       if (byOwner) {
         mapped.push(byOwner)
@@ -198,14 +219,37 @@ export function validatePlannedTasks(
     seen.add(t.id)
   }
   if (dup.size) issues.push(`任务编号重复：${[...dup].join('、')}`)
-  // 防止每个 dev 任务都把全量 build 写进验收，导致 Qwen/kimi 各跑一遍。
-  const fullBuild = /(?:npm(?:\s+--prefix\s+\S+)?\s+run\s+build|pnpm\b[^\n]*\bbuild\b|mvn\b[^\n]*\b(?:package|install|verify)\b)/i
+  // 防止每个 dev 任务都把全量构建或整套测试跑一遍。
   for (const t of tasks) {
-    if ((t.phase ?? 'dev') !== 'test' && t.verify && fullBuild.test(t.verify)) {
-      issues.push(`${t.id} 是 dev 任务，验收命令里不能跑全量构建；全量 build 只放在 test 任务里跑一次`)
+    if (!t.verify) continue
+    const issue = verificationPlanIssue(t.phase, t.verify)
+    if (issue) {
+      issues.push(`${t.id}：${issue}`)
     }
   }
+  const finalBuilds = tasks.filter((t) => t.verify && isFullBuildCommand(t.verify))
+  if (finalBuilds.length > 1) {
+    issues.push(
+      `完整构建只保留一次，当前有 ${finalBuilds.length} 个任务会执行：${finalBuilds.map((t) => t.id).join('、')}`,
+    )
+  }
+  const fullSuites = tasks.filter((t) => t.verify && isFullTestSuiteCommand(t.verify))
+  if (fullSuites.length > 1) {
+    issues.push(
+      `整套回归只保留一次，当前有 ${fullSuites.length} 个任务会执行：${fullSuites.map((t) => t.id).join('、')}`,
+    )
+  }
   return issues
+}
+
+/** 老账本 / 重编排缺少 phase 时，从任务正文与验收命令推断测试类任务。 */
+export function inferTaskPhase(
+  ask: unknown,
+  deliverable: Iterable<unknown> = [],
+  verify: unknown = '',
+): 'dev' | 'test' {
+  const text = [String(ask ?? ''), ...[...deliverable].map(String), String(verify ?? '')].join('\n')
+  return /(?:review|审查|核对|测试|验证|验收|接口测试|冒烟|e2e|端到端)/i.test(text) ? 'test' : 'dev'
 }
 
 /**

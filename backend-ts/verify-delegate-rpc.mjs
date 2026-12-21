@@ -146,7 +146,12 @@ const statusOf = async (rpc, id) => (await rpc.delegateStatus({ taskIds: [id] })
   check('成员不存在会被拒绝', noMember !== null && /没有成员/.test(noMember), String(noMember))
 }
 
-// ── 4) 嵌套深度超限 ──
+// ── 4) 嵌套深度超限（Orca 对齐默认 4 层）──
+{
+  const rpc3 = make({ delegations: { ...memoryStore(), depthOf: () => 3 } })
+  const ok3 = await rpc3.delegateCreate({ agent: '甲', task: 'x', parentAgent: '乙' })
+  check('默认上限 4：第 3 层仍允许派活', Boolean(ok3?.task_id), JSON.stringify(ok3))
+}
 {
   const rpc = make({ delegations: { ...memoryStore(), depthOf: () => 5 } })
   let msg = null

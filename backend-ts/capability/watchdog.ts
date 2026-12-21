@@ -157,12 +157,29 @@ export function startWatchdog(options: {
   stallMs?: number
   checkMs?: number
   onStall: (gid: string, member: string, state: RunState) => void
+  /**
+   * 额外的"dispatch 心跳"探测（R3/R7）：返回心跳停了的 dispatch。
+   * run_dispatches 是 dispatch 存活的事实源；这里只补事件，不打断进程
+   * （重启后 memory run 已经没了，打不到人）。
+   */
+  dispatchProbe?: (now: number) => Array<{
+    gid: string
+    id: string
+    runId: string
+    taskId: string
+    member: string
+    idleMs: number
+  }>
+  onDispatchStall?: (info: { gid: string; id: string; runId: string; taskId: string; member: string; idleMs: number }) => void
 }): void {
   if (options.stallMs) stallMs = options.stallMs
   if (options.checkMs) checkMs = options.checkMs
   onStall = options.onStall
+  const dispatchWarned = new Set<string>()
   if (timer) clearInterval(timer)
-  timer = setInterval(() => {    const now = Date.now()
+  timer = setInterval(() => {
+    const now = Date.now()
+    // ── memory run：成员调用有没有实质进展 ──
     for (const [k, state] of runs) {
       const idle = now - state.lastProgressAt
       // 只有一条通道，不再按 state.channel 查表
@@ -195,6 +212,29 @@ export function startWatchdog(options: {
         /* 巡检回调异常不能打断巡检本身 */
       }
       void k
+    }
+    // ── dispatch 心跳：run_dispatches 里 started 但心跳停了 ──
+    try {
+      const probes = options.dispatchProbe?.(now) ?? []
+      for (const p of probes) {
+        const key = `${p.runId}:${p.id}`
+        if (dispatchWarned.has(key)) continue
+        dispatchWarned.add(key)
+        pushEvent({
+          ts: now,
+          gid: p.gid,
+          member: p.member,
+          kind: 'stall',
+          detail: `dispatch ${p.taskId} 心跳停了 ${Math.round(p.idleMs / 1000)} 秒（${p.id}）`,
+        })
+        try {
+          options.onDispatchStall?.(p)
+        } catch {
+          /* ignore */
+        }
+      }
+    } catch {
+      /* 探测失败不能打断巡检 */
     }
   }, checkMs)
   if (timer.unref) timer.unref()

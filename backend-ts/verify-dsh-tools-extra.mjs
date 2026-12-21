@@ -85,7 +85,7 @@ const mock = await startMockLlm(async ({ messages, tools, toolCall, send, end })
       call('schedule_create', {
         title: '工具接入验收提醒',
         prompt: '这是一条验收提醒',
-        rrule: 'DTSTART;TZID=Asia/Hong_Kong:20261201T090000\nRRULE:FREQ=DAILY;COUNT=1',
+        rrule: SCHEDULE_RRULE,
         target: 'this_session',
       })
     } else if (toolResults === 1) call('schedule_list', {})
@@ -124,6 +124,11 @@ const check = (name, cond, detail = '') => {
   console.log(cond ? `✓ ${name}` : `✗ ${name}${detail ? ` — ${detail}` : ''}`)
   if (!cond) failures += 1
 }
+
+// 排期用例必须用「未来」时间：写死日期过几天就会被 not_future 拒掉。
+const tomorrow = new Date(Date.now() + 24 * 3600 * 1000)
+const ymd = `${tomorrow.getFullYear()}${String(tomorrow.getMonth() + 1).padStart(2, '0')}${String(tomorrow.getDate()).padStart(2, '0')}`
+const SCHEDULE_RRULE = `DTSTART;TZID=Asia/Hong_Kong:${ymd}T090000\nRRULE:FREQ=DAILY;COUNT=1`
 
 const scenarios = [
   { key: 'todo', prompt: 'TODO：列一下计划' },

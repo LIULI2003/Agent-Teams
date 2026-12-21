@@ -1,0 +1,72 @@
+/* 硬编码颜色 → 语义变量桥（2026-12-06）
+ *
+ * 侧栏 / 看板 / 文件树 / 运行面板里还有大量写死的颜色。逐个改写成已有的
+ * --text / --card / --line 会改变默认观感（值并不完全相等），所以这里
+ * 给每个高频字面量一个「桥变量」：
+ *
+ *   --hc-* 的默认值 === 组件里原来的字面量（逐像素等价，不改颜色）；
+ *   只做等价替换，不做换肤。2026-12-06 晚按用户要求已撤回配色/强调色层。
+ *
+ * 接线：ui-react/src/main.jsx import。
+ * 校验：ui-react/verify-theme-bridge.mjs 钉住「每个默认值等于原字面量」。
+ */
+body {
+  /* 主色 / 强调 */
+  --hc-accent: #2f6bff;
+  --hc-accent-2: #1d4ed8;
+  /* 文字 */
+  --hc-ink: #0f172a;
+  --hc-ink-2: #1b2233;
+  --hc-ink-3: #334155;
+  --hc-muted: #94a3b8;
+  --hc-muted-2: #64748b;
+  --hc-muted-3: #475569;
+  --hc-muted-4: #5d6872;
+  /* 表面 */
+  --hc-surface: #f1f5f9;
+  --hc-surface-2: #eef2f7;
+  --hc-surface-3: #f2f4f7;
+  --hc-surface-4: #fcfcfd;
+  --hc-surface-5: #f9fafb;
+  --hc-surface-6: #eef4ff;
+  /* 分割线 */
+  --hc-line: #e6eaf2;
+  --hc-line-2: #cbd5e1;
+  --hc-line-3: #e5e7eb;
+  --hc-line-4: #e4e7ec;
+  /* 语义色 */
+  --hc-danger: #b42318;
+  --hc-danger-2: #b91c1c;
+  --hc-danger-3: #dc2626;
+  --hc-warn: #b45309;
+  --hc-warn-2: #a16207;
+  --hc-amber: #f59e0b;
+  --hc-ok: #0b8a63;
+  --hc-ok-2: #347a53;
+  --hc-ok-3: #10b981;
+  /* 运行面板专用灰阶（原本自成一套） */
+  --hc-rp-ink: #101828;
+  --hc-rp-ink-2: #344054;
+  --hc-rp-muted: #667085;
+  --hc-rp-muted-2: #98a2b3;
+  --hc-rp-muted-3: #475467;
+  /* 侧栏（workspace-colors.css） */
+  --hc-ws-idle: #475569;
+  --hc-ws-active: #0f172a;
+  --hc-ws-active-bg: #eef2f7;
+  --hc-ws-hover-bg: rgba(15, 23, 42, .05);
+  --hc-ws-idle-dark: #aab4c3;
+  --hc-ws-active-dark: #ffffff;
+  --hc-ws-active-bg-dark: rgba(255, 255, 255, .09);
+  --hc-ws-shell: #f7f8fa;
+  --hc-ws-shell-dark: #20242c;
+  --hc-ws-border: #e5e7eb;
+  --hc-ws-border-dark: rgba(255, 255, 255, .1);
+  /* 聊天区（chat.css） */
+  --hc-chat-ink: #111827;
+  --hc-chat-ink-2: #1f2328;
+  --hc-chat-muted: #57606a;
+  --hc-chat-muted-2: #9ca3af;
+  --hc-chat-surface-dark: #20242c;
+}
+

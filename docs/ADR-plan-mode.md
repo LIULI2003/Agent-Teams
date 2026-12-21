@@ -71,8 +71,8 @@ AT_PLAN_THINKING            规划轮思考档位（默认 low）
   → 解析 Markdown 任务表 → 派活并完成 → `pending_plans` 为空（没落旧计划卡）。
 - `backend-ts/verify-plan-markdown.mjs`：目标/任务表/依赖/阶段/约定解析，
   列顺序无关、里程碑可选、无任务表时 tasks 为空。
-- `ui-react/verify-plan-review-card.mjs`（cwd=ui-react）：计划评审卡 SSR 渲染出 Markdown
-  标题、表格、两个按钮和反馈框。
+- 计划评审卡（`PlanReviewCard`）已随「产品层不再审批」一起删除（2026-12-06），
+  对应的 SSR 用例也一并移除。
 - 旧回归：`verify-dsh-runtime` / `verify-dsh-askuser` / `verify-dsh-server-e2e` 全过。
   （`verify-dsh-parity` 随 own 引擎一起删除。）
 

@@ -117,7 +117,7 @@
 }
 .dock-term-url:hover {
 
-  border-color: rgba(47, 107, 255, 0.45);
+  border-color: color-mix(in srgb, var(--hc-accent) 45%, transparent);
 }
 body[data-ds-dark-theme] .dock-term-url {
   background: rgba(91, 124, 250, 0.16);
@@ -286,7 +286,7 @@ body[data-ds-dark-theme] .dock-term-btn.danger:hover { background: rgba(242, 106
   text-decoration: none;
   white-space: nowrap;
 }
-.dock-term-url:hover { background: rgba(47, 107, 255, 0.10); }
+.dock-term-url:hover { background: color-mix(in srgb, var(--hc-accent) 10%, transparent); }
 body[data-ds-dark-theme] .dock-term-url { color: #9db6ff; }
 body[data-ds-theme] .dock-term-url:hover { background: rgba(91, 124, 250, 0.16); }
 
@@ -398,7 +398,7 @@ body[data-ds-dark-theme] .dock-term-out::-webkit-scrollbar-thumb:hover {
   margin-left: 6px;
   padding: 0 6px;
   border-radius: 5px;
-  background: rgba(47, 107, 255, 0.12);
+  background: color-mix(in srgb, var(--hc-accent) 12%, transparent);
   color: #2f6bff;
   font-size: 10px;
   font-weight: 600;
@@ -419,9 +419,9 @@ body[data-ds-dark-theme] .tree-pending {
  * 这里统一成中性底 + 正文字色 + 细边，代码块（pre）不受影响。
  * ========================================================================== */
 .bubble-text.md code {
-  background: rgba(16, 24, 40, 0.06) !important;
+  background: color-mix(in srgb, var(--hc-chat-ink) 6%, transparent) !important;
   color: var(--text) !important;
-  border: 1px solid rgba(16, 24, 40, 0.10) !important;
+  border: 1px solid color-mix(in srgb, var(--hc-chat-ink) 10%, transparent) !important;
   border-radius: 5px !important;
   padding: 1px 5px !important;
   font-weight: 500;
@@ -536,36 +536,6 @@ body[data-ds-dark-theme] .menu-select-pop { box-shadow: 0 10px 28px rgba(0, 0, 0
 .agent-embed .agent-form { flex: 1; min-width: 0; overflow: auto; }
 
 /* ============================================================================
- * 巡检条配色修正（2026-11-07）
- *
- * 原来 .watchdog-bar 的背景用了 --dsw-alias-state-business-primary（深蓝），
- * 而 .wd-run 的底色和文字色**都是同一个蓝色 token** → 文字看不见，
- * 整条就成了一排蓝块/绿块。这里换成中性底 + 正常文字色。
- * ========================================================================== */
-.watchdog-bar {
-  background: var(--inner) !important;
-  color: var(--text) !important;
-  border-bottom: 1px solid var(--line) !important;
-  font-size: 11.5px !important;
-}
-.wd-title { color: var(--text) !important; font-weight: 600; }
-.wd-dot { background: var(--subtle) !important; }
-.wd-dot.live { background: var(--dsw-alias-state-success-primary) !important; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.16) !important; }
-.wd-run {
-  background: rgba(16, 24, 40, 0.06) !important;
-  color: var(--text) !important;
-  border: 1px solid transparent !important;
-}
-.wd-run.bad {
-  background: rgba(220, 38, 38, 0.10) !important;
-  color: var(--dsw-alias-state-error-primary) !important;
-  border-color: rgba(220, 38, 38, 0.20) !important;
-}
-.wd-phase { color: var(--subtle) !important; }
-body[data-ds-dark-theme] .wd-run { background: rgba(255, 255, 255, 0.10) !important; }
-body[data-ds-dark-theme] .wd-run.bad { background: rgba(248, 113, 113, 0.16) !important; }
-
-/* ============================================================================
  * AI 群聊 / 单聊：像微信一样，每句话都装进气泡（2026-11-07）
  * 工作区保持原样（报告是整段文字，不套气泡），聊天页签才套。
  * ========================================================================== */
@@ -618,7 +588,7 @@ body[data-ds-dark-theme] .thread-body.chat-mode .bubble.me {
   border-radius: 4px 12px 12px 12px;
   background: var(--card);
   border: 1px solid var(--line);
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--hc-chat-ink) 4%, transparent);
   line-height: 1.66;
 }
 .thread-body.chat-mode .bubble.ai .bubble-time { display: none; }
@@ -1223,8 +1193,8 @@ body .sh-inline .mode-select {
 .mode-select:active {
   background-color: #ffffff !important;
   background-image: none !important;
-  color: #111827 !important;
-  border: 1px solid #e5e7eb !important;
+  color: var(--hc-chat-ink) !important;
+  border: 1px solid var(--hc-line-3) !important;
   box-shadow: none !important;
   outline: none !important;
   color-scheme: light !important;
@@ -1236,7 +1206,7 @@ body .sh-inline .mode-select {
 .sh-select option,
 .mode-select option {
   background: #ffffff !important;
-  color: #111827 !important;
+  color: var(--hc-chat-ink) !important;
 }
 
 /* menuselect-hard-white-v1 */
@@ -1247,23 +1217,23 @@ body .sh-inline .mode-select {
 .menu-select-btn:focus {
   background: #ffffff !important;
   background-image: none !important;
-  color: #111827 !important;
-  border: 1px solid #e5e7eb !important;
+  color: var(--hc-chat-ink) !important;
+  border: 1px solid var(--hc-line-3) !important;
   box-shadow: none !important;
   outline: none !important;
 }
-.menu-select-btn .menu-select-caret { color: #9ca3af !important; }
+.menu-select-btn .menu-select-caret { color: var(--hc-chat-muted-2) !important; }
 .menu-select-pop {
   background: #ffffff !important;
-  border: 1px solid #e5e7eb !important;
-  box-shadow: 0 8px 24px rgba(16, 24, 40, 0.12) !important;
+  border: 1px solid var(--hc-line-3) !important;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--hc-chat-ink) 12%, transparent) !important;
 }
 .menu-select-item {
   background: #ffffff !important;
-  color: #111827 !important;
+  color: var(--hc-chat-ink) !important;
 }
 .menu-select-item:hover { background: #f3f4f6 !important; }
-.menu-select-item.on { background: #f3f4f6 !important; color: #111827 !important; }
+.menu-select-item.on { background: #f3f4f6 !important; color: var(--hc-chat-ink) !important; }
 
 /* select-focus-ring-kill-v1 */
 /* 所有 select 的聚焦环全部清掉（系统强调色画的那圈蓝） */
@@ -1275,7 +1245,7 @@ select:active {
   outline: none !important;
   outline-offset: 0 !important;
   box-shadow: none !important;
-  border-color: #e5e7eb !important;
+  border-color: var(--hc-line-3) !important;
   background-color: #ffffff !important;
   background-image: none !important;
   accent-color: #ffffff !important;
@@ -1294,8 +1264,8 @@ html body[data-ds-dark-theme] select {
   background: #ffffff !important;
   background-color: #ffffff !important;
   background-image: none !important;
-  color: #111827 !important;
-  border: 1px solid #e5e7eb !important;
+  color: var(--hc-chat-ink) !important;
+  border: 1px solid var(--hc-line-3) !important;
   box-shadow: none !important;
   outline: none !important;
   accent-color: #ffffff !important;
@@ -1303,7 +1273,7 @@ html body[data-ds-dark-theme] select {
 html body[data-ds-dark-theme] .sh-select option,
 html body[data-ds-dark-theme] select option {
   background: #ffffff !important;
-  color: #111827 !important;
+  color: var(--hc-chat-ink) !important;
 }
 
 /* sh-inline-transparent-v1 */
@@ -1327,11 +1297,11 @@ body[data-ds-dark-theme] .sh-inline {
 .dock-box {
   position: relative;
   background: #ffffff !important;
-  border: 1px solid #e5e7eb !important;
+  border: 1px solid var(--hc-line-3) !important;
   border-radius: 16px !important;
   box-shadow:
-    0 1px 2px rgba(16, 24, 40, 0.04),
-    0 6px 16px rgba(16, 24, 40, 0.06) !important;
+    0 1px 2px color-mix(in srgb, var(--hc-chat-ink) 4%, transparent),
+    0 6px 16px color-mix(in srgb, var(--hc-chat-ink) 6%, transparent) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   transition:
@@ -1343,16 +1313,16 @@ body[data-ds-dark-theme] .sh-inline {
 .dock-box:hover {
   border-color: #d1d5db !important;
   box-shadow:
-    0 2px 4px rgba(16, 24, 40, 0.06),
-    0 12px 28px rgba(16, 24, 40, 0.12) !important;
+    0 2px 4px color-mix(in srgb, var(--hc-chat-ink) 6%, transparent),
+    0 12px 28px color-mix(in srgb, var(--hc-chat-ink) 12%, transparent) !important;
   transform: translateY(-2px);
 }
 .composer-wrap .dock-box:focus-within,
 .dock-box:focus-within {
-  border-color: #9ca3af !important;
+  border-color: var(--hc-chat-muted-2) !important;
   box-shadow:
-    0 2px 4px rgba(16, 24, 40, 0.08),
-    0 16px 36px rgba(16, 24, 40, 0.14) !important;
+    0 2px 4px color-mix(in srgb, var(--hc-chat-ink) 8%, transparent),
+    0 16px 36px color-mix(in srgb, var(--hc-chat-ink) 14%, transparent) !important;
   transform: translateY(-2px);
 }
 /* 输入区内部的 textarea 不要自己再画边框/背景 */
@@ -1367,10 +1337,10 @@ body[data-ds-dark-theme] .sh-inline {
 /* 发送键：黑白主题下用黑色实心，悬停更深 */
 .dock-send,
 .composer .send {
-  background: #111827 !important;
+  background: var(--hc-chat-ink) !important;
   color: #ffffff !important;
-  border: 1px solid #111827 !important;
-  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.18) !important;
+  border: 1px solid var(--hc-chat-ink) !important;
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--hc-chat-ink) 18%, transparent) !important;
   transition: background 160ms ease, transform 160ms ease !important;
 }
 .dock-send:hover,
@@ -1390,12 +1360,12 @@ body[data-ds-dark-theme] .sh-inline {
 .dock-box:focus-within,
 body:not([data-ds-dark-theme]) .dock .dock-box:focus-within,
 body[data-ds-dark-theme] .dock .dock-box:focus-within {
-  border-color: #9ca3af !important;
+  border-color: var(--hc-chat-muted-2) !important;
   box-shadow:
-    0 2px 4px rgba(16, 24, 40, 0.08),
-    0 16px 36px rgba(16, 24, 40, 0.14) !important;
+    0 2px 4px color-mix(in srgb, var(--hc-chat-ink) 8%, transparent),
+    0 16px 36px color-mix(in srgb, var(--hc-chat-ink) 14%, transparent) !important;
   outline: none !important;
-  --at-dock-shadow: 0 2px 4px rgba(16, 24, 40, 0.08), 0 16px 36px rgba(16, 24, 40, 0.14);
+  --at-dock-shadow: 0 2px 4px color-mix(in srgb, var(--hc-chat-ink) 8%, transparent), 0 16px 36px color-mix(in srgb, var(--hc-chat-ink) 14%, transparent);
 }
 .dock .dock-box:focus-within::after,
 .composer-wrap .dock-box:focus-within::after {
@@ -1425,21 +1395,21 @@ body[data-ds-dark-theme] .dock .dock-box:focus-within {
 .dock-box:focus-within,
 body:not([data-ds-dark-theme]) .dock .dock-box:focus-within,
 body[data-ds-dark-theme] .dock .dock-box:focus-within {
-  border: 1px solid #e5e7eb !important;
+  border: 1px solid var(--hc-line-3) !important;
   outline: none !important;
   outline-offset: 0 !important;
   box-shadow:
-    0 1px 2px rgba(16, 24, 40, 0.04),
-    0 6px 16px rgba(16, 24, 40, 0.06) !important;
+    0 1px 2px color-mix(in srgb, var(--hc-chat-ink) 4%, transparent),
+    0 6px 16px color-mix(in srgb, var(--hc-chat-ink) 6%, transparent) !important;
 }
 /* 悬停仍然抬起来（保留手感），但不改变边框颜色 */
 .dock .dock-box:hover,
 .composer-wrap .dock-box:hover,
 .dock-box:hover {
-  border: 1px solid #e5e7eb !important;
+  border: 1px solid var(--hc-line-3) !important;
   box-shadow:
-    0 2px 4px rgba(16, 24, 40, 0.06),
-    0 12px 28px rgba(16, 24, 40, 0.10) !important;
+    0 2px 4px color-mix(in srgb, var(--hc-chat-ink) 6%, transparent),
+    0 12px 28px color-mix(in srgb, var(--hc-chat-ink) 10%, transparent) !important;
   transform: translateY(-2px);
 }
 
@@ -1449,7 +1419,7 @@ body[data-ds-dark-theme] .dock .dock-box:focus-within {
    原因：选中态用了半透明强调色，叠加在深底上对比度不足。 */
 body[data-ds-dark-theme] .set-nav-item,
 body[data-ds-dark-theme] .set-nav-item.on {
-  color: #e5e7eb !important;
+  color: var(--hc-line-3) !important;
   background: transparent !important;
   border: 1px solid transparent !important;
   font-weight: 600;
@@ -1524,8 +1494,8 @@ body[data-ds-dark-theme] .composer-wrap .dock-box:focus-within::after {
 }
 @keyframes composer-breath {
   0%, 100% { opacity: 0.35; }
-  50%      { opacity: 0.8; }
-}
+
+  50%      { opacity: 0.8; }}
 
 /* 深色输入框：只留一层磨砂卡片 + 真正会呼吸的光晕（2026-11-08）
    问题来源：我之前写的 .dock-box { background:#fff } 是全局的，
@@ -1547,9 +1517,10 @@ body[data-ds-dark-theme] .dock-box:focus-within::after {
 }
 @keyframes dock-breath {
   0%   { opacity: 0.18; }
+
   50%  { opacity: 0.85; }
-  100% { opacity: 0.18; }
-}
+
+  100% { opacity: 0.18; }}
 /* 其它残留的毛玻璃也一并关掉（输入区范围内） */
 .composer-wrap .dock-box,
 .composer .dock-box,
@@ -1573,14 +1544,35 @@ body[data-ds-dark-theme] .dock-box:focus-within::after {
   animation: none !important;
   box-shadow: none !important;
 }
+
+/* == 空会话：输入框别贴在窗口底（2026-12-17）==
+   用户反馈："输入框的位置太靠下了"。
+   空会话时聊天列下面是一大片空白，输入框贴着窗口最底边看着像掉出屏幕了。
+   两步：
+     ① 常态也留 16px 底边距 —— 卡片不贴窗口边（--composer-h 是实测高度，
+        垫高后滚动区自动多让出这 16px，最后一条消息不会被压在卡片底下）；
+     ② 空会话时整块抬到聊天列上方，"还没消息"那句提示由 .composer-lead 跟着一起抬。 */
+#root .composer-wrap {
+  padding-bottom: 16px;
+}
+#root .stage-chat > .composer-wrap.composer-empty {
+  bottom: auto;
+  top: 40%;
+  transform: translateY(-50%);
+}
+#root .composer-lead {
+  margin: 0 20px 10px;
+  color: var(--subtle);
+  font-size: 12.5px;
+}
 @keyframes dock-glow {
   0%, 100% {
     box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 10px rgba(139, 92, 246, 0.16) !important;
   }
+
   50% {
     box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 26px rgba(139, 92, 246, 0.42) !important;
-  }
-}
+  }}
 
 /* composer-dark-only-v3 */
 /* 输入框：只做深色模式（2026-11-08）
@@ -1607,10 +1599,10 @@ body[data-ds-dark-theme] .dock-box:hover {
   0%, 100% {
     box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 10px rgba(139, 92, 246, 0.14) !important;
   }
+
   50% {
     box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 0 26px rgba(139, 92, 246, 0.40) !important;
-  }
-}
+  }}
 /* 深色下输入区不要再有第二层背景 */
 body[data-ds-dark-theme] .composer,
 body[data-ds-dark-theme] .composer-wrap,
@@ -1627,7 +1619,7 @@ body[data-ds-dark-theme] .dock {
      ② 我加的 box-shadow 呼吸动画（= 看起来在缩放）
    两个都去掉：卡片纯色、文字区透明、聚焦只改边框颜色。 */
 body[data-ds-dark-theme] .dock-box {
-  background: #20242c !important;
+  background: var(--hc-chat-surface-dark) !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
   border-radius: 14px !important;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35) !important;
@@ -1678,7 +1670,7 @@ body[data-ds-dark-theme] .ws-card-clip {
   -webkit-backdrop-filter: none !important;
 }
 body[data-ds-dark-theme] .ws-card {
-  background: #20242c !important;
+  background: var(--hc-chat-surface-dark) !important;
   border: 1px solid rgba(255, 255, 255, 0.10) !important;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28) !important;
 }
@@ -1829,7 +1821,7 @@ body[data-ds-dark-theme] .g-cell { background: rgba(255, 255, 255, 0.04) !import
 }
 .ticket.t-task { background: var(--inner) !important; }
 
-body[data-ds-dark-theme] .ticket { background: #20242c !important; border-color: rgba(255,255,255,.10) !important; }
+body[data-ds-dark-theme] .ticket { background: var(--hc-chat-surface-dark) !important; border-color: rgba(255,255,255,.10) !important; }
 body[data-ds-dark-theme] .ticket.t-task { background: rgba(255,255,255,.04) !important; }
 
 /* == same-color-fix-v1 (2026-11-09) == */
@@ -1868,11 +1860,6 @@ body[data-ds-dark-theme] .ticket.t-task { background: rgba(255,255,255,.04) !imp
 .sync-desk,
 .kid-row .side-tag.ok,
 .pane-toggle.on,
-.wd-run,
-.wd-run.bad,
-.wd-ev.k-stall,
-.wd-ev.k-retry,
-.wd-ev.k-end,
 .thread-clear:hover,
 .flow-rail-btn.closed{
   color: #ffffff !important;
@@ -1925,7 +1912,7 @@ body[data-ds-dark-theme] .ticket.t-task { background: rgba(255,255,255,.04) !imp
   border: 1px solid var(--dsw-alias-border-l2, #d0d7de);
   border-radius: 999px;
   background: var(--dsw-alias-bg-base, #fff);
-  color: var(--dsw-alias-label-secondary, #57606a);
+  color: var(--dsw-alias-label-secondary, var(--hc-chat-muted));
   font-size: 10.5px;
   pointer-events: none;
 }
@@ -2339,7 +2326,7 @@ body[data-ds-dark-theme] .ticket.t-task { background: rgba(255,255,255,.04) !imp
   background: var(--dsw-alias-bg-base) !important;
   color: var(--text) !important;
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(16, 24, 40, .14);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--hc-chat-ink) 14%, transparent);
 }
 .pane-board .flow-detail {
   display: inline-flex;
@@ -2355,19 +2342,8 @@ body[data-ds-dark-theme] .ticket.t-task { background: rgba(255,255,255,.04) !imp
   cursor: pointer;
   transition: color 160ms ease, border-color 160ms ease, background 160ms ease;
 }
-.pane-board .flow-detail:hover { color: var(--text); border-color: rgba(47, 107, 255, .38); }
-.pane-board .flow-detail.on { color: var(--dsw-alias-state-business-primary); border-color: rgba(47, 107, 255, .45); background: rgba(47, 107, 255, .06); }
-.pane-board .flow-close {
-  width: 26px; height: 26px;
-  display: inline-flex; align-items: center; justify-content: center;
-  border: 0; border-radius: 8px;
-  background: transparent;
-  color: var(--subtle);
-  font-size: 13px;
-  cursor: pointer;
-  transition: background 150ms ease, color 150ms ease;
-}
-.pane-board .flow-close:hover { background: var(--inner); color: var(--text); }
+.pane-board .flow-detail:hover { color: var(--text); border-color: color-mix(in srgb, var(--hc-accent) 38%, transparent); }
+.pane-board .flow-detail.on { color: var(--dsw-alias-state-business-primary); border-color: color-mix(in srgb, var(--hc-accent) 45%, transparent); background: color-mix(in srgb, var(--hc-accent) 6%, transparent); }
 
 /* ── 画布 ───────────────────────────────────────────────────────── */
 .pane-board .flow-body {
@@ -2400,7 +2376,7 @@ body[data-ds-dark-theme] .pane-board .flow-canvas {
 .pane-board .flow-stage { width: 100%; height: 100%; }
 
 /* 轨道环 / 基准轴：环留两圈很淡的，轴线去掉（在面板里就是杂讯） */
-.pane-board .flow-orbit circle { stroke: rgba(47, 107, 255, .10) !important; }
+.pane-board .flow-orbit circle { stroke: color-mix(in srgb, var(--hc-accent) 10%, transparent) !important; }
 .pane-board .flow-orbit circle:nth-child(n + 3) { display: none; }
 .pane-board .flow-axis { display: none; }
 /* 画布四角括线：整窗时是装饰，搬进面板后就成了边框上的碎屑 */
@@ -2409,13 +2385,13 @@ body[data-ds-dark-theme] .pane-board .flow-canvas {
 
 /* 常驻通道：更淡的虚线 */
 .pane-board .flow-link.base {
-  stroke: rgba(47, 107, 255, .22) !important;
+  stroke: color-mix(in srgb, var(--hc-accent) 22%, transparent) !important;
   stroke-width: 1 !important;
   stroke-dasharray: 2 6;
 }
 /* 工单簇主干：一根实线（虚线在 20px 的短距离里几乎看不见） */
 .pane-board .flow-spine {
-  stroke: rgba(47, 107, 255, .30) !important;
+  stroke: color-mix(in srgb, var(--hc-accent) 30%, transparent) !important;
   stroke-width: 1 !important;
   stroke-dasharray: none !important;
 }
@@ -2469,11 +2445,6 @@ body[data-ds-dark-theme] .pane-board .flow-canvas {
 .sync-desk,
 .kid-row .side-tag.ok,
 .pane-toggle.on,
-.wd-run,
-.wd-run.bad,
-.wd-ev.k-stall,
-.wd-ev.k-retry,
-.wd-ev.k-end,
 .thread-clear:hover,
 .flow-rail-btn.closed {
   color: #ffffff !important;
@@ -2506,7 +2477,7 @@ body[data-ds-dark-theme] .pane-board .flow-canvas {
   width: 28px;
   padding: 0;
   justify-content: center;
-  color: var(--dsw-alias-label-secondary, #57606a);
+  color: var(--dsw-alias-label-secondary, var(--hc-chat-muted));
 }
 .dock-term:has(.dock-term-pty) .dock-term-tabs {
   gap: 1px;
@@ -2516,15 +2487,15 @@ body[data-ds-dark-theme] .pane-board .flow-canvas {
   height: 30px;
   padding: 0 9px;
   border-radius: 7px;
-  color: var(--dsw-alias-label-secondary, #57606a);
+  color: var(--dsw-alias-label-secondary, var(--hc-chat-muted));
 }
 .dock-term:has(.dock-term-pty) .dock-term-tab:hover {
   background: var(--dsw-alias-bg-layer-1, rgba(0, 0, 0, .045));
-  color: var(--dsw-alias-label-primary, #1f2328);
+  color: var(--dsw-alias-label-primary, var(--hc-chat-ink-2));
 }
 .dock-term:has(.dock-term-pty) .dock-term-tab.on {
   background: var(--dsw-alias-bg-layer-1, rgba(0, 0, 0, .055));
-  color: var(--dsw-alias-label-primary, #1f2328);
+  color: var(--dsw-alias-label-primary, var(--hc-chat-ink-2));
 }
 .dock-term-tab-label {
   flex: none;
@@ -2556,7 +2527,7 @@ body[data-ds-dark-theme] .pane-board .flow-canvas {
 }
 .dock-term-tab-x:hover {
   background: var(--dsw-alias-bg-layer-2, rgba(0, 0, 0, .08));
-  color: var(--dsw-alias-label-primary, #1f2328);
+  color: var(--dsw-alias-label-primary, var(--hc-chat-ink-2));
   opacity: 1;
 }
 .dock-term-add {
@@ -2572,9 +2543,93 @@ body[data-ds-dark-theme] .pane-board .flow-canvas {
   gap: 1px;
 }
 .dock-term:has(.dock-term-pty) .dock-term-btn {
-  color: var(--dsw-alias-label-secondary, #57606a);
+  color: var(--dsw-alias-label-secondary, var(--hc-chat-muted));
 }
 .dock-term:has(.dock-term-pty) .dock-term-btn:hover {
   background: var(--dsw-alias-bg-layer-1, rgba(0, 0, 0, .045));
-  color: var(--dsw-alias-label-primary, #1f2328);
+  color: var(--dsw-alias-label-primary, var(--hc-chat-ink-2));
+}
+
+/* == stage-main-row (2026-12-08，2026-12-17 改成悬浮卡片，同日改成让位) ==
+   .stage-main 内部：聊天列（.stage-chat：滚动 + 底部输入）+ 团队实时（.team-rail）；
+   团队实时是聊天列右侧的一张悬浮卡片，自己在行内占位 —— 聊天右侧让出它的宽度，
+   消息和输入框（含发送按钮）都不会被盖住；看板/文件/浏览器仍走右侧独立的 .stage-pane。 */
+#root .stage-main {
+  flex-direction: row !important;
+}
+
+.stage-chat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* 团队实时：聊天列右侧的悬浮卡片（圆角 + 描边 + 自己的底色 + 四周均匀发散的阴影）。
+   上 24 / 其余三边各 20px；flex: none + 固定 280px = 行内占位，聊天列让出这段宽度，消息和输入框不会被盖住。
+   鼠标放上去整张卡上浮一点、阴影加深；系统开了「减少动态效果」时不做位移。 */
+.team-rail {
+  flex: none;
+  width: 280px;
+  min-height: 0;
+  /* 高度跟着内容走：内容少就矮；内容多到顶就停在行高以内，里面各自滚动 */
+  align-self: flex-start;
+  max-height: calc(100% - 44px);
+  margin: 24px 20px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--fx-line, var(--dsw-alias-border-l2));
+  border-radius: 10px;
+  background: var(--fx-card, var(--dsw-alias-bg-base));
+  /* 四周均匀发散：两层都是 0 偏移，只靠模糊半径往外晕 */
+  box-shadow: 0 0 14px rgba(16, 24, 40, 0.10), 0 0 32px rgba(16, 24, 40, 0.07);
+  overflow: hidden;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.team-rail:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0 18px rgba(16, 24, 40, 0.14), 0 0 40px rgba(16, 24, 40, 0.10);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .team-rail { transition: none; }
+  .team-rail:hover { transform: none; }
+}
+
+.team-rail > .pane-live {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 常驻栏不需要再收起（看板/文件/浏览器还是右侧面板） */
+.team-rail .pane-live-fold {
+  display: none;
+}
+
+/* 聊天列至少 360px（卡片 280 + 左右边距 40 + 聊天 360 = 680）：窗口不够宽时让右侧面板收一点。
+   只在卡片真会显示的区间生效（≥1201）—— 再窄卡片就被下面两条收掉了，
+   那时这条底线会反过来把右侧面板挤出屏幕。 */
+@media (min-width: 1201px) {
+  .grid:has(.stage-main > .team-rail) > .stage-main {
+    min-width: 680px !important;
+  }
+  .grid:has(.stage-main > .team-rail) > .stage-pane {
+    flex: 0 1 var(--pane-w, 560px) !important;
+  }
+}
+
+/* 窗口太窄：成员栏让位给聊天 */
+@media (max-width: 1080px) {
+  .team-rail {
+    display: none;
+  }
+}
+/* 右侧面板开着 + 窗口放不下三栏（侧栏 + 聊天 360 + 卡片 330 + 面板 300 ≈ 1200）：整张收掉 */
+@media (max-width: 1200px) {
+  .grid:has(.stage-pane) .team-rail {
+    display: none;
+  }
 }

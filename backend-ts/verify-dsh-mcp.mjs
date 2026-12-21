@@ -173,7 +173,7 @@ const roTurn = await runDshTurn({
 check('只读轮不暴露 MCP 工具', roTurn.ok && !lastToolNames.some((n) => n.startsWith('mcp__')), lastToolNames.filter((n) => n.startsWith('mcp__')).join(','))
 check('只读轮仍保留 read 等无副作用工具', lastToolNames.includes('read'), lastToolNames.join(','))
 
-// ── 计划轮：保留全部工具做探索，但 MCP 工具同样遮住 ──
+// ── 计划轮：只留只读探索工具（read/glob/grep + exit_plan_mode），MCP 工具同样遮住 ──
 const planTurn = await runDshTurn({
   sessionKey: 'mcp-5',
   member: { id: 'm', name: 'MCP验收', model: 'mock', baseUrl: `http://127.0.0.1:${PORT}`, apiKey: 'k', thinking: 'off' },
@@ -183,7 +183,11 @@ const planTurn = await runDshTurn({
   mode: 'plan',
 })
 check('计划轮不暴露 MCP 工具', planTurn.ok && !lastToolNames.some((n) => n.startsWith('mcp__')), lastToolNames.filter((n) => n.startsWith('mcp__')).join(','))
-check('计划轮保留 native 工具', lastToolNames.includes('read') && lastToolNames.includes('pwsh'), lastToolNames.join(','))
+check(
+  '计划轮保留只读探索工具（read/glob/grep），不暴露 pwsh',
+  lastToolNames.includes('read') && lastToolNames.includes('glob') && lastToolNames.includes('grep') && !lastToolNames.includes('pwsh'),
+  lastToolNames.join(','),
+)
 
 await rt.dispose()
 await mock.close()

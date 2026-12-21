@@ -17,6 +17,12 @@
  *      这样并排截图时行高/字号/灰阶是同一套；
  *   3. 只引用主题 token（--dsw-alias-* / --dsh-content-font-*），不写死颜色，
  *      深浅色主题自动跟着走。
+ *
+ * ★ 2026-12-08：过程流对齐 Qoder 的「执行块」模板——
+ *   组头一行「◯ 正在执行中 · 9 秒」；组内每行「状态图标 · 名称 · 已运行/思考中 · 一句话目标」，
+ *   命令走等宽内联、文件走小胶囊；底部一行「⣿ 思考中…」流式遮罩。
+ *   没有卡片外框、没有竖线、没有逐行耗时和模型徽标。
+ *   颜色用 `--ou-*`（定义在 qoder-skin.css，浅/深各一套）。
  */
 
 /* DSH 主题里有、Agent Teams 之前没抄过来的半径 token（值取自 dsh-client-ui-theme） */
@@ -221,269 +227,286 @@
   }
 }
 
-/* ── ReasoningRow（思考行）──────────────────────────────────────── */
+/* ── 过程流：Qoder 执行块模板（2026-12-08；2026-12-19 整块按工具种类合并）──
+ *
+ *   ⌄ 正在执行中 · 9 秒
+ *     ✓ 读文件 3 次
+ *     ✓ 思考 8 次 · 最后一句…
+ *     ✕ 读取文件 · 失败 · [MEMORY.md]
+ *   ⣿ 思考中…（流式）
+ *
+ * 行内只有：状态图标 · 名称 · 内联状态 · 一句话目标；成功行不写「已运行」。
+ */
 
-.dsh-reasoning {
+.dsh-reasoning,
+.dsh-tool,
+.dsh-question,
+.dsh-group {
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
-.dsh-reasoning:not([data-expanded]) {
-  contain: size layout;
-  height: calc(24px + var(--dsh-content-font-delta, 0px));
-}
-
-.dsh-reasoning__row {
+.dsh-reasoning__row,
+.dsh-tool__row,
+.dsh-question__row,
+.dsh-group__row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 6px;
   overflow: hidden;
+  color: var(--ou-subtle);
 }
 
-.dsh-reasoning[data-expanded] [data-open] [data-disclosure-header] {
-  z-index: 1;
-  background: var(--dsw-alias-bg-base);
-  position: sticky;
-  top: 0;
+.dsh-reasoning__row:hover,
+.dsh-tool__row:hover,
+.dsh-question__row:hover,
+.dsh-group__row:hover {
+  background: var(--ou-chip);
+  color: var(--ou-text);
 }
 
-.dsh-reasoning__leading {
-  flex-shrink: 0;
-}
-
-.dsh-reasoning__title {
-  font-weight: 400;
-}
-
-.dsh-reasoning__sep {
-  background: var(--dsw-alias-label-caption);
-  border-radius: 1px;
+.dsh-reasoning__leading,
+.dsh-tool__leading,
+.dsh-question__leading,
+.dsh-group__leading {
   flex: none;
-  width: 2px;
-  height: 2px;
-  margin: 0 8px;
+  margin-right: 0;
+  color: var(--ou-faint);
 }
 
-.dsh-reasoning__summary {
+.dsh-reasoning__title,
+.dsh-tool__title,
+.dsh-question__title,
+.dsh-group__title {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 30px;
+  color: var(--ou-text);
+}
+
+/* DisclosureRow 把标题和摘要包在 TextShimmer 里，它默认只有内容宽；
+   撑满整行后，目标/状态才能正常截断 */
+.dsh-reasoning__row .dsh-shimmer,
+.dsh-tool__row .dsh-shimmer,
+.dsh-question__row .dsh-shimmer,
+.dsh-context__row .dsh-shimmer,
+.dsh-group__row .dsh-shimmer {
+  flex: 1 1 auto;
+  width: auto;
   min-width: 0;
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
-  white-space: nowrap;
-  flex: auto;
-  overflow: hidden;
 }
 
-.dsh-reasoning__summary-text {
+.dsh-reasoning__row .dsh-shimmer__content,
+.dsh-tool__row .dsh-shimmer__content,
+.dsh-question__row .dsh-shimmer__content,
+.dsh-context__row .dsh-shimmer__content,
+.dsh-group__row .dsh-shimmer__content {
+  flex: 1 1 auto;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+}
+
+/* 行首状态图标：✓ 已完成（绿）/ ○ 进行中（空心）/ ✕ 失败（红）/ 转圈 = 工具在跑 */
+.dsh-status {
+  flex: none;
+  color: var(--ou-faint);
+}
+
+.dsh-status[data-state='ok'] {
+  color: var(--ou-ok);
+}
+
+.dsh-status[data-state='error'] {
+  color: var(--ou-bad);
+}
+
+.dsh-status[data-state='running'] {
+  color: var(--ou-run);
+  animation: dsh-status-spin 0.9s linear infinite;
+}
+
+.dsh-status[data-state='pending'] {
+  color: var(--ou-faint);
+}
+
+@keyframes dsh-status-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 内联状态词：已运行 / 运行中 / 失败 */
+.dsh-row__state {
+  flex: none;
+  font-size: 11.5px;
+  line-height: 30px;
+  color: var(--ou-faint);
+}
+
+.dsh-row__state[data-state='running'] {
+  color: var(--ou-run);
+}
+
+.dsh-row__state[data-state='error'] {
+  color: var(--ou-bad);
+}
+
+.dsh-row__sep {
+  flex: none;
+  font-size: 11.5px;
+  line-height: 30px;
+  color: var(--ou-faint);
+}
+
+/* 目标：命令走等宽内联，文件走小胶囊，其余普通灰字 */
+.dsh-tool__target {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
-  display: block;
-  overflow: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 30px;
+  color: var(--ou-subtle);
 }
 
-.dsh-reasoning__summary[data-streaming] {
-  mask-image: linear-gradient(90deg, #000 calc(100% - 48px), #0000);
+.dsh-tool__target[data-kind='cmd'] {
+  font-family: var(--ou-mono);
+  font-size: 11.5px;
 }
 
-.dsh-reasoning__summary[data-streaming] .dsh-reasoning__summary-text {
-  text-overflow: clip;
-  overflow: visible;
+.dsh-tool__target[data-kind='file'] {
+  flex: none;
+  max-width: 62%;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--ou-chip);
+  font-family: var(--ou-mono);
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--ou-subtle);
 }
 
-.dsh-reasoning:not([data-preview]) .dsh-reasoning__sep,
-.dsh-reasoning:not([data-preview]) .dsh-reasoning__summary {
-  display: none;
+/* 失败时标题/目标整行转红 */
+.dsh-tool[data-state='error'] .dsh-tool__title,
+.dsh-tool[data-state='error'] .dsh-tool__target,
+.dsh-tool[data-state='error'] .dsh-tool__leading {
+  color: var(--ou-bad);
 }
 
-.dsh-reasoning__body {
-  padding: 4px 0 4px calc(22px + var(--dsh-content-font-delta, 0px));
+.dsh-reasoning__summary,
+.dsh-group__tail {
+  flex: 0 1 auto;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 30px;
+  color: var(--ou-subtle);
 }
 
-.dsh-reasoning__body-label {
+/* 合并行展开后的明细：缩进一层，不套框（明细行本身就是行） */
+.dsh-group__body {
+  padding-left: 22px;
+}
+
+/* 展开后的细节块：只有这一层还留边框，卡片感收在里层 */
+.dsh-reasoning__body,
+.dsh-tool__body,
+.dsh-question__body {
+  margin: 2px 0 6px 22px;
+  padding: 6px 8px;
+  border: 1px solid var(--ou-line-strong);
+  border-radius: 6px;
+  background: var(--ou-chip);
+  max-height: 220px;
+  overflow: auto;
+  min-width: 0;
+  color: var(--ou-subtle);
+}
+
+.dsh-reasoning__body-label,
+.dsh-tool__body-label {
   margin-bottom: 4px;
-  color: var(--dsw-alias-label-caption);
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ou-faint);
 }
 
 .dsh-reasoning__markdown {
-  color: var(--dsw-alias-label-secondary);
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(22px + var(--dsh-content-font-delta-secondary, 0px));
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--ou-subtle);
   overflow-wrap: anywhere;
-}
-
-.dsh-reasoning__agent {
-  flex: none;
-  margin-left: 8px;
-  color: var(--dsw-alias-label-caption);
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
-}
-
-/* ── ToolRow（工具行）───────────────────────────────────────────── */
-
-.dsh-tool {
-  display: flex;
-  flex-direction: column;
-}
-
-.dsh-tool__row {
-  overflow: hidden;
-}
-
-.dsh-tool__leading {
-  flex-shrink: 0;
-}
-
-.dsh-tool__title {
-  font-weight: 400;
-}
-
-.dsh-tool[data-tool^='cordis_'] .dsh-tool__title {
-  font-weight: 500;
-}
-
-.dsh-tool__sep {
-  background: var(--dsw-alias-label-caption);
-  border-radius: 1px;
-  flex: none;
-  width: 2px;
-  height: 2px;
-  margin: 0 8px;
-}
-
-.dsh-tool__summary {
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
-  flex: auto;
-  overflow: hidden;
-}
-
-.dsh-tool__agent {
-  flex: none;
-  margin-left: 8px;
-  color: var(--dsw-alias-label-caption);
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
-}
-
-.dsh-tool__suffix {
-  white-space: nowrap;
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
-  flex: none;
-  margin-left: 8px;
-}
-
-.dsh-tool__duration {
-  font-family: var(--ds-font-family-code);
-  font-variant-numeric: tabular-nums;
-  color: var(--dsw-alias-label-caption);
-}
-
-.dsh-tool[data-state='error'] .dsh-tool__summary,
-.dsh-tool[data-state='error'] .dsh-tool__title {
-  color: var(--dsw-alias-state-error-primary);
-}
-
-.dsh-tool[data-state='error'] .dsh-tool__leading {
-  color: var(--dsw-alias-state-error-primary);
-}
-
-.dsh-tool__body {
-  margin: 4px 0 4px 22px;
-  border: 0.5px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-lg);
-  background: var(--dsw-alias-markdown-code-block);
-  padding: 8px 12px;
-  color: var(--dsw-alias-label-secondary);
-  font: var(--dsw-font-markdown-code-block-small);
-  max-height: 220px;
-  overflow: auto;
-}
-
-.dsh-tool__body-label {
-  color: var(--dsw-alias-label-caption);
-  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 2px);
-  line-height: 18px;
-  margin-bottom: 4px;
 }
 
 .dsh-tool__output {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font: inherit;
+  font-family: var(--ou-mono);
+  font-size: 11px;
+  line-height: 1.5;
   color: inherit;
 }
 
 .dsh-tool__output[data-error] {
-  color: var(--dsw-alias-state-error-primary);
+  color: var(--ou-bad);
 }
 
-/* ── RunningStatus（运行中）─────────────────────────────────────── */
+/* ── RunningStatus（底部实时行）──────────────────────────────────
+ * ⣿ 思考中…：六个点的小点阵 + 流式遮罩，比正文低一层。
+ */
 
 .dsh-running {
   --dsw-alias-label-shimmer: var(--dsw-alias-label-deep-diving-shimmer);
-  color: var(--dsw-alias-label-deep-diving);
-  font-size: calc(var(--dsh-content-font-size, 14px) - 2px);
-  line-height: calc(22px + var(--dsh-content-font-delta, 0px));
-  flex-direction: column;
-  align-items: flex-start;
   display: flex;
-}
-
-.dsh-running__divider {
-  background: color-mix(in srgb, var(--dsw-alias-border-l1) 75%, var(--dsw-alias-border-l2));
-  pointer-events: none;
-  width: 100%;
-  height: 0.5px;
-  margin: 8px 0 10px;
-  display: block;
-}
-
-.dsh-running__content {
+  flex-direction: row;
   align-items: center;
   gap: 6px;
   min-width: 0;
-  display: inline-flex;
-}
-
-.dsh-running__text {
-  font-variant-numeric: tabular-nums;
-  min-width: 0;
-}
-
-.dsh-running__agent {
-  border-radius: var(--dsw-radius-xs);
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-secondary);
+  height: 30px;
   padding: 0 6px;
-  font-size: 11px;
-  line-height: 18px;
+  color: var(--ou-faint);
+  font-size: 12px;
+  line-height: 30px;
 }
 
-.dsh-running__dot {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
+.dsh-running__grid {
   flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, 3px);
+  grid-auto-rows: 3px;
+  gap: 2px;
+  align-content: center;
+  color: var(--ou-faint);
 }
 
-.dsh-running__dot i {
+.dsh-running__grid i {
   width: 3px;
   height: 3px;
   border-radius: 50%;
   background: currentColor;
+  opacity: 0.45;
   animation: dsh-chat-breath 1.2s ease-in-out infinite;
 }
 
-.dsh-running__dot i:nth-child(2) {
-  animation-delay: 0.16s;
-}
+.dsh-running__grid i:nth-child(2) { animation-delay: 0.1s; }
+.dsh-running__grid i:nth-child(3) { animation-delay: 0.2s; }
+.dsh-running__grid i:nth-child(4) { animation-delay: 0.3s; }
+.dsh-running__grid i:nth-child(5) { animation-delay: 0.4s; }
+.dsh-running__grid i:nth-child(6) { animation-delay: 0.5s; }
 
-.dsh-running__dot i:nth-child(3) {
-  animation-delay: 0.32s;
+.dsh-running__text {
+  flex: none;
+  color: var(--ou-subtle);
 }
 
 @keyframes dsh-chat-breath {
@@ -499,30 +522,35 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dsh-running__dot i {
+  .dsh-running__grid i,
+  .dsh-status[data-state='running'] {
     animation: none;
   }
 }
 
-/* ── TurnProcessNode（整轮折叠）─────────────────────────────────── */
+/* ── TurnProcessNode（组头）──────────────────────────────────────
+ * 圆圈箭头 + 「正在执行中 / 执行过程」· 计时。
+ */
 
 .dsh-turn-process {
   box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   width: 100%;
   min-width: 0;
-  height: calc(33px + var(--dsh-content-font-delta, 0px));
-  border: none;
-  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
-  color: var(--dsw-alias-label-tertiary);
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ou-subtle);
   font: inherit;
-  font-size: var(--dsh-content-font-size, 14px);
+  font-size: 12px;
+  line-height: 30px;
   cursor: pointer;
   text-align: left;
-  background: 0 0;
-  align-items: center;
-  padding: 0 0 8px;
   transition: color 0.1s;
-  display: flex;
 }
 
 .dsh-turn-process:disabled {
@@ -530,46 +558,86 @@
 }
 
 .dsh-turn-process:hover:not(:disabled) {
-  color: var(--dsw-alias-label-secondary);
+  color: var(--ou-text);
 }
 
-.dsh-turn-process__chevron {
-  width: 14px;
-  height: 14px;
-  color: inherit;
+.dsh-turn-process[data-live] {
+  color: var(--ou-text);
+}
+
+/* 圆圈箭头：收起朝右、展开朝下（Qoder 执行块的头图标） */
+.dsh-exec-caret {
   flex: none;
-  margin-left: 4px;
-  transition: transform 0.1s;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--ou-line-strong);
+  border-radius: 50%;
+  color: var(--ou-faint);
+  transform: rotate(-90deg);
+  transition: transform 0.15s;
 }
 
-.dsh-turn-process[data-open] .dsh-turn-process__chevron {
-  transform: rotate(180deg);
+.dsh-exec-caret svg {
+  width: 10px;
+  height: 10px;
+}
+
+.dsh-turn-process[data-open] .dsh-exec-caret {
+  transform: rotate(0deg);
+}
+
+.dsh-exec-caret[data-empty] {
+  border-color: transparent;
 }
 
 .dsh-turn-process__label {
-  min-width: 0;
-  font-size: inherit;
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow: hidden;
+  flex: none;
+  color: inherit;
 }
 
 .dsh-turn-process__duration {
-  font-family: var(--ds-font-family-code);
+  flex: none;
+  font-size: 11px;
+  color: var(--ou-faint);
   font-variant-numeric: tabular-nums;
 }
 
+/* 组体：和组头文字对齐的缩进（没有竖线，Qoder 的执行块不带线） */
 .dsh-turn-process__body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 10px 0 2px;
+  margin-left: 28px;
+}
+
+.dsh-flow > .dsh-turn-process + .dsh-turn-process__body {
+  margin-top: 0;
+}
+
+/* 散在组外的过程行同样缩进，和组内行对齐 */
+.dsh-flow > .dsh-tool,
+.dsh-flow > .dsh-reasoning,
+.dsh-flow > .dsh-question,
+.dsh-flow > .dsh-context {
+  margin-top: 0;
+  margin-left: 28px;
+}
+
+/* 全局 button / [role=button] 的呼吸光晕（styles.css，权重 (0,2,3)）会漏进按钮 ——
+   借 #root 抬权重，直接不生成伪元素 */
+#root .dsh-tool__row::after,
+#root .dsh-turn-process::after,
+#root .dsh-reasoning__row::after,
+#root .dsh-question__row::after,
+#root .dsh-context__row::after {
+  content: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .dsh-turn-process,
-  .dsh-turn-process__chevron {
+  .dsh-exec-caret {
     transition: none;
   }
 }
@@ -579,79 +647,101 @@
 .dsh-context {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+}
+
+.dsh-context__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 6px;
+  overflow: hidden;
+  color: var(--ou-subtle);
+}
+
+.dsh-context__row:hover {
+  background: var(--ou-chip);
+  color: var(--ou-text);
 }
 
 .dsh-context__leading {
-  flex-shrink: 0;
+  flex: none;
+  margin-right: 0;
+  color: var(--ou-faint);
 }
 
-.dsh-context__sep {
-  background: var(--dsw-alias-label-caption);
-  border-radius: 1px;
+.dsh-context__title {
   flex: none;
-  width: 2px;
-  height: 2px;
-  margin: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 28px;
+  color: inherit;
 }
 
 .dsh-context__summary {
+  flex: auto;
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-width: 0;
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
-  flex: auto;
-  overflow: hidden;
+  font-size: 12px;
+  line-height: 28px;
+  color: inherit;
 }
 
 .dsh-context__source {
   flex: none;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
+  margin-left: auto;
+  font-size: 11px;
+  line-height: 28px;
+  color: var(--ou-faint);
 }
 
 .dsh-context__body {
-  padding: 4px 0 4px calc(22px + var(--dsh-content-font-delta, 0px));
-  color: var(--dsw-alias-label-secondary);
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(22px + var(--dsh-content-font-delta-secondary, 0px));
+  margin: 2px 0 6px 22px;
+  padding: 6px 8px;
+  border: 1px solid var(--ou-line-strong);
+  border-radius: 6px;
+  background: var(--ou-chip);
+  max-height: 220px;
+  overflow: auto;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--ou-subtle);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-/* ── QuestionRow（提问）────────────────────────────────────────── */
+/* ── QuestionRow（提问行）──────────────────────────────────────── */
 
-.dsh-question {
-  display: flex;
-  flex-direction: column;
-}
-
-.dsh-question__sep {
-  background: var(--dsw-alias-label-caption);
-  border-radius: 1px;
-  flex: none;
-  width: 2px;
-  height: 2px;
-  margin: 0 8px;
+.dsh-question__brief {
+  flex: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 28px;
+  color: inherit;
 }
 
 .dsh-question__summary {
-  min-width: 0;
-  color: var(--dsw-alias-label-caption);
-  font-size: var(--dsh-content-font-size-secondary, 13px);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
-  flex: auto;
-  white-space: nowrap;
+  flex: none;
+  margin-left: auto;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 28px;
+  color: var(--ou-faint);
 }
 
 .dsh-question__body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 4px 0 4px calc(22px + var(--dsh-content-font-delta, 0px));
+  gap: 6px;
 }
 
 .dsh-question__item {
@@ -663,24 +753,24 @@
 
 .dsh-question__q {
   margin: 0;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: var(--dsh-content-font-size, 14px);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--ou-subtle);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .dsh-question__a {
   margin: 0;
-  color: var(--dsw-alias-label-primary);
-  font-size: var(--dsh-content-font-size, 14px);
-  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--ou-text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .dsh-question__a[data-pending] {
-  color: var(--dsw-alias-label-caption);
+  color: var(--ou-faint);
 }
 
 /* ── 用户 / 助手消息（MessageItem 口径）────────────────────────── */

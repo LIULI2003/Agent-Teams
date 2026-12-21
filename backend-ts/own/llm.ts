@@ -28,6 +28,8 @@ export interface LlmConfig {
   thinking?: ThinkingLevel | ''
   /** 首字节超时，默认 120s */
   firstByteTimeoutMs?: number
+  /** 本轮取消信号：用户停止或 DSH 看门狗超时时直接断开底层 HTTP 请求。 */
+  signal?: AbortSignal
   /** 可用的工具（OpenAI tools 格式）；不传就不带 tools 字段 */
   tools?: ToolDef[]
   /** 是否强制模型选择工具：'auto' | 'none' | 'required'（部分网关不支持，默认不传） */
@@ -55,6 +57,13 @@ export interface ChatMessage {
   content: string
   /** assistant 发起工具调用时带这个 */
   tool_calls?: ToolCall[]
+  /**
+   * assistant 的思维链原文。DeepSeek thinking 模式要求：
+   * 带 tool_calls 的 assistant 历史必须把上一轮的 reasoning_content 原样回传，
+   * 否则第二轮直接 400（`reasoning_content ... must be passed back`）。
+   * 其它网关不认这个字段，buildBody 只在 deepseek 家族才写出去。
+   */
+  reasoning_content?: string
   /** role=tool 时必须带，指回哪次调用 */
   tool_call_id?: string
   name?: string
@@ -134,6 +143,11 @@ export function buildBody(cfg: LlmConfig, messages: ChatMessage[], stream: boole
       }
       if (m.tool_call_id) out.tool_call_id = m.tool_call_id
       if (m.name) out.name = m.name
+      // DeepSeek thinking 模式：assistant 的 tool_calls 必须连同 reasoning_content 回传。
+      // 只对 deepseek 家族发，避免其它网关因为多一个字段而 400。
+      if (fam === 'deepseek' && m.role === 'assistant' && m.reasoning_content) {
+        out.reasoning_content = m.reasoning_content
+      }
       return out
     }),
     stream,
@@ -195,10 +209,46 @@ interface RawResponse {
   text: string
 }
 
-function rawPost(url: string, headers: Record<string, string>, body: string, timeoutMs: number): Promise<RawResponse> {
+function rawPost(
+  url: string,
+  headers: Record<string, string>,
+  body: string,
+  timeoutMs: number,
+  signal?: AbortSignal,
+  onLine?: (line: string) => void,
+): Promise<RawResponse> {
+  if (signal?.aborted) {
+    const reason = signal.reason instanceof Error ? signal.reason : new Error('request aborted')
+    return Promise.reject(reason)
+  }
   return new Promise((resolve, reject) => {
     const u = new URL(url)
     const req = u.protocol === 'https:' ? httpsRequest : httpRequest
+    let settled = false
+    let lineBuf = ''
+    const flushLines = (final = false) => {
+      let index = -1
+      while ((index = lineBuf.indexOf('\n')) >= 0) {
+        const line = lineBuf.slice(0, index).replace(/\r$/, '')
+        lineBuf = lineBuf.slice(index + 1)
+        onLine?.(line)
+      }
+      if (final && lineBuf) {
+        onLine?.(lineBuf.replace(/\r$/, ''))
+        lineBuf = ''
+      }
+    }
+    const cleanup = () => signal?.removeEventListener('abort', onAbort)
+    const finish = (fn: () => void) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      fn()
+    }
+    const onAbort = () => {
+      const reason = signal?.reason instanceof Error ? signal.reason : new Error('request aborted')
+      r.destroy(reason)
+    }
     const r = req(
       u,
       {
@@ -207,12 +257,24 @@ function rawPost(url: string, headers: Record<string, string>, body: string, tim
       },
       (res) => {
         let acc = ''
-        res.on('data', (b) => (acc += b.toString('utf8')))
-        res.on('end', () => resolve({ status: res.statusCode ?? 0, text: acc }))
+        res.on('data', (b) => {
+          const chunk = b.toString('utf8')
+          acc += chunk
+          if (onLine) {
+            lineBuf += chunk
+            flushLines(false)
+          }
+        })
+        res.on('end', () => {
+          if (onLine) flushLines(true)
+          finish(() => resolve({ status: res.statusCode ?? 0, text: acc }))
+        })
       },
     )
-    r.on('error', (e) => reject(e))
+    r.on('error', (e) => finish(() => reject(e)))
     r.setTimeout(timeoutMs, () => r.destroy(new Error('first-byte timeout')))
+    signal?.addEventListener('abort', onAbort, { once: true })
+    if (signal?.aborted) onAbort()
     r.write(body)
     r.end()
   })
@@ -270,7 +332,46 @@ export async function streamChat(
     const url = chatUrl(cfg.baseUrl)
     const body = JSON.stringify(buildBody(cfg, messages, true))
 
-    const res = await rawPost(url, { authorization: `Bearer ${cfg.apiKey}` }, body, firstByteTimeoutMs)
+    // SSE 边到边解析：每读到一行就更新累积值并回调 onDelta，
+    // 上层（DSH LlmAdapter）才能把 token 真正流给界面，而不是等整包响应结束。
+    const handleSseLine = (line: string) => {
+      const ev = parseSseLine(line)
+      if (!ev) return
+      const choices = (ev.choices ?? []) as Array<Record<string, unknown>>
+      const delta = (choices[0]?.delta ?? {}) as Record<string, unknown>
+      const dt = String(delta.content ?? '')
+      const dr = String(delta.reasoning_content ?? delta.reasoning ?? '')
+      if (dt) {
+        text += dt
+        onDelta?.({ text: dt })
+      }
+      if (dr) {
+        reasoning += dr
+        onDelta?.({ reasoning: dr })
+      }
+      // 流式工具调用：按 index 增量拼接（id/name 只在第一块出现，arguments 分多块）
+      const dCalls = (delta.tool_calls ?? []) as Array<Record<string, unknown>>
+      for (const c of dCalls) {
+        const idx = Number(c.index ?? 0)
+        const fn = (c.function ?? {}) as Record<string, unknown>
+        const cur = toolAcc.get(idx) ?? { id: '', name: '', args: '' }
+        if (c.id) cur.id = String(c.id)
+        if (fn.name) cur.name = String(fn.name)
+        if (typeof fn.arguments === 'string') cur.args += fn.arguments
+        toolAcc.set(idx, cur)
+      }
+      if (choices[0]?.finish_reason) finishReason = String(choices[0].finish_reason)
+      if (ev.usage) usage = extractUsage(ev)
+    }
+
+    const res = await rawPost(
+      url,
+      { authorization: `Bearer ${cfg.apiKey}` },
+      body,
+      firstByteTimeoutMs,
+      cfg.signal,
+      handleSseLine,
+    )
     if (res.status !== 200) {
       return {
         ok: false,
@@ -318,36 +419,7 @@ export async function streamChat(
       }
     }
 
-    // SSE 流式
-    for (const line of res.text.split(/\r?\n/)) {
-      const ev = parseSseLine(line)
-      if (!ev) continue
-      const choices = (ev.choices ?? []) as Array<Record<string, unknown>>
-      const delta = (choices[0]?.delta ?? {}) as Record<string, unknown>
-      const dt = String(delta.content ?? '')
-      const dr = String(delta.reasoning_content ?? delta.reasoning ?? '')
-      if (dt) {
-        text += dt
-        onDelta?.({ text: dt })
-      }
-      if (dr) {
-        reasoning += dr
-        onDelta?.({ reasoning: dr })
-      }
-      // 流式工具调用：按 index 增量拼接（id/name 只在第一块出现，arguments 分多块）
-      const dCalls = (delta.tool_calls ?? []) as Array<Record<string, unknown>>
-      for (const c of dCalls) {
-        const idx = Number(c.index ?? 0)
-        const fn = (c.function ?? {}) as Record<string, unknown>
-        const cur = toolAcc.get(idx) ?? { id: '', name: '', args: '' }
-        if (c.id) cur.id = String(c.id)
-        if (fn.name) cur.name = String(fn.name)
-        if (typeof fn.arguments === 'string') cur.args += fn.arguments
-        toolAcc.set(idx, cur)
-      }
-      if (choices[0]?.finish_reason) finishReason = String(choices[0].finish_reason)
-      if (ev.usage) usage = extractUsage(ev)
-    }
+    // SSE 已在 rawPost 的 onLine 里边收边解析，这里只做收尾。
     // MiniMax 兜底：思考漏进正文时剥掉 <think>...</think>（gateway 侧不一定管用）
     const cleaned = stripThink(text)
     if (cleaned !== text && !reasoning) reasoning = '（思考内容混入正文，已剥离）'

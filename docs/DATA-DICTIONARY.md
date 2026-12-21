@@ -1,4 +1,4 @@
-# 数据字典（27 张表）
+# 数据字典（29 张表）
 
 > 数据来源：`Release/data/agentteams.db`（只读查 `sqlite_master` + 行数）+ `backend-ts` 代码引用扫描。
 > 生成于 2026-11-25。**行数是当天快照**，会随使用变化；结构与引用关系以 `backend-ts/schema.sql` 为准。
@@ -40,6 +40,7 @@
 | `run_events` | 361 | `core/runledger.ts` / `core/chatStepLedger.ts` | **事实日志**（调度 / 交接 / 闸门 / 工单流转 / `task/reassign` / `worker/closed` / 聊天工具步骤 `chat-tool` 的 start/end） | ✅ |
 | `run_idempotency` | 57 | `core/runledger.ts` | 幂等回执（同一请求重放不重复开单） | ✅ |
 | `work_run_meta` | 0 | `core/runledger.ts` | 按 `run_id` 存契约正文 + 计划 JSON（续跑/换工作区后仍能恢复，2026-11-27） | ✅ |
+| `run_dispatches` | 0 | `core/dispatchLedger.ts` | 每次任务尝试的 dispatch 凭证：`started/succeeded/failed/blocked/stale` + 心跳时间 + 结果 JSON（R3，`AT_DISPATCH_DB=1` 时写；迟到结论/心跳据此丢弃） | ⚙️ |
 
 ## 四、人工决策
 
@@ -47,6 +48,7 @@
 |---|---:|---|---|---|
 | `approvals` | 10 | `capability/approvals.ts` | 统一审批索引（计划评审 / 合并 / 高危确认）。2026-11-25 清理后：**9 已批 / 1 过期 / 0 待处理**（历史孤儿行已清） | ✅ |
 | `pending_questions` | 2 | `server.ts` | 成员提问（含 `kind='plan-review'` 的计划评审） | ✅ |
+| `ui_design_briefs` | 0 | `rpc/uiDesign.ts` | 按 questionId 持久化的设计简报与三套方向（模型失败时保存草稿推断） | ✅ |
 | `pending_merges` | 0 | `capability/mergegate.ts` | 待确认的合并（当前无待处理） | ✅ |
 
 ## 五、记忆、反馈与用量
@@ -80,7 +82,7 @@
 
 删除判据：第一轮是**0 行 + 代码 0 语句引用**（脚本 `backend-ts/drop-dead-tables.mjs` 逐条验证）；
 第二轮是产品决策"身份库删除"（面板 + RPC + 表一起下线，见 PROGRESS）。
-2026-11-25 库里从 39 张表清到 26 张；2026-11-27 新增 `work_run_meta` 后现为 **27 张**，`schema.sql` 已重新导出。
+2026-11-25 库里从 39 张表清到 26 张；2026-11-27 新增 `work_run_meta`、2026-12-06 新增 `run_dispatches` 后现为 **29 张**，`schema.sql` 已重新导出。
 
 ## 还剩哪些可以清（等决策）
 

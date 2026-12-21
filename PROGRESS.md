@@ -14,10 +14,731 @@
 - **数据与事件**：工单事件并入 run_events、记忆合一、删项目模式、删决策闸门
 - **后端结构**：从 handlers 拆出 20 个 `rpc/*` 模块（每轮一个域，见各"…面搬出 handlers"）
 - **前端**：交接聚合收进 flowEvents、工单流转表合一、CSS 多轮瘦身、删死组件与死资产；聊天时间线换成 DSH 的 ReasoningRow / ToolRow / TurnProcess / RunningStatus
-- **测试体系**：统一 runner + 共享假网关 → 当前 107 个用例，其中 21 道结构防线
+- **测试体系**：统一 runner + 共享假网关 → 当前 141 个用例，其中 21 道结构防线
 - **文档体系**：文档收敛 → 重写 ARCHITECTURE → 数字/链接守卫 → 交接说明 → 决策者摘要
 - **事故与教训**：跨行正则吃文件、给常量赋值、自引用 handlers、乱码注释、空库静默降级
 - **测量口径**：审计里几个数字其实口径不对（"291 个重复 class"、"backend-ts 总行数"），已在对应轮次更正
+- **CLI-first 团队**：文件邮箱 / 成员原生 CLI / `AT_CLI_TEAM` 灰度 / CLI 规划与澄清问答（见 [docs/CLI-TEAM-DESIGN.md](docs/CLI-TEAM-DESIGN.md)）
+
+---
+
+## 团队实时面板改成真实时（2026-12-19）
+
+**做了什么**
+
+- 成员状态改成**实时优先**：以前判"在跑"要同时满足 `busy && activity 里有这个人`，
+  而 activity 是 1.2 秒一次的巡检快照 —— 成员刚调起工具时面板还写着"空闲"，等下一拍才变绿。
+  现在 **live 的步骤流说了算**（`ok === null` = 工具还在跑，40ms 一帧），
+  activity 只在"没有工具步骤、人还在思考或等审批"时补位。
+- 秒表自己走：在跑从"这一步开始"起跳、阻塞从"被判阻塞"起跳
+  （以前阻塞行显示的是上一步的耗时，说不清到底堵了多久）；完成行显示最后一步的耗时。
+- 完成态不再把思考正文当动作行：DSH 的思考步骤 target 是整段正文
+  （"thinking: app.js uses doc…"），以前直接糊在成员名下面，一屏字看着像卡住。
+- 进度区：状态词按状态上色（进行中蓝 / 待验收橙 / 未完成红 / 被阻塞红）、每行写负责人、
+  分节带实时计数"已交活 / 总任务"。
+- 交付物区：行尾直接写"N 个文件"（不用点开才知道），展开后写负责人。
+- 修掉步骤流覆盖：`steps` 流只带最近 60 条运行时步骤，以前在 main.jsx 里**整体替换**整份 steps，
+  面板的进度清单会在两次 thread 快照之间突然少掉老任务（再过 1.2 秒又回来）——
+  看着就是"进度条自己跳了一下"。改成按稳定 key 合并（`lib/liveStreams.js` 新增 `stepKey`，
+  跟后端 `core/chatStepLedger.ts` 的 `chatStepKey` 同一套口径：callId 优先，
+  没有 callId 就用 agent+名称+开始时间+目标 的签名）。
+
+**为什么**
+
+用户看「团队实时」面板的截图说"要都是实时的，看着还不太完善"：
+成员状态要等巡检快照、进度清单会自己跳、阻塞时长语义含糊、进度状态词全是灰字、
+交付物要点开才知道写了几个文件。
+
+**怎么验证的**
+
+- `ui-react/verify-team-live-panel.mjs` 补了 6 条回归：没有巡检快照也能判在跑、
+  在跑行写的是正在跑的那个工具、秒表从这一步起跳、完成态不把思考正文当动作行、
+  进度分节计数 / 负责人 / 状态类。
+- 真实浏览器（无头 Edge + CDP）截前后对比图：live 增量帧落地后
+  GLM 从绿点"在跑 48s"变成蓝点"已完成 5s"，进度行从"进行中"变成"待验收"——
+  全靠 `lib/liveStreams.js` 的 `applyLive`，没有任何轮询。
+
+---
+
+## UI 组件参考源扩到两个：Uiverse + DawnUI 全量 205（2026-12-19）
+
+**做了什么**
+
+- 接入 GitHub 上的 `csuyincs-creator/dawnui`（370★ / 44 fork，205 个组件 / 8 个合集 / 10 个类型，
+  131 个可上手 + 74 个自动演示）；固定 commit `adbee9041d7f74d7f44da250656eef1cdcaa86be`，
+  走 jsDelivr 镜像拉取（**本机 GitHub 直连不通**），快照落 `backend-ts/data/dawnui/`
+  （8 个合集 JSON + `lib/` + `LICENSE.md` + `README.md`，1.83MB）。
+- 组件元数据**不手抄**：`scripts/build-dawnui-snapshot.mjs` 用 Node `vm` + DOM 桩跑作者的 `core.js` 与各合集脚本，
+  从 `UIM.sets` 注册表直接读出 205 个组件的真实名称 / 描述 / 交互说明 / 类型；类型表从作者的 `site/catalog.js` 读出。
+- 后端：新增 `backend-ts/capability/dawnui.ts`（元数据 / 列表 / 搜索 / 读取 / 合集运行时 / 单文件 standalone）
+  与 `backend-ts/rpc/dawnui.ts`；作者脚本里的字面量 `</script>` 由后端统一转义成 `<\/script` 后再下发。
+- 适配度**共用一份**：`backend-ts/capability/componentFit.ts`（`StyleProfile` / `FIT_RULES` / `analyzeStyle` / `styleProfile`），
+  Uiverse 与 DawnUI 走同一套指数衰减评分（之前 Uiverse 那套评分是单独写的，现在合成一份）。
+- 前端：新增 `ui-react/src/lib/dawnui.js`（CSP + localStorage 桩 + `#dawn-stage` 160×136 舞台 + 按索引 bootstrap 渲染），
+  重写 `ui-react/src/components/ui-library-settings.jsx`（提供者切换 + 合集维度 + 许可提示条 + 适配度徽标）；
+  预览 iframe 用 `sandbox="allow-scripts"` + 严格 CSP（DawnUI 需要脚本），Uiverse 仍 `sandbox=""`（无脚本）。
+- 团队工具：新增 `dawnui_search` / `dawnui_get`（工具面 26 → 28）。
+
+**为什么**
+
+- **许可必须显式呈现**：DawnUI 是 **PolyForm Noncommercial 1.0.0（仅非商用）**，不是 MIT。
+  设置页顶部红色提示条、每个组件卡片与 `dawnui_get` 返回体都带 `license` / `licenseNotice` / `commercialUse`；
+  工具描述与成员提示词写明"商业交付须先取得作者许可""许可不清时只参考交互思路、自行实现"。
+- **定位仍是参考源**：延续 2026-12-06 的 B 方案 —— 优先复用项目现有组件，Uiverse / DawnUI 只作交互与视觉参考，
+  不把它们的代码搬进项目。
+
+**怎么验证的**
+
+- `backend-ts/verify-dawnui.mjs` 31 项全过；`backend-ts/verify-uiverse.mjs` 37 项回归全过。
+- 真实浏览器渲染验证（无头 Edge + CDP，`.run/test-render.mjs`）：8 个合集各取 1 个组件 + set-07 的单组件文件，
+  **全部渲染成功**（`#dawn-stage` 有子节点、无异常）。
+
+---
+
+## 质量门自查：CSS 完整性守卫的退出码写早了（2026-12-19）
+
+**做了什么**
+
+- `ui-react/verify-css-integrity.mjs` 的 `process.exitCode` 写在第 5 节末尾（结构检查之后），
+  后面第 6/7/8 节 —— **"JSX 用到的 class 都还有样式"**、运行时高亮类、孤儿 CSS Module —— 红了也**不影响退出码**，
+  守卫形同虚设（实测：`aw-panel-log` / `aw-panel-charts` 两个 class 早就没样式，脚本却一直报"通过"）。
+  已把退出码移到所有检查之后。
+- 补上 `workbench.css` 里 `.aw-panel-log` / `.aw-panel-charts` 的样式（两个面板允许收缩，别把底部网格撑破）。
+- 清掉另一路会话改 `main.jsx`（看板改成右侧 `.pane-board` 卡片）后遗留的死 CSS：
+  `flow.css` 里 `.flow-top` / `.flow-top.pane-board` / 一整组 `:has(.flow-top)` 共 60 行**永远不可能命中**，删除；
+  仍在生效的 `.stage-main:not(:has(.flow-top)) .thread-body` **保持不动**（改选择器会改特异性、影响聊天列宽度）。
+
+**怎么验证的**
+
+- 全量质量门 150 个用例全绿；CSS 27,999 → 27,945 行、`!important` 3,109 → 3,103。
+
+---
+
+## MiniMax Code 接入 + 全成员 flash 默认（2026-12-07）
+
+**做了什么**
+
+- 安装 MiniMax Code CLI：`@minimax-ai/code` → `mcode 0.8.5`；`mcode login --region cn`
+  用 MiniMax 订阅登录（API Key 余额不足 402，改走订阅，不耗 API 余额）。
+- 新增 `agentAdapters/minimax.ts`（Tier 2）：headless 用
+  `mcode exec --input - --output-format stream-json --prompt-mode coding --permission …`；
+  权限映射 `off`（只读）/ `smart`（工作区）/ `full`（全权）；模型只接受 `provider/model`。
+  `memberCli` 增加 mcode 事件解析（`item.completed/agent_message`、`turn.completed.usage`），
+  设置页新增 MiniMax Code 选项。
+- MiniMax 成员切到 `mcode`（`memberCli` 配置），默认模型 `MiniMax-M3.1-Flash`；
+  成员运行器实测 `ok=true text=OK usage` 正常。
+- 全成员默认模型改到最新 flash：GLM `glm-5.3-flash`、Qwen `qwen3.8-flash`、
+  deepseek `deepseek-flash`、MiniMax `MiniMax-M3.1-Flash`；Kimi 没有 flash 型号，保留
+  `kimi-k2.7-code`。Qwen Code CLI 的 `settings.json` 默认模型也改为 `qwen3.8-flash`。
+- **GLM / Kimi 也切成自家 CLI**：
+  - GLM → Crush（Tier 2，`crush run --quiet -y --reasoning-effort low`，stdin 传任务；
+    GLM-5.3-Flash 强制思考，必须给 effort）；Crush 配置里的模型同步改为 `glm-5.3-flash`。
+  - Kimi → Kimi Code（Tier 2）：`kimi` 的 `-p` 不读 stdin，改成把完整任务写到工作区
+    `.agentteams/team/prompts/kimi-*.md`，用不含空格的相对路径短提示让 Kimi 自己去读；
+    解析它的 `assistant.tool_calls` / `tool` / `assistant.content` 流式事件。
+  - 至此 GLM/MiniMax/Qwen/kimi 四个成员全部走各自 CLI；deepseek 保持内置 DSH
+    （它本来就是 DSH 自己的循环）。
+
+**怎么验证的**
+
+- `mcode exec --input -` smoke → `OK`，事件里 model=`MiniMax-M3.1-Flash`
+- 产品 `runMemberCliTurn` 用 mcode 配置 → `{ok:true,text:"OK",usage:{...}}`
+- Crush smoke（GLM flash）→ `OK`；产品运行器 → `{ok:true,text:"OK"}`
+- Kimi 产品运行器 → `{ok:true,text:"OK",steps:1}`；文件写任务 → 产出 `runner-ok.txt`
+- `verify-agent-adapters` → 36/36；`verify-member-cli-persist`、`verify-member-cli`、
+  `verify-dead-exports`、`verify-env-docs`、`verify-docs-facts`、`verify-ui-sync` 通过
+- `npm run build:electron` 构建 + 同步成功
+
+---
+
+## CLI 环境更新 + Codex 0.174 argv 漂移修复（2026-12-07）
+
+**做了什么**
+
+- 本机补齐/升级原生 CLI（npm 全局）：
+  - 新装：Codex `0.174.0`、Gemini CLI `0.72.0`、Kimi Code `2.9.0`、MiniMax CLI `mmx 1.0.31`、Crush `0.105.0`（GLM 官方推荐 CLI，GitHub release 直下）；
+  - 升级：Claude Code `2.1.148 → 2.1.337`、Qwen Code `0.29.0 → 0.29.5`；
+  - DSH `0.2.2-rc.5` 已是 npm 最新；`deepseek` 没有独立 CLI（DSH 就是 DeepSeek 的 harness）。
+- **Codex 0.174 漂移修复**：`codex exec` 不再接受 `--ask-for-approval`，旧 argv 会直接
+  `unexpected argument` 失败。`presetArgv` 去掉这两个参数（非交互模式本身不弹审批，
+  权限只由 `--sandbox` 控制），同步更新 `verify-agent-adapters` 的 argv 快照。
+- Kimi Code 2.x 的适配器提示改为"需要 -p <prompt> 适配，暂用内置 DSH"：
+  它的非交互入口不接受裸 stdin（旧 `kimi 1.52` 的 preset 行为已不适用）。
+- Kimi Code CLI 改为使用 kimi 成员自己的 **Moonshot API Key** provider
+  （`~/.kimi-code/config.toml` 的 `providers.moonshot`，`kimi-k2.7-code`）：
+  OAuth 登录成功但账号没有 Kimi Code 订阅权益（API 403），改用 Key 后
+  `kimi -p "只回复 OK"` 正常返回；旧配置已备份。
+- 认证状态：Claude 已登录；Kimi（Key provider）/ MiniMax / Crush 可用；
+  Codex / Gemini 按用户要求未登录。
+
+**为什么**
+
+- 上游 CLI 升级会改参数，这正是 R4 契约快照要拦的事；不修的话"成员切 codex"会在
+  参数解析阶段就失败，看起来像"CLI 坏了"。
+
+**怎么验证的**
+
+- `codex exec --json --skip-git-repo-check --sandbox read-only --help` 能正常解析；
+  `codex --version` / `gemini --version` / `kimi --version` / `mmx --version` /
+  `crush --version` 均返回版本号。
+- `node --experimental-strip-types backend-ts/verify-agent-adapters.mjs` → 30/30；
+  `verify-member-cli.mjs` 通过。
+
+---
+
+## Orca 对齐 R7：嵌套 worker 深度 + 方案验收收口（2026-12-06）
+
+**做了什么**
+
+- 嵌套派活深度上限默认从 2 调到 **4**（与 Orca 一致，`AT_DELEGATE_MAX_DEPTH` 可调）：
+  `delegateCreate` 用调用者 `depthOf` 判层，超限直接拒绝并提示"自己做或交回上一层"；
+  返回的 `delegations.depth` 继续记录真实层级。
+- watchdog 补 `dispatchProbe`：每轮只读 `run_dispatches`（join 活跃 `work_runs`），
+  心跳停了的 started dispatch 落 `dispatch_stalled` 事件 + 巡检事件，不误杀重启后的陈年行。
+- 远程/SSH worktree：按方案 §2 非目标只做评估、不实现（远端认证/网络隔离/补丁回传安全边界；
+  触发条件与结论写进方案 §14）。
+- [PLAN-ORCA-ALIGN.md](docs/PLAN-ORCA-ALIGN.md) 增加 §14「落地验收对照」：把 §12 的五条指标
+  逐条对到测试/实现证据，R1–R7 里程碑全部标 ✅。
+- `verify-delegate-rpc` 补"默认上限 4：第 3 层允许派活"；`docs/WORK-MODE.md` 的层数同步。
+
+**怎么验证的**
+
+- `node --experimental-strip-types backend-ts/verify-delegate-rpc.mjs` → 含默认 4 层用例通过
+- `verify-env-docs`（89/89）、`verify-docs-links`（方案新链接有效）通过
+- `node backend-ts/verify-all.mjs --fast` → 143 通过 / 0 失败 / 3 跳过（共 146）
+
+---
+
+## Orca 对齐 R6：FlowBoard 任务 worktree / 合并门 / GC（2026-12-06）
+
+**做了什么**
+
+- `capability/worktree.ts` 增加 `worktreeRefFromPath`（重启后从目录+分支反推 baseRef）与
+  `gcWorktrees`（清 `.agentteams/wt/` 下超过 7 天的受管树，主工作区永不动）。
+- 新增 `rpc/worktrees.ts`（5 个动作）：`worktreeList`（taskId/branch/改动文件数/dirty）、
+  `worktreeDiff`（文件 + patch）、`worktreeMerge`（合并成功顺手清理；冲突返回清单、树保留）、
+  `worktreeDiscard`、`worktreeGc`；`workspaceOf` 由团队工作区解析，缺 groupId/工作区给中文错误。
+- `server.ts` 接入该 RPC 工厂（`verify-rpc-wiring`：25 个工厂全接线）。
+- FlowBoard（`flow-board.jsx`）：新增「任务 worktree」条，每张卡显示任务/分支/文件数/未提交标记，
+  带 [查看 diff] [合并] [丢弃]；diff 弹层复用合并门的 `mrg-*` 样式；顶部「清理过期」调 GC。
+  `electron/ui` 已重新构建并同步。
+- 新增 `verify-worktree-rpc.mjs`（8 项真 git 用例）；`verify-worktree.mjs` 增反推 ref / GC 4 项（共 55 项）。
+
+**怎么验证的**
+
+- `node --experimental-strip-types backend-ts/verify-worktree-rpc.mjs` → 8/8
+- `node --experimental-strip-types backend-ts/verify-worktree.mjs` → 55/55
+- `verify-rpc-wiring`（25 工厂）、`verify-ui-sync`、`verify-docs-facts`（146 个用例）、
+  `verify-dead-exports`、`verify-test-hygiene` 绿
+- `npm run build:electron`（ui-react）构建 + 同步成功
+- `node backend-ts/verify-all.mjs --fast` → 143 通过 / 0 失败 / 3 跳过（共 146）
+
+---
+
+## Orca 对齐 R5：Tier 2 适配器 + 设置页版本/能力（2026-12-06）
+
+**做了什么**
+
+- 新增 `agentAdapters/gemini.ts`（Tier 2）：`-p - --output-format stream-json --approval-mode ...`，
+  注册到 `ADAPTERS`；`MemberCliPreset` / `PRESET_COMMANDS` / 成员设置下拉同步加 Gemini。
+- `rpc/members.ts` 新增 `agentAdapters`：返回 Tier1+Tier2 六家的 id/label/tier/command/parse/
+  caps/setupHint/版本范围（不探测、不耗额度）；`memberCliProbe` 现在同时返回适配器信息
+  （id/label/tier/parse/caps/setupHint）以及 `version` / `supported` / `errorCode`。
+- 设置页（`agent-panel.jsx`）：「检测 CLI」后显示版本、是否在支持范围（未验证会提示
+  "失败回退内置 DSH"）、适配器分层/事件格式/能力（结构化事件、usage）、错误码与安装提示；
+  CLI 类型下拉新增 Gemini CLI，自定义命令路径仍走原输入框。
+- 用例：`verify-agent-adapters`（7 家注册表 + Gemini argv 快照）、`verify-member-cli-persist`
+  （agentAdapters 六家/含 Gemini、Gemini 可保存、探测返回适配器+版本+supports 字段）。
+
+**怎么验证的**
+
+- `node --experimental-strip-types backend-ts/verify-agent-adapters.mjs` → 30/30
+- `verify-member-cli-persist.mjs`、`verify-members-rpc.mjs`、`verify-imports.mjs` 通过
+- `verify-dead-exports` / `verify-docs-facts` / `verify-test-hygiene` / `verify-no-mojibake` 绿
+- `node backend-ts/verify-all.mjs --fast` → 142 通过 / 0 失败 / 3 跳过（共 145）
+
+> 前端改动已落源码；`electron/ui` 构建产物在 R6（FlowBoard UI）一起重建，避免本轮为两个字段单独打包。
+
+---
+
+## Orca 对齐 R4：Tier 1 Agent Adapter 注册表（2026-12-06）
+
+**做了什么**
+
+- 新增 `capability/agentAdapters/`：
+  - `presets.ts`：把 `memberCliArgs` 的 argv 逻辑整体抽出来（参数只有一处）；
+  - `claude.ts` / `codex.ts` / `dsh.ts`（Tier 1）、`qwen.ts` / `kimi.ts`（Tier 2）、
+    `custom`（Tier 3）：每家一个数据文件，声明 command / args / parse / probe / caps /
+    permissionMap / setupHint / 版本范围；
+  - `index.ts`：注册表 + `resolveAgentAdapter` / `adapterForConfig` + 灰度开关；
+  - `probe.ts`：版本解析/比较/范围、`not-installed`/`auth-failed`/`rate-limited`/`bad-args`/
+    `crashed` 错误归一化、探测结论。
+- `memberCli.ts` 的 `memberCliArgs` 改为委托 `presetArgv`，旧 preset 行为逐字不变；
+  server 在 `AT_AGENT_ADAPTER=1` 时对成员 CLI 做一次适配器体检并写 trace
+  （id/tier/version/supported/error）。命令不可用 → 直接回退内置 DSH；
+  版本未知/不在范围 → 标记"未验证"、允许试跑一次，失败也回退（`AT_CLI_FALLBACK=0` 可关）。
+- 新增 `verify-agent-adapters.mjs`（29 项）：注册表分层/字段完整、hardcoded argv 快照、
+  与旧 `memberCliArgs` 全量一致、版本与错误归一化、两个灰度开关默认值。
+
+**为什么**
+
+- CLI 是唯一会被上游改坏的部分；把"厂商差异"收进数据文件，调度层只认四个稳定契约
+  （命令+参数 / stdin / stdout 事件 / cwd+outbox），升级或换厂商不再改主链路。
+- 快照测试先钉住当前 argv：上游改参数时先改快照、人工确认，避免"悄悄换了参数"。
+
+**怎么验证的**
+
+- `node --experimental-strip-types backend-ts/verify-agent-adapters.mjs` → 29/29
+- `verify-member-cli.mjs`（旧 preset 快照）通过；`verify-env-docs`（新增
+  `AT_AGENT_ADAPTER` / `AT_CLI_FALLBACK`）、`verify-dead-exports`、`verify-docs-facts`
+  （145 个用例）、`verify-debt-budget`（server 11,516 行）均绿
+- `node backend-ts/verify-all.mjs --fast` → 142 通过 / 0 失败 / 3 跳过（共 145）
+
+---
+
+## Orca 对齐 R3：Dispatch 落库（run_dispatches / fence / 心跳）（2026-12-06）
+
+**做了什么**
+
+- 新增 `core/dispatchLedger.ts`：`run_dispatches` 表（id/run/task/attempt/member/worktree/status/
+  started/ended/last_heartbeat/result_json）+ 幂等建表；`openDispatch` 开跑时把同任务旧的
+  `started` 行标 `stale`；`closeDispatch` 只允许 id 匹配且仍 started 的行收口；
+  `currentDispatch`/`isCurrentDispatch` 给栅栏和看门狗用。
+- `schema.sql` / 产品库 / `DATA-DICTIONARY` 同步到 **29 张表**；`verify-init-db` 改为 29。
+- 编排器 `call` 多传一个 `dispatchId`；server 把它塞进成员 CLI 环境（`AT_DISPATCH_ID`）。
+- `collectOutcome` 支持 `expectedDispatchId` / `requireDispatchId`：outbox 的 `dispatchId`
+  不匹配或必填缺失 → `stale=true`，结论作废（旧尝试迟到写 outbox 不再能结单）。
+- 灰度开关 `AT_DISPATCH_DB=1`：`onTaskAttempt` 落库、`onTaskHeartbeat` 续心跳、
+  `onTaskEnd` 用 DB 当前 dispatch 做栅栏并收口；默认关，保持内存栅栏旧行为。
+- 新增 `verify-dispatch-ledger.mjs`（19 项：开跑/stale/迟到收口/迟到心跳/重启恢复/
+  outbox 校验）；`verify-cli-team-mailbox` 补 2 项旧 dispatch outbox 用例。
+
+**怎么验证的**
+
+- `node --experimental-strip-types backend-ts/verify-dispatch-ledger.mjs` → 19/19
+- `verify-cli-team-mailbox.mjs`、`verify-schema-sql.mjs`（29/29）、`verify-env-docs`
+  （新增 `AT_DISPATCH_DB` / `AT_DISPATCH_ID`）、`verify-dead-exports`、`verify-docs-facts`
+  （144 个用例）、`verify-debt-budget`（server 11,500 行，D-1 预算 11,600）均绿
+- `node backend-ts/verify-all.mjs --fast` → 141 通过 / 0 失败 / 3 跳过（共 144）
+
+---
+
+## Orca 对齐 R2：worktree 接进调度（cwd / 合并门 / 开关）（2026-12-06）
+
+**做了什么**
+
+- `core/orchestrator.ts` 新增 `TaskWorktree` 钩子：任务开跑前建树，`taskWs` 成为成员 cwd，
+  deliverable / verify / 契约门 / 测试关 / 变更探针全部在树内执行（`testGate` / `contractGate` /
+  `makeProbe` 增加可选 `cwd` 参数，server 侧同步）。
+- 任务过了自己的验收门才合并：worktree 内提交 → 主工作区 `merge --no-ff --no-commit` → 提交；
+  合并发生在 `doneIds.add` 之前，下游启动时主工作区已含上游产物。
+- 合并冲突不自动解决：任务标 `blocked`、`harvestConflicts` 列文件、worktree 保留，下游连坐跳过；
+  失败任务按 `keepWorktreeOnFailure` 决定保留/清理。
+- worktree 模式下**取消写范围串行**（同文件并行正是隔离要支持的事，冲突交给合并门）。
+- `server.ts` 接线 `AT_WORKTREE=1`：`ensureWorktree/diffWorktree/mergeWorktree/discardWorktree`
+  包成调度钩子；`AT_WORKTREE_KEEP=1` 失败保留；`AT_WORKTREE_SHARE` 共享目录。
+  和 `AT_STAGE=1` 互斥（暂存区是副本、没有 `.git`），同时开会自动走主工作区并记 trace。
+- `docs/RUNTIME.md` 补三个开关（含自动总表）；`verify-worktree.mjs` 增加调度接线用例
+  （双任务合并 / 同文件冲突 blocked / 下游连坐 / 依赖任务看到上游 / 失败清理与 KEEP）。
+
+**事故与恢复（必须记一笔）**
+
+- 21:57 用 PowerShell 5.1 的 `Get-Content -Raw` + `Set-Content -Encoding utf8` 做批量替换，
+  该 shell 默认按 GBK 解码 UTF-8 文件，导致 `orchestrator.ts` 被二次转码写坏（全文件中文变乱码）。
+- 恢复方式：从 DSH 会话记录里取出本次会话的精确分段读取（1-120 / 220-359 / 540-739 /
+  996-1954），用损坏文件反编码文本补齐缺口，再用全部历史版本做语料按行模糊匹配；
+  剩余 40 行（本次 R2 新增注释/代码）人工还原。最终 2,031 行、TypeScript 语法 0 诊断、
+  0 个替换字符，全量用例回归通过。
+- 教训：**在这个仓库不要用 PowerShell 文本 cmdlet 改 UTF-8 源文件**（PS5.1 默认 GBK），
+  批量替换改用 `node -e` + `fs.readFileSync/writeFileSync(utf8)` 或编辑工具。
+
+**怎么验证的**
+
+- `node --experimental-strip-types backend-ts/verify-worktree.mjs` → 51/51
+- `node backend-ts/verify-all.mjs --fast` → 140 通过 / 0 失败 / 3 跳过（共 143）
+- `verify-env-docs`（3 个新开关入表）、`verify-dead-exports`（R1 的 4 个测试缝转为生产引用）、
+  `verify-docs-facts` / `verify-debt-budget`（server 11,434 行，D-1 预算同步到 11,500）。
+
+---
+
+## Orca 对齐 R1：任务级 git worktree 落地（2026-12-06）
+
+**做了什么**
+
+- `capability/worktree.ts` 新增任务级 git worktree 主路径：`ensureWorktree` / `diffWorktree` /
+  `mergeWorktree` / `discardWorktree` / `listWorktrees`，接口对齐方案 §5.1。
+  旧的 shadow/harvest 路径原样保留（非 git 工作区兜底，`mergegate.ts` 仍在用）。
+- 路径固定 `<workspace>/.agentteams/wt/<run 后 8 位>/<task 截断>`，总长超 120 字符自动加短哈希；
+  分支 `at/<run>/<task>`；`.agentteams/` 的 ignore 写进 `.git/info/exclude`，不动用户的 `.gitignore`。
+- `baseRef` 由调度层在 run 开始时取一次（同轮共用一个起点）；不传则现取 HEAD。
+  主工作区不干净默认 `dirty-workspace` 拒绝；显式 `dirty:'stash'` 用 `git stash create`
+  做临时基线（不动工作区、不丢改动）。
+- 合并：worktree 内 `add -A` + 提交 → 主工作区 `merge --no-ff --no-commit` → 提交。
+  冲突时收集冲突文件后 `merge --abort`，主工作区保持原样，worktree 保留给人处理。
+- `node_modules` / `.cache` 以 junction（Windows）接进 worktree；只接 gitignored 目录，
+  受版本管理的目录不接（必须由 checkout 产生）。
+- 新增 `verify-worktree.mjs`：41 项真 git + 临时仓库用例（建树/幂等/并行同文件冲突/删除传播/
+  空改动/主工作区脏/stash 基线/非 git 降级/共享依赖/长 id/清理/keep）。
+
+**为什么**
+
+- 方案 §13 的建议第一步：先证明"两个 worktree 同时改同一文件、合并冲突可识别、清理干净"，
+  再切 orchestrator。R1 不接调度，独立可回滚，不影响现有共享工作区路径。
+
+**怎么验证的**
+
+- `node --experimental-strip-types backend-ts/verify-worktree.mjs` → 41/41
+- `verify-imports` / `verify-dead-exports`（新增 5 个测试缝，R2 接调度后移除）/
+  `verify-docs-facts` / `verify-docs-links` / `verify-env-docs` / `verify-test-hygiene` /
+  `verify-no-mojibake` 均绿。
+
+---
+
+## CLI-first 团队执行 M1–M3 落地 + 全量回归转绿（2026-12-06）
+
+**做了什么**
+
+- 新增 `backend-ts/core/mailbox.ts`：按设计 §4 实现 `.agentteams/team/{run.json,tasks,inbox,outbox,board.md}` 读写；`collectOutcome` 把「没写 outbox / 缺 deliverable / status=question」判成未交付。
+- 编排器接线（`AT_CLI_TEAM=1`）：按拓扑写 `tasks/<id>.json` + 成员 `inbox` 派单通知、返工 `attempt+1`、负责人回答前置重启、下游 `handoff` 投递、`board.md` 进度板。
+- 结果收口：`server.ts` CLI 路径退出 0 后仍要读 outbox + 校验产物，没有就算失败（不再「stdout 有字=交付」）。
+- CLI 规划：`capability/planCli.ts` 让负责人原生 CLI 出 JSON 任务表，旁路 DSH plan mode；stdout 走 `publishPlanDraft` 流式上屏（设计 §12）。
+- 澄清问答：`status=question` → 负责人 inbox → `answer` → 带答案重启该成员 CLI。
+- UI/接口：`rpc/mailbox.ts` + `MailboxView` 面板；CLI 步骤名统一成 `cli:<preset>:<tool>`。
+- 文档：`docs/CLI-TEAM-DESIGN.md` 补 §18 验收记录，并把「`AT_CLI_TEAM` 尚未实现」这条过期结论改掉。
+
+**为什么**
+
+- 成员切原生 CLI 后拿不到 DSH 的 `mail_send` / `board_*`，只能靠工作区文件对齐；把 outbox 收口和验收命令做成硬关卡，才不至于「进程退出 0 就当交付」。
+- 灰度开关保留 DSH 老路径，出问题可一键回退。
+
+**怎么验证的**
+
+- `node backend-ts/verify-cli-team-mailbox.mjs` → 26/26
+- `node backend-ts/verify-cli-team-plan.mjs` → 14/14；`node backend-ts/verify-cli-team-question.mjs` → 6/6
+- `node backend-ts/verify-all.mjs --fast` → 138 通过 / 0 失败 / 3 跳过
+
+顺带把当时 7 个红项修绿：计划轮批准后停轮的断言过期（`verify-dsh-planmode`）、计划轮 MCP 资源工具漏屏蔽（`dshRuntime` + `verify-dsh-mcp`）、排期用例写死过去日期（`verify-dsh-tools-extra`）、两个用例卫生问题（`verify-llm-stream` 改共享假网关、`verify-deepseek-thinking-replay` 补 exitCode）、头像断言的无界正则（`verify-avatar-presentation`）、弃用组件的孤儿用例（删 `verify-execution-timeline-runtime`）、删审批卡残留死 CSS（`plan-dsh.css` / `styles.css`）并重建 `electron/ui`。
+
+---
+
+## 成员 CLI 体检 + 不可用兜底（2026-12-06）
+
+用户问「各个模型的 cli 是不是还是有问题」。查库确认：
+
+- `memberCli.*` 里 **GLM / MiniMax / Qwen / kimi 四个人全配成 `preset=codex`、`command=codex`**，
+  但这台机器上 **没有 codex**；日志里 `member-cli ... preset=codex ok=false steps=0 120ms` 全是它。
+- 实际可用：`claude 2.1.148`、`qwen 0.29.0`、`kimi 1.52.0`（已弃用但能跑）、`dsh`；
+  `deepseek` 没配 CLI，走内置 DSH。
+
+改法：
+
+- 进 CLI 分支前先用 `probeMemberCliCached` 探一次命令（按 command+args 缓存，失败 30 秒过期）；
+  不可用就回退内置 DSH，并写 `cli-unavailable <成员> <命令> <原因>` trace，不再 100ms 判死整轮。
+- 成员设置里新增「检测 CLI」按钮（只跑 `--version`，不消耗模型额度），就地显示可用性 / 报错。
+- 选 CLI 前先点检测：Qwen 选 Qwen Code、kimi 选 Kimi Code、其他选 Claude Code 或 DeepSeek DSH；
+  没有对应 CLI 的成员（GLM / MiniMax）先用内置 DSH。
+
+**验收**：`verify-imports` / `verify-rpc-contract` / `verify-dead-exports` / `verify-test-hygiene` /
+`verify-docs-facts` 通过；`build:electron` 已同步。
+
+---
+
+## 思考行「一闪一闪」修复：key 不稳定导致整行重挂载（2026-12-06）
+
+用户反馈思考面板一直闪。根因在 `chatSnapshot`：思考行的 React key 用的是
+`reason:${turn.index}:${turn.nodes.length}` —— 同一轮里每追加一个工具/回答节点，key 就变，
+思考行被卸载重挂；展开状态、Markdown、动画全部重建，看起来就是一闪一闪。
+另外 `thinking` 和 `reasoning` 两条 loose 事件的 seq 都从 1 起，会撞 key 互相覆盖。
+
+改法：
+
+- 思考行 key 用事件唯一 `seq`；loose 事件按顺序分配唯一 seq；thinking / reasoning 再用 source 区分兜底；
+- 流式文本增长不再影响 key（不能把 text 长度放进 key），展开的思考不会自己收起。
+
+**验收**：`verify-chat-timeline` 新增「key 稳定」断言；重建 `electron/ui` 通过。
+
+---
+
+## 文件邮箱：从聊天流里的空卡片改成「工具行 chip + 弹层」（2026-12-06）
+
+用户问「这里为何有个文件邮箱」，随后反馈「位置不对，而且打不开」：它是 CLI-first 模式的
+`.agentteams/team/` 邮箱面板（inbox 派单/交接、outbox 收口、board 进度），但：
+
+- 之前挂在聊天流末尾，所以在输入框旁边像一块多出来的卡片；
+- 只是静态展示，没有入口，点不开。
+
+改法：
+
+- 移出聊天流，挂到输入框下面的工具行（`Composer` 的 `mailboxBtn`，与权限 / 待合并同排）；
+- 只在真有任务 / 消息 / board 时显示一枚「文件邮箱 N」chip；0 任务时完全不占位置；
+- 点 chip 打开居中弹层，展示 board、成员收件箱、任务收口；Esc / 点遮罩 / ✕ 关闭。
+
+**验收**：`verify-cli-team-mailbox` 补 3 条（走 composer 工具行 / chip+弹层+Esc / 空态不渲染）；
+CSS 完整性、死组件、imports、文档数字通过；`build:electron` 已同步。
+
+---
+
+## 文件邮箱空态不再占一块卡片（2026-12-06）
+
+用户问「这里为何有个文件邮箱」：它是 CLI-first 模式的 `.agentteams/team/` 邮箱面板
+（inbox 派单/交接、outbox 收口、board 进度）。问题在于组件一直挂载，0 任务时也渲染
+一块「文件邮箱（0 任务）」空卡。现在没有任务、没有消息、没有 board 时直接不渲染，
+只有真的有派单/交接时才出现。用例补了一条空态守卫。
+
+---
+
+## 规划轮卡死/闪烁修复：超时收尾 + 停止不再自动重试（2026-12-06）
+
+用户反馈：负责人一直「正在思考…」，面板每秒闪，停不下来。
+
+根因（日志 12:47–12:48Z）：
+
+- 规划轮只出思维链，59 秒没有正文 / 工具调用；规划调用本身没有硬超时，模型可以无限思考；
+- 用户停止后，代码把「调用失败」一律当成网关故障，又自动起了一轮「改为直接作答」，
+  于是继续转圈、看起来一直在思考（日志里那条约 227 字的新 prompt 就是这一轮）。
+
+改法：
+
+- 规划轮加硬超时 `AT_PLAN_TURN_TIMEOUT_MS`（默认 60 秒）：到点取消本轮，不再挂住；
+- 规划失败 / 空输出 / 用户停止：不再自动起第二轮，直接落一条明确说明
+  （「本轮已停止」或「只输出思考、没有产出计划，请重试或换模型」）；
+- 规划提示加「只做任务拆分、思考不超过 20 行、直接给 3~5 个任务」，减少元决策式长思考。
+
+**验收**：`verify-imports` / `verify-env-docs` / `verify-docs-facts` 通过；下次只思考不产出会在 60 秒内收尾并给出一句话说明。
+
+---
+
+## 依赖按证据推导，不再写死角色规则（2026-12-06）
+
+用户要求：成员要按任务并行，但**不能是写死的规则**——「前端不等后端」这种判断早晚会错。
+
+- 新增 `resolveTaskDependencies`（`core/orchestrator.ts`）：只保留有证据的数据依赖。
+  证据 = 任务声明的 `needs` 文件，或说明/验收命令里出现上游产出文件；命中就降为 `file:` 级
+  （文件落盘即放行），没有证据的任务级 deps 拆掉并写 trace。
+- 永远保留：同成员依赖（同引擎不能并发）、显式文件依赖、显式里程碑闸门、test 任务
+  （自动依赖全部 dev）。
+- 计划 schema 增加可选 `needs`：CLI 规划提示词要求「真依赖要列文件路径」；DSH Markdown 计划
+  由文本/文件引用推导，不要求新列。
+- 接入主任务图与重规划图；`AT_DEP_INFER=0` 可回滚。决策记录 D22、RUNTIME 开关总表同步。
+
+**验收**：`verify-parallel-dev.mjs` 16 项（无证据拆依赖 / 文本证据 / needs 证据 / 同人 /
+显式文件 / 只引用也补 / 测试等全量 / 里程碑仍串行 / 开关 / 共享契约 / 不变量）。
+
+---
+
+## Prism 配色 / 强调色已撤回（2026-12-06）
+
+用户要求「颜色去掉，不要动颜色」：颜色回到应用原值，不再提供配色方案/强调色。
+
+- 删除 `prism-theme.css`、`lib/prismTheme.js`；设置 → 外观移除「配色方案 / 强调色」两行。
+- `main.jsx` 不再应用/记录配色，只按保存的 `theme` 落明暗。
+- `theme-bridge.css` 只保留 49 个 `--hc-*` 默认值（逐字等于原字面量，逐像素等价），
+  删掉 `body[data-prism-palette]` 重指层 —— 变量还在，但**不再有任何换肤入口**。
+- 试管不再读取 body 上的配色属性，只跟随明暗。
+- 运行中的 App 已清掉 `data-prism-palette` / `data-prism-accent` 与对应 localStorage 键。
+- 配色截图随功能删除；`verify-theme-bridge` 改为守「默认值=原字面量 + 无换肤残留」。
+
+---
+
+## 壁纸子系统已撤回（2026-12-06）
+
+用户截图反馈：壁纸层铺在窗口最底层，`.app` 的 18px 圆角之外会漏出图片边缘，
+观感像界面「破了个口」。按用户要求直接撤掉整套壁纸（不是隐藏入口）：
+
+- 删除 `wallpaper-layer.jsx` / `lib/wallpaper.js` / `wallpaper.css` / `verify-wallpaper.mjs`；
+- 设置 → 外观的壁纸入口、`fs:pickImage`（main + preload + IPC 对账）一并移除；
+- 运行中的 App 已 `localStorage.removeItem('at.prismWallpaper')` 并摘掉图层，无需重启。
+
+**教训**：整窗背景类功能必须先处理窗口圆角/内边距的裁切边界，否则最底层图层一定会从圆角漏出。
+
+## 硬编码颜色桥（第二轮）：侧栏 / 聊天 / 计划也进变量（2026-12-06）
+
+> 2026-12-06 晚已撤回配色/强调色层，见顶部「Prism 配色 / 强调色已撤回」；变量桥保留为等价替换。
+
+第一轮把看板/文件树/运行面板的高频色压进 `--hc-*`；这轮补侧栏、聊天和计划流：
+
+- 桥变量 29 → 49：补 `--hc-ink-3 / surface-6 / warn-2 / amber`、11 个侧栏语义
+  `--hc-ws-*`、5 个聊天区语义 `--hc-chat-*`。
+- `workspace-colors.css` 的写死色值（含 3 个 rgba）全部改成 `--hc-ws-*`；
+  侧栏选中态在四套配色下分别走对应 `--accent-soft`，不再锁死在 `#eef2f7`。
+- 强调色/墨色透明底改成 `color-mix(... var(--hc-accent/--hc-ink) ...)`：
+  flow +175、files +29、chat +20、plan +13、run-panel +1。
+- 累计六个表面 **923 处** `var(--hc-*)`；剩余 6 位硬编码：flow 400 / chat 52 /
+  plan 52 / files 27 / run-panel 25 / 侧栏 0。
+
+**验收**：`verify-theme-bridge` 15 项（默认值=原字面量、49 个变量都被配色重指、
+六个表面无未定义变量、剩余硬编码不超预算）；`verify-workspace-colors` 重写为 12 项
+（侧栏六类选择器同灰阶、选中/悬停走变量、深色成对、无蓝色字面量）；
+`npm run build:electron` 通过；Electron 四套配色截图，侧栏选中态在黑曜/冷晶下分别着色。
+
+---
+
+## 硬编码颜色 → 变量桥：看板 / 文件树 / 运行面板（2026-12-06）
+
+> 2026-12-06 晚已撤回配色/强调色层，见顶部「Prism 配色 / 强调色已撤回」；变量桥保留为等价替换。
+
+「Prism 移植」第①项的第一块。之前 Prism 配色只换 `--text/--card` 这些变量，
+可实际界面里大量颜色是写死的（flow.css 一个文件就有 800+ 个 6 位色值），
+所以切配色只有边角变色。这轮先把**最高频的字面量**压成变量，且保证默认主题零变化：
+
+- 新增 `ui-react/src/theme-bridge.css`：29 个 `--hc-*` 桥变量，默认值逐字等于
+  组件里原来的字面量；`body[data-prism-palette]` 时把它们重指到
+  `--text / --subtle / --card / --line / --fg-*`，已换变量的规则就跟着配色变。
+- 批量替换三个表面：`flow.css` 818→440、`files.css` 131→33、`run-panel.css` 128→25
+  （6 位硬编码，共替换 579 处）。
+- 顺带修了配色启动路径：深色配色（obsidian/warm）现在启动即落深色，
+  后端 `settings.theme` 晚到也不会把界面打回浅色（否则深色配色 + 浅色底会花）。
+
+**验收**：新增 `ui-react/verify-theme-bridge.mjs`（12 项：默认值与原字面量一致 /
+29 个变量都被 Prism 重指 / 没有未定义变量 / 三文件剩余硬编码不超预算 /
+main.jsx import 顺序 / 启动明暗跟随配色）；`npm run build:electron` 通过；
+真实 Electron 里四套配色逐一截图（配色截图已随功能撤回删除）。
+
+全量 `verify-all --fast`：141 项，138 通过 / 3 跳过（三个要起真后端的 e2e）/ 0 失败。
+
+---
+
+## Prism 物理试管：vial-core.js 移植替掉净室版（2026-12-06）
+
+「Prism 移植」第②项。之前 `usage-vial.jsx` 的「试管」只是两段 CSS 渐变，没有液面、气泡和刻度，
+和 obsidian-prism 的实物差得远。这轮把上游 `vial-core.js`（61KB，WebGL2 液面模拟）
+原样入库，并换成 React 面板能用的形态：
+
+- `ui-react/src/vendor/vial-core.js`：UMD → ESM，渲染逻辑未改；文件头按 GPL 5(a)
+  标注 2026-12-06 的修改、来源与 GPL-3.0-only 授权。
+- `ui-react/src/components/water-vial.jsx`：挂载适配层 —— 读明暗 / Prism 色板、
+  今日 token 液面、输入/输出/思维链三段占比、悬停高亮；rAF 只在液面未沉降时跑，
+  沉降即停；切主题用 MutationObserver 唤醒重绘。
+- `usage-vial.jsx`：取数、文案和成员占比保留，删掉 CSS 液柱；
+  `prism-vial.css` 改为给 canvas 一个 78×179 的槽位。
+- 署名：`NOTICE` 重写为合法 UTF-8（原文件尾部是坏编码），补 `vial-core.js` 与适配层条目。
+
+**验收**：新增 `ui-react/verify-prism-vial.mjs`（21 项：版权头 / ESM 导出 / 液面夹取 0.06~0.95 /
+目标液面收敛 / 无 WebGL 时 2D 兜底 / 旧 CSS 液柱已删）；`npm run build:electron` 通过；
+真实 Electron 加载探针页，两个实例都走 WebGL2（深空黑曜 72% / 暖白画册 35%），
+截图 [prism-vial-port.png](docs/design/prism-vial-port.png)。
+
+---
+
+## 切换工作区时右侧文件树来回闪动（2026-11-30）
+
+用户反馈：点一个工作区，再点另一个，右侧资源管理器的文件树来回闪动，差异面板卡在「正在读取差异…」。
+
+根因有三处，都不是"渲染慢"，是状态打架：
+
+1. **树的根靠猜**：侧栏那套文件树用 `Object.keys(tree)[0]` 当根目录 ——
+   等于"谁先被写进去谁就是根"。两个工作区的响应交错时，旧目录晚回来就把根顶掉，树在两边来回跳。
+2. **切换时先清空再加载**：`setTree({})` 之后才去列目录，中间必然有一帧空树（闪一下）；
+   资源管理器那套则是 `setBase(新根)` 立刻生效、`tree[新根]` 还没到，同样是空帧。
+3. **差异 loading 永远收不掉**：`loading` 只在 `finally` 里收，而请求被序号作废时 `finally` 不执行 ——
+   面板永远停在「正在读取差异…」。顺带发现后台静默刷新的延时是 1200ms，
+   而 `filesRev` 每 1000ms 跳一次 → 每次都把上一次的计时器撤掉，静默刷新**从来没触发过**。
+
+改法：
+
+- 根目录显式记录（`shownRoot` / `treeRoot`），不再从 map 插入顺序推断；
+- 工具根（`base`，给 git_diff / git_status 用）与显示根（`shownRoot`）分开 ——
+  工具根立刻切，树等新目录到手再一次性换，中间不留空帧；
+- 所有在途请求带「代」守卫（`genRef`）：根目录一变就 +1，回来时对不上整份作废；
+- 目录条目 / git 改动列表内容没变就不换 state 对象，轮询不再整棵树重绘；
+- `loading` 改由「拿到内容的那次请求」自己收；作废请求不再碰它；
+- 静默刷新延时 1200ms → 400ms（必须短于 rev 的 1 秒节拍，否则永远不触发）；
+- 旧工作区的改动不再被自动打开；工具栏「打开目录 / 上一级 / 刷新」也不再先清空树。
+
+**验收**：`ui-react/verify-file-workspace.mjs` 从 28 项加到 41 项（新增 13 项断言钉住
+「根显式记录 / 不先清空 / 代守卫 / 内容没变不重绘 / loading 由拿到内容的请求收 / 静默刷新短于节拍」）；
+前端生产构建 + `electron/sync-ui.js` 同步通过。
+
+> 说明：`verify-all --fast` 里仍有 7 项失败，全部是这轮之前就存在的
+> （未提交的 design workbench 工作把 CSS 撑到 24,293 行、server.ts 11,131 行、
+> 文档数字对不上、`plan-draft-card` 等死 CSS、`execution-timeline.jsx` 缺失），与本次改动无关。
+
+---
+
+## 审批触发交还 DSH 原生规则（2026-11-30）
+
+产品侧原来的 `assessRisk` 会把工具参数里的所有字符串一起扫描，导致邮件正文提到
+`package.json`、普通代码内容出现 `npm install`、读取依赖清单都被当成危险操作弹卡。
+
+- 删除 `assessRisk`、危险/敏感正则和额外挂的 `tools/pre-execute` 审批钩子；
+- 保留 DSH `interaction-user-approval` 与产品的 `approval/request` 应答器；
+- 现在只有 DSH 原生请求（当前主要是 `sandbox_permissions` 提权）才进入审批队列；
+- `ask / never / allow`、一次性 `allowed-once`、无人答 fail-closed 和审计事件不变；
+- 重复调用守卫、工具超时仍保留，它们不是审批规则。
+
+**验收**：`verify-approval-policy` 增加“正文危险字样不触发、原生提权才触发”；
+`verify-dsh-extras` 与 `verify-dsh-subagent` 改为原生沙箱提权场景。
+
+---
+
+## 工作模式耗时优化（2026-11-28）
+
+- 多文件任务按交付物动态给工具步数预算：基础 18，按每个产物 +2，封顶 32，避免 8～9 个文件的任务写到一半撞上限后重试。
+- 短小产品需求默认最多 4 个实质任务，并要求合并可合并的实现、Review、测试和最终构建，减少“个人工作台”被拆成六条模型任务。
+- 功能验收把端口预检移到 install/build 之前；端口冲突直接返回，不再先花时间构建。
+- 耗时文案改为“调度空档(估算)”和“模型占用累计(可并发)”，避免把并发累计误读成墙钟时间；聊天收尾改为“本轮交互”，与后端整轮耗时区分。
+
+**验收**：新增 `verify-task-budget.mjs`；快速通道、计划评审、聊天时间线、文件工作台和前端构建通过。端口冲突路径已验证跳过构建；空闲端口起服务受当前沙箱限制，最终由 App 实机回归。
+
+---
+
+## 文件差异视图闪烁修复（2026-11-28）
+
+团队运行时 `filesRev` 每秒递增，差异视图把它同时当成“切换文件”和“内容刷新”，导致
+`index.html` 每秒先显示“正在读取差异”再显示“没有可显示的差异”。
+
+- 首次加载仍立即请求并显示加载态；
+- `rev` 驱动改为 1.2 秒防抖的后台静默刷新，不切换画布状态；
+- 增加请求序号，旧文件/旧请求的响应不能覆盖当前差异。
+
+**验收**：`verify-file-workspace.mjs` 增加首次加载不依赖 `rev`、后台静默刷新和旧响应栅栏断言。
+
+---
+
+## UI 设计提案、内部画布与开源 UI 库（2026-11-28）
+
+把“写前端之前先看几套界面”接进输入框接管流程，方案不是静态截图：
+每套都带 UI 库、许可证、组件清单和可落地的设计令牌。
+
+- **设计提案卡**：首条消息不再触发；计划批准并拆分完成后，系统在首个前端任务真正调用成员前创建
+  `pending_questions(kind=ui-design)`，用真实任务图、项目包信息和已启用库生成 3 套缩略画板。
+- **开工闸**：同一轮并发的多个前端任务共享一次设计决策；选择结果作为硬约束注入所有前端任务，
+  “沿用现有视觉”则明确禁止引入新 UI 套件。
+- **Figma-like 画布**：支持整套页面切换、桌面/平板/手机、图层选择、设计检查器、缩放和五步搭建预演；
+  「套用整套方案并搭建」会把全部路由和设计规格交回现有团队，实际代码仍走文件/任务/浏览器工作台。
+- **UI 库设置**：新增设置分类，内置 16 个开源 UI 组件体系（React / Vue / Headless / Tailwind），
+  每个库带适用框架与真实组件清单，可按框架/关键词筛选；设置持久化到 `ui_libraries`。
+- **项目感知生成**：预检读取工作区 `package.json`，识别 React/Vue/Svelte、构建工具、Tailwind/Sass、
+  已安装 UI 库和页面线索；现有库优先成为主方案，不兼容框架不进入备选。
+- **Figma 边界**：当前是不依赖外部账号的本地画布；Figma REST/Plugin 或 Penpot 导入仍待适配，
+  文档明确不能用截图替代可执行设计规格。
+- **启动崩溃修复**：`answerUiDesign` 的 `useCallback` 依赖了尚未初始化的 `pull`，压缩后表现为
+  `Cannot access 'ot' before initialization`；已把回调移到 `pull` 声明之后，并加顺序守卫。
+
+**验收**：扩展 `ui-react/verify-ui-design.mjs`（60 项）；启动依赖顺序、CSS 完整性与 class 覆盖、
+前端生产构建、组件可达性、RPC 契约、文档链接/数字/技术债预算均通过。
+
+---
+
+## DSH / Agent Teams 工作流分层与跨轮任务时间线（2026-11-28）
+
+把“会话执行事实”和“项目工作事实”明确分层：DSH 继续负责 Session / Turn / Step / Tool /
+Compaction / 崩溃恢复；Agent Teams 负责计划、DAG、工单、验证、合并和跨轮账本。
+
+- **负责人历史上下文**：规划输入新增 `workHistory`，由 `core/workBrief.ts` 从最近
+  `work_runs / work_run_items / tickets / task_feedback` 生成，不依赖可能已被压缩的聊天摘要。
+- **成员任务边界**：`buildAsk` 新增本轮任务地图，列出任务、负责人、依赖、阶段和产物；
+  成员只做当前任务，跨任务冲突走信箱，不擅自扩大写范围。
+- **历史可见性**：新增 `workBrief` RPC；运行面板「项目任务时间线」可展开最近多轮结论、
+  验证证据、未关闭缺陷和未消费返工。单轮工具轨迹仍由现有运行时间线展示。
+- **长任务控制权**：保留 Agent Teams 任务图作为工作模式唯一控制面，DSH Goal / Schedule /
+  Workflow 默认不叠加，避免两个驱动器同时对同一 Session 续轮。
+- **设计文档**：新增 [docs/WORKFLOW-ALIGNMENT.md](docs/WORKFLOW-ALIGNMENT.md)，记录两层事实、
+  用户追问各类问题时的数据来源、跨 Session 引用边界和后续 App 设计路线。
+
+**验收**：新增 `verify-work-brief.mjs`；`verify-all --fast` 107 通过、3 个慢用例跳过，
+仅首次因 UI 产物未同步失败，执行 `electron/sync-ui.js` 后通过；真实后端续跑 11/11、
+产品级 plan mode、前端生产构建、RPC 接线、SQL 列与文档守卫均通过。
 
 ---
 

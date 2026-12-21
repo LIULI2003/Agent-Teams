@@ -74,9 +74,13 @@ export function looksLikeBugReport(text: string): boolean {
       t,
     )
   if (!hasSymptom) return false
-  // 纯"做某功能"的需求里也会出现"失败"（比如"失败要提示"），用长度和结构排除一下
-  const looksLikeRequest = /(帮我|做一个|实现|开发|新建|搭建|加一个|加个|生成)/.test(t)
-  return !(looksLikeRequest && !/\n|：\s*\S|HTTP|报错|堆栈/i.test(t))
+  // “做一个/实现/新建……”首先是在要新功能，即使句子里提到“失败要提示”
+  // （比如“状态失败时标红”）也不能自动降级成小修。确需跳过规划时，
+  // 用户仍可显式点「直接修」。
+  const looksLikeBuildRequest =
+    /(做一个|做个|实现|开发|新建|搭建|加一个|加个|生成|设计|重写|改造|制作|编写)/.test(t)
+  if (looksLikeBuildRequest) return false
+  return true
 }
 
 /** 像在问"这报错怎么处理"，而不是"帮我修掉" —— 不自动改代码 */

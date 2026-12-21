@@ -43,6 +43,12 @@ export interface LedgerTask {
   deps: string[]
   /** 验收命令 */
   verify?: string
+  /** dev / test：续跑时必须保留，否则测试任务会退化成开发任务。 */
+  phase?: 'dev' | 'test'
+  /** 计划角色：用于续跑时恢复 Review / 集成语义。 */
+  role?: string
+  /** 里程碑：用于续跑时恢复阶段闸门。 */
+  milestone?: string
 }
 
 export interface LedgerState {
@@ -109,6 +115,9 @@ CREATE TABLE IF NOT EXISTS work_run_items (
   ticket_id TEXT NOT NULL DEFAULT '',
   done INTEGER NOT NULL DEFAULT 0,
   state TEXT NOT NULL DEFAULT 'ready',
+  phase TEXT NOT NULL DEFAULT 'dev',
+  role TEXT NOT NULL DEFAULT '',
+  milestone TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL,
   PRIMARY KEY (run_id, task_id)
 );
@@ -196,6 +205,13 @@ export function ensureLedgerTables(db: LedgerDb): void {
         db.exec("ALTER TABLE work_run_items ADD COLUMN state TEXT NOT NULL DEFAULT 'ready'")
         // 老库里已经 done=1 的行：补列默认值是 ready，按账本既有结论回填 done。
         db.exec("UPDATE work_run_items SET state='done' WHERE done=1 AND state='ready'")
+      }
+      for (const [col, ddl] of [
+        ['phase', "TEXT NOT NULL DEFAULT ''"],
+        ['role', "TEXT NOT NULL DEFAULT ''"],
+        ['milestone', "TEXT NOT NULL DEFAULT ''"],
+      ] as const) {
+        if (!itemCols.has(col)) db.exec(`ALTER TABLE work_run_items ADD COLUMN ${col} ${ddl}`)
       }
     } catch {
       /* 老库/表被锁：读的时候按空处理 */
@@ -447,11 +463,12 @@ export function openRun(
       // 现在改成"不存在才插入；已存在只更新描述，保留 done 状态"。
       db.prepare(
         `INSERT INTO work_run_items
-           (run_id,task_id,who,task,deliverable,deps,verify,output,ticket_id,done,state,updated_at)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,'','',0,'ready',?8)
+           (run_id,task_id,who,task,deliverable,deps,verify,output,ticket_id,done,state,phase,role,milestone,updated_at)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,'','',0,'ready',?8,?9,?10,?11)
          ON CONFLICT(run_id,task_id) DO UPDATE SET
            who=excluded.who, task=excluded.task, deliverable=excluded.deliverable,
-           deps=excluded.deps, verify=excluded.verify, updated_at=excluded.updated_at`,
+           deps=excluded.deps, verify=excluded.verify, phase=excluded.phase,
+           role=excluded.role, milestone=excluded.milestone, updated_at=excluded.updated_at`,
       ).run(
         runId,
         t.id,
@@ -460,6 +477,9 @@ export function openRun(
         JSON.stringify(t.deliverable ?? []),
         JSON.stringify(t.deps ?? []),
         String(t.verify ?? ''),
+        String(t.phase ?? 'dev'),
+        String(t.role ?? ''),
+        String(t.milestone ?? ''),
         now,
       )
     }
@@ -483,11 +503,12 @@ export function appendRunTasks(db: LedgerDb, runId: string, tasks: LedgerTask[])
     for (const t of tasks) {
       db.prepare(
         `INSERT INTO work_run_items
-           (run_id,task_id,who,task,deliverable,deps,verify,output,ticket_id,done,state,updated_at)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,'','',0,'ready',?8)
+           (run_id,task_id,who,task,deliverable,deps,verify,output,ticket_id,done,state,phase,role,milestone,updated_at)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,'','',0,'ready',?8,?9,?10,?11)
          ON CONFLICT(run_id,task_id) DO UPDATE SET
            who=excluded.who, task=excluded.task, deliverable=excluded.deliverable,
-           deps=excluded.deps, verify=excluded.verify, updated_at=excluded.updated_at`,
+           deps=excluded.deps, verify=excluded.verify, phase=excluded.phase,
+           role=excluded.role, milestone=excluded.milestone, updated_at=excluded.updated_at`,
       ).run(
         runId,
         t.id,
@@ -496,6 +517,9 @@ export function appendRunTasks(db: LedgerDb, runId: string, tasks: LedgerTask[])
         JSON.stringify(t.deliverable ?? []),
         JSON.stringify(t.deps ?? []),
         String(t.verify ?? ''),
+        String(t.phase ?? 'dev'),
+        String(t.role ?? ''),
+        String(t.milestone ?? ''),
         now,
       )
     }
@@ -932,7 +956,9 @@ export function loadRun(db: LedgerDb, runId: string): LedgerState | null {
       | undefined
     if (!head?.id) return null
     const rows = db
-      .prepare('SELECT task_id,who,task,deliverable,deps,verify,output,ticket_id,done,state FROM work_run_items WHERE run_id=?1 ORDER BY rowid')
+      .prepare(
+        'SELECT task_id,who,task,deliverable,deps,verify,output,ticket_id,done,state,phase,role,milestone FROM work_run_items WHERE run_id=?1 ORDER BY rowid',
+      )
       .all(runId) as Array<Record<string, unknown>>
     // 卡片/续跑只认事件流里的最新 owner（换人重派后计划里的初始 owner 已过期）
     const owners = latestTaskOwners(db, runId)
@@ -949,6 +975,9 @@ export function loadRun(db: LedgerDb, runId: string): LedgerState | null {
         deliverable: safeArr(r.deliverable),
         deps: safeArr(r.deps),
         verify: String(r.verify ?? '') || undefined,
+        phase: String(r.phase ?? '') === 'test' ? 'test' : String(r.phase ?? '') === 'dev' ? 'dev' : undefined,
+        role: String(r.role ?? '') || undefined,
+        milestone: String(r.milestone ?? '') || undefined,
         done: Number(r.done ?? 0) === 1,
         output: String(r.output ?? ''),
         ticketId: String(r.ticket_id ?? ''),

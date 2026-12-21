@@ -34,6 +34,8 @@ export interface ReviewPlanLookup {
   runtimeOf: (owner: string) => string
   /** 成员档案里的角色（计划没写「角色」列时兜底） */
   roleOf: (owner: string) => string
+  /** 负责人名：负责人默认就是集成人，不需要单独「集成」角色任务（2026-12-06） */
+  leadName?: string
 }
 
 const REVIEWER_RE = /测试|审查|review|qa|验收/i
@@ -57,6 +59,72 @@ function runtimeOf(owner: string, lookup: ReviewPlanLookup): string {
   }
 }
 
+function isReviewTask(t: ReviewPlanTask, lookup: ReviewPlanLookup): boolean {
+  const role = roleOfTask(t, lookup)
+  return t.phase === 'test' || REVIEWER_RE.test(role)
+}
+
+function isIntegratorTask(t: ReviewPlanTask, lookup: ReviewPlanLookup): boolean {
+  return INTEGRATOR_RE.test(roleOfTask(t, lookup))
+}
+
+/**
+ * 自动修复可确定的计划表问题：集成任务漏依赖某些 Review。
+ *
+ * 这是纯结构补全，不改变任务内容、负责人或验收范围；修好后仍会走完整校验。
+ * 这样常见问题不必多花一整轮规划让模型重写。
+ */
+export function repairPlanReviewDependencies(
+  markdown: string,
+  tasks: ReviewPlanTask[],
+  lookup: ReviewPlanLookup,
+): { markdown: string; repairs: string[] } {
+  const reviews = tasks.filter((t) => isReviewTask(t, lookup) && !isIntegratorTask(t, lookup))
+  const reviewIds = reviews.map((t) => t.id)
+  if (!reviewIds.length) return { markdown, repairs: [] }
+
+  const updates = new Map<string, string[]>()
+  const repairs: string[] = []
+  for (const task of tasks.filter((t) => isIntegratorTask(t, lookup))) {
+    const deps = new Set(task.deps)
+    const missing = reviewIds.filter((id) => !deps.has(id))
+    if (!missing.length) continue
+    for (const id of missing) deps.add(id)
+    updates.set(task.id, [...deps])
+    repairs.push(`${task.id} 补充 Review 依赖：${missing.join('、')}`)
+  }
+  if (!updates.size) return { markdown, repairs: [] }
+
+  const lines = String(markdown ?? '').split(/\r?\n/)
+  let idIndex = -1
+  let depsIndex = -1
+  for (let i = 0; i < lines.length; i += 1) {
+    const raw = lines[i].trim()
+    if (!raw.startsWith('|') || !raw.endsWith('|')) continue
+    const cells = raw.slice(1, -1).split('|').map((x) => x.trim())
+    if (idIndex < 0) {
+      const ids = cells.indexOf('编号')
+      const deps = cells.indexOf('依赖')
+      if (ids >= 0 && deps >= 0) {
+        idIndex = ids
+        depsIndex = deps
+        continue
+      }
+      if (cells.includes('编号') && cells.includes('任务')) {
+        throw new Error('计划任务表缺少「依赖」列，无法自动修复')
+      }
+      continue
+    }
+    if (cells.every((cell) => /^:?-{3,}:?$/.test(cell))) continue
+    const id = cells[idIndex]
+    const deps = updates.get(id)
+    if (!deps) continue
+    cells[depsIndex] = deps.length ? deps.join('、') : '-'
+    lines[i] = `| ${cells.join(' | ')} |`
+  }
+  return { markdown: lines.join('\n'), repairs }
+}
+
 /**
  * 校验计划里的"交叉审查 + 集成"图。
  *
@@ -66,14 +134,8 @@ export function validateReviewGraph(tasks: ReviewPlanTask[], lookup: ReviewPlanL
   const issues: string[] = []
   if (!tasks.length) return issues
 
-  const isReview = (t: ReviewPlanTask): boolean => {
-    const role = roleOfTask(t, lookup)
-    return t.phase === 'test' || REVIEWER_RE.test(role)
-  }
-  const isIntegrator = (t: ReviewPlanTask): boolean => INTEGRATOR_RE.test(roleOfTask(t, lookup))
-
-  const reviews = tasks.filter((t) => isReview(t) && !isIntegrator(t))
-  const implementations = tasks.filter((t) => !isReview(t) && !isIntegrator(t))
+  const reviews = tasks.filter((t) => isReviewTask(t, lookup) && !isIntegratorTask(t, lookup))
+  const implementations = tasks.filter((t) => !isReviewTask(t, lookup) && !isIntegratorTask(t, lookup))
   // 触发条件照原文：≥2 个实现任务，且它们跨 ≥2 个 Runtime
   const runtimes = new Set(implementations.map((t) => runtimeOf(t.owner, lookup)))
   if (implementations.length < 2 || runtimes.size < 2) return issues
@@ -97,14 +159,11 @@ export function validateReviewGraph(tasks: ReviewPlanTask[], lookup: ReviewPlanL
       )
     }
   }
-  // ③ 必须有集成任务依赖**全部** Review
-  const integrators = tasks.filter((t) => isIntegrator(t))
-  if (!integrators.length) {
-    issues.push(
-      '多模型并行实现必须有一个集成任务（「角色」列写「集成」），依赖全部 Review 任务后再合入。' +
-        '没有集成人，谁来判断几份并行改动能不能拼到一起？',
-    )
-  } else {
+  // ③ 集成收口：有「集成」角色任务时必须依赖全部 Review；
+  //    没有的话，**负责人默认就是集成人**（它在全部任务跑完后收口合入），不再强求单独一行。
+  const integrators = tasks.filter((t) => isIntegratorTask(t, lookup))
+  const lead = String(lookup.leadName ?? '').trim()
+  if (integrators.length) {
     const missing = [...reviewIds].filter(
       (rid) => !integrators.some((it) => it.deps.includes(rid)),
     )
@@ -114,6 +173,11 @@ export function validateReviewGraph(tasks: ReviewPlanTask[], lookup: ReviewPlanL
           `几份并行改动必须由集成任务显式收口，不能默认它们自然兼容。`,
       )
     }
+  } else if (!lead) {
+    issues.push(
+      '多模型并行实现必须有一个集成任务（「角色」列写「集成」），依赖全部 Review 任务后再合入。' +
+        '没有集成人，谁来判断几份并行改动能不能拼到一起？',
+    )
   }
   return issues
 }

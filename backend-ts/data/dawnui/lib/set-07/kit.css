@@ -1,0 +1,58 @@
+/* ============ Set 07 — Instruments: shared atoms for the 36 card-sized Web UI components ============ */
+.g7 {
+  --bg: #121212; --s1: #171717; --s2: #1d1d1d; --s3: #252525; --s4: #2f2f2f;
+  --ln: #272727; --ln2: #343434; --ln3: #4a4a4a; --mu: #8a8a8a; --dim: #b0b0b0; --tx: #e8e8e8; --hi: #fafafa;
+  --out: cubic-bezier(.2, .8, .2, 1); --io: cubic-bezier(.6, 0, .2, 1); --over: cubic-bezier(.34, 1.56, .64, 1);
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  position: relative; flex: none; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none;
+  color: var(--tx); font-size: 9px; line-height: 1.25; border-radius: 7px;
+}
+.g7 *, .g7 *::before, .g7 *::after { box-sizing: border-box; }
+.g7:focus { outline: none; }
+.g7:focus-visible { outline: 1px solid #fff; outline-offset: 2px; }
+.z-inner .g7 { cursor: default; }
+.g7-cv { position: absolute; left: 0; top: 0; }
+.g7-r { grid-area: 1 / 1; white-space: nowrap; }
+.g7 .g7s { display: inline-grid; overflow: hidden; vertical-align: top; } /* a roll() slot */
+.g7 .mono { font-family: var(--mono); }
+.g7 .g7n { font-variant-numeric: tabular-nums; }
+.g7 .mu { color: var(--mu); }
+.g7 .dim { color: var(--dim); }
+.g7 svg { overflow: visible; }
+
+/* the ghost finger that operates components in a tile */
+.g7-ghost {
+  position: absolute; left: 0; top: 0; z-index: 60; width: 16px; height: 16px; margin: -8px; border-radius: 50%;
+  pointer-events: none; opacity: 0; transition: opacity .35s, scale .14s;
+  background: radial-gradient(circle, rgba(255, 255, 255, .5) 0 22%, rgba(255, 255, 255, .12) 26% 100%);
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .85), 0 0 0 3px rgba(0, 0, 0, .35), 0 3px 10px rgba(0, 0, 0, .5);
+}
+.g7-ghost.on { opacity: .92; }
+.g7-ghost.p { scale: .72; background: radial-gradient(circle, rgba(255, 255, 255, .85) 0 30%, rgba(255, 255, 255, .3) 34% 100%); }
+
+/* miniature atoms: a window chrome, buttons, chips, fields */
+.g7 .win { position: absolute; inset: 0; border-radius: 7px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--ln); }
+.g7 .bt {
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 15px; padding: 0 6px; border-radius: 4px;
+  font-size: 8.5px; white-space: nowrap; background: var(--s3); color: var(--tx); box-shadow: inset 0 0 0 .75px var(--ln3);
+  transition: background .15s, color .15s, opacity .2s, transform .12s;
+}
+.g7 .bt.pri { background: #ececec; color: #111; box-shadow: none; }
+.g7 .bt.off { opacity: .35; }
+.g7 .bt.hov { background: var(--s4); }
+.g7 .bt.pri.hov { background: #fff; }
+.g7 .bt.prs { transform: scale(.94); }
+.g7 .g7c { display: inline-flex; align-items: center; gap: 2px; height: 12px; padding: 0 5px; border-radius: 6px; font-size: 7.5px; white-space: nowrap; background: var(--s2); color: var(--dim); box-shadow: inset 0 0 0 .75px var(--ln2); }
+.g7 .fld { height: 16px; padding: 0 6px; border-radius: 4px; display: flex; align-items: center; gap: 4px; background: var(--s1); box-shadow: inset 0 0 0 .75px var(--ln2); font-size: 8.5px; }
+.g7 .fld.f { box-shadow: inset 0 0 0 .75px #9a9a9a; }
+.g7 .caret { display: inline-block; width: .75px; height: 9px; background: var(--hi); animation: g7blink 1s steps(1) infinite; vertical-align: middle; }
+@keyframes g7blink { 50% { opacity: 0; } }
+.g7 .cap { font-size: 6.5px; letter-spacing: .8px; text-transform: uppercase; color: var(--mu); }
+.g7 .g7a { display: inline-grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; font-size: 6.5px; font-weight: 700; flex: none; color: #111; }
+.g7 .hr { height: .75px; background: var(--ln); }
+.g7 .ic { display: inline-grid; place-items: center; flex: none; }
+
+/* reduced motion: travel becomes a cut; status stays visible */
+.uim-rm .g7 *, .uim-rm .g7 *::before, .uim-rm .g7 *::after {
+  transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+}

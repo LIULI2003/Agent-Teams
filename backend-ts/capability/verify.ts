@@ -32,6 +32,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { isBuildCommand, workspaceFingerprint } from '../own/buildCache.ts'
 // 杀进程树统一走 own/shell（执行器各自保留：verify 用 cmd，smoke 用 own/shell）
 import { killTree } from '../own/shell.ts'
 
@@ -61,6 +62,8 @@ export interface VerifyStepResult {
   /** 是否超时被杀 */
   timedOut: boolean
   elapsedMs: number
+  /** 命中了未变化源码的构建结果缓存，没有再次启动构建进程。 */
+  cached?: boolean
 }
 
 export interface VerifyReport {
@@ -71,6 +74,23 @@ export interface VerifyReport {
   elapsedMs: number
   /** 所有命令都因为环境原因跑不起来 → 这次结果"无法判定" */
   unknown: boolean
+}
+
+const verifiedBuildCache = new Map<string, {
+  at: number
+  result: VerifyStepResult
+}>()
+
+function verifiedBuildCacheTtlMs(): number {
+  const configured = Number(process.env.AT_BUILD_CACHE_TTL_MS)
+  return Number.isFinite(configured)
+    ? Math.max(1000, configured)
+    : 30 * 60 * 1000
+}
+
+function verifiedBuildCacheKey(cwd: string, cmd: string): string {
+  if (!isBuildCommand(cmd)) return ''
+  return `${cwd}\0${cmd.replace(/\s+/g, ' ').trim()}\0${workspaceFingerprint(cwd)}`
 }
 
 /** 这些目录里的 package.json / pom.xml 不参与探测 */
@@ -191,6 +211,17 @@ export function runVerifyCommand(cwd: string, cmd: string, timeoutMs = 10 * 60 *
       return
     }
 
+    const cacheKey = verifiedBuildCacheKey(cwd, cmd)
+    const cachedBuild = cacheKey ? verifiedBuildCache.get(cacheKey) : null
+    if (cachedBuild && Date.now() - cachedBuild.at <= verifiedBuildCacheTtlMs()) {
+      resolve({
+        ...cachedBuild.result,
+        elapsedMs: Date.now() - started,
+        cached: true,
+      })
+      return
+    }
+
     const logPath = join(
       tmpdir(),
       `at-verify-${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}.log`,
@@ -224,7 +255,7 @@ export function runVerifyCommand(cwd: string, cmd: string, timeoutMs = 10 * 60 *
       const out = readTail() + extra
       const missing = looksLikeMissingCommand(out)
       const environmental = looksEnvironmental(out)
-      resolve({
+      const result: VerifyStepResult = {
         cmd,
         cwd,
         label,
@@ -235,7 +266,17 @@ export function runVerifyCommand(cwd: string, cmd: string, timeoutMs = 10 * 60 *
         environmental,
         timedOut: killedByTimeout,
         elapsedMs: Date.now() - started,
-      })
+      }
+      if (cacheKey && result.ok) {
+        verifiedBuildCache.set(cacheKey, { at: Date.now(), result })
+        if (verifiedBuildCache.size > 40) {
+          const oldest = [...verifiedBuildCache.entries()]
+            .sort((a, b) => a[1].at - b[1].at)
+            .slice(0, 20)
+          for (const [key] of oldest) verifiedBuildCache.delete(key)
+        }
+      }
+      resolve(result)
       cleanup()
     }
 

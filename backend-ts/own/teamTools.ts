@@ -1,5 +1,6 @@
 /**
- * 团队协作工具（2026-11-22；2026-11-24 补齐到 23 个；2026-11-26 加 recruit_agent 到 24 个）
+ * 团队协作工具（2026-11-22；2026-11-24 补齐到 23 个；2026-11-26 加 recruit_agent 到 24 个；
+ * 2026-11-29 加 Uiverse 搜索/读取到 26 个）
  *
  * 给 DSH 运行时（own/dshRuntime.ts）提供 board / mail / delegate / task / 服务 / 终端
  * 这一整组工具。DSH 通过 `extraTools` 把它们注册进 agent 的 scoped 工具层。
@@ -207,6 +208,99 @@ export function teamTools(opts: TeamToolOptions): AgentTool[] {
             evidence: str(a.evidence),
           }),
         ),
+    },
+
+    // ── Uiverse 真实组件 ───────────────────────────────────────────
+    {
+      def: {
+        name: 'uiverse_search',
+        description:
+          '搜索本地缓存的 Uiverse 社区组件（按钮、卡片、输入框、加载动画等）。' +
+          '每条结果带视觉适配分：适配分低的（多色、渐变、动画、重投影、依赖外部资源）不要直接搬进项目。' +
+          '返回的是摘要，拿到组件 id 后再用 uiverse_get 读取原 HTML/CSS。',
+        parameters: {
+          type: 'object',
+          properties: {
+            query: { type: 'string', description: '用途或视觉关键词，例如 primary button、card、spinner' },
+            category: {
+              type: 'string',
+              description: '可选分类：Buttons / Cards / Inputs / Forms / loaders / Toggle-switches / Checkboxes / Radio-buttons / Tooltips / Notifications / Patterns',
+            },
+            tags: { type: 'array', items: { type: 'string' }, description: '可选标签，需全部匹配' },
+            limit: { type: 'number', description: '最多返回多少条摘要，默认 12，最高 40' },
+          },
+        },
+      },
+      run: async (a) =>
+        brief(
+          await call('uiverseSearch', {
+            query: str(a.query),
+            category: str(a.category),
+            tags: arr(a.tags),
+            limit: Math.max(1, Math.min(40, Number(a.limit) || 12)),
+          }),
+        ),
+    },
+    {
+      def: {
+        name: 'uiverse_get',
+        description:
+          '读取一个 Uiverse 组件的真实 HTML、CSS、作者、许可证、来源和视觉适配画像。' +
+          '社区组件只是参考：落到项目里必须改写成本项目的色板与层级，去掉渐变/动画/外部资源，' +
+          '不得引入新的 UI 库；也不要用视觉近似组件顶替真实代码。',
+        parameters: {
+          type: 'object',
+          properties: { id: { type: 'string', description: 'uiverse_search 返回的组件 id' } },
+          required: ['id'],
+        },
+      },
+      run: async (a) => brief(await call('uiverseGet', { id: str(a.id) }), 16_000),
+    },
+
+    {
+      def: {
+        name: 'dawnui_search',
+        description:
+          '搜索本地缓存的 DawnUI 社区组件（8 个合集、10 种类型：按钮、开关、滑块、输入、菜单、列表、加载、状态、文字、图表）。' +
+          '结果带视觉适配分：适配分低的（多色、渐变、动画、重投影）不要直接搬进项目。' +
+          '注意：DawnUI 仅限非商业用途，商业交付（含客户项目）必须先取得作者许可。',
+        parameters: {
+          type: 'object',
+          properties: {
+            query: { type: 'string', description: '用途或视觉关键词，例如 slider、menu、status、仪表盘' },
+            setId: {
+              type: 'string',
+              description: '可选合集：04 弹性 / 05 瞬间 / 06 机制 / 07 仪器 / 08 精简 / 09 仪表盘 / 11 构件 / 12 构件',
+            },
+            type: { type: 'string', description: '可选类型：buttons / toggles / sliders / inputs / menus / lists / loaders / status / text / charts' },
+            limit: { type: 'number', description: '最多返回多少条摘要，默认 12，最高 40' },
+          },
+        },
+      },
+      run: async (a) =>
+        brief(
+          await call('dawnuiSearch', {
+            query: str(a.query),
+            setId: str(a.setId),
+            type: str(a.type),
+            limit: Math.max(1, Math.min(40, Number(a.limit) || 12)),
+          }),
+        ),
+    },
+    {
+      def: {
+        name: 'dawnui_get',
+        description:
+          '读取一个 DawnUI 组件的真实代码、样式、来源、许可与视觉适配画像，并给出可直接运行的单文件。' +
+          '社区组件只是参考：落到项目里必须改写成本项目的色板与层级，去掉渐变/动画/外部资源，不得引入新的 UI 库。' +
+          '许可提醒：DawnUI 仅限非商业用途；商业交付（含客户项目）须先取得作者许可，否则只可参考思路自行实现。',
+        parameters: {
+          type: 'object',
+          properties: { id: { type: 'string', description: 'dawnui_search 返回的组件 id（例如 07/01）' } },
+          required: ['id'],
+        },
+      },
+      run: async (a) => brief(await call('dawnuiGet', { id: str(a.id) }), 20_000),
     },
 
     // ── 派活 / 求助 ───────────────────────────────────────────────

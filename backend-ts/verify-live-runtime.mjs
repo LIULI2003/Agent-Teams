@@ -15,12 +15,12 @@ import {
   applyToolUpdate,
   liveSnapshot,
   publishLive,
-  publishPlanDraft,
   publishQuestion,
   publishText,
   stepsSnapshot,
   subscribeLive,
   taskSessionTag,
+  testGateSessionTag,
 } from './core/live.ts'
 import { createThreadRpc } from './rpc/thread.ts'
 
@@ -136,7 +136,6 @@ check('没有 tail 的步骤不受影响', out.steps[0].tail === undefined)
   check('live 正文只留尾部 4000 字', live.streams.Qwen.length === 4000 && live.streams.Qwen.endsWith('qqqq'), String(live.streams.Qwen.length))
   check('live 步骤只取最近 12 条', live.steps.length === 12 && live.steps[11].target === 'f19', String(live.steps.length))
   check('live 单条 tail 截到 1200 字', live.steps[11].tail.length === 1200, String(live.steps[11].tail.length))
-  check('没有草稿时 planDraft 为 null', live.planDraft === null, JSON.stringify(live.planDraft))
   // steps 流（800ms）比 live 更"重"：条数多、tail 更短，否则一次推几百 KB
   const stepsSnap = stepsSnapshot(gid)
   check('steps 快照只留最近 60 条', stepsSnap.steps.length === 20, String(stepsSnap.steps.length))
@@ -176,15 +175,10 @@ check('没有 tail 的步骤不受影响', out.steps[0].tail === undefined)
   check('取消订阅后不再收到帧', frames.length === 1, `${frames.length}`)
 }
 
-// ── 7) 计划草稿推送 + 审批问题推送（卡片不再靠轮询）─────────────────────
+// ── 7) 审批问题推送（卡片不再靠轮询）───────────────────────────────────
 {
   const frames = []
   const off = subscribeLive(gid, (p) => frames.push(p))
-  publishPlanDraft(gid, '# 计划：修登录\n\n## 目标\n', false)
-  await new Promise((r) => setTimeout(r, 90))
-  check('草稿进 runtime 且推给订阅者', rt(gid).planDraft?.text.includes('修登录') && frames[0]?.planDraft?.text.includes('修登录'), JSON.stringify(frames[0]))
-  check('快照里也带草稿（刷新页面能接上）', liveSnapshot(gid).planDraft?.chars > 0, JSON.stringify(liveSnapshot(gid).planDraft))
-  check('thread 里也带草稿（重新加载能接上）', rpc.thread({}).planDraft?.text.includes('修登录'), JSON.stringify(rpc.thread({}).planDraft))
   publishQuestion(gid, { id: 'q1', kind: 'plan-review', detail: '# 计划：修登录' })
   await new Promise((r) => setTimeout(r, 90))
   const qFrame = frames.find((f) => 'question' in f)
@@ -192,7 +186,6 @@ check('没有 tail 的步骤不受影响', out.steps[0].tail === undefined)
   publishQuestion(gid, null)
   await new Promise((r) => setTimeout(r, 90))
   check('回答/取消后推 question:null 收起卡片', frames.some((f) => 'question' in f && f.question === null), JSON.stringify(frames.slice(-2)))
-  check('收起问题时同时清掉草稿', rt(gid).planDraft === null, JSON.stringify(rt(gid).planDraft))
   off()
 }
 
@@ -207,6 +200,8 @@ check('没有 tail 的步骤不受影响', out.steps[0].tail === undefined)
     process.env.AT_TASK_SESSION = 'run'
     check('run 档位：每轮一个会话', taskSessionTag('t1', 'wr1') === 'run-wr1', String(taskSessionTag('t1', 'wr1')))
     check('没有 runId 时不生成空 tag', taskSessionTag('t1', '') === undefined)
+    check('同一轮测试关卡复用一条会话', testGateSessionTag('wr1') === 'test-gate-wr1')
+    check('不同轮测试关卡互相隔离', testGateSessionTag('wr1') !== testGateSessionTag('wr2'))
   } finally {
     if (old === undefined) delete process.env.AT_TASK_SESSION
     else process.env.AT_TASK_SESSION = old

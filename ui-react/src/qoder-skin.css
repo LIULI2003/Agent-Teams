@@ -1,0 +1,1160 @@
+/* ============================================================================
+ * Qoder 配色层（2026-12-08，用户要求「主窗口配色改成和 Qoder 一样」）
+ *
+ * 做法：只重写令牌，不重写组件。上游五层令牌（--fx-* 外壳 / body 语义 / --hc-* 桥 /
+ * --dsw-static-* 色板 + --dsw-alias-* 别名 / 各面板自带的 --ou-* --wb-* --aw-*）
+ * 全部在 body 与 body[data-ds-dark-theme] 两个作用域里重新指向 Qoder 的色值，
+ * 于是所有消费令牌的组件一次跟着变，不必逐条改组件规则。
+ *
+ * 为什么必须在 main.jsx 里最后 import：
+ *   · 上游的浅色令牌有的挂在 :root（app-skin / output.css），:root 的权重 (0,1,0) 高于
+ *     body (0,0,1)，但那是**继承**给 body 的 —— body 自己声明同名变量即覆盖继承值；
+ *   · 深色令牌上游挂在 body[data-ds-dark-theme]（0,1,1），这里用同一选择器，靠「后写的赢」；
+ *   · theme-bridge.css 的 49 个 --hc-* 被 verify-theme-bridge 逐字钉住，所以不改那个文件，
+ *     只在这里覆盖（桥的默认值仍然等于原字面量）。
+ *
+ * 颜色来源：Qoder 客户端主题令牌（light / dark 两套），强调色取 Qoder 墨绿 #4b6f5a。
+ *
+ * 守卫：verify-css-integrity（结构 + JSX class 覆盖）、verify-theme-bridge（桥文件未被改动）、
+ *       verify-workspace-colors（侧栏仍只消费 --hc-ws-*）。
+ * ========================================================================== */
+
+/* ── 1. 浅色 ─────────────────────────────────────────────────────────────── */
+body {
+  /* 外壳灰阶（app-skin 的 --fx-*） */
+  --fx-bg: #ffffff;
+  --fx-panel: #f6f6f6;
+  --fx-raise: #ffffff;
+  --fx-sunken: #efefef;
+  --fx-hover: #efefef;
+  --fx-sel: #e6e6e6;
+  --fx-line: #e6e6e6;
+  --fx-line-2: #dddddd;
+  --fx-ink: #141414;
+  --fx-ink-2: #636261;
+  --fx-muted: #838280;
+  --fx-faint: #aaa9a8;
+  --fx-accent: #4b6f5a;
+  --fx-accent-2: #3a5747;
+  --fx-accent-soft: #f2f4f2;
+  /* 窗口底（灰）与其上的内容卡（白） */
+  --fx-shell: #f6f6f6;
+  --fx-card: #ffffff;
+  --fx-shadow-xs: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 2px -1px rgba(0, 0, 0, 0.06), 0 2px 4px 0 rgba(0, 0, 0, 0.04);
+  --fx-shadow-sm: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 1px 2px -1px rgba(0, 0, 0, 0.08), 0 2px 4px 0 rgba(0, 0, 0, 0.06);
+  --fx-ring: 0 0 0 3px rgba(75, 111, 90, 0.18);
+
+  /* body 语义层 */
+  --bg: var(--fx-bg);
+  --paper: var(--fx-bg);
+  --card: var(--fx-raise);
+  --card-strong: var(--fx-raise);
+  --card-2: var(--fx-sunken);
+  --inner: var(--fx-hover);
+  --line: var(--fx-line);
+  --line-strong: var(--fx-line-2);
+  --text: var(--fx-ink);
+  --subtle: var(--fx-ink-2);
+  --accent: var(--fx-accent);
+  --accent-2: var(--fx-accent-2);
+  --accent-soft: var(--fx-accent-soft);
+  --on-accent: #ffffff;
+  --lane-card: var(--fx-raise);
+
+  /* 前景语义色（状态点 / 链接 / 代码着色） */
+  --fg-accent: #4b6f5a;
+  --fg-run: #3f8ef7;
+  --fg-blue: #3f8ef7;
+  --fg-cyan: #55b5a6;
+  --fg-violet: #605ce5;
+  --fg-green: #579b6e;
+  --fg-amber: #efb041;
+  --fg-red: #ec5b56;
+  --fg-red-2: #d94843;
+  --fg-comment: #838280;
+  --fg-muted: #636261;
+  --fg-muted-2: #838280;
+  --fg-wait: #838280;
+
+  /* 颜色桥（覆盖 theme-bridge.css 的 49 个默认值） */
+  --hc-accent: #4b6f5a;
+  --hc-accent-2: #3a5747;
+  --hc-ink: #141414;
+  --hc-ink-2: #292926;
+  --hc-ink-3: #3b3a35;
+  --hc-muted: #aaa9a8;
+  --hc-muted-2: #838280;
+  --hc-muted-3: #636261;
+  --hc-muted-4: #636261;
+  --hc-surface: #f6f6f6;
+  --hc-surface-2: #f6f6f6;
+  --hc-surface-3: #efefef;
+  --hc-surface-4: #fcfcfc;
+  --hc-surface-5: #f9f9f9;
+  --hc-surface-6: #f2f4f2;
+  --hc-line: #e6e6e6;
+  --hc-line-2: #dddddd;
+  --hc-line-3: #e6e6e6;
+  --hc-line-4: #eeeeee;
+  --hc-danger: #ec5b56;
+  --hc-danger-2: #d94843;
+  --hc-danger-3: #ee8079;
+  --hc-warn: #c4861c;
+  --hc-warn-2: #b97d18;
+  --hc-amber: #efb041;
+  --hc-ok: #579b6e;
+  --hc-ok-2: #4b6f5a;
+  --hc-ok-3: #4d9868;
+  --hc-rp-ink: #141414;
+  --hc-rp-ink-2: #3b3a35;
+  --hc-rp-muted: #636261;
+  --hc-rp-muted-2: #aaa9a8;
+  --hc-rp-muted-3: #636261;
+  --hc-ws-idle: #636261;
+  --hc-ws-active: #141414;
+  --hc-ws-active-bg: #e6e6e6;
+  --hc-ws-hover-bg: #efefef;
+  --hc-ws-idle-dark: #b4b4ac;
+  --hc-ws-active-dark: #eeeeeb;
+  --hc-ws-active-bg-dark: #31312d;
+  --hc-ws-shell: #f6f6f6;
+  --hc-ws-shell-dark: #22221f;
+  --hc-ws-border: #e6e6e6;
+  --hc-ws-border-dark: #31312d;
+  --hc-chat-ink: #141414;
+  --hc-chat-ink-2: #292926;
+  --hc-chat-muted: #636261;
+  --hc-chat-muted-2: #aaa9a8;
+  --hc-chat-surface-dark: #22221f;
+
+  /* DSW 色板：中性灰阶 */
+  --dsw-static-neutral-bluish-00: #ffffff;
+  --dsw-static-neutral-bluish-50: #f9f9f9;
+  --dsw-static-neutral-bluish-55: #f6f6f6;
+  --dsw-static-neutral-bluish-60: #f6f6f6;
+  --dsw-static-neutral-bluish-75: #efefef;
+  --dsw-static-neutral-bluish-90: #e6e6e6;
+  --dsw-static-neutral-bluish-100: #e6e6e6;
+  --dsw-static-neutral-bluish-150: #e6e6e6;
+  --dsw-static-neutral-bluish-200: #dfdfdf;
+  --dsw-static-neutral-bluish-300: #dfdfdf;
+  --dsw-static-neutral-bluish-310: #dddddd;
+  --dsw-static-neutral-bluish-400: #aaa9a8;
+  --dsw-static-neutral-bluish-500: #aaa9a8;
+  --dsw-static-neutral-bluish-600: #838280;
+  --dsw-static-neutral-bluish-700: #636261;
+  --dsw-static-neutral-bluish-750: #636261;
+  --dsw-static-neutral-bluish-800: #3b3a35;
+  --dsw-static-neutral-bluish-850: #292926;
+  --dsw-static-neutral-bluish-875: #22221f;
+  --dsw-static-neutral-bluish-900: #1a1a18;
+  --dsw-static-neutral-bluish-950: #292926;
+  --dsw-static-neutral-bluish-1000: #141414;
+  --dsw-static-neutral-00: #ffffff;
+  --dsw-static-neutral-50: #efefef;
+  --dsw-static-neutral-100: #f6f6f6;
+  --dsw-static-neutral-150: #e6e6e6;
+  --dsw-static-neutral-200: #dfdfdf;
+  --dsw-static-neutral-250: #d0d0cf;
+  --dsw-static-neutral-300: #bcbbba;
+  --dsw-static-neutral-400: #aaa9a8;
+  --dsw-static-neutral-500: #838280;
+  --dsw-static-neutral-550: #636261;
+  --dsw-static-neutral-600: #636261;
+  --dsw-static-neutral-700: #3b3a35;
+  --dsw-static-neutral-800: #292926;
+  --dsw-static-neutral-850: #22221f;
+  --dsw-static-neutral-900: #141414;
+  --dsw-static-neutral-1000: #141414;
+
+  /* DSW 色板：品牌（Qoder 墨绿）/ 信息蓝 / 语义色 */
+  --dsw-static-deepseek-50: #f2f4f2;
+  --dsw-static-deepseek-100: #e8ecea;
+  --dsw-static-deepseek-200: #d5dbd8;
+  --dsw-static-deepseek-300: #bcc6c0;
+  --dsw-static-deepseek-400: #8aa594;
+  --dsw-static-deepseek-450: #6b8f79;
+  --dsw-static-deepseek-500: #4b6f5a;
+  --dsw-static-deepseek-600: #436651;
+  --dsw-static-deepseek-700-delete: #3a5747;
+  --dsw-static-deepseek-800: #344c3e;
+  --dsw-static-deepseek-900: #24362c;
+  --dsw-static-blue-50: #eff6fe;
+  --dsw-static-blue-50p: #e9f2fe;
+  --dsw-static-blue-75: #e3eefd;
+  --dsw-static-blue-100: #dbe9fd;
+  --dsw-static-blue-300: #a9cdfc;
+  --dsw-static-blue-400: #7db3fb;
+  --dsw-static-blue-450: #5b9df9;
+  --dsw-static-blue-500: #3f8ef7;
+  --dsw-static-blue-600: #3b81e9;
+  --dsw-static-blue-800: #1d4f9e;
+  --dsw-static-blue-900: #173a73;
+  --dsw-static-blue-950: #12264a;
+  --dsw-static-green-100: #e8ecea;
+  --dsw-static-green-400: #73cd94;
+  --dsw-static-green-500: #579b6e;
+  --dsw-static-green-500-a08: rgb(87 155 110 / 8%);
+  --dsw-static-green-500-a12: rgb(87 155 110 / 12%);
+  --dsw-static-green-900: #14261c;
+  --dsw-static-red-50: #fdf1f0;
+  --dsw-static-red-100: #fbe3e1;
+  --dsw-static-red-400: #ee8079;
+  --dsw-static-red-400-a12: rgb(238 128 121 / 12%);
+  --dsw-static-red-500: #ec5b56;
+  --dsw-static-red-600: #ec5b56;
+  --dsw-static-red-600-a08: rgb(236 91 86 / 8%);
+  --dsw-static-red-900: #3d1a19;
+  --dsw-static-amber-100: #fdf3e0;
+  --dsw-static-amber-400: #f5c35a;
+  --dsw-static-amber-500: #efb041;
+  --dsw-static-amber-600: #c4861c;
+  --dsw-static-amber-900: #3d2f14;
+  --dsw-static-violet-400: #8f8cf0;
+  --dsw-static-violet-600: #605ce5;
+
+  /* DSW 别名：上游用字面量写死的那部分 */
+  --dsw-alias-border-l1: #eeeeee;
+  --dsw-alias-border-l2: #e6e6e6;
+  --dsw-alias-border-l3: #dddddd;
+  --dsw-alias-border-l4: #c8c8c8;
+  --dsw-alias-border-l2-darkmode-thin: #e6e6e6;
+  --dsw-alias-interactive-bg-hover: #efefef;
+  --dsw-alias-interactive-bg-active: #e6e6e6;
+  --dsw-alias-interactive-bg-hover-accent: #f2f4f2;
+  --dsw-alias-interactive-bg-hover-danger: rgba(236, 91, 86, 0.08);
+  --dsw-alias-bg-skeleton: #f6f6f6;
+  --dsw-alias-bg-mask-1: rgba(149, 149, 148, 0.4);
+  --dsw-alias-bg-mask-2: rgba(149, 149, 148, 0.24);
+  --dsw-alias-bg-mask-3: rgba(20, 20, 20, 0.48);
+  --dsw-alias-bg-document-selection: color-mix(in srgb, #4b6f5a 22%, transparent);
+  --dsw-alias-brand-primary: #4b6f5a;
+  --dsw-alias-brand-primary-invert: #ffffff;
+  --dsw-alias-brand-primary-new-colorprimary-new-color: #4b6f5a;
+  --dsw-alias-brand-text: #4b6f5a;
+  --dsw-alias-button-primary-fill: #4b6f5a;
+  --dsw-alias-button-primary-hover: #3a5747;
+  --dsw-alias-button-primary-dimmed: #e8ecea;
+  --dsw-alias-button-info-fill: #4b6f5a;
+  --dsw-alias-button-info-hover: #3a5747;
+  --dsw-alias-link: #4d9868;
+  --dsw-alias-label-primary-inverted: #ffffff;
+  --dsw-alias-scrollbar-bg-l1: #dfdfdf;
+  --dsw-alias-scrollbar-bg-l2: #dfdfdf;
+  --dsw-alias-scrollbar-hover-l1: #bcbbba;
+  --dsw-alias-scrollbar-hover-l2: #bcbbba;
+  --dsw-alias-tooltip-bg: #22221f;
+  --dsw-alias-toast-bg: #22221f;
+  --dsw-alias-toast-label: #ffffff;
+  --dsw-alias-state-business-primary: #4b6f5a;
+  --dsw-alias-state-business-tertiary: #e8ecea;
+  --dsw-alias-state-error-primary: #ec5b56;
+  --dsw-alias-state-error-secondary: #ee8079;
+  --dsw-alias-state-success-primary: #579b6e;
+  --dsw-alias-state-success-secondary: #73cd94;
+  --dsw-alias-state-success-tertiary: #e8ecea;
+  --dsw-alias-state-warn-primary: #efb041;
+  --dsw-alias-state-warn-secondary: #f5c35a;
+  --dsw-alias-state-warn-label: #c4861c;
+  --dsw-alias-state-warn-tertiary: #fdf3e0;
+  --dsw-alias-state-done-primary: #605ce5;
+  --dsw-alias-state-idle-primary: #bcbbba;
+  --dsw-alias-markdown-code-block: #f9f9f9;
+  --dsw-alias-markdown-code-block-banner: #f6f6f6;
+  --dsw-alias-markdown-inline-code: #efefef;
+  --dsw-alias-markdown-citation: #e6e6e6;
+  --dsw-alias-markdown-tag: #efefef;
+  --dsw-alias-markdown-placeholder: #f6f6f6;
+  --dsw-specific-bubble: #efefef;
+  --dsw-specific-bubble-highlight: #e6e6e6;
+  --dsw-specific-sidebar-fill: #f6f6f6;
+  --dsw-specific-sidebar-nav-item-active: #efefef;
+  --dsw-specific-sidebar-nav-item-active-accent: #f2f4f2;
+  --dsw-specific-tip: #f6f6f6;
+  --dsw-specific-selector: #f6f6f6;
+  --dsw-specific-input-major: #ffffff;
+  --dsw-specific-login-input: #f9f9f9;
+  --dsw-menu-surface-fill: #ffffff;
+  --dsw-alias-menu-group-header-fill: #f6f6f6;
+  --dsw-specific-menu: #ffffff;
+
+  /* 轮次卡（output.css 的 --ou-*） */
+  --ou-bg: #ffffff;
+  --ou-line: #e6e6e6;
+  --ou-line-strong: #dddddd;
+  --ou-text: #141414;
+  --ou-subtle: #636261;
+  --ou-faint: #838280;
+  --ou-run: #3f8ef7;
+  --ou-ok: #579b6e;
+  --ou-warn: #c4861c;
+  --ou-bad: #ec5b56;
+  --ou-busy: rgba(63, 142, 247, 0.55);
+  --ou-idle: #efefef;
+  --ou-chip: #f6f6f6;
+  /* 悬浮卡阴影：两层都是 0 偏移，只靠模糊半径往外晕（悬停加深，不位移） */
+  --ou-shadow: 0 0 14px rgba(16, 24, 40, 0.10), 0 0 32px rgba(16, 24, 40, 0.07);
+  --ou-shadow-hover: 0 0 18px rgba(16, 24, 40, 0.14), 0 0 40px rgba(16, 24, 40, 0.10);
+}
+
+/* ── 2. 深色 ─────────────────────────────────────────────────────────────── */
+body[data-ds-dark-theme] {
+  /* 外壳灰阶：Qoder 深色是「侧栏比主区亮一档」，与浅色正好相反 */
+  --fx-bg: #111110;
+  --fx-panel: #22221f;
+  --fx-raise: #111110;
+  --fx-sunken: #292926;
+  --fx-hover: #292926;
+  --fx-sel: #31312d;
+  --fx-line: #292926;
+  --fx-line-2: #31312d;
+  --fx-ink: #eeeeeb;
+  --fx-ink-2: #b4b4ac;
+  --fx-muted: #7b7b74;
+  --fx-faint: #585853;
+  --fx-accent: #5cb870;
+  --fx-accent-2: #73cd94;
+  --fx-accent-soft: #14261c;
+  --fx-shell: #111110;
+  --fx-card: #22221f;
+  --fx-ring: 0 0 0 3px rgba(92, 184, 112, 0.28);
+
+  /* body 语义层 */
+  --bg: var(--fx-bg);
+  --bg-deep: #0e0e0e;
+  --paper: var(--fx-bg);
+  --glass-1: var(--fx-panel);
+  --glass-2: var(--fx-raise);
+  --glass-3: var(--fx-sunken);
+  --card: var(--fx-raise);
+  --card-strong: var(--fx-raise);
+  --card-2: #292926;
+  --inner: var(--fx-hover);
+  --line: var(--fx-line);
+  --line-strong: var(--fx-line-2);
+  --text: var(--fx-ink);
+  --subtle: var(--fx-ink-2);
+  --accent: var(--fx-accent);
+  --accent-2: var(--fx-accent-2);
+  --accent-soft: var(--fx-accent-soft);
+  --on-accent: #0e0e0e;
+  --lane-card: var(--fx-raise);
+
+  /* 前景语义色 */
+  --fg-accent: #5cb870;
+  --fg-run: #0b83f1;
+  --fg-blue: #0b83f1;
+  --fg-cyan: #4dd4c4;
+  --fg-violet: #9b96ff;
+  --fg-green: #5cb870;
+  --fg-amber: #faad14;
+  --fg-red: #ff4d4f;
+  --fg-red-2: #ff7875;
+  --fg-comment: #7b7b74;
+  --fg-muted: #b4b4ac;
+  --fg-muted-2: #7b7b74;
+  --fg-wait: #7b7b74;
+
+  /* 颜色桥 */
+  --hc-accent: #5cb870;
+  --hc-accent-2: #73cd94;
+  --hc-ink: #eeeeeb;
+  --hc-ink-2: #b4b4ac;
+  --hc-ink-3: #b4b4ac;
+  --hc-muted: #585853;
+  --hc-muted-2: #7b7b74;
+  --hc-muted-3: #b4b4ac;
+  --hc-muted-4: #7b7b74;
+  --hc-surface: #22221f;
+  --hc-surface-2: #22221f;
+  --hc-surface-3: #292926;
+  --hc-surface-4: #1a1a18;
+  --hc-surface-5: #22221f;
+  --hc-surface-6: #14261c;
+  --hc-line: #292926;
+  --hc-line-2: #31312d;
+  --hc-line-3: #292926;
+  --hc-line-4: #20201e;
+  --hc-danger: #ff4d4f;
+  --hc-danger-2: #ff4d4f;
+  --hc-danger-3: #ff7875;
+  --hc-warn: #faad14;
+  --hc-warn-2: #d9910f;
+  --hc-amber: #faad14;
+  --hc-ok: #5cb870;
+  --hc-ok-2: #73cd94;
+  --hc-ok-3: #8ee5a1;
+  --hc-rp-ink: #eeeeeb;
+  --hc-rp-ink-2: #b4b4ac;
+  --hc-rp-muted: #7b7b74;
+  --hc-rp-muted-2: #585853;
+  --hc-rp-muted-3: #b4b4ac;
+  --hc-ws-idle: #b4b4ac;
+  --hc-ws-active: #eeeeeb;
+  --hc-ws-active-bg: #31312d;
+  --hc-ws-hover-bg: #292926;
+  --hc-ws-idle-dark: #b4b4ac;
+  --hc-ws-active-dark: #eeeeeb;
+  --hc-ws-active-bg-dark: #31312d;
+  --hc-ws-shell: #22221f;
+  --hc-ws-shell-dark: #22221f;
+  --hc-ws-border: #292926;
+  --hc-ws-border-dark: #31312d;
+  --hc-chat-ink: #eeeeeb;
+  --hc-chat-ink-2: #b4b4ac;
+  --hc-chat-muted: #7b7b74;
+  --hc-chat-muted-2: #585853;
+  --hc-chat-surface-dark: #22221f;
+
+  /* DSW 色板：中性灰阶（深色别名指向 875/850/800/750 这几档） */
+  --dsw-static-neutral-bluish-00: #ffffff;
+  --dsw-static-neutral-bluish-50: #eeeeeb;
+  --dsw-static-neutral-bluish-55: #b4b4ac;
+  --dsw-static-neutral-bluish-60: #b4b4ac;
+  --dsw-static-neutral-bluish-75: #b4b4ac;
+  --dsw-static-neutral-bluish-90: #7b7b74;
+  --dsw-static-neutral-bluish-100: #b4b4ac;
+  --dsw-static-neutral-bluish-150: #7b7b74;
+  --dsw-static-neutral-bluish-200: #585853;
+  --dsw-static-neutral-bluish-300: #b4b4ac;
+  --dsw-static-neutral-bluish-310: #b4b4ac;
+  --dsw-static-neutral-bluish-400: #7b7b74;
+  --dsw-static-neutral-bluish-500: #7b7b74;
+  --dsw-static-neutral-bluish-600: #585853;
+  --dsw-static-neutral-bluish-700: #3b3a35;
+  --dsw-static-neutral-bluish-750: #31312d;
+  --dsw-static-neutral-bluish-800: #292926;
+  --dsw-static-neutral-bluish-850: #22221f;
+  --dsw-static-neutral-bluish-875: #22221f;
+  --dsw-static-neutral-bluish-900: #0e0e0e;
+  --dsw-static-neutral-bluish-950: #111110;
+  --dsw-static-neutral-bluish-1000: #0e0e0e;
+  --dsw-static-neutral-00: #ffffff;
+  --dsw-static-neutral-50: #eeeeeb;
+  --dsw-static-neutral-100: #292926;
+  --dsw-static-neutral-150: #31312d;
+  --dsw-static-neutral-200: #31312d;
+  --dsw-static-neutral-250: #3b3a35;
+  --dsw-static-neutral-300: #3b3a35;
+  --dsw-static-neutral-400: #585853;
+  --dsw-static-neutral-500: #7b7b74;
+  --dsw-static-neutral-550: #7b7b74;
+  --dsw-static-neutral-600: #585853;
+  --dsw-static-neutral-700: #3b3a35;
+  --dsw-static-neutral-800: #292926;
+  --dsw-static-neutral-850: #22221f;
+  --dsw-static-neutral-900: #0e0e0e;
+  --dsw-static-neutral-1000: #000000;
+
+  /* DSW 色板：品牌 / 信息蓝 / 语义色 */
+  --dsw-static-deepseek-50: #14261c;
+  --dsw-static-deepseek-100: #1a3024;
+  --dsw-static-deepseek-200: #1f3a2b;
+  --dsw-static-deepseek-300: #274834;
+  --dsw-static-deepseek-400: #5cb870;
+  --dsw-static-deepseek-450: #73cd94;
+  --dsw-static-deepseek-500: #73cd94;
+  --dsw-static-deepseek-600: #4b6f5a;
+  --dsw-static-deepseek-700-delete: #3a5747;
+  --dsw-static-deepseek-800: #14261c;
+  --dsw-static-deepseek-900: #14261c;
+  --dsw-static-blue-50: #0e1c2e;
+  --dsw-static-blue-50p: #0e1c2e;
+  --dsw-static-blue-75: #12243a;
+  --dsw-static-blue-100: #142a44;
+  --dsw-static-blue-300: #7db3fb;
+  --dsw-static-blue-400: #5b9df9;
+  --dsw-static-blue-450: #3f8ef7;
+  --dsw-static-blue-500: #0b83f1;
+  --dsw-static-blue-600: #0b83f1;
+  --dsw-static-blue-800: #1d4f9e;
+  --dsw-static-blue-900: #173a73;
+  --dsw-static-blue-950: #12264a;
+  --dsw-static-green-100: #14261c;
+  --dsw-static-green-400: #73cd94;
+  --dsw-static-green-500: #5cb870;
+  --dsw-static-green-500-a08: rgb(92 184 112 / 8%);
+  --dsw-static-green-500-a12: rgb(92 184 112 / 12%);
+  --dsw-static-green-900: #14261c;
+  --dsw-static-red-50: #2a1615;
+  --dsw-static-red-100: #3d1a19;
+  --dsw-static-red-400: #ff4d4f;
+  --dsw-static-red-400-a12: rgb(255 77 79 / 12%);
+  --dsw-static-red-500: #ff4d4f;
+  --dsw-static-red-600: #ec5b56;
+  --dsw-static-red-600-a08: rgb(236 91 86 / 8%);
+  --dsw-static-red-900: #3d1a19;
+  --dsw-static-amber-100: #3d2f14;
+  --dsw-static-amber-400: #f5c35a;
+  --dsw-static-amber-500: #faad14;
+  --dsw-static-amber-600: #d9910f;
+  --dsw-static-amber-900: #3d2f14;
+  --dsw-static-violet-400: #9b96ff;
+  --dsw-static-violet-600: #605ce5;
+
+  /* DSW 别名 */
+  --dsw-alias-border-l1: #20201e;
+  --dsw-alias-border-l2: #292926;
+  --dsw-alias-border-l3: #31312d;
+  --dsw-alias-border-l4: #3b3a35;
+  --dsw-alias-border-inverted: rgba(255, 255, 255, 0.06);
+  --dsw-alias-border-inverted2: rgba(255, 255, 255, 0.08);
+  --dsw-alias-border-l2-darkmode-thin: #292926;
+  --dsw-alias-interactive-bg-hover: #292926;
+  --dsw-alias-interactive-bg-active: #31312d;
+  --dsw-alias-interactive-bg-hover-accent: rgba(92, 184, 112, 0.14);
+  --dsw-alias-interactive-bg-hover-danger: rgba(255, 77, 79, 0.14);
+  --dsw-alias-bg-skeleton: rgba(255, 255, 255, 0.08);
+  --dsw-alias-bg-mask-1: rgba(0, 0, 0, 0.5);
+  --dsw-alias-bg-mask-2: rgba(0, 0, 0, 0.24);
+  --dsw-alias-bg-mask-3: rgba(0, 0, 0, 0.6);
+  --dsw-alias-bg-document-selection: color-mix(in srgb, #5cb870 30%, transparent);
+  --dsw-alias-brand-primary: #5cb870;
+  --dsw-alias-brand-primary-invert: #0e0e0e;
+  --dsw-alias-brand-primary-new-colorprimary-new-color: #73cd94;
+  --dsw-alias-brand-text: #5cb870;
+  --dsw-alias-button-primary-fill: #5cb870;
+  --dsw-alias-button-primary-hover: #73cd94;
+  --dsw-alias-button-primary-dimmed: #14261c;
+  --dsw-alias-button-info-fill: #5cb870;
+  --dsw-alias-button-info-hover: #73cd94;
+  --dsw-alias-link: #8ee5a1;
+  --dsw-alias-label-primary-inverted: #0e0e0e;
+  --dsw-alias-scrollbar-bg-l1: #3b3a35;
+  --dsw-alias-scrollbar-bg-l2: #585853;
+  --dsw-alias-scrollbar-hover-l1: #585853;
+  --dsw-alias-scrollbar-hover-l2: #7b7b74;
+  --dsw-alias-tooltip-bg: #31312d;
+  --dsw-alias-toast-bg: #31312d;
+  --dsw-alias-toast-label: #eeeeeb;
+  --dsw-alias-state-business-primary: #5cb870;
+  --dsw-alias-state-business-tertiary: #14261c;
+  --dsw-alias-state-error-primary: #ff4d4f;
+  --dsw-alias-state-error-secondary: #ff7875;
+  --dsw-alias-state-success-primary: #5cb870;
+  --dsw-alias-state-success-secondary: #73cd94;
+  --dsw-alias-state-success-tertiary: #14261c;
+  --dsw-alias-state-warn-primary: #faad14;
+  --dsw-alias-state-warn-secondary: #f5c35a;
+  --dsw-alias-state-warn-label: #d9910f;
+  --dsw-alias-state-warn-tertiary: #3d2f14;
+  --dsw-alias-state-done-primary: #9b96ff;
+  --dsw-alias-state-idle-primary: #585853;
+  --dsw-alias-markdown-code-block: #0e0e0e;
+  --dsw-alias-markdown-code-block-banner: #22221f;
+  --dsw-alias-markdown-inline-code: #292926;
+  --dsw-alias-markdown-citation: #292926;
+  --dsw-alias-markdown-tag: #22221f;
+  --dsw-alias-markdown-placeholder: #22221f;
+  --dsw-specific-bubble: #292926;
+  --dsw-specific-bubble-highlight: #31312d;
+  --dsw-specific-sidebar-fill: #22221f;
+  --dsw-specific-sidebar-nav-item-active: #31312d;
+  --dsw-specific-sidebar-nav-item-active-accent: #14261c;
+  --dsw-specific-tip: #292926;
+  --dsw-specific-selector: #292926;
+  --dsw-specific-input-major: #22221f;
+  --dsw-specific-login-input: #0e0e0e;
+  --dsw-menu-surface-fill: #22221f;
+  --dsw-alias-menu-group-header-fill: #292926;
+  --dsw-specific-menu: #22221f;
+
+  /* 轮次卡 */
+  --ou-bg: #111110;
+  --ou-line: #292926;
+  --ou-line-strong: #31312d;
+  --ou-text: #eeeeeb;
+  --ou-subtle: #b4b4ac;
+  --ou-faint: #7b7b74;
+  --ou-run: #0b83f1;
+  --ou-ok: #5cb870;
+  --ou-warn: #faad14;
+  --ou-bad: #ff4d4f;
+  --ou-busy: rgba(11, 131, 241, 0.6);
+  --ou-idle: #292926;
+  --ou-chip: #22221f;
+  /* 深色底上阴影要更黑才看得出悬浮 */
+  --ou-shadow: 0 0 14px rgba(0, 0, 0, 0.42), 0 0 32px rgba(0, 0, 0, 0.30);
+  --ou-shadow-hover: 0 0 18px rgba(0, 0, 0, 0.54), 0 0 40px rgba(0, 0, 0, 0.38);
+}
+
+/* ── 3. 面板自带令牌（作用域带 .flow-full / .aw-root，权重要压过它们自己） ── */
+body .flow-full {
+  --wb-bg: #ffffff;
+  --wb-bg-2: #f9f9f9;
+  --wb-surface: #ffffff;
+  --wb-surface-2: #f6f6f6;
+  --wb-surface-3: #efefef;
+  --wb-hover: #efefef;
+  --wb-sel: #e6e6e6;
+  --wb-line: #e6e6e6;
+  --wb-line-2: #dddddd;
+  --wb-ink: #141414;
+  --wb-ink-2: #3b3a35;
+  --wb-muted: #636261;
+  --wb-faint: #aaa9a8;
+  --wb-idle: #aaa9a8;
+  --wb-accent: #4b6f5a;
+  --wb-accent-soft: #f2f4f2;
+  --wb-run: #3f8ef7;
+  --wb-run-soft: rgba(63, 142, 247, 0.1);
+  --wb-live: #579b6e;
+  --wb-wait: #efb041;
+  --wb-warn: #c4861c;
+  --wb-warn-soft: rgba(239, 176, 65, 0.1);
+  --wb-done: #4b6f5a;
+  --wb-done-soft: rgba(75, 111, 90, 0.1);
+  --wb-bad: #ec5b56;
+  --wb-bad-soft: rgba(236, 91, 86, 0.1);
+}
+
+body[data-ds-dark-theme] .flow-full {
+  --wb-bg: #111110;
+  --wb-bg-2: #0e0e0e;
+  --wb-surface: #22221f;
+  --wb-surface-2: #292926;
+  --wb-surface-3: #31312d;
+  --wb-hover: #292926;
+  --wb-sel: #31312d;
+  --wb-line: #292926;
+  --wb-line-2: #31312d;
+  --wb-ink: #eeeeeb;
+  --wb-ink-2: #b4b4ac;
+  --wb-muted: #7b7b74;
+  --wb-faint: #585853;
+  --wb-idle: #585853;
+  --wb-accent: #5cb870;
+  --wb-accent-soft: #14261c;
+  --wb-run: #0b83f1;
+  --wb-run-soft: rgba(11, 131, 241, 0.16);
+  --wb-live: #5cb870;
+  --wb-wait: #faad14;
+  --wb-warn: #faad14;
+  --wb-warn-soft: rgba(250, 173, 20, 0.12);
+  --wb-done: #5cb870;
+  --wb-done-soft: rgba(92, 184, 112, 0.12);
+  --wb-bad: #ff4d4f;
+  --wb-bad-soft: rgba(255, 77, 79, 0.12);
+}
+
+/* 协同工作台只有一套浅色令牌（上游明确不做深色），这里只换灰阶与强调色 */
+body .aw-root {
+  --aw-bg: #f6f6f6;
+  --aw-surface: #ffffff;
+  --aw-surface-2: #f6f6f6;
+  --aw-surface-3: #efefef;
+  --aw-hover: #efefef;
+  --aw-sel: #f2f4f2;
+  --aw-ink: #141414;
+  --aw-ink-2: #3b3a35;
+  --aw-muted: #636261;
+  --aw-faint: #aaa9a8;
+  --aw-line: #e6e6e6;
+  --aw-line-2: #dddddd;
+  --aw-edge: #dddddd;
+  --aw-accent: #4b6f5a;
+  --aw-s-idle: #4b6f5a;
+  --aw-s-work: #579b6e;
+  --aw-s-comm: #efb041;
+  --aw-s-alert: #ec5b56;
+  --aw-bad-ink: #ec5b56;
+}
+
+/* ── 4. 组件层：主按钮走墨绿，标题栏文字走主文字色 ─────────────────────── */
+#root .send:not(.ghost):not(.stop) {
+  background: var(--fx-accent);
+}
+
+#root .send:not(.ghost):not(.stop):hover {
+  background: var(--fx-accent-2);
+}
+
+#root .dock-send:not(.stop):not(:disabled) {
+  background: var(--fx-accent) !important;
+}
+
+#root .dock-send:not(.stop):not(:disabled):hover {
+  background: var(--fx-accent-2) !important;
+}
+
+#root .win-title,
+#root .win-text {
+  color: var(--fx-ink);
+}
+
+/* 用户气泡：Qoder 是纯灰块（app-skin 给的是画布色 + 阴影，气泡和底色糊成一片） */
+#root .dsh-msg-user__bubble {
+  background: var(--fx-sunken);
+  box-shadow: none;
+}
+
+/* 深色下上游把输入框正文刷成品牌色（蓝），Qoder 的输入框正文是主文字色 */
+body[data-ds-dark-theme] .dock .dock-box textarea,
+body[data-ds-dark-theme] .dock .dock-box input {
+  color: var(--fx-ink) !important;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--fx-accent) 24%, transparent);
+}
+
+/* ── 5. 上游写死的颜色：赛博紫青 / 蓝 / 蓝灰 → Qoder 墨绿 + 中性灰 ────────
+ * styles.css 的「暗色主题 v2」和几个组件把颜色写成字面量（紫→青渐变、霓虹外发光、
+ * 蓝灰文字），改令牌压不到；app-skin 只压了主外壳那几块。这里补齐剩下的，
+ * 只改颜色属性，不动尺寸与布局。带 !important 的上游规则这里同样写 !important。
+ */
+
+/* 5.1 霓虹令牌：渐变 → 纯色，外发光 → 墨绿描边 */
+body {
+  --neon-violet: #605ce5;
+  --neon-indigo: #3f8ef7;
+  --neon-cyan: #55b5a6;
+  --neon-mint: #579b6e;
+  --neon-amber: #efb041;
+  --neon-rose: #ec5b56;
+  --neon-grad: #4b6f5a;
+  --neon-grad-warm: #ec5b56;
+  --neon-glow: 0 0 0 1px rgba(75, 111, 90, 0.45), 0 8px 24px rgba(0, 0, 0, 0.12);
+  --neon-glow-soft: 0 0 0 1px rgba(75, 111, 90, 0.32);
+  --neon-glow-warm: 0 0 0 1px rgba(236, 91, 86, 0.42);
+}
+
+body[data-ds-dark-theme] {
+  --neon-violet: #9b96ff;
+  --neon-indigo: #0b83f1;
+  --neon-cyan: #4dd4c4;
+  --neon-mint: #5cb870;
+  --neon-amber: #faad14;
+  --neon-rose: #ff7875;
+  --neon-grad: #5cb870;
+  --neon-grad-warm: #ff4d4f;
+  --neon-glow: 0 0 0 1px rgba(92, 184, 112, 0.55), 0 8px 24px rgba(0, 0, 0, 0.38);
+  --neon-glow-soft: 0 0 0 1px rgba(92, 184, 112, 0.38);
+  --neon-glow-warm: 0 0 0 1px rgba(255, 77, 79, 0.48);
+}
+
+/* 5.2 浅色：选中态的淡蓝底 / 蓝字 → 墨绿 */
+.dock-chip.on,
+.think-opt.on,
+.flow-view-btn.on,
+.cl-state.run,
+.lane-node-state.run {
+  background: color-mix(in srgb, var(--fx-accent) 12%, transparent);
+  color: var(--fx-accent);
+}
+
+.dock-card.on {
+  border-color: var(--fx-accent);
+  background: color-mix(in srgb, var(--fx-accent) 8%, transparent);
+  color: var(--fx-accent);
+}
+
+.dock-card.on .dock-names {
+  color: color-mix(in srgb, var(--fx-accent) 70%, transparent);
+}
+
+.fr-ticket.open,
+.fr-tool.open,
+.flow-full .flow-hint code {
+  background: color-mix(in srgb, var(--fx-accent) 8%, transparent);
+}
+
+.flow-full .flow-link.base {
+  stroke: color-mix(in srgb, var(--fx-accent) 34%, transparent);
+}
+
+.flow-full .flow-node:hover {
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--fx-accent) 16%, transparent);
+}
+
+.flow-meteor.core {
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--fx-accent) 55%, transparent));
+}
+
+.lane-node.run {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fx-accent) 12%, transparent),
+    0 6px 16px color-mix(in srgb, var(--fx-accent) 14%, transparent);
+}
+
+.dock-term-url {
+  color: var(--fx-accent);
+}
+
+.tree-pending {
+  color: var(--fx-accent);
+}
+
+.fp-prompt input:focus {
+  border-color: var(--fx-accent);
+}
+
+.fp-prompt-acts button.primary {
+  border-color: var(--fx-accent);
+  background: var(--fx-accent);
+}
+
+.pane-board .run-feedback-row.retry b {
+  color: var(--fx-accent);
+}
+
+.thread-clear.sess-btn {
+  color: var(--fx-accent) !important;
+  background: var(--fx-accent-soft) !important;
+  border-color: color-mix(in srgb, var(--fx-accent) 32%, transparent) !important;
+}
+
+.thread-clear.sess-btn:hover,
+.thread-clear.sess-btn.on {
+  color: #ffffff !important;
+  background: var(--fx-accent) !important;
+  border-color: var(--fx-accent) !important;
+}
+
+.thread-clear:hover {
+  color: var(--fx-accent) !important;
+  background: color-mix(in srgb, var(--fx-accent) 9%, transparent) !important;
+  border-color: color-mix(in srgb, var(--fx-accent) 28%, transparent) !important;
+}
+
+/* 5.3 深色：紫青渐变 / 霓虹光晕 / 蓝灰文字 → 中性灰 + 墨绿 */
+body[data-ds-dark-theme] .chip:not(.big) {
+  background: var(--fx-sunken) !important;
+  color: var(--fx-ink-2) !important;
+  border-color: var(--fx-line-2) !important;
+}
+
+body[data-ds-dark-theme] .ws-pick,
+body[data-ds-dark-theme] .mcheck-btn,
+body[data-ds-dark-theme] .thread-clear {
+  background: var(--fx-sunken) !important;
+  border-color: var(--fx-line-2) !important;
+  color: var(--fx-ink-2) !important;
+  box-shadow: none !important;
+}
+
+body[data-ds-dark-theme] .ws-pick:hover,
+body[data-ds-dark-theme] .send.ghost:hover,
+body[data-ds-dark-theme] .mcheck-btn:hover,
+body[data-ds-dark-theme] .thread-clear:hover,
+body[data-ds-dark-theme] .tree-item:hover,
+body[data-ds-dark-theme] .pick-tile:hover,
+body[data-ds-dark-theme] .mode-opt:hover,
+body[data-ds-dark-theme] .dlg-btn:hover,
+body[data-ds-dark-theme] .code-tab:hover {
+  background: var(--fx-hover) !important;
+  border-color: var(--fx-line-2) !important;
+  color: var(--fx-ink) !important;
+  box-shadow: none !important;
+  transform: none;
+  filter: none;
+}
+
+body[data-ds-dark-theme] .ws-pick.on,
+body[data-ds-dark-theme] .send.ghost.on,
+body[data-ds-dark-theme] .flow-view-btn.on {
+  background: var(--fx-accent) !important;
+  border-color: transparent !important;
+  color: var(--on-accent) !important;
+  box-shadow: none !important;
+}
+
+body[data-ds-dark-theme] .dock-card.on {
+  background: var(--fx-sel) !important;
+  border-color: var(--fx-accent) !important;
+  color: var(--fx-ink) !important;
+  box-shadow: none !important;
+}
+
+body[data-ds-dark-theme] .dock-card.on b,
+body[data-ds-dark-theme] .dock-card.on .dock-names {
+  color: var(--fx-ink) !important;
+}
+
+body[data-ds-dark-theme] .mode-opt.on,
+body[data-ds-dark-theme] .think-opt.on,
+body[data-ds-dark-theme] .code-tab.on,
+body[data-ds-dark-theme] .set-card .set-nav-item.on {
+  background: var(--fx-sel) !important;
+  border-color: var(--fx-line-2) !important;
+  color: var(--fx-ink) !important;
+  box-shadow: none !important;
+}
+
+body[data-ds-dark-theme] .avatar,
+body[data-ds-dark-theme] .chat-ava {
+  background: var(--fx-sunken) !important;
+  color: var(--fx-ink-2) !important;
+}
+
+/* 聚焦环：上游是紫光 / 霓虹，改成中性描边（输入框沿用「聚焦不画圈」的既有决定） */
+body[data-ds-dark-theme] .set-page input:focus,
+body[data-ds-dark-theme] .set-page select:focus,
+body[data-ds-dark-theme] .member textarea:focus,
+body[data-ds-dark-theme] .member input:focus,
+body[data-ds-dark-theme] .mode-select:focus,
+body[data-ds-dark-theme] .sh-select:focus {
+  border-color: var(--fx-line-2) !important;
+  box-shadow: var(--fx-ring) !important;
+}
+
+body[data-ds-dark-theme] .dock .dock-box:hover,
+body[data-ds-dark-theme] .composer-wrap .dock-box:hover {
+  border-color: var(--fx-line-2) !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5) !important;
+}
+
+body[data-ds-dark-theme] .dock .dock-box:focus-within,
+body[data-ds-dark-theme] .composer-wrap .dock-box:focus-within,
+body[data-ds-dark-theme] .dock-box:focus-within {
+  border-color: var(--fx-line-2) !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5) !important;
+}
+
+body[data-ds-dark-theme] .dock .dock-box:focus-within::after,
+body[data-ds-dark-theme] .composer-wrap .dock-box:focus-within::after,
+body[data-ds-dark-theme] .dock-box:focus-within::after {
+  content: none !important;
+}
+
+/* 浮层卡片：上游是蓝紫半透 + 紫色内辉 */
+body[data-ds-dark-theme] .set-card,
+body[data-ds-dark-theme] .ov-card,
+body[data-ds-dark-theme] .new-team-card {
+  background-color: var(--fx-panel) !important;
+  background-image: none !important;
+  box-shadow: var(--shadow-pop) !important;
+}
+
+body[data-ds-dark-theme] .new-team-card.closing,
+body[data-ds-dark-theme] .new-team-card:not(.open) {
+  background: color-mix(in srgb, var(--fx-panel) 86%, transparent) !important;
+}
+
+/* 状态徽章 / 进行中底色：上游是蓝底 */
+body[data-ds-dark-theme] .live-badge,
+body[data-ds-dark-theme] .cl-state.run,
+body[data-ds-dark-theme] .fr-chip.on,
+body[data-ds-dark-theme] .fr-tab.on .fr-badge,
+body[data-ds-dark-theme] .tree-pending {
+  background: color-mix(in srgb, var(--fx-accent) 20%, transparent) !important;
+  color: var(--fx-accent) !important;
+}
+
+body[data-ds-dark-theme] .fr-ticket.open,
+body[data-ds-dark-theme] .fr-tool.open {
+  background: color-mix(in srgb, var(--fx-accent) 10%, transparent) !important;
+}
+
+body[data-ds-dark-theme] .lane-node.run {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fx-accent) 16%, transparent),
+    0 6px 18px color-mix(in srgb, var(--fx-accent) 18%, transparent) !important;
+}
+
+body[data-ds-dark-theme] .flow-full .flow-node:hover {
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.5) !important;
+}
+
+body[data-ds-dark-theme] .flow-full .flow-link.base {
+  stroke: color-mix(in srgb, var(--fx-accent) 40%, transparent) !important;
+}
+
+/* 蓝灰文字 / 冷灰底 → Qoder 暖灰 */
+body[data-ds-dark-theme] .bb-btn,
+body[data-ds-dark-theme] .mo-desc,
+body[data-ds-dark-theme] .mo-icon {
+  color: var(--fx-ink-2) !important;
+}
+
+body[data-ds-dark-theme] .mode-x,
+body[data-ds-dark-theme] .mode-hint {
+  color: var(--fx-muted) !important;
+}
+
+body[data-ds-dark-theme] .mode-x:hover {
+  background: var(--fx-hover);
+  color: var(--fx-ink);
+}
+
+body[data-ds-dark-theme] .bb-url {
+  background: var(--fx-sunken);
+  border-color: var(--fx-line-2);
+  color: var(--fx-ink);
+}
+
+body[data-ds-dark-theme] .browser-err {
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 14%, transparent);
+  color: var(--dsw-alias-state-error-secondary);
+}
+
+body[data-ds-dark-theme] .browser-err button {
+  background: var(--fx-sunken);
+  color: var(--dsw-alias-state-error-secondary);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 32%, transparent);
+}
+
+body[data-ds-dark-theme] .dock-term-url {
+  background: var(--fx-accent-soft);
+  border-color: color-mix(in srgb, var(--fx-accent) 36%, transparent);
+  color: var(--fx-accent);
+}
+
+body[data-ds-dark-theme] .dock-term-out {
+  background: var(--fx-sunken);
+  color: var(--fx-ink-2);
+}
+
+body[data-ds-dark-theme] .dock-term-btn.danger {
+  color: var(--dsw-alias-state-error-primary);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 32%, transparent);
+}
+
+body[data-ds-dark-theme] .dock-term-btn.danger:hover {
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 16%, transparent);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 50%, transparent);
+}
+
+body[data-ds-dark-theme] .bubble-text.md pre,
+body[data-ds-dark-theme] .bubble-text.md .md-pre {
+  background: var(--dsw-alias-markdown-code-block) !important;
+}
+
+body[data-ds-dark-theme] .bubble-text.md pre::before {
+  background: var(--dsw-alias-markdown-code-block-banner) !important;
+}
+
+body[data-ds-dark-theme] .fws-newtab,
+body[data-ds-dark-theme] .fws-tabs,
+body[data-ds-dark-theme] .fws-side-titlebar,
+body[data-ds-dark-theme] .fws-newtab-search {
+  background: var(--fx-bg);
+}
+
+body[data-ds-dark-theme] .fws-newtab-search {
+  border-color: var(--fx-line-2);
+}
+
+body[data-ds-dark-theme] .fws-newtab-card {
+  background: var(--fx-panel) !important;
+  border-color: var(--fx-line) !important;
+  color: var(--fx-ink) !important;
+}
+
+body[data-ds-dark-theme] .fws-newtab-card:hover {
+  background: var(--fx-sunken) !important;
+  border-color: var(--fx-line-2) !important;
+}
+
+body[data-ds-dark-theme] .fws-tab.on {
+  color: var(--fx-ink);
+  background: var(--fx-sel);
+  box-shadow: inset 0 0 0 1px var(--fx-line-2);
+}
+
+body[data-ds-dark-theme] .thread-clear.sess-btn {
+  color: var(--fx-accent) !important;
+  background: var(--fx-accent-soft) !important;
+  border-color: color-mix(in srgb, var(--fx-accent) 40%, transparent) !important;
+}
+
+body[data-ds-dark-theme] .thread-clear.sess-btn:hover,
+body[data-ds-dark-theme] .thread-clear.sess-btn.on {
+  color: var(--on-accent) !important;
+  background: var(--fx-accent) !important;
+  border-color: var(--fx-accent) !important;
+}
+
+body[data-ds-dark-theme] .thread-clear:hover {
+  color: var(--fx-accent) !important;
+  background: color-mix(in srgb, var(--fx-accent) 14%, transparent) !important;
+  border-color: color-mix(in srgb, var(--fx-accent) 32%, transparent) !important;
+}
+
+body[data-ds-dark-theme] .thread-clear.danger {
+  color: var(--dsw-alias-state-error-primary) !important;
+}
+
+body[data-ds-dark-theme] .thread-clear.danger:hover {
+  color: var(--on-accent) !important;
+  background: var(--dsw-alias-state-error-primary) !important;
+  border-color: var(--dsw-alias-state-error-primary) !important;
+}
+
+/* ── 6. 外壳：中灰窗口 + 聊天区白卡 ────────────────────────────────────────
+ * Qoder 的窗口底是 #f6f6f6，内容区是一张带 1px 描边的白卡（不是整窗铺白）。
+ * 这里把窗口（含顶栏、侧栏）改成 --fx-shell，聊天区 / 文件区各自收成一张 --fx-card。
+ * 顶栏 .float-ctrl 本身透明，窗口变灰后它自然跟着变灰。
+ * 上游 app-skin.css 用 `!important` 把 .layout/.stage/.grid/.stage-main 全刷成白底，
+ * 所以下面这些背景也必须带 important 才能压过去。
+ */
+#root .app {
+  background: var(--fx-shell) !important;
+}
+
+/* 窗口与卡片之间的所有中间层一律透出窗口底 */
+#root .layout,
+#root .stage,
+#root .grid,
+#root .side {
+  background: transparent !important;
+  background-image: none !important;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* .side 上游还有 border-right / 圆角 / 阴影，一并去掉 */
+#root .side {
+  border-right: 0 !important;
+}
+
+/* 舞台只负责给卡片留边，.grid 自带的 16px 内边距要收掉 */
+#root .stage {
+  padding: 10px 10px 10px 8px;
+}
+
+#root .grid {
+  padding: 0;
+  /* 上游 styles.css:4850 是 `.grid { gap: 0 !important }`，不带 important 压不过它，
+     卡片之间就会出现"贴在一起、只有一条线"的样子 */
+  gap: 10px !important;
+}
+
+/* 聊天区 / 文件区：各自一张白卡 */
+#root .stage-main {
+  background: var(--fx-card) !important;
+  background-image: none !important;
+  border: 1px solid var(--fx-line);
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+#root .stage-pane {
+  margin: 0 !important;
+  padding: 12px 14px 14px !important;
+  background: var(--fx-card) !important;
+  background-image: none !important;
+  border: 1px solid var(--fx-line) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+}
+
+/* 深色下输入框原本比卡片暗一档，改成卡片上的一块浅面 */
+body[data-ds-dark-theme] #root .dock-box {
+  background: var(--fx-sunken) !important;
+}
+
+/* 看板也是卡片：和聊天卡一起分剩余宽度。
+   看板原来固定 62vw，加上定宽聊天卡会把窗口撑破，这里改成吃剩余空间。 */
+#root .grid > .stage-pane.mode-board {
+  flex: 1 1 0 !important;
+  width: auto !important;
+  min-width: 420px !important;
+  max-width: none !important;
+  /* 卡片圆角要靠裁切，否则内部实色底会盖住四角 */
+  overflow: hidden;
+}
+
+/* 看板的宽度由布局分配，不给左右拖拽的把手 */
+#root .stage-pane.mode-board > .pane-resizer {
+  display: none !important;
+}

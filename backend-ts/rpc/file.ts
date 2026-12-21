@@ -32,6 +32,7 @@ import {
   setRunPids,
   setRunUrl,
 } from '../capability/procrun.ts'
+import { npmInstallArgs } from '../capability/npmInstall.ts'
 
 type Row = Record<string, unknown>
 type Db = {
@@ -347,7 +348,12 @@ export function createFileRpc(deps: FileRpcDeps) {
         const logPath = join(logDir, `install-${sp.label.replace(/[^\w]+/g, '_')}.log`)
         deps.runTrace(`install-start ${sp.label}`)
         try {
-          const inst = spawn('npm', ['install', '--no-audit', '--no-fund'], {
+          writeFileSync(
+            logPath,
+            `$ npm ${npmInstallArgs(sp.cwd).join(' ')}\n`,
+            'utf8',
+          )
+          const inst = spawn('npm', npmInstallArgs(sp.cwd), {
             cwd: sp.cwd,
             windowsHide: true,
             shell: process.platform === 'win32',
@@ -362,10 +368,38 @@ export function createFileRpc(deps: FileRpcDeps) {
           }
           inst.stdout?.on('data', w)
           inst.stderr?.on('data', w)
-          await new Promise<void>((res) => inst.on('exit', () => res()))
+          const code = await new Promise<number>((resolve, reject) => {
+            inst.once('error', reject)
+            inst.once('close', (exitCode) => resolve(typeof exitCode === 'number' ? exitCode : 1))
+          })
+          if (code !== 0) {
+            let tail = ''
+            try {
+              tail = readFileSync(logPath, 'utf8').slice(-2400)
+            } catch {
+              /* 日志读取失败时至少保留退出码 */
+            }
+            deps.runTrace(`install-fail ${sp.label} exit=${code}`)
+            return {
+              ok: false,
+              error:
+                `依赖安装失败（${sp.label}，退出码 ${code}）。没有启动项目；` +
+                `完整日志：${logPath}`,
+              exitCode: code,
+              logPath,
+              tail,
+              items: started,
+            }
+          }
           deps.runTrace(`install-done ${sp.label}`)
         } catch (e) {
           deps.runTrace(`install-fail ${sp.label} ${String((e as Error)?.message ?? e).slice(0, 80)}`)
+          return {
+            ok: false,
+            error: `依赖安装无法执行（${sp.label}）：${String((e as Error)?.message ?? e).slice(0, 300)}`,
+            logPath,
+            items: started,
+          }
         }
       }
 

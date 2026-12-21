@@ -11,15 +11,16 @@
 import { createHash } from 'node:crypto'
 import { readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { isFullBuildCommand } from '../core/verificationPolicy.ts'
 
 const TTL_MS = Math.max(1000, Number(process.env.AT_BUILD_CACHE_TTL_MS ?? 5 * 60 * 1000))
 const cache = new Map<string, { at: number; result: unknown }>()
 
-function fingerprint(dir: string): string {
+export function workspaceFingerprint(dir: string): string {
   const root = resolve(dir || process.cwd())
   const skip = new Set([
     'node_modules', '.git', 'dist', 'build', 'target', '.idea', '.vscode',
-    '.agentctx', '.agentteams', '.next', 'coverage', '__pycache__', '.venv', 'venv',
+    '.agentctx', '.agentteams', '.next', 'coverage', 'docs', '__pycache__', '.venv', 'venv',
   ])
   const h = createHash('sha256')
   let count = 0
@@ -34,6 +35,7 @@ function fingerprint(dir: string): string {
     for (const n of names) {
       if (count >= 2000) return
       if (skip.has(n)) continue
+      if (/^(?:last-run\.(?:json|log)|.*\.(?:log|md))$/i.test(n)) continue
       const full = join(cur, n)
       let st
       try {
@@ -53,15 +55,7 @@ function fingerprint(dir: string): string {
   return count ? h.digest('hex').slice(0, 16) : 'empty'
 }
 
-function isBuildCommand(command: string): boolean {
-  const c = command.replace(/\s+/g, ' ').trim()
-  if (!c) return false
-  if (/(?:^|\s)(?:npm|pnpm|yarn)\b[^\n]*\b(?:run\s+)?build\b/i.test(c)) return true
-  if (/(?:^|\s)(?:npx\s+)?vite\s+build\b/i.test(c)) return true
-  if (/(?:^|\s)mvn\b[^\n]*\b(?:package|install|verify)\b/i.test(c)) return true
-  if (/(?:^|\s)(?:gradle|gradlew)\b[^\n]*\b(?:build|assemble)\b/i.test(c)) return true
-  return false
-}
+export const isBuildCommand = isFullBuildCommand
 
 type ExecutorLike = new (...args: never[]) => {
   execute: (request: { command?: string; workdir?: string; signal?: AbortSignal }) => Promise<unknown>
@@ -76,7 +70,7 @@ export function withBuildCache<T extends ExecutorLike>(Base: T): T {
       if (!isBuildCommand(command) || request?.signal?.aborted) {
         return super.execute(request)
       }
-      const key = `${workdir}\0${command.replace(/\s+/g, ' ').trim()}\0${fingerprint(workdir)}`
+      const key = `${workdir}\0${command.replace(/\s+/g, ' ').trim()}\0${workspaceFingerprint(workdir)}`
       const hit = cache.get(key)
       if (hit && Date.now() - hit.at <= TTL_MS) {
         return hit.result

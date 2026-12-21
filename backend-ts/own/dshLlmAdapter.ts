@@ -28,6 +28,8 @@ export interface OwnAdapterOptions {
   maxTokens?: number
   /** 该模型真实上下文窗口，给 DSH 的压缩/计量用。 */
   contextWindow?: number
+  /** 本轮的取消信号；底层 HTTP 必须跟着断开，否则取消后仍会挂着。 */
+  signal?: AbortSignal
 }
 
 /** 把 DSH 内容块压成纯文本（图片/文件降级为占位符）。 */
@@ -60,8 +62,21 @@ function blocksToText(content: unknown): string {
   return parts.join('')
 }
 
+/** 取出 assistant 的思维链原文（DeepSeek thinking 模式要求 tool_calls 回传）。 */
+function reasoningText(content: unknown): string {
+  if (!Array.isArray(content)) return ''
+  const parts: string[] = []
+  for (const block of content) {
+    if (block === null || typeof block !== 'object') continue
+    if ((block as Record<string, unknown>).type === 'reasoning') {
+      parts.push(String((block as Record<string, unknown>).text ?? ''))
+    }
+  }
+  return parts.join('')
+}
+
 /** DSH 请求消息 → 我们网关的 chat messages（OpenAI 格式）。 */
-function toChatMessages(messages: readonly unknown[]): ChatMessage[] {
+export function toChatMessages(messages: readonly unknown[]): ChatMessage[] {
   const out: ChatMessage[] = []
   for (const raw of messages) {
     if (raw === null || typeof raw !== 'object') continue
@@ -78,6 +93,7 @@ function toChatMessages(messages: readonly unknown[]): ChatMessage[] {
     }
     if (role === 'assistant') {
       const text = blocksToText(m.content)
+      const reasoning = reasoningText(m.content)
       const toolCalls = (Array.isArray(m.content) ? m.content : [])
         .filter((b): b is Record<string, unknown> => b !== null && typeof b === 'object' && (b as Record<string, unknown>).type === 'tool-call')
         .map((b) => ({
@@ -89,6 +105,9 @@ function toChatMessages(messages: readonly unknown[]): ChatMessage[] {
         role: 'assistant',
         content: text,
         ...(toolCalls.length ? { tool_calls: toolCalls } : {}),
+        // 历史里的 reasoning 不拼进正文，但必须单独回传：DeepSeek 在
+        // thinking 模式 + tool_calls 的组合下没有它就直接 400。
+        ...(reasoning ? { reasoning_content: reasoning } : {}),
       })
       continue
     }
@@ -125,6 +144,32 @@ function classifyFailure(message: string): string {
 }
 
 /** 一轮对话的 DSH 模型适配器。 */
+/** 把网关回调式增量桥接成 AsyncIterable：DSH 的 stream() 是 async generator。 */
+class DeltaQueue {
+  private items: Array<{ text?: string; reasoning?: string }> = []
+  private waiters: Array<(value: { text?: string; reasoning?: string } | null) => void> = []
+  private closed = false
+
+  push(value: { text?: string; reasoning?: string }): void {
+    if (this.closed) return
+    const waiter = this.waiters.shift()
+    if (waiter) waiter(value)
+    else this.items.push(value)
+  }
+
+  close(): void {
+    if (this.closed) return
+    this.closed = true
+    while (this.waiters.length) this.waiters.shift()?.(null)
+  }
+
+  next(): Promise<{ text?: string; reasoning?: string } | null> {
+    if (this.items.length) return Promise.resolve(this.items.shift() ?? null)
+    if (this.closed) return Promise.resolve(null)
+    return new Promise((resolve) => this.waiters.push(resolve))
+  }
+}
+
 export class OwnGatewayAdapter extends LlmAdapter {
   options: OwnAdapterOptions
 
@@ -161,6 +206,11 @@ export class OwnGatewayAdapter extends LlmAdapter {
       apiKey: this.options.apiKey,
       model: options.model,
       thinking: normalizeThinking(options.reasoningEffort ?? this.options.thinking) as never,
+      ...(this.options.signal ? { signal: this.options.signal } : {}),
+      firstByteTimeoutMs: Math.max(
+        1_000,
+        Number(process.env.AT_LLM_FIRST_BYTE_TIMEOUT_MS ?? 90_000) || 90_000,
+      ),
       ...(options.maxTokens ?? this.options.maxTokens
         ? { maxTokens: options.maxTokens ?? this.options.maxTokens }
         : {}),
@@ -174,26 +224,101 @@ export class OwnGatewayAdapter extends LlmAdapter {
           }
         : {}),
     }
-    const result = await streamChat(cfg, toChatMessages(options.messages))
+    const chat = toChatMessages(options.messages)
+    const queue = new DeltaQueue()
+    let final: Awaited<ReturnType<typeof streamChat>> | null = null
+    let failure: unknown = null
+    const task = streamChat(cfg, chat, (delta) => {
+      if (delta.reasoning) queue.push({ reasoning: delta.reasoning })
+      if (delta.text) queue.push({ text: delta.text })
+    })
+      .then((result) => {
+        final = result
+      })
+      .catch((error) => {
+        failure = error
+      })
+      .finally(() => queue.close())
+
+    let index = 0
+    let reasoningIndex = -1
+    let textIndex = -1
+    let reasoningOpen = false
+    let textOpen = false
+    let reasoningText = ''
+    let textText = ''
+
+    // 关键：边收边 yield，DSH 的聊天/规划才会实时上屏。
+    for (;;) {
+      const delta = await queue.next()
+      if (!delta) break
+      if (delta.reasoning && !textOpen) {
+        if (!reasoningOpen) {
+          reasoningIndex = index++
+          reasoningOpen = true
+          yield { type: 'block-start', index: reasoningIndex, blockType: 'reasoning' }
+        }
+        reasoningText += delta.reasoning
+        yield { type: 'reasoning-delta', index: reasoningIndex, text: delta.reasoning }
+      }
+      if (delta.text) {
+        if (reasoningOpen) {
+          yield {
+            type: 'block-end',
+            index: reasoningIndex,
+            block: { type: 'reasoning', text: reasoningText },
+          }
+          reasoningOpen = false
+        }
+        if (!textOpen) {
+          textIndex = index++
+          textOpen = true
+          yield { type: 'block-start', index: textIndex, blockType: 'text' }
+        }
+        textText += delta.text
+        yield { type: 'text-delta', index: textIndex, text: delta.text }
+      }
+    }
+    await task
+    if (failure) throw failure
+    const result = final
+    if (!result) throw new LlmError('AgentTeams 网关没有返回结果', 'unknown')
     if (!result.ok) {
-      const failure = result.error || '未知错误'
+      const message = result.error || '未知错误'
       throw new LlmError(
-        `AgentTeams 网关调用失败：${failure}`,
-        classifyFailure(failure),
+        `AgentTeams 网关调用失败：${message}`,
+        classifyFailure(message),
       )
     }
-    let index = 0
-    if (result.reasoning) {
-      const i = index++
-      yield { type: 'block-start', index: i, blockType: 'reasoning' }
-      yield { type: 'reasoning-delta', index: i, text: result.reasoning }
-      yield { type: 'block-end', index: i, block: { type: 'reasoning', text: result.reasoning } }
+
+    // 非流式响应（或网关不吐增量）时，用最终结果补一次完整块。
+    if (!reasoningOpen && reasoningIndex < 0 && result.reasoning) {
+      reasoningIndex = index++
+      yield { type: 'block-start', index: reasoningIndex, blockType: 'reasoning' }
+      yield { type: 'reasoning-delta', index: reasoningIndex, text: result.reasoning }
+      yield {
+        type: 'block-end',
+        index: reasoningIndex,
+        block: { type: 'reasoning', text: result.reasoning },
+      }
+    } else if (reasoningOpen) {
+      yield {
+        type: 'block-end',
+        index: reasoningIndex,
+        block: { type: 'reasoning', text: reasoningText || result.reasoning },
+      }
     }
-    if (result.text) {
-      const i = index++
-      yield { type: 'block-start', index: i, blockType: 'text' }
-      yield { type: 'text-delta', index: i, text: result.text }
-      yield { type: 'block-end', index: i, block: { type: 'text', text: result.text } }
+    if (!textOpen && textIndex < 0 && result.text) {
+      textIndex = index++
+      yield { type: 'block-start', index: textIndex, blockType: 'text' }
+      yield { type: 'text-delta', index: textIndex, text: result.text }
+      yield { type: 'block-end', index: textIndex, block: { type: 'text', text: result.text } }
+    } else if (textOpen) {
+      yield {
+        type: 'block-end',
+        index: textIndex,
+        block: { type: 'text', text: textText || result.text },
+      }
     }
     for (const call of result.toolCalls) {
       const i = index++

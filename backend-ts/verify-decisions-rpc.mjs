@@ -134,5 +134,19 @@ const make = (over = {}) =>
   check('问题不存在时报错', notFound !== null && /找不到/.test(notFound), String(notFound))
 }
 
+// ── 5) questionAnswer：重复点击是幂等的，不再重复唤醒 ──
+{
+  const db = fakeDb({ ...QUESTION, status: 'answered', answer: '用 OAuth' })
+  const sent = []
+  const rpc = make({ db, sendTurn: async (body) => (sent.push(body), { ok: true }) })
+  const first = rpc.questionAnswer({ questionId: 'q-1', answer: '用 OAuth', by: '负责人' })
+  const second = rpc.questionAnswer({ questionId: 'q-1', answer: '用 OAuth', by: '负责人' })
+  await new Promise((r) => setTimeout(r, 20))
+  check('已回答问题重复提交仍返回成功', first?.ok === true && second?.ok === true)
+  check('重复提交标记为幂等', first?.idempotent === true && second?.idempotent === true)
+  check('重复提交不写数据库', db.writes.length === 0, JSON.stringify(db.writes))
+  check('重复提交不重复唤醒任务', sent.length === 0, String(sent.length))
+}
+
 console.log(`\n${failures === 0 ? '决策队列 RPC 校验通过' : `${failures} 项失败`}`)
 process.exitCode = failures === 0 ? 0 : 1

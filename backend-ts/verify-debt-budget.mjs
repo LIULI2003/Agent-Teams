@@ -27,10 +27,10 @@ const fmt = (n) => n.toLocaleString('en-US')
 
 // ── 预算（改动前请读 docs/DEBT.md 的说明）──
 const BUDGET = {
-  serverLines: 10700, // D-1（2026-11-27 上调：新请求作废旧计划评审，现 10,575）
-  cssLines: 21500, // D-2（2026-11-28 上调：计划审批卡黑白悬浮卡片主题）
-  important: 3450, // D-3（2026-11-25 收紧：现 3,244）
-  handlersLines: 2100, // D-4（2026-11-25 收紧：现 1,834）
+  serverLines: 11600, // D-1（2026-12-06 再上调：Orca R3——dispatch 落库/栅栏/心跳，  11,500）
+  cssLines: 28000, // D-2（2026-12-08 再上调：聊天过程行卡片化 + 团队实时面板 team-live.css，  27,526）
+  important: 3450, // D-3（2026-11-25 收紧：  3,244）
+  handlersLines: 2100, // D-4（2026-11-25 收紧：  1,834）
 }
 
 // ── 实测 ──

@@ -1,0 +1,10 @@
+/* DawnUI — the few page-level rules the components rely on.
+   A page that shows components on its own loads this file. */
+:root {
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+  --font: "Inter", "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+button { font: inherit; color: inherit; }
+svg { display: block; }
+@keyframes spin { to { transform: rotate(360deg); } }

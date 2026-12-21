@@ -115,10 +115,33 @@ export function createDecisionsRpc(deps: DecisionsRpcDeps) {
       const row = db.prepare('SELECT * FROM pending_questions WHERE id=?1 AND gid=?2').get(id, gid) as
         | QuestionRow
         | undefined
+      if (row && String(row.status || '') !== 'pending') {
+        if (String(row.status || '') === 'answered') {
+          return {
+            ok: true,
+            id,
+            askedBy: row.asked_by,
+            taskId: row.task_id,
+            resumeStatus: String(row.status || ''),
+            idempotent: true,
+          }
+        }
+        throw new Error('这个问题已关闭，不能重复提交')
+      }
       if (!row) throw new Error('找不到这个问题')
-      db.prepare(
-        "UPDATE pending_questions SET status='answered', answer=?1, answered_by=?2, answered_at=?3 WHERE id=?4",
+      const updated = db.prepare(
+        "UPDATE pending_questions SET status='answered', answer=?1, answered_by=?2, answered_at=?3 WHERE id=?4 AND status='pending'",
       ).run(answer, by, new Date().toISOString(), id)
+      if (Number((updated as { changes?: number } | undefined)?.changes ?? 0) === 0) {
+        return {
+          ok: true,
+          id,
+          askedBy: row.asked_by,
+          taskId: row.task_id,
+          resumeStatus: 'already-answered',
+          idempotent: true,
+        }
+      }
       // 2026-11-26：回答一落库就推"收起这张卡"，其它窗口/另一端不用等轮询
       publishQuestion(gid, null)
       // 答案作为一封信投给提问的成员：下一轮开场它会读到（这就是"唤醒"）
@@ -158,7 +181,13 @@ export function createDecisionsRpc(deps: DecisionsRpcDeps) {
             console.warn('[question] 重调起失败：', String((e as Error)?.message ?? e))
           })
       }
-      return { ok: true, id, askedBy: row.asked_by, taskId: row.task_id }
+      return {
+        ok: true,
+        id,
+        askedBy: row.asked_by,
+        taskId: row.task_id,
+        resumeStatus: row.task_id && row.run_id ? 'reopened' : 'released',
+      }
     },
   }
 }

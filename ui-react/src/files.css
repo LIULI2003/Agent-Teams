@@ -1,198 +1,43 @@
-
-.pane-board .mb-edge.on b,
-.pane-board .mb-edge.on i,
-.pane-board .mb-edge.on em {
-  color: #fff !important;
-  background: transparent !important;
-}
-
-/* 成员卡上的「N 待验收」 */
-.pane-board .mb-mmeta .m-done,
-.pane-board .m-done { color: #475569 !important; }
-.pane-board .m-done i { background: #64748b !important; }
-
-/* 成员卡 hover 边框：蓝 → 灰 */
-.pane-board .mb-mrow:hover { border-color: rgba(15, 23, 42, .18) !important; }
-.pane-board .mb-mrow.open { border-color: rgba(15, 23, 42, .26) !important; }
-
-/* tab 上的计数徽标：蓝底蓝字 → 灰底深灰字 */
-.pane-board .fb-tab.on i {
-  color: #0f172a !important;
-  background: rgba(15, 23, 42, .08) !important;
-}
-.pane-board .fb-tab i { color: #64748b; }
-/* 看板灰度化 · 补漏（成员卡的状态点、交互列表的状态） */
-.pane-board .mb-mrow .m-done i,
-.pane-board .mb-mmeta .m-done i,
-.pane-board .m-done i,
-.pane-board .mb-flow-state i {
-  background: #64748b !important;
-}
-.pane-board .m-done,
-.pane-board .mb-mrow .m-done,
-.pane-board .mb-flow-state,
-.pane-board .mb-flow-state.done,
-.pane-board .mb-flow-state.wait,
-.pane-board .mb-flow-state.bad {
-  color: #475569 !important;
-}
-/* 成员卡右侧的「N 件」括号：灰底降低对比，别抢状态 */
-.pane-board .mb-mrow .mb-mcount,
-.pane-board .mb-mrow .m-count {
-  background: rgba(15, 23, 42, .04) !important;
-  border-color: rgba(15, 23, 42, .08) !important;
-  color: #64748b !important;
-}
-/* 看板灰度化 · 状态点是伪元素画的（.mb-mlive::before），背景扫描查不到，单独覆盖 */
-.pane-board .mb-mlive::before { background: #cbd5e1 !important; }
-.pane-board .mb-mlive.s-run::before { background: #0f172a !important; }
-.pane-board .mb-mlive.s-done::before { background: #64748b !important; }
-.pane-board .mb-mlive.s-wait::before { background: #94a3b8 !important; }
-.pane-board .mb-mlive.s-bad::before { background: #b42318 !important; }
-.pane-board .mb-mlive.on { color: #0f172a !important; }
-.pane-board .mb-mlive.on::before {
-  background: #0f172a !important;
-  box-shadow: 0 0 0 3px rgba(15, 23, 42, .1) !important;
-}
-/* 成员卡里的分段进度条：绿/蓝 → 灰阶 */
-.pane-board .mb-mbar i.s-done { background: #64748b !important; }
-.pane-board .mb-mbar i.s-run { background: #0f172a !important; }
-.pane-board .mb-mbar i.s-wait { background: #cbd5e1 !important; }
-.pane-board .mb-edge.on b,
-.pane-board .mb-edge.on i {
-
-  background: transparent !important;
-}
-/* ============================================================================
-   看板：黑边 & 蓝胶囊（2026-11-21 用户：黑边问题）
-   ① 协作筛选的选中态：白底 + 黑描边 → 浅灰底（无描边），去掉黑边
-   ② tab 下方那个「负责人 → GLM ×」筛选提示还是蓝色，改成灰阶
-   ========================================================================== */
-.pane-board .mb-edge.on {
-  background: rgba(15, 23, 42, .09) !important;
-  border-color: rgba(15, 23, 42, .1) !important;
-  color: #0f172a !important;
-  box-shadow: none !important;
-}
-.pane-board .mb-edge.on b,
-.pane-board .mb-edge.on i { color: #0f172a !important; }
-.pane-board .mb-edge.on em {
-  background: rgba(15, 23, 42, .1) !important;
-  color: #0f172a !important;
-}
-
-.pane-board .fb-filter {
-  background: rgba(15, 23, 42, .06) !important;
-  border-color: rgba(15, 23, 42, .1) !important;
-  color: #334155 !important;
-}
-.pane-board .fb-filter b { color: #0f172a !important; }
-.pane-board .fb-filter i { color: #64748b !important; }
-.pane-board .fb-filter:hover {
-  background: rgba(15, 23, 42, .1) !important;
-  border-color: rgba(15, 23, 42, .16) !important;
-}
-/* ============================================================================
-   修正选择器作用域（2026-11-21）
-   之前给看板写的一批规则都带 .pane-board 前缀，但"工作流程"弹层的根类其实是
-   .flow-full —— 不在 .pane-board 里，所以像 .fb-filter 那条根本没命中
-   （截图里「负责人 → GLM ×」还是蓝的）。
-   这里把要看板的规则改成全局（不带前缀），.fb-* / .mb-* 只有这里用得到。
-   ========================================================================== */
-.fb-filter {
-  background: rgba(15, 23, 42, .06) !important;
-  border: 1px solid rgba(15, 23, 42, .1) !important;
-  color: #334155 !important;
-  border-radius: 999px;
-}
-.fb-filter b { color: #0f172a !important; }
-.fb-filter i { color: #64748b !important; font-style: normal; }
-.fb-filter:hover {
-  background: rgba(15, 23, 42, .1) !important;
-  border-color: rgba(15, 23, 42, .18) !important;
-}
-/* tab 上的计数：统一灰，不要蓝底 */
-.fb-tab i,
-.fb-tab.on i {
-  background: rgba(15, 23, 42, .07) !important;
-  color: #475569 !important;
-}
-.fb-tab.on i { color: #0f172a !important; background: rgba(15, 23, 42, .1) !important; }
-.fb-tab:hover { color: #0f172a !important; }
-/* ============================================================================
-   修 tab 的黑块（2026-11-21 用户："怎么回事"）
-   我上一条把 .fb-tab-ink 的 background 改成了 #0f172a —— 它不是下划线，
-   是**选中 tab 后面的白色滑块**（absolute 定位、left/width 由 JS 算），
-   染黑之后就成了截图里那块黑胶囊，还盖住了旁边 tab 的文字。
-   恢复原样：白底 + 淡描边；并确保 tab 文字始终压在滑块上面。
-   ========================================================================== */
-.fb-tab-ink {
-  background: #fff !important;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, .08), 0 0 0 1px rgba(15, 23, 42, .04) !important;
-}
-.fb-tab {
-  position: relative !important;
-  z-index: 2 !important;
-}
-.fb-tab.on {
-  color: #0f172a !important;
-  font-weight: 600;
-}
 .mode-form h4 { font-size: 12.5px !important; margin-bottom: 2px !important; }
-
 .mode-opt {
 
-  border: 1px solid rgba(15, 23, 42, .1) !important;
+  border: 1px solid color-mix(in srgb, var(--hc-ink) 10%, transparent) !important;
 
   background: #fff !important;
   text-align: left;
   cursor: pointer;
   transition: background 130ms ease, border-color 130ms ease;
-}
-.mode-opt:hover {
-  background: rgba(15, 23, 42, .045) !important;
-  border-color: rgba(15, 23, 42, .18) !important;
-}
-.mode-opt.on {
-  background: rgba(15, 23, 42, .06) !important;
+}.mode-opt:hover {
+  background: color-mix(in srgb, var(--hc-ink) 4%, transparent) !important;
+  border-color: color-mix(in srgb, var(--hc-ink) 18%, transparent) !important;
+}.mode-opt.on {
+  background: color-mix(in srgb, var(--hc-ink) 6%, transparent) !important;
   border-color: rgba(15, 23, 42, .24) !important;
-}
-.mode-opt.on .mo-title { color: #0f172a !important; }
-.mode-opt.on .mo-desc { color: #475569 !important; }
-
+}.mode-opt.on .mo-title { color: var(--hc-ink) !important; }.mode-opt.on .mo-desc { color: var(--hc-muted-3) !important; }
 .mo-title {
 
   font-weight: 600;
-  color: #0f172a !important;
-}
-.mo-desc {
+  color: var(--hc-ink) !important;
+}.mo-desc {
 
-  color: #64748b !important;
+  color: var(--hc-muted-2) !important;
 
-}
-.mode-actions .ws-pick {
+}.mode-actions .ws-pick {
   height: 30px !important;
   border-radius: 9px !important;
-  border: 1px solid rgba(15, 23, 42, .12) !important;
+  border: 1px solid color-mix(in srgb, var(--hc-ink) 12%, transparent) !important;
   background: #fff !important;
-  color: #334155 !important;
+  color: var(--hc-ink-3) !important;
   font-size: 12px !important;
-}
-.mode-actions .ws-pick:hover { background: rgba(15, 23, 42, .05) !important; }
-
+}.mode-actions .ws-pick:hover { background: color-mix(in srgb, var(--hc-ink) 5%, transparent) !important; }
 /* 深色模式：同一套灰阶，反色 */
 body[data-ds-dark-theme] .mode-opt {
   background: rgba(255, 255, 255, .04) !important;
   border-color: rgba(255, 255, 255, .12) !important;
-}
-body[data-ds-dark-theme] .mode-opt:hover { background: rgba(255, 255, 255, .09) !important; }
-body[data-ds-dark-theme] .mode-opt.on {
+}body[data-ds-dark-theme] .mode-opt:hover { background: rgba(255, 255, 255, .09) !important; }body[data-ds-dark-theme] .mode-opt.on {
   background: rgba(255, 255, 255, .1) !important;
   border-color: rgba(255, 255, 255, .26) !important;
-}
-body[data-ds-dark-theme] .mo-title { color: #eef2f7 !important; }
-body[data-ds-dark-theme] .mo-desc { color: #9aa6b8 !important; }
-/* ============================================================================
+}body[data-ds-dark-theme] .mo-title { color: var(--hc-surface-2) !important; }body[data-ds-dark-theme] .mo-desc { color: #9aa6b8 !important; }/* ============================================================================
    工作模式弹窗 · 视觉重做（2026-11-22）
    问题：四个选项长得一模一样，看不出差别；"当前"是个黑药丸，抢眼但没信息量；
         底部一个大"取消"占掉一整行。
@@ -207,85 +52,57 @@ body[data-ds-dark-theme] .mo-desc { color: #9aa6b8 !important; }
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-.mode-form-head h4 { margin: 0 !important; }
-.mode-x {
+}.mode-form-head h4 { margin: 0 !important; }.mode-x {
   flex: none;
   width: 22px;
   height: 22px;
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #94a3b8;
+  color: var(--hc-muted);
   font-size: 15px;
   line-height: 1;
   cursor: pointer;
-}
-.mode-x:hover { background: rgba(15, 23, 42, .07); color: #0f172a; }
-.mode-hint {
+}.mode-x:hover { background: color-mix(in srgb, var(--hc-ink) 7%, transparent); color: var(--hc-ink); }.mode-hint {
 
-  color: #94a3b8 !important;
+  color: var(--hc-muted) !important;
   line-height: 1.45;
 }
-
 .mode-opt {
   display: grid !important;
   grid-template-columns: 20px minmax(0, 1fr) 16px;
   align-items: start;
 
-}
-.mo-icon {
+}.mo-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
 
-  color: #64748b;
-}
-.mode-opt.on .mo-icon { color: #0f172a; }
-.mo-text {
+  color: var(--hc-muted-2);
+}.mode-opt.on .mo-icon { color: var(--hc-ink); }.mo-text {
   display: flex;
   flex-direction: column;
   gap: 1px;
   min-width: 0;
-}
-.mo-title { line-height: 1.35; }
-.mo-desc { line-height: 1.4 !important; }
-.mo-check {
+}.mo-title { line-height: 1.35; }.mo-desc { line-height: 1.4 !important; }.mo-check {
   align-self: center;
-  color: #0f172a;
+  color: var(--hc-ink);
 
   font-weight: 700;
 }
-
-body[data-ds-dark-theme] .mode-x { color: #7b8494; }
-body[data-ds-dark-theme] .mode-x:hover { background: rgba(255, 255, 255, .1); color: #eef2f7; }
-body[data-ds-dark-theme] .mode-hint { color: #7b8494 !important; }
-body[data-ds-dark-theme] .mo-icon { color: #9aa6b8; }
-body[data-ds-dark-theme] .mode-opt.on .mo-icon { color: #eef2f7; }
-body[data-ds-dark-theme] .mo-check { color: #eef2f7; }
-/* ============================================================================
+body[data-ds-dark-theme] .mode-x { color: #7b8494; }body[data-ds-dark-theme] .mode-x:hover { background: rgba(255, 255, 255, .1); color: var(--hc-surface-2); }body[data-ds-dark-theme] .mode-hint { color: #7b8494 !important; }body[data-ds-dark-theme] .mo-icon { color: #9aa6b8; }body[data-ds-dark-theme] .mode-opt.on .mo-icon { color: var(--hc-surface-2); }body[data-ds-dark-theme] .mo-check { color: var(--hc-surface-2); }/* ============================================================================
    工作模式弹窗 · 紧凑化（2026-11-22 用户：四周空白太多、最后一项显示不全）
    两道 padding 叠加才导致内容溢出：
      geo（inline style）  12px 14px
      .nt-body（CSS）      14px 16px 12px
    现在 .nt-body 归零，只留 geo 那层；选项行高与间距同步收紧。
    ========================================================================== */
-.mode-card .nt-body { padding: 0 !important; }
-.mode-form { gap: 4px !important; }
-.mode-form-head { margin-bottom: 0 !important; }
-.mode-hint { margin: 0 0 4px !important; font-size: 10px !important; }
-
+.mode-card .nt-body { padding: 0 !important; }.mode-form { gap: 4px !important; }.mode-form-head { margin-bottom: 0 !important; }.mode-hint { margin: 0 0 4px !important; font-size: 10px !important; }
 .mode-opt {
   padding: 6px 9px !important;
   gap: 8px !important;
   border-radius: 9px !important;
-}
-.mo-icon { width: 18px !important; height: 18px !important; margin-top: 0 !important; }
-.mo-icon svg { width: 15px !important; height: 15px !important; }
-.mo-title { font-size: 11.5px !important; }
-.mo-desc { font-size: 10.5px !important; margin: 0 !important; }
-.mo-check { font-size: 11px !important; }
-/* ============================================================================
+}.mo-icon { width: 18px !important; height: 18px !important; margin-top: 0 !important; }.mo-icon svg { width: 15px !important; height: 15px !important; }.mo-title { font-size: 11.5px !important; }.mo-desc { font-size: 10.5px !important; margin: 0 !important; }.mo-check { font-size: 11px !important; }/* ============================================================================
    文件区宽度（2026-11-22 用户：文件区域初始宽度要和任务视图一样）
    实测：任务视图 .pane-board = 626px；文件区 .pane-split 只有 527，
         里面文件树 .pane-files 仅 137（25%），文件名被截得没法看。
@@ -296,65 +113,7 @@ body[data-ds-dark-theme] .mo-check { color: #eef2f7; }
 .stage-pane .pane-split {
 
   max-width: 100% !important;
-}
-.stage-pane .pane-split { --files-w: 30% !important; --tree-pct: 30% !important; }
-.stage-pane .pane-split { width: 100% !important; }
-/* ============================================================================
-   状态色回归（2026-11-22 用户："还是加上点颜色吧，有关状态的"）
-   原则：**只有状态点上色，文字和底色仍是灰阶** —— 一眼能分出谁在跑、谁待验收，
-        又不会回到之前那种满屏蓝绿的花哨感。
-     执行中   蓝 #2f6bff
-     待验收   琥珀 #f59e0b
-     已完成   绿 #10b981
-     失败     红 #dc2626
-     空闲     灰 #94a3b8
-   ========================================================================== */
-/* 成员卡左侧的状态点（伪元素画的） */
-.pane-board .mb-mlive::before,
-.grid .mb-mlive::before { background: #94a3b8 !important; }
-.pane-board .mb-mlive.s-run::before,
-.grid .mb-mlive.s-run::before { background: #2f6bff !important; box-shadow: 0 0 0 3px rgba(47, 107, 255, .12); }
-.pane-board .mb-mlive.s-done::before,
-.grid .mb-mlive.s-done::before { background: #f59e0b !important; }
-.pane-board .mb-mlive.s-wait::before,
-.grid .mb-mlive.s-wait::before { background: #94a3b8 !important; }
-.pane-board .mb-mlive.s-bad::before,
-.grid .mb-mlive.s-bad::before { background: #dc2626 !important; }
-
-/* 「N 人在执行」那行：文字保持深灰，点变蓝 */
-.pane-board .mb-exec-live,
-.grid .mb-exec-live { color: #1d4ed8 !important; }
-.pane-board .mb-exec-live::before,
-.grid .mb-exec-live::before { background: #2f6bff !important; }
-
-/* 顶部统计胶囊：底色/文字仍灰，只把圆点上色 */
-.pane-board .fb-stat.run i,
-.grid .fb-stat.run i { background: #2f6bff !important; }
-.pane-board .fb-stat.wait i,
-.grid .fb-stat.wait i { background: #f59e0b !important; }
-.pane-board .fb-stat.done i,
-.grid .fb-stat.done i { background: #10b981 !important; }
-.pane-board .fb-stat.bad i,
-.grid .fb-stat.bad i { background: #dc2626 !important; }
-
-/* 交互列表的状态（已接取 / 待验收 …）：点时上色 */
-.pane-board .mb-flow-state i,
-.grid .mb-flow-state i { background: #94a3b8 !important; }
-.pane-board .mb-flow-state.done i,
-.grid .mb-flow-state.done i { background: #10b981 !important; }
-.pane-board .mb-flow-state.run i,
-.grid .mb-flow-state.run i { background: #2f6bff !important; }
-.pane-board .mb-flow-state.bad i,
-.grid .mb-flow-state.bad i { background: #dc2626 !important; }
-
-/* 成员卡里的分段进度条也恢复一点语义色 */
-.pane-board .mb-mbar i.s-run,
-.grid .mb-mbar i.s-run { background: #2f6bff !important; }
-.pane-board .mb-mbar i.s-done,
-.grid .mb-mbar i.s-done { background: #10b981 !important; }
-.pane-board .mb-mbar i.s-wait,
-.grid .mb-mbar i.s-wait { background: #cbd5e1 !important; }
-/* ============================================================================
+}.stage-pane .pane-split { --files-w: 30% !important; --tree-pct: 30% !important; }.stage-pane .pane-split { width: 100% !important; }/* ============================================================================
    恢复拖动（2026-11-22 用户：调整框拖不动了）
    原因：上一条把面板宽度写死成 width: 626px !important，
         拖拽时 JS 写的是 CSS 变量 --pane-w / --files-w，被 !important 硬值压掉了。
@@ -367,13 +126,11 @@ body[data-ds-dark-theme] .mo-check { color: #eef2f7; }
   width: var(--pane-w, 626px) !important;
   min-width: 380px !important;
   max-width: 900px !important;
-}
-/* 面板整体左边缘也补一条（和聊天区的分界） */
+}/* 面板整体左边缘也补一条（和聊天区的分界） */
 .grid > .stage-pane.mode-files,
 .grid > .stage-pane.mode-code {
   box-shadow: inset 1px 0 0 rgba(16, 24, 40, .10) !important;
-}
-/* 分隔条（文件树 / 代码区之间）
+}/* 分隔条（文件树 / 代码区之间）
    2026-11-22 用户反馈："太靠上了，而且不能拖动"
    ① 位置：
 ight 用 --files-w，拖拽时已同步这个变量；这里去掉 !important，
@@ -383,9 +140,7 @@ ight 用 --files-w，拖拽时已同步这个变量；这里去掉 !important，
 .stage-pane .pane-splitter {
 
   border-radius: 4px;
-}
-.stage-pane .pane-splitter:hover::after { background: var(--dsw-alias-state-business-primary); }
-/* 分隔条再修（2026-11-22 用户：线别顶到工具栏、还是拖不动）
+}.stage-pane .pane-splitter:hover::after { background: var(--dsw-alias-state-business-primary); }/* 分隔条再修（2026-11-22 用户：线别顶到工具栏、还是拖不动）
    ① 顶部对齐：从工具栏（目录输入框 + 图标行）下方开始，对着第一个文件
    ② 拖不动的原因：.pane-files 的 z-index 是 2、.pane-code 是 1，
       splitter 没设 z-index 就被盖在下面，鼠标根本点不到它。
@@ -394,8 +149,7 @@ ight 用 --files-w，拖拽时已同步这个变量；这里去掉 !important，
 
   pointer-events: auto !important;
 
-}
-/* 分隔条位置修正（2026-11-22 用户：线跑到代码区中间了，要回到代码区与文件树的分界）
+}/* 分隔条位置修正（2026-11-22 用户：线跑到代码区中间了，要回到代码区与文件树的分界）
    原因：--files-w 被两种单位来回写（JSX 写 px、拖拽写 %），CSS 又用
 ight: var(--files-w)，
         于是线飘到代码区中间。
@@ -407,8 +161,7 @@ ight: var(--files-w)，
   width: 9px !important;
   z-index: 6 !important;
   background: transparent !important;
-}
-.stage-pane .pane-splitter::after {
+}.stage-pane .pane-splitter::after {
   content: "";
   position: absolute;
   top: 0;
@@ -417,16 +170,13 @@ ight: var(--files-w)，
   width: 1px;
   background: var(--line);
   border-radius: 1px;
-}
-.stage-pane .pane-splitter:hover::after,
+}.stage-pane .pane-splitter:hover::after,
 .stage-pane .pane-splitter:active::after {
   background: var(--dsw-alias-state-business-primary);
   width: 2px;
-}
-/* 分隔条：贴住文件树左边缘（放进 .pane-files 内部后，用 left:-4px 定位）
+}/* 分隔条：贴住文件树左边缘（放进 .pane-files 内部后，用 left:-4px 定位）
    这样不用算百分比，永远和文件树边缘对齐。 */
-.stage-pane .pane-files { position: absolute !important; }
-.stage-pane .pane-files > .pane-splitter {
+.stage-pane .pane-files { position: absolute !important; }.stage-pane .pane-files > .pane-splitter {
   position: absolute !important;
 
   top: 74px !important;
@@ -435,8 +185,7 @@ ight: var(--files-w)，
   z-index: 6 !important;
   background: transparent !important;
 
-}
-.stage-pane .pane-files > .pane-splitter::after {
+}.stage-pane .pane-files > .pane-splitter::after {
   content: "";
   position: absolute;
   top: 0;
@@ -445,16 +194,12 @@ ight: var(--files-w)，
   width: 1px;
   background: var(--line);
   border-radius: 1px;
-}
-.stage-pane .pane-files > .pane-splitter:hover::after,
+}.stage-pane .pane-files > .pane-splitter:hover::after,
 .stage-pane .pane-files > .pane-splitter:active::after {
   background: var(--dsw-alias-state-business-primary);
   width: 2px;
-}
-.live-step.bad em,
-.live-step.bad b { color: #b42318; }
-.live-step.ok em { color: #0f172a; }
-/* 紧急修复（2026-11-22 用户截图：代码区没了、提示文字和文件树重叠）
+}.live-step.bad em,
+.live-step.bad b { color: var(--hc-danger); }.live-step.ok em { color: var(--hc-ink); }/* 紧急修复（2026-11-22 用户截图：代码区没了、提示文字和文件树重叠）
    原因：我把 .pane-files 的 width 改成了 uto —— 它是 absolute 定位，
         width:auto 且 left:auto/right:0 时宽度不可控，结果把整个面板占满，
         底下 .pane-code 的空状态提示就露出来和文件树叠在一起。
@@ -465,50 +210,42 @@ ight: var(--files-w)，
   right: 0 !important;
   min-width: 190px !important;
   max-width: 70% !important;
-}
-/* 代码区：左到右，right 留出文件树宽度 */
+}/* 代码区：左到右，right 留出文件树宽度 */
 .stage-pane .pane-code {
   left: 0 !important;
   right: calc(30% + 7px) !important;
   width: auto !important;
-}
-/* 去掉文件树顶部的多余竖线（2026-11-22 用户："这里的线去掉"）
+}/* 去掉文件树顶部的多余竖线（2026-11-22 用户："这里的线去掉"）
    之前给 .pane-files 加了 border-left，它从面板最顶端一直画下来，
    和分隔条（top:74px 才开始）叠成两条线，顶部还戳到目录输入框的圆角里。
    分隔条已经有自己的 1px 线了，这里把边框去掉。 */
 .stage-pane .pane-files {
   border-left: 0 !important;
   box-shadow: none !important;
-}
-/* ============================================================================
+}/* ============================================================================
    文件树必须是不透明底（2026-11-22 用户截图：代码文字透过文件树显示，两块糊在一起）
    根因：早期为了让两个 pane 无缝，写了
-     .pane-split, .pane-files, .pane-code { background: transparent !important }
-   文件树是 absolute 叠在代码区上的，一旦背景透明，底下的代码就透出来了。
+     .pane-split, .pane-files, .pane-code { background: transparent !important }   文件树是 absolute 叠在代码区上的，一旦背景透明，底下的代码就透出来了。
    ========================================================================== */
 .stage-pane .pane-files {
   background: var(--dsw-alias-bg-base) !important;
   overflow: hidden !important;
-}
-/* 代码区右侧留出文件树的位置，避免文字被压在下面（即使有几十像素重叠也看不见字） */
+}/* 代码区右侧留出文件树的位置，避免文字被压在下面（即使有几十像素重叠也看不见字） */
 .stage-pane .pane-code {
   padding-right: 8px !important;
   overflow: hidden !important;
 }
-
 /* 2026-11-23：分隔条在 .pane-files 内部，位置改为贴文件树左边缘；
    文件树宽度统一由 --tree-pct 控制（拖拽时 JS 同步写这个变量）。 */
 .stage-pane .pane-files {
 
   flex: 0 0 var(--tree-pct, 30%);
-}
-.stage-pane .pane-files > .pane-splitter {
+}.stage-pane .pane-files > .pane-splitter {
   left: 0 !important;
   right: auto !important;
   width: 9px !important;
   cursor: col-resize !important;
 }
-
 /* 2026-11-23：文件树和右侧面板必须同一块底。
    之前 .pane-files 单独写了 --dsw-alias-bg-base（纯白），
    而 .stage-pane / .pane-code 是 transparent，浅色下就像贴了一张白纸。 */
@@ -516,7 +253,6 @@ ight: var(--files-w)，
 body[data-ds-dark-theme] .stage-pane .pane-files {
   background: transparent !important;
 }
-
 /* 2026-11-23：右侧文件/代码面板去线（用户：横线竖线都去掉）。
    只去分隔线，保留分隔条的拖动热区（透明、不显示线）。 */
 body .stage-pane,
@@ -529,33 +265,26 @@ body .stage-pane .pane-splitter {
   border: 0 !important;
   box-shadow: none !important;
 }
-
-/* 2026-11-27：文件页不再是一张浮在窗口里的卡片，直接铺到窗口右/下边缘；
-   只留 8px 顶部，避开标题栏下面的 .win-file-toggle（43–65）。 */
+/* 2026-11-27：文件页不再是一张浮在窗口里的卡片，直接铺到窗口右/下边缘 */
 .grid:has(> .stage-pane.mode-files.fws-mode .fws.expanded) > .stage-main {
   display: none !important;
-}
-/* 代码模式仍要避开标题栏下面的窗口级按钮 */
-.grid > .stage-pane.has-retract {
-  padding-top: 44px !important;
-}
-body .grid > .stage-pane.mode-files.fws-mode {
+}body .grid > .stage-pane.mode-files.fws-mode {
   padding: 0 !important;
   margin: -16px -16px -16px 0 !important;
   background: var(--dsw-alias-bg-base) !important;
   border-left: 0 !important;
   border-radius: 0 !important;
-}
-.grid:has(> .stage-pane.mode-files.fws-mode .fws.expanded) > .stage-pane.mode-files.fws-mode {
+}.grid:has(> .stage-pane.mode-files.fws-mode .fws.expanded) > .stage-pane.mode-files.fws-mode {
   flex: 1 1 auto !important;
   width: auto !important;
   max-width: none !important;
   min-width: 0 !important;
-}
-.grid:has(> .stage-pane.mode-files.fws-mode .fws.expanded) .fws-mode > .pane-resizer {
+}.grid:has(> .stage-pane.mode-files.fws-mode .fws.expanded) .fws-mode > .pane-resizer {
   display: none !important;
-}
-.fws {
+}.fws {
+  --fws-side-w: 224px;
+  --fws-tabs-h: 40px;
+  --fws-side-title-h: 40px;
   height: 100%;
   min-height: 0;
   display: flex;
@@ -565,26 +294,24 @@ body .grid > .stage-pane.mode-files.fws-mode {
   border: 0;
   border-radius: 0;
   overflow: hidden;
-}
-.fws-main {
+}.fws-main {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
-}
-.fws-tabs {
+}.fws-tabs {
   flex: none;
-  height: 40px;
+  height: var(--fws-tabs-h);
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 2px;
   padding: 0 6px;
-  background: transparent;
+  background: var(--dsw-alias-bg-base);
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
   overflow: hidden;
-}
-.fws-tab {
+}.fws-tab {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -598,12 +325,10 @@ body .grid > .stage-pane.mode-files.fws-mode {
   font-size: 12.5px;
   cursor: pointer;
   white-space: nowrap;
-}
-.fws-tab:hover {
+}.fws-tab:hover {
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-bg-layer-1);
-}
-.fws-tab-scroll {
+}.fws-tab-scroll {
   flex: 1 1 0;
   min-width: 0;
   display: flex;
@@ -613,34 +338,30 @@ body .grid > .stage-pane.mode-files.fws-mode {
   overflow-y: hidden;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-}
-.fws-tab-scroll::-webkit-scrollbar {
+}.fws-tab-scroll::-webkit-scrollbar {
   display: none;
-}
-.fws-tab {
+}.fws-tab {
   flex: 0 0 180px;
   width: 180px;
   max-width: 220px;
   padding: 0 6px 0 8px;
-}
-.fws-tab.on {
-  color: var(--dsw-alias-label-primary);
+  border-radius: 8px;
+}.fws-tab.on {
+  color: var(--hc-ink);
   font-weight: 600;
-  background: var(--dsw-alias-bg-layer-1);
-}
-.fws-tab-name {
+  background: #e9edf3;
+  box-shadow: inset 0 0 0 1px #dce2ea;
+}.fws-tab-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.fws-tab-dot {
+}.fws-tab-dot {
   flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--dsw-alias-state-business-primary);
-}
-.fws-tab-x {
+}.fws-tab-x {
   flex: none;
   margin-left: auto;
   padding: 2px 4px;
@@ -648,44 +369,36 @@ body .grid > .stage-pane.mode-files.fws-mode {
   color: var(--dsw-alias-label-tertiary);
   font-size: 10px;
   opacity: 0;
-}
-.fws-tab:hover .fws-tab-x,
+}.fws-tab:hover .fws-tab-x,
 .fws-tab.on .fws-tab-x {
   opacity: 1;
-}
-.fws-tab-x:hover {
+}.fws-tab-x:hover {
   color: var(--dsw-alias-state-error-primary);
   background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
-}
-.fws-body {
+}.fws-body {
   flex: 1 1 auto;
   min-height: 0;
   display: block;
   overflow: hidden;
-}
-.fws:not(.expanded) .fws-tab {
+}.fws:not(.expanded) .fws-tab {
   flex-basis: 140px;
   width: 140px;
-}
-.fws-editor {
+}.fws-editor {
   height: 100%;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
   background: var(--dsw-alias-bg-base);
-}
-.fws-editor > .code-scroll-wrap {
+}.fws-editor > .code-scroll-wrap {
   height: 100%;
   overflow: auto;
   padding: 8px 0;
-}
-.fws-editor > .code-scroll-wrap.has-line-numbers {
+}.fws-editor > .code-scroll-wrap.has-line-numbers {
   display: grid;
   grid-template-columns: 50px minmax(0, 1fr);
   align-items: start;
   padding: 0;
-}
-.fws-editor .code-line-numbers {
+}.fws-editor .code-line-numbers {
   position: sticky;
   left: 0;
   z-index: 2;
@@ -696,16 +409,13 @@ body .grid > .stage-pane.mode-files.fws-mode {
   font: 12.5px/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace;
   text-align: right;
   user-select: none;
-}
-.fws-editor .code-line-numbers span {
+}.fws-editor .code-line-numbers span {
   display: block;
   height: calc(12.5px * 1.55);
-}
-.fws-editor > .code-scroll-wrap.has-line-numbers .code-pre {
+}.fws-editor > .code-scroll-wrap.has-line-numbers .code-pre {
   min-width: 0;
   padding: 20px 16px 24px 10px !important;
-}
-.fws-editor .code-pre,
+}.fws-editor .code-pre,
 .fws-editor .code-hl {
   min-height: 100%;
   margin: 0 !important;
@@ -713,19 +423,16 @@ body .grid > .stage-pane.mode-files.fws-mode {
   border: 0 !important;
   border-radius: 0 !important;
   background: transparent !important;
-}
-/* 2026-11-27：只让外层 .fws-editor > .code-scroll-wrap 滚动。
+}/* 2026-11-27：只让外层 .fws-editor > .code-scroll-wrap 滚动。
    以前 .code-hl 自己带 overflow-x:auto + height:100%，长文件会在代码中间
    叠出一条横向滚动条（用户截图）。这里把 pre 的滚动关掉、高度交给外层。 */
 .fws-editor > .code-scroll-wrap .code-pre,
 .fws-editor > .code-scroll-wrap .code-hl {
   height: auto !important;
   overflow: visible !important;
-}
-.fws-editor .code-diag-list {
+}.fws-editor .code-diag-list {
   max-height: 110px;
-}
-.fws-blank {
+}.fws-blank {
   height: 100%;
   min-height: 220px;
   display: flex;
@@ -735,8 +442,7 @@ body .grid > .stage-pane.mode-files.fws-mode {
   gap: 4px;
   padding: 32px 24px;
   text-align: center;
-}
-.fws-blank-icon {
+}.fws-blank-icon {
   width: 44px;
   height: 44px;
   margin-bottom: 6px;
@@ -746,25 +452,21 @@ body .grid > .stage-pane.mode-files.fws-mode {
   border-radius: 12px;
   color: var(--dsw-alias-label-secondary);
   background: var(--dsw-alias-bg-layer-1);
-}
-.fws-blank b {
+}.fws-blank b {
   color: var(--dsw-alias-label-primary);
   font-size: 13.5px;
   font-weight: 600;
-}
-.fws-blank p {
+}.fws-blank p {
   margin: 2px 0 0;
   max-width: 300px;
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
   line-height: 1.6;
-}
-.fws-blank-actions {
+}.fws-blank-actions {
   display: flex;
   gap: 8px;
   margin-top: 14px;
-}
-.fws-blank-actions button {
+}.fws-blank-actions button {
   height: 28px;
   padding: 0 12px;
   border: 0;
@@ -774,25 +476,20 @@ body .grid > .stage-pane.mode-files.fws-mode {
   font: inherit;
   font-size: 12px;
   cursor: pointer;
-}
-.fws-blank-actions button:hover {
+}.fws-blank-actions button:hover {
   color: var(--dsw-alias-label-primary);
   background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 70%, var(--dsw-alias-bg-base));
-}
-.fws-blank-actions button.primary {
+}.fws-blank-actions button.primary {
   color: #fff;
   background: var(--dsw-alias-state-business-primary);
   border-color: transparent;
-}
-.fws-blank-actions button.primary:hover {
+}.fws-blank-actions button.primary:hover {
   filter: brightness(1.05);
-}
-.fws-diff {
+}.fws-diff {
   height: 100%;
   overflow: auto;
   background: var(--dsw-alias-bg-base);
-}
-.fws-diff-note {
+}.fws-diff-note {
   position: sticky;
   top: 0;
   z-index: 2;
@@ -801,108 +498,96 @@ body .grid > .stage-pane.mode-files.fws-mode {
   color: var(--dsw-alias-label-secondary);
   background: var(--dsw-alias-bg-layer-1);
   font-size: 12px;
-}
-.fws-diff-lines {
+}.fws-diff-lines {
   min-width: 760px;
   padding: 10px 0 26px;
   font: 12.5px/1.65 ui-monospace, "Cascadia Mono", Consolas, monospace;
-}
-.fws-diff-line {
+}.fws-diff-line {
   min-height: 21px;
   display: grid;
   grid-template-columns: 44px 44px 22px minmax(0, 1fr);
   align-items: start;
   color: var(--dsw-alias-label-primary);
-}
-.fws-old,
+}.fws-old,
 .fws-new {
   padding-right: 8px;
   text-align: right;
   color: var(--dsw-alias-label-tertiary);
   user-select: none;
-}
-.fws-sign {
+}.fws-sign {
   text-align: center;
   color: var(--dsw-alias-label-tertiary);
   user-select: none;
-}
-.fws-diff-line code {
+}.fws-diff-line code {
   padding: 0 16px 0 8px;
   color: inherit;
   font: inherit;
   white-space: pre;
-}
-.fws-diff-line.add {
+}.fws-diff-line.add {
   background: color-mix(in srgb, #16a34a 12%, transparent);
-}
-.fws-diff-line.add .fws-sign {
+}.fws-diff-line.add .fws-sign {
   color: #15803d;
-}
-.fws-diff-line.del {
-  background: color-mix(in srgb, #dc2626 11%, transparent);
-}
-.fws-diff-line.del .fws-sign {
-  color: #b91c1c;
-}
-.fws-diff-line.hunk {
+}.fws-diff-line.del {
+  background: color-mix(in srgb, var(--hc-danger-3) 11%, transparent);
+}.fws-diff-line.del .fws-sign {
+  color: var(--hc-danger-2);
+}.fws-diff-line.hunk {
   margin: 7px 0;
   padding: 4px 16px;
   color: #6d5bd0;
   background: color-mix(in srgb, #7c6cf2 10%, transparent);
-}
-.fws-diff-line.hunk code {
+}.fws-diff-line.hunk code {
   padding-left: 0;
-}
-.fws-diff-line.meta {
+}.fws-diff-line.meta {
   color: var(--dsw-alias-label-tertiary);
-}
-.fws-sidebar {
+}.fws-sidebar {
   flex: none;
-  width: 224px;
+  width: var(--fws-side-w);
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
+  padding-top: calc(var(--fws-tabs-h) + var(--fws-side-title-h));
   border-left: 0;
   background: var(--dsw-alias-bg-layer-1);
-}
-.fws.expanded .fws-sidebar {
-  width: clamp(270px, 31%, 380px);
-}
-.fws-side-head {
-  flex: none;
-  height: 32px;
+}.fws.expanded {
+  --fws-side-w: clamp(270px, 31%, 380px);
+}.fws-side-titlebar {
+  position: absolute;
+  z-index: 7;
+  top: var(--fws-tabs-h);
+  right: 0;
+  width: var(--fws-side-w);
+  height: var(--fws-side-title-h);
   display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: 0;
-  padding: 2px 12px 0;
-}
-.fws-side-head b {
-  margin-right: 8px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border-left: 1px solid var(--dsw-alias-border-l2);
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+}.fws-side-titlebar b {
+  flex: none;
   color: var(--dsw-alias-label-secondary);
   font-size: 11px;
-  line-height: 20px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-}
-.fws-side-head span {
+  font-weight: 650;
+  letter-spacing: .04em;
+}.fws-side-titlebar span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--dsw-alias-label-tertiary);
   font-size: 10.5px;
-  line-height: 20px;
-}
-.fws-side-root {
-  margin-left: 0;
-}
-.fws-side-close {
-  flex: none;
+}.fws-side-close {
+  position: absolute;
+  z-index: 8;
+  top: 7px;
+  right: 10px;
   width: 22px;
   height: 22px;
-  margin-left: auto;
   padding: 0;
   display: grid;
   place-items: center;
@@ -911,15 +596,43 @@ body .grid > .stage-pane.mode-files.fws-mode {
   background: transparent;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
-}
-.fws-side-close:hover {
+}.fws-side-close:hover {
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-interactive-bg-hover);
-}
-.fws-side-close svg {
+}.fws-side-close svg {
   display: block;
+}/* 文件树左边缘的拖拽热区（2026-12-08：用户反馈文件树宽度拖不动）。
+   宽度一直写死在 --fws-side-w 上、没有任何可拖的元素，所以只能加一条。
+   放在 .fws-sidebar 内部并让侧栏成为定位容器：热区永远贴着文件树自己的左边缘，
+   不会因为外层锚点和 flex 布局不一致而错位。 */
+.fws-sidebar {
+  position: relative;
 }
-.fws-filter {
+.fws-side-resizer {
+  position: absolute;
+  z-index: 9;
+  top: 0;
+  bottom: 0;
+  left: -4px;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.fws-side-resizer::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: transparent;
+  transition: background 120ms ease;
+}
+.fws-side-resizer:hover::after,
+.fws-side-resizer:active::after {
+  background: var(--line-strong);
+  width: 2px;
+}.fws-filter {
   flex: none;
   height: 30px;
   margin: 0 10px 8px;
@@ -930,15 +643,12 @@ body .grid > .stage-pane.mode-files.fws-mode {
   border: 0;
   border-radius: 6px;
   background: color-mix(in srgb, var(--dsw-alias-bg-base) 62%, var(--dsw-alias-bg-layer-1));
-}
-.fws-filter:focus-within {
+}.fws-filter:focus-within {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsw-alias-state-business-primary) 18%, transparent);
-}
-.fws-filter > svg {
+}.fws-filter > svg {
   flex: none;
   color: var(--dsw-alias-label-tertiary);
-}
-.fws-filter input {
+}.fws-filter input {
   flex: 1 1 auto;
   min-width: 0;
   height: 26px;
@@ -948,17 +658,14 @@ body .grid > .stage-pane.mode-files.fws-mode {
   background: transparent;
   font: inherit;
   font-size: 12px;
-}
-.fws-filter input::placeholder {
+}.fws-filter input::placeholder {
   color: var(--dsw-alias-label-tertiary);
-}
-.fws-side-scroll {
+}.fws-side-scroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
   padding: 0 8px 16px;
-}
-.fws-side-title {
+}.fws-side-title {
   width: 100%;
   height: 28px;
   display: flex;
@@ -975,11 +682,9 @@ body .grid > .stage-pane.mode-files.fws-mode {
   letter-spacing: 0.04em;
   text-align: left;
   cursor: pointer;
-}
-.fws-side-title:hover {
+}.fws-side-title:hover {
   background: color-mix(in srgb, var(--dsw-alias-bg-base) 55%, transparent);
-}
-.fws-sec-caret {
+}.fws-sec-caret {
   flex: none;
   color: var(--dsw-alias-label-tertiary);
   fill: none;
@@ -987,34 +692,15 @@ body .grid > .stage-pane.mode-files.fws-mode {
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-.fws-side-title b {
+}.fws-side-title b {
   font-weight: 600;
-}
-.fws-side-title em {
-  margin-left: auto;
-  min-width: 18px;
-  height: 16px;
-  padding: 0 5px;
-  display: inline-grid;
-  place-items: center;
-  border-radius: 999px;
-  color: var(--dsw-alias-label-secondary);
-  background: color-mix(in srgb, var(--dsw-alias-bg-base) 70%, transparent);
-  font-style: normal;
-  font-size: 10px;
-  font-weight: 600;
-}
-.fws-side-title.all {
+}.fws-side-title.all {
   margin-top: 6px;
   border-top: 0;
   border-radius: 4px;
-}
-.fws-change-tree,
-.fws-all-tree {
+}.fws-all-tree {
   min-width: 0;
-}
-.fws-tree-row {
+}.fws-tree-row {
   position: relative;
   width: 100%;
   height: 26px;
@@ -1030,37 +716,31 @@ body .grid > .stage-pane.mode-files.fws-mode {
   font-size: 12.5px;
   text-align: left;
   cursor: pointer;
-}
-.fws-tree-row:hover {
+}.fws-tree-row:hover {
   background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 7%, transparent);
-}
-.fws-tree-row.on {
+}.fws-tree-row.on {
   color: var(--dsw-alias-state-business-primary);
   background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 11%, transparent);
-}
-.fws-twisty {
+}.fws-twisty {
   flex: none;
   width: 12px;
   height: 12px;
   display: grid;
   place-items: center;
   color: var(--dsw-alias-label-tertiary);
-}
-.fws-twisty svg {
+}.fws-twisty svg {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-.fws-tree-name {
+}.fws-tree-name {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.fws-tree-plus {
+}.fws-tree-plus {
   flex: none;
   width: 14px;
   text-align: center;
@@ -1068,41 +748,14 @@ body .grid > .stage-pane.mode-files.fws-mode {
   font-size: 12px;
   opacity: 0;
   transition: opacity 120ms ease;
-}
-.fws-tree-row:hover .fws-tree-plus,
+}.fws-tree-row:hover .fws-tree-plus,
 .fws-hit:hover .fws-tree-plus {
   opacity: 1;
-}
-.fws-status {
-  flex: none;
-  min-width: 15px;
-  height: 15px;
-  display: inline-grid;
-  place-items: center;
-  border-radius: 3px;
-  color: #0b67d1;
-  background: color-mix(in srgb, #0b67d1 12%, transparent);
-  font: 700 8.5px/1 ui-monospace, Consolas, monospace;
-}
-.fws-status.added {
-  color: #16833b;
-  background: color-mix(in srgb, #16a34a 13%, transparent);
-}
-.fws-status.deleted,
-.fws-status.conflict {
-  color: #c62828;
-  background: color-mix(in srgb, #dc2626 13%, transparent);
-}
-.fws-status.renamed {
-  color: #8b5cf6;
-  background: color-mix(in srgb, #8b5cf6 13%, transparent);
-}
-.fws-side-empty {
+}.fws-side-empty {
   padding: 6px 6px 10px;
   color: var(--dsw-alias-label-tertiary);
   font-size: 11.5px;
-}
-.fws-hit {
+}.fws-hit {
   width: 100%;
   min-height: 26px;
   display: flex;
@@ -1117,28 +770,22 @@ body .grid > .stage-pane.mode-files.fws-mode {
   font-size: 11.5px;
   text-align: left;
   cursor: pointer;
-}
-.fws-hit > span:first-child {
+}.fws-hit > span:first-child {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.fws-hit:hover {
+}.fws-hit:hover {
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-bg-layer-1);
 }
-
 @media (max-width: 900px) {
   .fws-sidebar {
-    width: 220px;
-  }
-}
-body .stage-pane .pane-splitter::after {
+    width: var(--fws-side-w);
+  }}body .stage-pane .pane-splitter::after {
   display: none !important;
 }
-
 /* 2026-11-24：文件树左侧加一条“隐藏的可拖动线”。
    平时完全透明；鼠标移到 12px 热区上才出现细线，按住拖动可改文件树宽度。 */
 body .stage-pane .pane-files > .pane-splitter {
@@ -1148,8 +795,7 @@ body .stage-pane .pane-files > .pane-splitter {
   background: transparent !important;
   cursor: col-resize !important;
   z-index: 8 !important;
-}
-body .stage-pane .pane-files > .pane-splitter::after {
+}body .stage-pane .pane-files > .pane-splitter::after {
   display: block !important;
   content: "" !important;
   position: absolute !important;
@@ -1160,17 +806,14 @@ body .stage-pane .pane-files > .pane-splitter::after {
   border-radius: 1px !important;
   background: transparent !important;
   transition: background 120ms ease, width 120ms ease !important;
-}
-body .stage-pane .pane-files > .pane-splitter:hover::after,
+}body .stage-pane .pane-files > .pane-splitter:hover::after,
 body .stage-pane .pane-files > .pane-splitter:active::after {
   background: rgba(23, 32, 58, 0.22) !important;
   width: 2px !important;
-}
-body[data-ds-dark-theme] .stage-pane .pane-files > .pane-splitter:hover::after,
+}body[data-ds-dark-theme] .stage-pane .pane-files > .pane-splitter:hover::after,
 body[data-ds-dark-theme] .stage-pane .pane-files > .pane-splitter:active::after {
   background: rgba(255, 255, 255, 0.28) !important;
 }
-
 /* 2026-11-24：分隔条作为 .pane-split 的直接子节点，贴在分栏边界正中。
    往左多留 6px，不再压在文件树内容上；热区 12px，平时透明。 */
 body .stage-pane .pane-split > .pane-splitter {
@@ -1181,8 +824,7 @@ body .stage-pane .pane-split > .pane-splitter {
   border: 0 !important;
   box-shadow: none !important;
   cursor: col-resize !important;
-}
-body .stage-pane .pane-split > .pane-splitter::after {
+}body .stage-pane .pane-split > .pane-splitter::after {
   display: block !important;
   content: "" !important;
   position: absolute !important;
@@ -1191,27 +833,22 @@ body .stage-pane .pane-split > .pane-splitter::after {
   border-radius: 1px !important;
   background: transparent !important;
   transition: background 120ms ease, width 120ms ease !important;
-}
-body .stage-pane .pane-split > .pane-splitter:hover::after,
+}body .stage-pane .pane-split > .pane-splitter:hover::after,
 body .stage-pane .pane-split > .pane-splitter:active::after {
   background: rgba(23, 32, 58, 0.24) !important;
   width: 2px !important;
-}
-body[data-ds-dark-theme] .stage-pane .pane-split > .pane-splitter:hover::after,
+}body[data-ds-dark-theme] .stage-pane .pane-split > .pane-splitter:hover::after,
 body[data-ds-dark-theme] .stage-pane .pane-split > .pane-splitter:active::after {
   background: rgba(255, 255, 255, 0.30) !important;
 }
-
 /* 2026-11-24：确保旧版“文件树内部的分隔条”不会残留；
    新版分隔条是 .pane-split 的直接子节点，不受这条影响。 */
 body .stage-pane .pane-files > .pane-splitter {
   display: none !important;
-}
-/* 文件树自己的右边线也去掉，避免和分栏线混在一起。 */
+}/* 文件树自己的右边线也去掉，避免和分栏线混在一起。 */
 body .stage-pane .tree {
   border-right: 0 !important;
 }
-
 /* 2026-11-24：分隔线细节——
    ① 距文件树左边缘 8px（线在代码区一侧）；
    ② 长度缩到原来的 90%，上下各留 5%；
@@ -1221,13 +858,11 @@ body .stage-pane .pane-split > .pane-splitter {
   right: var(--tree-pct, 30%) !important;
 
   height: auto !important;
-}
-body .stage-pane .pane-split > .pane-splitter::after {
+}body .stage-pane .pane-split > .pane-splitter::after {
 
   top: 0 !important;
   bottom: 0 !important;
 }
-
 /* 2026-11-24：文件树/代码区必须是实底。
    之前为了让背景一致把 .pane-files 设成 transparent，
    结果文件树和聊天区重叠时，下面的聊天文字会透出来。
@@ -1236,7 +871,6 @@ body .stage-pane .pane-files,
 body .stage-pane .pane-code {
   background: var(--bg, #fff) !important;
 }
-
 /* 2026-11-24：文件树不得压住代码区。
    ① 去掉 min-width 撑宽（窄面板时 30% 被强行放大，会盖到左边）；
    ② 文件树裁剪自己的溢出；
@@ -1244,21 +878,17 @@ body .stage-pane .pane-code {
 body .stage-pane .pane-files {
   min-width: 0 !important;
   overflow: hidden !important;
-}
-body .stage-pane .pane-code {
+}body .stage-pane .pane-code {
   right: var(--tree-pct, 30%) !important;
 }
-
 /* 2026-11-24：分隔线改为占 70% 高度（上下各 15%），距文件树 4px。 */
 body .stage-pane .pane-split > .pane-splitter {
   top: 15% !important;
   bottom: 15% !important;
   width: 16px !important;
-}
-body .stage-pane .pane-split > .pane-splitter::after {
+}body .stage-pane .pane-split > .pane-splitter::after {
   left: 12px !important;
 }
-
 /* 2026-11-24：清掉代码区/文件树/树自身可能残留的左右边框，
    只保留我们自己的分隔条。 */
 body .stage-pane .pane-code,
@@ -1269,7 +899,6 @@ body .stage-pane .pane-files .files-body {
   border-right: 0 !important;
   box-shadow: none !important;
 }
-
 /* == MonacoPane（2026-11-27） ==
    代码区改成 Monaco 后，外壳仍然是 .fws-editor。.mp-shell 自己吃满高度，
    Monaco 的 .mp-host 用 flex 拿剩余空间，状态栏固定在底部；主题背景由
@@ -1280,17 +909,14 @@ body .stage-pane .pane-files .files-body {
   display: flex;
   flex-direction: column;
   background: var(--dsw-alias-bg-base, var(--bg, #fff));
-}
-.mp-host {
+}.mp-host {
   flex: 1 1 auto;
   min-height: 0;
   background: var(--dsw-alias-bg-base, var(--bg, #fff));
-}
-.mp-host .monaco-editor,
+}.mp-host .monaco-editor,
 .mp-host .monaco-editor .overflow-guard {
   border-radius: 0;
-}
-.mp-status {
+}.mp-status {
   flex: none;
   display: flex;
   align-items: center;
@@ -1298,79 +924,63 @@ body .stage-pane .pane-files .files-body {
   height: 24px;
   padding: 0 10px;
   border-top: 1px solid var(--dsw-alias-border-l2, var(--line, rgba(0, 0, 0, 0.08)));
-  color: var(--subtle, #5d6872);
+  color: var(--subtle, var(--hc-muted-4));
   font: 11px/1 ui-monospace, "Cascadia Mono", Consolas, monospace;
   white-space: nowrap;
   overflow: hidden;
-}
-.mp-lang {
-  color: var(--dsw-alias-label-secondary, var(--text, #1b2233));
+}.mp-lang {
+  color: var(--dsw-alias-label-secondary, var(--text, var(--hc-ink-2)));
   text-transform: lowercase;
-}
-.mp-dirty {
-  color: var(--subtle, #5d6872);
-}
-.mp-lsp {
-  color: var(--subtle, #5d6872);
-}
-.mp-lsp.starting,
+}.mp-dirty {
+  color: var(--subtle, var(--hc-muted-4));
+}.mp-lsp {
+  color: var(--subtle, var(--hc-muted-4));
+}.mp-lsp.starting,
 .mp-lsp.indexing {
-  color: var(--fg-amber, #b45309);
-}
-.mp-lsp.ready {
+  color: var(--fg-amber, var(--hc-warn));
+}.mp-lsp.ready {
   color: var(--fg-green, #15803d);
-}
-.mp-lsp.error {
-  color: var(--fg-red, #b91c1c);
-}
-.mp-log {
+}.mp-lsp.error {
+  color: var(--fg-red, var(--hc-danger-2));
+}.mp-log {
   border: 1px solid var(--dsw-alias-border-l2, var(--line, rgba(0, 0, 0, 0.12)));
   border-radius: 4px;
   padding: 0 5px;
   background: transparent;
-  color: var(--fg-red, #b91c1c);
+  color: var(--fg-red, var(--hc-danger-2));
   cursor: pointer;
   font: 10px/1.4 ui-monospace, Consolas, monospace;
-}
-.mp-dirty.on {
-  color: var(--fg-amber, #b45309);
+}.mp-dirty.on {
+  color: var(--fg-amber, var(--hc-warn));
   font-weight: 700;
-}
-.mp-marks {
-  color: var(--subtle, #5d6872);
-}
-.mp-marks.bad {
-  color: var(--fg-red, #b91c1c);
-}
-.mp-pos {
-  color: var(--subtle, #5d6872);
-}
-.mp-msg {
-  color: var(--fg-accent, #2f6bff);
-}
-.mp-hint {
+}.mp-marks {
+  color: var(--subtle, var(--hc-muted-4));
+}.mp-marks.bad {
+  color: var(--fg-red, var(--hc-danger-2));
+}.mp-pos {
+  color: var(--subtle, var(--hc-muted-4));
+}.mp-msg {
+  color: var(--fg-accent, var(--hc-accent));
+}.mp-hint {
   margin-left: auto;
   opacity: 0.7;
-}
-.mp-banner {
+}.mp-banner {
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
   border-top: 1px solid var(--dsw-alias-border-l2, var(--line, rgba(0, 0, 0, 0.08)));
-  background: color-mix(in srgb, var(--fg-amber, #b45309) 12%, transparent);
-  color: var(--text, #1b2233);
+  background: color-mix(in srgb, var(--fg-amber, var(--hc-warn)) 12%, transparent);
+  color: var(--text, var(--hc-ink-2));
   font-size: 12px;
-}
-.mp-banner-text {
+}.mp-banner-text {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.mp-banner-btn {
+}.mp-banner-btn {
   flex: none;
   border: 1px solid var(--dsw-alias-border-l2, var(--line, rgba(0, 0, 0, 0.12)));
   border-radius: 6px;
@@ -1379,27 +989,23 @@ body .stage-pane .pane-files .files-body {
   color: inherit;
   cursor: pointer;
   font-size: 11px;
-}
-.mp-banner-btn.primary {
-  border-color: var(--fg-accent, #2f6bff);
-  color: var(--fg-accent, #2f6bff);
-}
-.fws-tab-dirty {
+}.mp-banner-btn.primary {
+  border-color: var(--fg-accent, var(--hc-accent));
+  color: var(--fg-accent, var(--hc-accent));
+}.fws-tab-dirty {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--fg-amber, #b45309);
+  background: var(--fg-amber, var(--hc-warn));
   flex: none;
-}
-.fws-loading {
+}.fws-loading {
   height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--subtle, #5d6872);
+  color: var(--subtle, var(--hc-muted-4));
   font-size: 12px;
 }
-
 /* Phase 2：Problems 面板（当前所有打开模型的 marker，点击跳转） */
 .mp-problems {
   flex: none;
@@ -1408,37 +1014,31 @@ body .stage-pane .pane-files .files-body {
   flex-direction: column;
   border-top: 1px solid var(--dsw-alias-border-l2, var(--line, rgba(0, 0, 0, 0.08)));
   background: var(--dsw-alias-bg-base, var(--bg, #fff));
-}
-.mp-problems-head {
+}.mp-problems-head {
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
   height: 22px;
   padding: 0 10px;
-  color: var(--subtle, #5d6872);
+  color: var(--subtle, var(--hc-muted-4));
   font-size: 11px;
-}
-.mp-problems-head b {
-  color: var(--text, #1b2233);
+}.mp-problems-head b {
+  color: var(--text, var(--hc-ink-2));
   font-weight: 700;
-}
-.mp-problems-head em {
+}.mp-problems-head em {
   font-style: normal;
-  color: var(--fg-red, #b91c1c);
+  color: var(--fg-red, var(--hc-danger-2));
   font-weight: 700;
-}
-.mp-problems-hint {
+}.mp-problems-hint {
   margin-left: auto;
   opacity: 0.65;
-}
-.mp-problems-list {
+}.mp-problems-list {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
   padding: 0 4px 4px;
-}
-.mp-problem {
+}.mp-problem {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -1447,107 +1047,54 @@ body .stage-pane .pane-files .files-body {
   border-radius: 5px;
   padding: 2px 6px;
   background: transparent;
-  color: var(--text, #1b2233);
+  color: var(--text, var(--hc-ink-2));
   text-align: left;
   cursor: pointer;
   font: 11.5px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace;
-}
-.mp-problem:hover {
+}.mp-problem:hover {
   background: var(--inner, rgba(148, 163, 196, 0.14));
-}
-.mp-problem-dot {
+}.mp-problem-dot {
   flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--subtle, #5d6872);
-}
-.mp-problem-dot.error {
-  background: var(--fg-red, #b91c1c);
-}
-.mp-problem-dot.warning {
-  background: var(--fg-amber, #b45309);
-}
-.mp-problem-dot.info {
-  background: var(--fg-accent, #2f6bff);
-}
-.mp-problem-msg {
+  background: var(--subtle, var(--hc-muted-4));
+}.mp-problem-dot.error {
+  background: var(--fg-red, var(--hc-danger-2));
+}.mp-problem-dot.warning {
+  background: var(--fg-amber, var(--hc-warn));
+}.mp-problem-dot.info {
+  background: var(--fg-accent, var(--hc-accent));
+}.mp-problem-msg {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.mp-problem.error .mp-problem-msg {
-  color: var(--fg-red, #b91c1c);
-}
-.mp-problem.warning .mp-problem-msg {
-  color: var(--fg-amber, #b45309);
-}
-.mp-problem-pos {
+}.mp-problem.error .mp-problem-msg {
+  color: var(--fg-red, var(--hc-danger-2));
+}.mp-problem.warning .mp-problem-msg {
+  color: var(--fg-amber, var(--hc-warn));
+}.mp-problem-pos {
   flex: none;
-  color: var(--subtle, #5d6872);
+  color: var(--subtle, var(--hc-muted-4));
   opacity: 0.9;
-}
-.mp-problem-sev {
+}.mp-problem-sev {
   flex: none;
   width: 28px;
-  color: var(--subtle, #5d6872);
+  color: var(--subtle, var(--hc-muted-4));
   text-align: right;
   opacity: 0.75;
 }
-
 /* New-tab page: VS Code-style search + quick actions */
-.fws.newtab .fws-main { flex: 1 1 100% !important; width: 100% !important; }
-.fws-newtab-btn { flex: none; width: 28px; height: 26px; margin: 0 4px; border: 0; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-secondary); font-size: 18px; line-height: 1; cursor: pointer; }
-.fws-newtab-btn:hover { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
-.fws-newtab { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; justify-content: center; padding: 64px 28px 40px; background: var(--dsw-alias-bg-base); }
-.fws-newtab-inner { width: min(860px, 100%); }
-.fws-newtab-search { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 18px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 999px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-secondary); box-shadow: 0 2px 8px rgba(15,23,42,.04); }
-.fws-newtab-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 14px; }
-.fws-newtab-search input::placeholder { color: var(--dsw-alias-label-tertiary); }
-.fws-newtab-busy { font-size: 11px; color: var(--dsw-alias-label-tertiary); }
-.fws-newtab-hits { margin: 8px 0 0; padding: 4px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; background: var(--dsw-alias-bg-base); }
-.fws-newtab-hit { display: block; width: 100%; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-primary); font-size: 12px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fws-newtab-hit:hover { background: var(--dsw-alias-bg-layer-1); }
-.fws-newtab-label { margin: 34px 0 14px; color: var(--dsw-alias-label-secondary); font-size: 13px; font-weight: 600; }
-.fws-newtab-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.fws-newtab-card { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; min-height: 104px; padding: 18px; border: 0; border-radius: 12px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-.fws-newtab-card:hover { background: var(--dsw-alias-bg-layer-2); }
-.fws-newtab-card svg { color: var(--dsw-alias-label-primary); }
-body[data-ds-dark-theme] .fws-newtab { background: #1e1e1e; }
-body[data-ds-dark-theme] .fws-newtab-card { background: #252526; color: #cccccc; }
-body[data-ds-dark-theme] .fws-newtab-card:hover { background: #2a2d2e; }
-body[data-ds-dark-theme] .fws-newtab-search { background: #1e1e1e; border-color: #3c3c3c; }
-
+.fws.newtab .fws-main { flex: 1 1 100% !important; width: 100% !important; }.fws.newtab .fws-tabs { padding-right: calc(var(--fws-side-w) + 6px); }.fws-newtab-btn { flex: none; width: 28px; height: 26px; margin: 0 4px; border: 0; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-secondary); font-size: 18px; line-height: 1; cursor: pointer; }.fws-newtab-btn:hover { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }.fws-newtab { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; justify-content: center; padding: 64px 28px 40px; background: var(--dsw-alias-bg-base); }.fws-newtab-inner { width: min(860px, 100%); }.fws-newtab-search { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 18px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 999px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-secondary); box-shadow: 0 2px 8px color-mix(in srgb, var(--hc-ink) 4%, transparent); }.fws-newtab-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 14px; }.fws-newtab-search input::placeholder { color: var(--dsw-alias-label-tertiary); }.fws-newtab-busy { font-size: 11px; color: var(--dsw-alias-label-tertiary); }.fws-newtab-hits { margin: 8px 0 0; padding: 4px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; background: var(--dsw-alias-bg-base); }.fws-newtab-hit { display: block; width: 100%; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-primary); font-size: 12px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.fws-newtab-hit:hover { background: var(--dsw-alias-bg-layer-1); }.fws-newtab-label { margin: 34px 0 14px; color: var(--dsw-alias-label-secondary); font-size: 13px; font-weight: 600; }.fws-newtab-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }.fws-newtab-card { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; min-height: 104px; padding: 18px; border: 0; border-radius: 12px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }.fws-newtab-card:hover { background: var(--dsw-alias-bg-layer-2); }.fws-newtab-card svg { color: var(--dsw-alias-label-primary); }body[data-ds-dark-theme] .fws-newtab { background: #1e1e1e; }body[data-ds-dark-theme] .fws-newtab-card { background: #252526; color: #cccccc; }body[data-ds-dark-theme] .fws-newtab-card:hover { background: #2a2d2e; }body[data-ds-dark-theme] .fws-newtab-search { background: #1e1e1e; border-color: #3c3c3c; }
 /* New tab quick-action cards need a visible surface (reference is VS Code) */
-.fws-newtab-card { background: #f3f4f6 !important; border: 1px solid #eceef1 !important; }
-.fws-newtab-card:hover { background: #e9edf3 !important; border-color: #dfe4ea !important; }
-body[data-ds-dark-theme] .fws-newtab-card { background: #252526 !important; border-color: #333 !important; }
-body[data-ds-dark-theme] .fws-newtab-card:hover { background: #2d2d2d !important; border-color: #444 !important; }
-
-/* 收回文件页：放在文件区域右边缘，不再占标签行 */
-.fws { position: relative; }
-.fws-retract-edge {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  z-index: 30;
-  width: 22px;
-  height: 48px;
-  transform: translateY(-50%);
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-right: 0;
-  border-radius: 8px 0 0 8px;
-  background: var(--dsw-alias-bg-base);
-  color: var(--dsw-alias-label-secondary);
-  font: inherit;
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, .08);
-}
-.fws-retract-edge:hover {
-  color: var(--dsw-alias-state-business-primary);
-  border-color: var(--dsw-alias-border-l3);
-}
+.fws-newtab-card { background: #f3f4f6 !important; border: 1px solid #eceef1 !important; }.fws-newtab-card:hover { background: #e9edf3 !important; border-color: #dfe4ea !important; }body[data-ds-dark-theme] .fws-newtab-card { background: #252526 !important; border-color: #333 !important; }body[data-ds-dark-theme] .fws-newtab-card:hover { background: #2d2d2d !important; border-color: #444 !important; }
+body[data-ds-dark-theme] .fws-tabs,
+body[data-ds-dark-theme] .fws-side-titlebar {
+  background: #1e1e1e;
+}body[data-ds-dark-theme] .fws-tab.on {
+  color: #f5f7fa;
+  background: #2c3037;
+  box-shadow: inset 0 0 0 1px #3b414a;
+}.fws { position: relative; }

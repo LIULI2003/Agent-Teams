@@ -63,8 +63,10 @@ check('RUNTIME.md 里有自动生成的开关总表', hasTable)
    */
   const RETIRED = new Set([
     'AT_ALLOW_HEADLESS',
+    'AT_CONTEXT_MODE',
     'AT_DSH_RUNTIME',
     'AT_OWN_ENGINE',
+    'AT_MEMBER_CARD',
     'AT_PLAN_APPROVE',
     'AT_PLAN_AUTO_REVIEW',
     'AT_PLAN_FLOW',

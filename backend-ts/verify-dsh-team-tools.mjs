@@ -105,7 +105,13 @@ check('模型请求里带上了 board_publish', seenTools.includes('board_publis
 check('模型请求里带上了 mail_send', seenTools.includes('mail_send'), seenTools.join(','))
 check('模型请求里带上了 task_complete', seenTools.includes('task_complete'), seenTools.join(','))
 // 2026-11-24：mcp-delegate.mjs 删掉后，它多出来的 13 个工具必须在这里都在（工具面只有一份）
-check('工具面 24 个（旧 MCP 23 + recruit_agent）', tools.length === 24, `${tools.length} 个`)
+// 2026-11-29：加入 Uiverse 搜索/读取两个真实组件工具。
+// 2026-12-18：加入 DawnUI 搜索/读取两个真实组件工具（带非商用许可提醒）。
+check('工具面 28 个（旧 24 + Uiverse 2 + DawnUI 2）', tools.length === 28, `${tools.length} 个`)
+check('模型请求里带上了 uiverse_search', seenTools.includes('uiverse_search'), seenTools.join(','))
+check('模型请求里带上了 uiverse_get', seenTools.includes('uiverse_get'), seenTools.join(','))
+check('模型请求里带上了 dawnui_search', seenTools.includes('dawnui_search'), seenTools.join(','))
+check('模型请求里带上了 dawnui_get', seenTools.includes('dawnui_get'), seenTools.join(','))
 for (const extra of ['get_delegation_status', 'cancel_delegation', 'board_wait', 'run_smoke', 'start_service', 'service_status', 'stop_service', 'terminal_open', 'terminal_send', 'terminal_read', 'terminal_signal', 'terminal_close', 'terminal_list', 'recruit_agent']) {
   check(`模型请求里带上了 ${extra}`, seenTools.includes(extra), seenTools.join(','))
 }

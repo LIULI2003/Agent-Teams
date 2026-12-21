@@ -26,6 +26,16 @@ export function AgentPanel({ onClose, pickName, embedded = false }) {
   const [pulling, setPulling] = useState(false);
   // 成员能力预设（工具白名单 + 沙箱档）：空 = 跟随角色/会话默认
   const [preset, setPreset] = useState({ sandbox: "", tools: [] });
+  // 成员代码执行后端：builtin = 统一 DSH；cli = 该成员自己的原生 CLI
+  const [cli, setCli] = useState({
+    mode: "builtin",
+    preset: "codex",
+    command: "codex",
+    args: [],
+    useMemberModel: false,
+  });
+  // CLI 可用性探测结果（只跑 --version，不消耗模型额度）
+  const [cliProbe, setCliProbe] = useState(null);
 
   const load = useCallback(async () => {
     const r = await ask("agents");
@@ -52,6 +62,7 @@ export function AgentPanel({ onClose, pickName, embedded = false }) {
     let alive = true;
     if (!cur?.id) {
       setPreset({ sandbox: "", tools: [] });
+      setCli({ mode: "builtin", preset: "codex", command: "codex", args: [], useMemberModel: false });
       return () => { alive = false; };
     }
     ask("memberPreset", { agentId: cur.id }).then((r) => {
@@ -59,6 +70,17 @@ export function AgentPanel({ onClose, pickName, embedded = false }) {
       setPreset({
         sandbox: String(r?.data?.preset?.sandbox || ""),
         tools: Array.isArray(r?.data?.preset?.tools) ? r.data.preset.tools : [],
+      });
+    });
+    ask("memberCli", { agentId: cur.id }).then((r) => {
+      if (!alive) return;
+      const next = r?.data?.config;
+      setCli({
+        mode: String(next?.mode || "builtin"),
+        preset: String(next?.preset || "codex"),
+        command: String(next?.command || "codex"),
+        args: Array.isArray(next?.args) ? next.args : [],
+        useMemberModel: next?.useMemberModel === true,
       });
     });
     return () => { alive = false; };
@@ -215,8 +237,7 @@ export function AgentPanel({ onClose, pickName, embedded = false }) {
 
   const save = async () => {
     if (!cur) return;
-    await ask("saveAgent", {
-      agentId: cur.id,
+    await ask("saveAgent", {      agentId: cur.id,
       name: cur.name,
       baseUrl: cur.baseUrl,
       model: cur.model,
@@ -231,10 +252,60 @@ export function AgentPanel({ onClose, pickName, embedded = false }) {
       // 能力预设：工具白名单 + 沙箱（空 = 跟随角色/会话默认）
       presetSandbox: preset.sandbox,
       presetTools: preset.tools,
+      cliMode: cli.mode,
+      cliPreset: cli.preset,
+      cliCommand: cli.command,
+      cliArgs: cli.args,
+      cliUseMemberModel: cli.useMemberModel,
     });
     setMsg("已保存");
     setTimeout(() => setMsg(""), 1200);
     await load();
+  };
+
+  /**
+   * 执行方式/CLI 配置改完立即落库。
+   *
+   * 以前这些字段只跟着底部「保存」按钮走，用户改完下拉框直接关面板就丢；
+   * 重新打开又变回“内置 DSH”。这里单独走 memberCliSet，只写 CLI 配置，
+   * 不碰成员其他字段，避免“只是改个执行方式”却要重存整张表单。
+   */
+  const updateCli = (patch) => {
+    const next = { ...cli, ...patch };
+    setCli(next);
+    if (patch.preset !== undefined || patch.command !== undefined) setCliProbe(null);
+    if (!cur?.id) return;
+    ask("memberCliSet", {
+      agentId: cur.id,
+      mode: next.mode,
+      preset: next.preset,
+      command: next.command,
+      args: next.args,
+      useMemberModel: next.useMemberModel,
+    }).then((r) => {
+      if (r?.error || r?.data?.ok === false) {
+        setMsg("执行方式保存失败：" + String(r?.error || r?.data?.error || "未知原因").slice(0, 80));
+      } else {
+        setMsg("执行方式已保存");
+      }
+      setTimeout(() => setMsg(""), 1600);
+    }).catch((e) => {
+      setMsg("执行方式保存失败：" + String(e?.message ?? e).slice(0, 80));
+    });
+  };
+
+  const probeCli = async () => {
+    if (!cli.command.trim()) {
+      setCliProbe({ ok: false, error: "CLI 命令为空" });
+      return;
+    }
+    setCliProbe({ pending: true, ok: false, error: "" });
+    try {
+      const r = await ask("memberCliProbe", { preset: cli.preset, command: cli.command, args: cli.args });
+      setCliProbe(r?.data || { ok: false, error: "探测失败" });
+    } catch (e) {
+      setCliProbe({ ok: false, error: String(e?.message ?? e) });
+    }
   };
 
   const fetchAvatar = async () => {
@@ -411,11 +482,17 @@ export function AgentPanel({ onClose, pickName, embedded = false }) {
                     placeholder="也可直接手填模型 id，如 glm-5.3"
                   />
                 </label>
-                <label className="row">
-                  <span>API Key</span>
-                  <input type="password" placeholder={cur.hasKey ? "已保存（留空不修改）" : "粘贴密钥"}
-                         value={cur.apiKey || ""} onChange={(e) => setCur({ ...cur, apiKey: e.target.value })} />
-                </label>
+                {cli.mode === "builtin" ? (
+                  <label className="row">
+                    <span>API Key</span>
+                    <input type="password" placeholder={cur.hasKey ? "已保存（留空不修改）" : "粘贴密钥"}
+                           value={cur.apiKey || ""} onChange={(e) => setCur({ ...cur, apiKey: e.target.value })} />
+                  </label>
+                ) : (
+                  <div className="row">
+                    <span className="hint">原生 CLI 模式使用该 CLI 自己保存的登录凭据，不需要在这里填写 API Key。</span>
+                  </div>
+                )}
                 <div className="row">
                   <span>头像</span>
                   <div className="row-actions" style={{ marginLeft: "auto" }}>
@@ -426,6 +503,126 @@ export function AgentPanel({ onClose, pickName, embedded = false }) {
                     {cur.apiKey || cur.hasKey ? null : null}
                   </div>
                 </div>
+                <section>
+                  <h4>代码执行后端</h4>
+                  <label className="row">
+                    <span>执行方式</span>
+                    <select
+                      value={cli.mode}
+                      onChange={(e) => updateCli({ mode: e.target.value })}
+                    >
+                      <option value="builtin">内置 DSH（团队统一工具）</option>
+                      <option value="cli">成员自己的原生 CLI</option>
+                    </select>
+                  </label>
+                  {cli.mode === "cli" ? (
+                    <>
+                      <label className="row">
+                        <span>CLI 类型</span>
+                        <select
+                          value={cli.preset}
+                          onChange={(e) => {
+                            const preset = e.target.value;
+                            const command = {
+                              codex: "codex",
+                              claude: "claude",
+                              dsh: "dsh",
+                              qwen: "qwen",
+                              kimi: "kimi",
+                              gemini: "gemini",
+                              minimax: "mcode",
+                              crush: "crush",
+                              custom: "",
+                            }[preset] || "";
+                            updateCli({ preset, command });
+                          }}
+                        >
+                          <option value="codex">Codex CLI</option>
+                          <option value="claude">Claude Code</option>
+                          <option value="dsh">DeepSeek DSH</option>
+                          <option value="qwen">Qwen Code</option>
+                          <option value="kimi">Kimi Code</option>
+                          <option value="gemini">Gemini CLI</option>
+                          <option value="minimax">MiniMax Code</option>
+                          <option value="crush">Crush (GLM)</option>
+                          <option value="custom">自定义 CLI</option>
+                        </select>
+                      </label>
+                      <label className="row">
+                        <span>命令</span>
+                        <input
+                          type="text"
+                          value={cli.command}
+                          onChange={(e) => updateCli({ command: e.target.value })}
+                          placeholder={cli.preset === "custom" ? "例如 my-agent-cli" : cli.preset}
+                        />
+                      </label>
+                      <div className="row">
+                        <span>可用性</span>
+                        <div className="row-actions" style={{ marginLeft: "auto" }}>
+                          <button className="send ghost tiny" onClick={probeCli} disabled={cliProbe?.pending}>
+                            {cliProbe?.pending ? "检测中…" : "检测 CLI"}
+                          </button>
+                          <span className="hint">
+                            {cliProbe?.pending
+                              ? "…"
+                              : cliProbe
+                                ? cliProbe.ok
+                                  ? `可用${cliProbe.version ? ` · v${cliProbe.version}` : ""}${cliProbe.supported === false ? "（版本未验证，失败会回退内置 DSH）" : ""}`
+                                  : `不可用：${String(cliProbe.error || "未知原因").slice(0, 60)}`
+                                : "未检测"}
+                          </span>
+                        </div>
+                      </div>
+                      {cliProbe?.adapter ? (
+                        <div className="row">
+                          <span>适配器</span>
+                          <span className="hint">
+                            {cliProbe.adapter.label} · Tier {cliProbe.adapter.tier} · {cliProbe.adapter.parse}
+                            {" · "}能力：结构化事件{cliProbe.adapter.caps?.structuredEvents ? " ✓" : " ✗"}
+                            {" / "}usage{cliProbe.adapter.caps?.usage ? " ✓" : " ✗"}
+                            {cliProbe.errorCode ? ` · 错误码：${cliProbe.errorCode}` : ""}
+                          </span>
+                        </div>
+                      ) : null}
+                      {cliProbe && !cliProbe.ok && cliProbe.adapter?.setupHint ? (
+                        <div className="row">
+                          <span>安装提示</span>
+                          <span className="hint">{cliProbe.adapter.setupHint}</span>
+                        </div>
+                      ) : null}
+                      <label className="row">
+                        <span>额外参数</span>
+                        <textarea
+                          rows={3}
+                          value={cli.args.join("\n")}
+                          onChange={(e) =>
+                            updateCli({
+                              args: e.target.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean),
+                            })
+                          }
+                          placeholder="每行一个参数；不要在这里写任务提示，任务会从 stdin 传入"
+                        />
+                      </label>
+                      <label className="row">
+                        <span>模型参数</span>
+                        <select
+                          value={cli.useMemberModel ? "yes" : "no"}
+                          onChange={(e) => updateCli({ useMemberModel: e.target.value === "yes" })}
+                        >
+                          <option value="no">使用 CLI 自己的默认模型</option>
+                          <option value="yes">传入上面配置的模型 ID</option>
+                        </select>
+                      </label>
+                      <div className="row">
+                        <span className="hint">
+                          原生 CLI 使用自己的登录方式、代码工具和工具权限；任务卡权限会映射到 CLI 的沙箱/权限模式。
+                          规划与团队消息工具仍走内置通道；任务提示通过 stdin 传入，工作目录为当前项目。
+                        </span>
+                      </div>
+                    </>
+                  ) : null}
+                </section>
                 <section>
                   <h4>能力预设（可选）</h4>
                   <label className="row">
@@ -507,7 +704,11 @@ export function AgentPanel({ onClose, pickName, embedded = false }) {
                 </section>
                 <div className="row">
                   <span className="hint">
-                    {cur.id ? "密钥：" + (cur.hasKey || cur.apiKey ? "已配置" : "未配置") : "新建后保存即生效"}
+                    {cur.id
+                      ? cli.mode === "cli"
+                        ? `执行：${cli.preset} CLI`
+                        : "密钥：" + (cur.hasKey || cur.apiKey ? "已配置" : "未配置")
+                      : "新建后保存即生效"}
                     {testMsg ? " · " + testMsg : msg ? " · " + msg : ""}
                   </span>
                   <div className="row-actions">

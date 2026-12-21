@@ -1,0 +1,2103 @@
+/* ============================================================================
+ * 工作流程面板（2026-12-08 按 Orca 的视觉语言重做）
+ *
+ * 上一版（2026-12-07）是"卡片 + 头像 + 徽章 + 进度条 + 渐变光晕"。用户看过之后
+ * 只回了三个字："还是太丑"。去 GitHub 上比了一圈（stablyai/orca 的会话列表、
+ * mission-control 类项目的协作图）之后，问题不在配色而在**密度与装饰**：
+ *
+ *   · 面板恒定只有半屏宽（511 CSS px）+ 40vh 高，大卡片一摆就只剩一两条信息；
+ *   · 装饰太多 —— 渐变底、阴影、圆角徽章、彩色胶囊，每一行都在抢注意力；
+ *   · 颜色没有语义 —— 状态色和数据色混在一起，看不出"哪里需要我看"。
+ *
+ * 这版照 Orca 的会话列表来：扁平（没有卡片、没有阴影、没有渐变）、两行密集行、
+ * 状态色点是行里唯一的颜色、选中行是圆角底色而不是描边。层级只靠三档灰：
+ * 主文字（名字 / 标题）→ 次要（当前在做什么）→ 弱（时间 / 计数）。
+ *
+ * 接线：ui-react/src/main.jsx 在 flow.css 之后 import。
+ * 守卫：verify-css-integrity（JSX class 都要有样式）、verify-css-dead-rules（死规则）、
+ *       verify-team-interactions（看板自身不写 !important）。
+ * ========================================================================== */
+
+/* ── 令牌：浅色（团队实时面板 .pane-live 直接复用这套，不另复制数值） ───── */
+.flow-full,
+.pane-live {
+  --wb-bg: #ffffff;
+  --wb-bg-2: #fbfbfc;
+  --wb-surface: #ffffff;
+  --wb-surface-2: #f7f8fa;
+  --wb-surface-3: #eef0f3;
+  --wb-hover: #f3f4f6;
+  --wb-sel: #eaecf0;
+  --wb-line: #e7e8eb;
+  --wb-line-2: #d4d7dc;
+  --wb-ink: #17191d;
+  --wb-ink-2: #3f444d;
+  --wb-muted: #6f7581;
+  --wb-faint: #9ba1ab;
+  --wb-idle: #b9bec6;
+  --wb-accent: #2f6bff;
+  --wb-accent-soft: rgba(47, 107, 255, 0.10);
+  --wb-run: #2f6bff;
+  --wb-run-soft: rgba(47, 107, 255, 0.10);
+  --wb-live: #16a34a;
+  --wb-wait: #d97706;
+  --wb-warn: #b45309;
+  --wb-warn-soft: rgba(180, 83, 9, 0.08);
+  --wb-done: #0e9f6e;
+  --wb-done-soft: rgba(14, 159, 110, 0.08);
+  --wb-bad: #dc2626;
+  --wb-bad-soft: rgba(220, 38, 38, 0.08);
+  --wb-shadow: 0 18px 48px -24px rgba(15, 23, 42, 0.45);
+  --wb-shadow-lg: 0 24px 64px -28px rgba(15, 23, 42, 0.5);
+  --wb-r: 6px;
+  --wb-r-sm: 5px;
+  --wb-r-lg: 10px;
+  --wb-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --wb-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+
+/* ── 令牌：深色（Orca 的近黑底 + 极低对比的分隔线） ───────────────────── */
+body[data-ds-dark-theme] .flow-full,
+body[data-ds-dark-theme] .pane-live {
+  --wb-bg: #0f1012;
+  --wb-bg-2: #131417;
+  --wb-surface: #17181b;
+  --wb-surface-2: #1b1c20;
+  --wb-surface-3: #24262b;
+  --wb-hover: rgba(255, 255, 255, 0.045);
+  --wb-sel: rgba(255, 255, 255, 0.09);
+  --wb-line: rgba(255, 255, 255, 0.075);
+  --wb-line-2: rgba(255, 255, 255, 0.15);
+  --wb-ink: #e7e8ea;
+  --wb-ink-2: #c3c6cc;
+  --wb-muted: #8a8f99;
+  --wb-faint: #5d626c;
+  --wb-idle: #4a4f59;
+  --wb-accent: #5b8cff;
+  --wb-accent-soft: rgba(91, 140, 255, 0.16);
+  --wb-run: #5b8cff;
+  --wb-run-soft: rgba(91, 140, 255, 0.16);
+  --wb-live: #34d399;
+  --wb-wait: #fbbf24;
+  --wb-warn: #fbbf24;
+  --wb-warn-soft: rgba(251, 191, 36, 0.12);
+  --wb-done: #34d399;
+  --wb-done-soft: rgba(52, 211, 153, 0.12);
+  --wb-bad: #f87171;
+  --wb-bad-soft: rgba(248, 113, 113, 0.12);
+  --wb-shadow: 0 20px 60px -28px rgba(0, 0, 0, 0.9);
+  --wb-shadow-lg: 0 28px 72px -30px rgba(0, 0, 0, 0.95);
+}
+
+.flow-full {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--wb-bg);
+  color: var(--wb-ink);
+  font-family: var(--wb-font);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* ============================================================================
+ * 头部
+ * ========================================================================== */
+.wb-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  height: 40px;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--wb-line);
+}
+
+.wb-head-id {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wb-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wb-ink);
+  white-space: nowrap;
+}
+
+.wb-sub {
+  overflow: hidden;
+  color: var(--wb-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-head-stats {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+/* 状态只用一个色点 + 一句话，不做胶囊：Orca 的克制就体现在这里 */
+.wb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--wb-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.wb-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--wb-idle);
+}
+
+.wb-pill.run i { background: var(--wb-live); }
+.wb-pill.stale i { background: var(--wb-idle); }
+.wb-pill.wait i { background: var(--wb-wait); }
+.wb-pill.done i { background: var(--wb-run); }
+
+.wb-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--wb-line);
+  border-radius: var(--wb-r);
+  background: transparent;
+  color: var(--wb-ink-2);
+  font: inherit;
+  font-size: 11.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.wb-btn:hover {
+  border-color: var(--wb-line-2);
+  background: var(--wb-hover);
+  color: var(--wb-ink);
+}
+
+.wb-btn.on {
+  border-color: var(--wb-line-2);
+  background: var(--wb-sel);
+  color: var(--wb-ink);
+}
+
+.wb-btn b {
+  color: var(--wb-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-btn.primary {
+  border-color: transparent;
+  background: var(--wb-accent);
+  color: #ffffff;
+}
+
+.wb-btn.primary:hover {
+  background: var(--wb-accent);
+  color: #ffffff;
+  filter: brightness(1.08);
+}
+
+.wb-btn.danger {
+  color: var(--wb-bad);
+}
+
+.wb-btn.danger:hover {
+  border-color: var(--wb-bad);
+  background: var(--wb-bad-soft);
+  color: var(--wb-bad);
+}
+
+.wb-auto-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--wb-idle);
+}
+
+.wb-auto-dot.live {
+  background: var(--wb-live);
+  animation: wbPulse 1.6s ease-in-out infinite;
+}
+
+.wb-close {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--wb-r);
+  background: transparent;
+  color: var(--wb-faint);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.wb-close:hover {
+  background: var(--wb-hover);
+  color: var(--wb-ink);
+}
+
+@keyframes wbPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* 记忆池弹层 */
+.wb-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 10px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: min(380px, calc(100% - 20px));
+  max-height: 360px;
+  border: 1px solid var(--wb-line-2);
+  border-radius: var(--wb-r-lg);
+  background: var(--wb-surface);
+  box-shadow: var(--wb-shadow-lg);
+  overflow: hidden;
+}
+
+.wb-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  height: 32px;
+  padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--wb-line);
+  color: var(--wb-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wb-pop-head button {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--wb-r-sm);
+  background: transparent;
+  color: var(--wb-faint);
+  cursor: pointer;
+}
+
+.wb-pop-head button:hover {
+  background: var(--wb-hover);
+  color: var(--wb-ink);
+}
+
+.wb-pop-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.wb-mem-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: var(--wb-r-sm);
+  font-size: 11.5px;
+}
+
+.wb-mem-row:hover {
+  background: var(--wb-hover);
+}
+
+.wb-mem-kind {
+  flex: none;
+  width: 30px;
+  color: var(--wb-faint);
+  font-size: 10.5px;
+}
+
+.wb-mem-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--wb-muted);
+}
+
+.wb-mem-text b {
+  margin-right: 6px;
+  color: var(--wb-ink-2);
+  font-weight: 600;
+}
+
+.wb-empty-note {
+  margin: 14px 8px;
+  color: var(--wb-faint);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+/* ============================================================================
+ * 合并提示 / worktree / 提示条
+ * ========================================================================== */
+.wb-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--wb-line);
+  background: var(--wb-surface-2);
+}
+
+.wb-banner.blocked {
+  background: var(--wb-bad-soft);
+}
+
+.wb-banner-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.wb-banner-main b {
+  color: var(--wb-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wb-banner-main span {
+  overflow: hidden;
+  color: var(--wb-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-banner-tag {
+  flex: none;
+  color: var(--wb-faint);
+  font-size: 10.5px;
+}
+
+.wb-toast {
+  flex: none;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--wb-line);
+  background: var(--wb-accent-soft);
+  color: var(--wb-ink-2);
+  font-size: 11.5px;
+}
+
+.wb-wts {
+  flex: none;
+  border-bottom: 1px solid var(--wb-line);
+}
+
+.wb-wts-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px 0;
+  color: var(--wb-muted);
+  font-size: 11px;
+}
+
+.wb-wts-head b {
+  color: var(--wb-ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.wb-wts-head .wb-btn {
+  margin-left: auto;
+}
+
+/* ============================================================================
+ * 页签（Orca 顶栏：只有文字 + 一条下划线）
+ * ========================================================================== */
+.wb-tabs {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--wb-line);
+}
+
+.wb-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--wb-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.wb-tab:hover {
+  color: var(--wb-ink-2);
+}
+
+.wb-tab.on {
+  color: var(--wb-ink);
+  font-weight: 600;
+}
+
+.wb-tab.on::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--wb-ink);
+}
+
+.wb-tab i {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--wb-surface-3);
+  color: var(--wb-muted);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-tab.on i {
+  background: var(--wb-sel);
+  color: var(--wb-ink-2);
+}
+
+.wb-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 6px 14px 0;
+}
+
+.wb-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--wb-line-2);
+  border-radius: var(--wb-r-sm);
+  background: var(--wb-surface-2);
+  color: var(--wb-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.wb-filter b {
+  color: var(--wb-ink);
+  font-weight: 600;
+}
+
+.wb-filter i {
+  color: var(--wb-faint);
+  font-style: normal;
+}
+
+.wb-filter:hover {
+  border-color: var(--wb-accent);
+  color: var(--wb-ink-2);
+}
+
+.wb-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  container-type: inline-size;
+  container-name: wboard;
+}
+
+/* ============================================================================
+ * 看板：左成员 / 右交互
+ * ========================================================================== */
+.wb-wrap {
+  height: 100%;
+  min-height: 0;
+}
+
+.wb-split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.wb-members {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px 6px 10px 10px;
+  overflow-y: auto;
+}
+
+.wb-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px 12px 10px 12px;
+  border-left: 1px solid var(--wb-line);
+}
+
+/* 分区标题：Orca 的 "Pinned 3" —— 小字 + 计数胶囊 + 右侧一句话状态 */
+.wb-sec {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 24px;
+  margin-bottom: 4px;
+}
+
+.wb-sec-t {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--wb-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.wb-sec-t i {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--wb-surface-3);
+  color: var(--wb-muted);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-sec-s {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  color: var(--wb-faint);
+  font-size: 11px;
+}
+
+.wb-sec-s i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--wb-idle);
+}
+
+.wb-sec-s.live {
+  color: var(--wb-muted);
+}
+
+.wb-sec-s.live i {
+  background: var(--wb-live);
+  animation: wbPulse 1.6s ease-in-out infinite;
+}
+
+/* ── 成员行 ─────────────────────────────────────────────────────────── */
+.wb-mrow {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) 20px;
+  align-items: start;
+  gap: 8px;
+  padding: 7px 6px 7px 8px;
+  border-radius: var(--wb-r);
+  cursor: pointer;
+  transition: background-color 120ms ease, opacity 120ms ease;
+}
+
+.wb-mrow:hover {
+  background: var(--wb-hover);
+}
+
+.wb-mrow.open {
+  background: var(--wb-sel);
+}
+
+.wb-mrow.dim {
+  opacity: 0.55;
+}
+
+.wb-mrow:focus-visible {
+  outline: 1px solid var(--wb-accent);
+  outline-offset: -1px;
+}
+
+/* 状态点：整行唯一的颜色 */
+.wb-mstat {
+  width: 7px;
+  height: 7px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--wb-idle);
+}
+
+.wb-mstat.on {
+  background: var(--wb-live);
+  animation: wbPulse 1.6s ease-in-out infinite;
+}
+
+.wb-mstat.s-wait { background: var(--wb-wait); }
+.wb-mstat.s-done { background: var(--wb-run); }
+.wb-mstat.s-stale { background: var(--wb-idle); }
+.wb-mstat.s-closed { background: var(--wb-faint); }
+
+.wb-mmain {
+  min-width: 0;
+}
+
+.wb-mtop {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.wb-mtop b {
+  overflow: hidden;
+  color: var(--wb-ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-mrole {
+  flex: none;
+  color: var(--wb-faint);
+  font-size: 11px;
+}
+
+.wb-mcount {
+  flex: none;
+  margin-left: auto;
+  color: var(--wb-muted);
+  font-size: 11px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-mcount i {
+  margin-left: 3px;
+  color: var(--wb-faint);
+  font-style: normal;
+}
+
+.wb-msub {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 1px;
+}
+
+.wb-mline {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--wb-muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-mline.live {
+  color: var(--wb-ink-2);
+}
+
+.wb-mline.bad {
+  color: var(--wb-bad);
+}
+
+.wb-mwhen {
+  flex: none;
+  color: var(--wb-faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.wb-mpin {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--wb-r-sm);
+  background: transparent;
+  color: var(--wb-faint);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+.wb-mrow:hover .wb-mpin,
+.wb-mrow.open .wb-mpin,
+.wb-mpin.on {
+  opacity: 1;
+}
+
+.wb-mpin:hover {
+  background: var(--wb-surface-3);
+  color: var(--wb-ink-2);
+}
+
+.wb-mpin.on {
+  color: var(--wb-accent);
+}
+
+/* 展开区：就地在选中行里长出来，不另起卡片 */
+.wb-mexp {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--wb-line);
+}
+
+.wb-exp-task {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--wb-r-sm);
+  background: transparent;
+  color: var(--wb-ink-2);
+  font: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wb-exp-task:hover {
+  background: var(--wb-hover);
+}
+
+.wb-exp-task span:nth-child(2) {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-exp-task em {
+  flex: none;
+  color: var(--wb-faint);
+  font-family: var(--wb-mono);
+  font-size: 10.5px;
+  font-style: normal;
+}
+
+.wb-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--wb-idle);
+}
+
+.wb-dot.run { background: var(--wb-run); }
+.wb-dot.wait { background: var(--wb-wait); }
+.wb-dot.done { background: var(--wb-live); }
+.wb-dot.bad { background: var(--wb-bad); }
+
+.wb-exp-sec {
+  margin: 6px 6px 2px;
+  color: var(--wb-faint);
+  font-size: 10.5px;
+}
+
+.wb-exp-step {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 6px;
+  color: var(--wb-muted);
+  font-size: 11px;
+}
+
+.wb-exp-step span {
+  flex: none;
+  color: var(--wb-ink-2);
+}
+
+.wb-exp-step i {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--wb-mono);
+  font-size: 10.5px;
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-exp-step.bad span {
+  color: var(--wb-bad);
+}
+
+.wb-mhint {
+  margin: 8px 8px 0;
+  color: var(--wb-faint);
+  font-size: 10.5px;
+}
+
+/* ============================================================================
+ * 交互区
+ * ========================================================================== */
+.wb-ix {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.wb-ix-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.wb-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--wb-r);
+  background: var(--wb-surface-3);
+}
+
+.wb-seg-btn {
+  height: 20px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--wb-r-sm);
+  background: transparent;
+  color: var(--wb-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.wb-seg-btn:hover {
+  color: var(--wb-ink);
+}
+
+.wb-seg-btn.on {
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.wb-ix-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 22px;
+  margin-bottom: 4px;
+  color: var(--wb-ink-2);
+  font-size: 11px;
+}
+
+.wb-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--wb-accent);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.wb-link:hover {
+  text-decoration: underline;
+}
+
+/* 关系条：谁交给谁几次（点一下只看这两人） */
+.wb-pairs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-bottom: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.wb-pairs::-webkit-scrollbar {
+  display: none;
+}
+
+.wb-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--wb-line);
+  border-radius: var(--wb-r-sm);
+  background: transparent;
+  color: var(--wb-ink-2);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.wb-pair:hover {
+  border-color: var(--wb-line-2);
+  background: var(--wb-hover);
+}
+
+.wb-pair.on {
+  border-color: var(--wb-accent);
+  background: var(--wb-accent-soft);
+  color: var(--wb-ink);
+}
+
+.wb-pair b {
+  font-weight: 500;
+}
+
+.wb-pair i {
+  color: var(--wb-faint);
+  font-style: normal;
+}
+
+.wb-pair em {
+  margin-left: 2px;
+  color: var(--wb-faint);
+  font-family: var(--wb-mono);
+  font-size: 10.5px;
+  font-style: normal;
+}
+
+.wb-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 28px 16px;
+  color: var(--wb-muted);
+  font-size: 11.5px;
+  text-align: center;
+}
+
+.wb-empty b {
+  color: var(--wb-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wb-kind {
+  color: var(--wb-faint);
+  font-size: 10.5px;
+}
+
+/* ── 流水（默认视图） ───────────────────────────────────────────────── */
+.wb-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.wb-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr);
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--wb-r);
+  background: transparent;
+  color: var(--wb-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.wb-row:hover {
+  background: var(--wb-hover);
+}
+
+.wb-row.on {
+  background: var(--wb-sel);
+}
+
+.wb-row-dot {
+  width: 6px;
+  height: 6px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--wb-idle);
+}
+
+.wb-row-dot.k-dispatch { background: var(--wb-run); }
+.wb-row-dot.k-handoff { background: var(--wb-live); }
+.wb-row-dot.k-review { background: var(--wb-wait); }
+
+.wb-row.bad .wb-row-dot {
+  background: var(--wb-bad);
+}
+
+.wb-row-top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wb-row-who {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.wb-row-who b {
+  overflow: hidden;
+  color: var(--wb-ink);
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.wb-row-who i {
+  flex: none;
+  color: var(--wb-faint);
+  font-size: 11px;
+  font-style: normal;
+}
+
+.wb-row-when {
+  flex: none;
+  margin-left: auto;
+  color: var(--wb-faint);
+  font-family: var(--wb-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wb-row-title {
+  grid-column: 2;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--wb-muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-row.bad .wb-row-title {
+  color: var(--wb-bad);
+}
+
+.wb-list-more {
+  padding: 8px;
+  color: var(--wb-faint);
+  font-size: 10.5px;
+  text-align: center;
+}
+
+/* ── 网络图 ─────────────────────────────────────────────────────────── */
+.wb-net {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 150px;
+  overflow: hidden;
+}
+
+.wb-net-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--wb-faint);
+  pointer-events: none;
+}
+
+.wb-net-edge path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: round;
+  opacity: 0.7;
+}
+
+.wb-net-edge.k-dispatch { color: var(--wb-run); }
+.wb-net-edge.k-handoff { color: var(--wb-live); }
+.wb-net-edge.k-review { color: var(--wb-wait); }
+
+.wb-net-edge.dim {
+  opacity: 0.14;
+}
+
+.wb-net-edge.on path {
+  stroke-width: 1.6;
+  opacity: 1;
+}
+
+.wb-net-edge.bad path {
+  stroke: var(--wb-bad);
+}
+
+.wb-net-pulse {
+  fill: currentColor;
+  opacity: 0.9;
+}
+
+.wb-net-node {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px 0 3px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--wb-bg);
+  color: var(--wb-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  transition: border-color 120ms ease, color 120ms ease;
+}
+
+.wb-net-node:hover {
+  border-color: var(--wb-line-2);
+  color: var(--wb-ink);
+}
+
+.wb-net-node.on {
+  border-color: var(--wb-accent);
+  color: var(--wb-ink);
+}
+
+/* 全局 `.avatar` 在 chat.css 里写死了 36px !important，这里只能跟着压（不压就是 36px 大头） */
+.wb-net-node .avatar {
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  font-size: 9px !important;
+}
+
+.wb-net-node b {
+  font-weight: 500;
+}
+
+.wb-net-node em {
+  color: var(--wb-faint);
+  font-family: var(--wb-mono);
+  font-size: 10px;
+  font-style: normal;
+}
+
+/* ── 接力时间线 ─────────────────────────────────────────────────────── */
+.wb-tl {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-top: 4px;
+  overflow: auto;
+}
+
+.wb-tl-axis {
+  position: relative;
+  height: 14px;
+  margin-left: 84px;
+  color: var(--wb-faint);
+  font-family: var(--wb-mono);
+  font-size: 10px;
+}
+
+.wb-tl-axis span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.wb-tl-body {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+}
+
+.wb-tl-lanes {
+  display: flex;
+  flex-direction: column;
+}
+
+.wb-tl-lane {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 8px;
+  border-right: 1px solid var(--wb-line);
+  color: var(--wb-muted);
+  font-size: 11px;
+}
+
+.wb-tl-lane.on {
+  color: var(--wb-ink);
+}
+
+.wb-tl-lane .avatar {
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px !important;
+  font-size: 8.5px !important;
+}
+
+.wb-tl-lane b {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-tl-plot {
+  position: relative;
+}
+
+.wb-tl-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.wb-tl-link {
+  fill: none;
+  stroke: var(--wb-faint);
+  stroke-width: 1;
+  opacity: 0.5;
+}
+
+.wb-tl-link.k-dispatch { stroke: var(--wb-run); }
+.wb-tl-link.k-handoff { stroke: var(--wb-live); }
+.wb-tl-link.k-review { stroke: var(--wb-wait); }
+
+.wb-tl-link.on {
+  stroke-width: 1.8;
+  opacity: 1;
+}
+
+.wb-tl-item {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+}
+
+.wb-tl-dot {
+  position: absolute;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--wb-idle);
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+
+.wb-tl-dot.k-dispatch { background: var(--wb-run); }
+.wb-tl-dot.k-handoff { background: var(--wb-live); }
+.wb-tl-dot.k-review { background: var(--wb-wait); }
+
+.wb-tl-dot:hover {
+  transform: scale(1.4);
+}
+
+.wb-tl-dot.on {
+  box-shadow: 0 0 0 3px var(--wb-accent-soft);
+}
+
+.wb-tl-dot.to {
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  opacity: 0.7;
+}
+
+/* ============================================================================
+ * 弹窗（合并 / worktree diff）
+ * ========================================================================== */
+.wb-mrg-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.wb-mrg-card {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  max-height: 100%;
+  border: 1px solid var(--wb-line-2);
+  border-radius: var(--wb-r-lg);
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  box-shadow: var(--wb-shadow-lg);
+  overflow: hidden;
+}
+
+.wb-mrg-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: none;
+  height: 38px;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--wb-line);
+}
+
+.wb-mrg-head b {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.wb-mrg-head span {
+  overflow: hidden;
+  color: var(--wb-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-mrg-x {
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  border: 0;
+  border-radius: var(--wb-r);
+  background: transparent;
+  color: var(--wb-faint);
+  cursor: pointer;
+}
+
+.wb-mrg-x:hover {
+  background: var(--wb-hover);
+  color: var(--wb-ink);
+}
+
+.wb-mrg-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--wb-line);
+  color: var(--wb-muted);
+  font-size: 11px;
+}
+
+.wb-mrg-meta .add { color: var(--wb-done); }
+.wb-mrg-meta .del { color: var(--wb-bad); }
+.wb-mrg-meta .auto { color: var(--wb-faint); }
+
+.wb-mrg-verify {
+  flex: none;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--wb-line);
+}
+
+.wb-mrg-verify-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wb-mrg-verify-head b {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.wb-mrg-verify-head span {
+  color: var(--wb-muted);
+  font-size: 11px;
+}
+
+.wb-mrg-verify-head.ok span { color: var(--wb-done); }
+.wb-mrg-verify-head.bad span { color: var(--wb-bad); }
+
+.wb-mrg-verify-head em {
+  color: var(--wb-faint);
+  font-size: 10.5px;
+  font-style: normal;
+}
+
+.wb-mrg-cmd {
+  margin-top: 6px;
+  border: 1px solid var(--wb-line);
+  border-radius: var(--wb-r-sm);
+  overflow: hidden;
+}
+
+.wb-mrg-cmd summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.wb-mrg-cmd code {
+  overflow: hidden;
+  color: var(--wb-faint);
+  font-family: var(--wb-mono);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-mrg-cmd-code.ok { color: var(--wb-done); }
+.wb-mrg-cmd-code.bad { color: var(--wb-bad); }
+
+.wb-mrg-cmd .warn {
+  color: var(--wb-warn);
+  font-style: normal;
+}
+
+.wb-mrg-cmd pre {
+  margin: 0;
+  padding: 8px 10px;
+  border-top: 1px solid var(--wb-line);
+  background: var(--wb-surface-2);
+  font-family: var(--wb-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wb-mrg-warn {
+  flex: none;
+  margin: 8px 14px 0;
+  padding: 7px 10px;
+  border-radius: var(--wb-r-sm);
+  background: var(--wb-bad-soft);
+  color: var(--wb-bad);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.wb-mrg-files {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 10px 14px;
+  overflow: auto;
+}
+
+.wb-mrg-file {
+  margin-bottom: 4px;
+  border: 1px solid var(--wb-line);
+  border-radius: var(--wb-r-sm);
+  overflow: hidden;
+}
+
+.wb-mrg-file summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.wb-mrg-file summary b {
+  flex: 1 1 auto;
+  overflow: hidden;
+  font-family: var(--wb-mono);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-mrg-file summary em {
+  color: var(--wb-faint);
+  font-family: var(--wb-mono);
+  font-size: 10.5px;
+  font-style: normal;
+}
+
+.wb-mrg-file pre {
+  margin: 0;
+  padding: 8px 10px;
+  border-top: 1px solid var(--wb-line);
+  background: var(--wb-surface-2);
+  font-family: var(--wb-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.wb-mrg-st {
+  flex: none;
+  color: var(--wb-muted);
+  font-size: 10.5px;
+}
+
+.wb-mrg-st.added { color: var(--wb-done); }
+.wb-mrg-st.deleted { color: var(--wb-bad); }
+.wb-mrg-st.modified { color: var(--wb-run); }
+
+.wb-mrg-bin {
+  margin: 0;
+  padding: 8px 0;
+  color: var(--wb-faint);
+  font-size: 11px;
+}
+
+.wb-mrg-patch {
+  flex: none;
+  max-height: 260px;
+  margin: 0;
+  padding: 10px 14px;
+  border-top: 1px solid var(--wb-line);
+  background: var(--wb-surface-2);
+  font-family: var(--wb-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.wb-mrg-foot {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--wb-line);
+}
+
+.wb-mrg-btn {
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid var(--wb-line);
+  border-radius: var(--wb-r);
+  background: transparent;
+  color: var(--wb-ink-2);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.wb-mrg-btn:hover {
+  border-color: var(--wb-line-2);
+  background: var(--wb-hover);
+}
+
+.wb-mrg-btn.primary {
+  border-color: transparent;
+  background: var(--wb-accent);
+  color: #ffffff;
+}
+
+.wb-mrg-btn.danger {
+  color: var(--wb-bad);
+}
+
+.wb-mrg-btn.danger:hover {
+  border-color: var(--wb-bad);
+  background: var(--wb-bad-soft);
+}
+
+/* ============================================================================
+ * 其余四个页签：统一到同一套令牌
+ *
+ * 任务图 / 运行 / 验收 / 轨迹各自的组件结构不动（改动面大、风险高），
+ * 但表面、描边、字色统一吃 --wb-* 令牌 —— 这样五个页签看起来是一套东西，
+ * 深浅两套主题也自动跟随。旧文件里写死的 #fff / #1b2233 会被这里覆盖。
+ * ========================================================================== */
+
+/* ── 任务图 ─────────────────────────────────────────────────────────── */
+.flow-full .tg-wrap {
+  padding: 10px 14px 14px;
+}
+
+.flow-full .tg-head {
+  padding: 0 2px 8px;
+  color: var(--wb-muted);
+}
+
+.flow-full .tg-head b {
+  color: var(--wb-ink);
+}
+
+.flow-full .tg-tools {
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.flow-full .tg-filter,
+.flow-full .tg-pill {
+  border-color: var(--wb-line);
+  background: var(--wb-surface);
+  color: var(--wb-muted);
+}
+
+.flow-full .tg-legend {
+  margin-left: auto;
+  color: var(--wb-muted);
+  font-size: 10px;
+}
+
+.flow-full .tg-scroll {
+  padding: 0 2px 8px;
+}
+
+.flow-full .tg-node {
+  border: 1px solid var(--wb-line) !important;
+  border-radius: var(--wb-r) !important;
+  background: var(--wb-surface) !important;
+  box-shadow: none !important;
+}
+
+.flow-full .tg-node:hover {
+  border-color: var(--wb-line-2) !important;
+}
+
+.flow-full .tg-node-title b {
+  color: var(--wb-ink) !important;
+}
+
+.flow-full .tg-node-foot {
+  color: var(--wb-muted) !important;
+}
+
+.flow-full .tg-empty {
+  color: var(--wb-muted);
+}
+
+/* ── 运行 ───────────────────────────────────────────────────────────── */
+.flow-full .run-panel .tk-head {
+  border-bottom-color: var(--wb-line);
+  background: var(--wb-surface);
+}
+
+.flow-full .run-panel .tk-title {
+  color: var(--wb-ink);
+}
+
+.flow-full .run-panel .run-summary {
+  border-bottom-color: var(--wb-line);
+  background: var(--wb-surface);
+}
+
+.flow-full .run-panel .run-summary b {
+  color: var(--wb-ink);
+}
+
+.flow-full .run-panel .run-summary em {
+  color: var(--wb-muted);
+}
+
+.flow-full .run-panel .run-tabs {
+  border-bottom-color: var(--wb-line);
+  background: var(--wb-surface);
+}
+
+.flow-full .run-panel .run-tabs button {
+  color: var(--wb-muted);
+}
+
+.flow-full .run-panel .run-tabs button.on {
+  color: var(--wb-ink);
+}
+
+.flow-full .run-panel .run-tabs button.on::after {
+  background: var(--wb-ink);
+}
+
+.flow-full .run-panel .run-sec {
+  color: var(--wb-ink);
+}
+
+.flow-full .run-panel .run-sec-meta {
+  color: var(--wb-faint);
+}
+
+.flow-full .run-panel .run-agent-card {
+  border-color: var(--wb-line);
+  border-radius: var(--wb-r);
+  background: var(--wb-surface);
+  box-shadow: none;
+}
+
+.flow-full .run-panel .run-agent-card:hover {
+  border-color: var(--wb-line-2);
+  background: var(--wb-hover);
+}
+
+.flow-full .run-panel .run-agent-card.on {
+  border-color: var(--wb-accent);
+  background: var(--wb-accent-soft);
+}
+
+.flow-full .run-panel .run-agent-name {
+  color: var(--wb-ink);
+}
+
+.flow-full .run-panel .run-agent-count {
+  background: var(--wb-surface-3);
+  color: var(--wb-muted);
+}
+
+.flow-full .run-panel .run-task,
+.flow-full .run-panel .rt-row,
+.flow-full .run-panel .run-artifact {
+  border-bottom-color: var(--wb-line);
+}
+
+.flow-full .run-panel .run-task:hover,
+.flow-full .run-panel .rt-row:hover {
+  background: var(--wb-hover);
+}
+
+.flow-full .run-panel .rt-row.on {
+  background: var(--wb-sel);
+}
+
+.flow-full .run-panel .run-collab-map {
+  border-top-color: var(--wb-line);
+}
+
+.flow-full .run-panel .rc-network {
+  border-color: var(--wb-line);
+  background: var(--wb-surface);
+}
+
+.flow-full .run-panel .rc-network-node {
+  border-color: var(--wb-line-2);
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+}
+
+.flow-full .run-panel .rc-assign {
+  border-color: var(--wb-line);
+  background: var(--wb-surface);
+  color: var(--wb-muted);
+}
+
+/* ── 验收 ───────────────────────────────────────────────────────────── */
+.flow-full .ac-tab {
+  padding: 10px 14px 14px;
+}
+
+.flow-full .ac-head {
+  border-color: var(--wb-line);
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+}
+
+.flow-full .ac-meta {
+  color: var(--wb-muted);
+}
+
+.flow-full .ac-sec {
+  color: var(--wb-ink);
+  letter-spacing: 0.02em;
+}
+
+.flow-full .ac-rows,
+.flow-full .ac-checks {
+  border-color: var(--wb-line);
+  border-radius: var(--wb-r);
+  background: var(--wb-surface);
+}
+
+.flow-full .ac-row {
+  border-bottom-color: var(--wb-line);
+  color: var(--wb-ink-2);
+}
+
+.flow-full .ac-check {
+  border-bottom-color: var(--wb-line);
+}
+
+.flow-full .ac-btn {
+  border-color: var(--wb-line);
+  background: var(--wb-surface);
+  color: var(--wb-ink-2);
+}
+
+.flow-full .ac-btn:hover {
+  border-color: var(--wb-line-2);
+  color: var(--wb-ink);
+}
+
+.flow-full .ac-btn.primary {
+  border-color: transparent;
+  background: var(--wb-accent);
+  color: #ffffff;
+}
+
+/* ── 轨迹 ───────────────────────────────────────────────────────────── */
+.flow-full .tj-tab {
+  padding: 10px 14px 14px;
+}
+
+.flow-full .tj-head {
+  border-color: var(--wb-line);
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+}
+
+.flow-full .tj-side-head {
+  border-bottom-color: var(--wb-line);
+  color: var(--wb-ink);
+}
+
+.flow-full .tj-row {
+  border-bottom-color: var(--wb-line);
+  color: var(--wb-ink-2);
+}
+
+.flow-full .tj-row:hover {
+  background: var(--wb-hover);
+}
+
+.flow-full .tj-empty {
+  color: var(--wb-muted);
+}
+
+/* 轨迹面板自己在 flow.css 里写死了一批浅色底（#fff / #f3f5f9 / #f7f9fc 和
+   各语义浅底），深色下会整片发白 —— 这里统一换成 --wb-* 令牌，浅色深色各一套。
+   会话卡（.tj-row / .tj-hit）与搜索框、按钮的表面由 app-skin.css 的抽屉段负责。 */
+.flow-full .tj-main {
+  border-color: var(--wb-line);
+  background: var(--wb-surface);
+}
+
+.flow-full .tj-turn {
+  border-color: var(--wb-line);
+}
+
+.flow-full .tj-step:hover {
+  background: var(--wb-hover);
+}
+
+.flow-full .tj-pre,
+.flow-full .tj-hit-snippet {
+  border-color: var(--wb-line);
+  background: var(--wb-surface-2);
+  color: var(--wb-ink-2);
+}
+
+.flow-full .tj-row-model,
+.flow-full .tj-badge.k-tool,
+.flow-full .tj-badge.k-compact,
+.flow-full .tj-badge.k-sandbox,
+.flow-full .tj-step.k-user .tj-kind,
+.flow-full .tj-step.k-tool .tj-kind,
+.flow-full .tj-step.k-compaction .tj-kind,
+.flow-full .tj-step.k-job .tj-kind {
+  background: var(--wb-accent-soft);
+  color: var(--wb-accent);
+}
+
+.flow-full .tj-live,
+.flow-full .tj-step.k-assistant .tj-kind {
+  background: var(--wb-done-soft);
+  color: var(--wb-done);
+}
+
+.flow-full .tj-row-chip,
+.flow-full .tj-badge,
+.flow-full .tj-badge.k-token,
+.flow-full .tj-badge.k-time,
+.flow-full .tj-kind,
+.flow-full .tj-step.k-todo .tj-kind,
+.flow-full .tj-step.k-system .tj-kind,
+.flow-full .tj-step.k-note .tj-kind {
+  background: var(--wb-surface-3);
+  color: var(--wb-muted);
+}
+
+.flow-full .tj-warn,
+.flow-full .tj-trunc,
+.flow-full .tj-export,
+.flow-full .tj-badge.k-plan,
+.flow-full .tj-badge.k-approval,
+.flow-full .tj-step.k-plan .tj-kind,
+.flow-full .tj-step.k-approval .tj-kind {
+  background: var(--wb-warn-soft);
+  color: var(--wb-warn);
+}
+
+.flow-full .tj-err,
+.flow-full .tj-row-chip.bad,
+.flow-full .tj-badge.k-bad,
+.flow-full .tj-step.bad .tj-kind {
+  background: var(--wb-bad-soft);
+  color: var(--wb-bad);
+}
+
+.flow-full .tj-step.bad .tj-headline {
+  color: var(--wb-bad);
+}
+
+/* ── 会话轨迹抽屉（2026-12-08：从「工作流程 → 轨迹」页签搬进聊天区） ───────
+   抽屉本体带 .flow-full：令牌与上面那组 .flow-full .tj-* 覆盖照旧生效，
+   不用为抽屉另写一套轨迹样式。
+   但上游 .flow-full 是「整窗看板」：position:fixed; inset:0 + 极淡网格 ::before
+   + 浅色 #f4f7fc 底（都带 !important / 高权重），直接带进来会把抽屉钉在左边
+   铺满、还画一层表格网格 —— 这里逐条退掉。 */
+.trace-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(15, 16, 18, 0.34);
+}
+
+.trace-drawer {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: min(1120px, calc(100vw - 96px));
+  min-width: 0;
+  box-shadow: var(--wb-shadow-lg);
+}
+
+.trace-drawer::before {
+  content: none;
+}
+
+body:not([data-ds-dark-theme]) .trace-drawer,
+body[data-ds-dark-theme] .trace-drawer {
+  background: var(--wb-bg) !important;
+  color: var(--wb-ink) !important;
+}
+
+.trace-drawer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  height: 40px;
+  padding: 0 10px 0 14px;
+  color: var(--wb-ink);
+  font-size: 13px;
+}
+
+.trace-drawer-hint {
+  overflow: hidden;
+  color: var(--wb-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trace-drawer-x {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  border: 0;
+  border-radius: var(--wb-r-sm);
+  background: transparent;
+  color: var(--wb-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.trace-drawer-x:hover {
+  background: var(--wb-hover);
+  color: var(--wb-ink);
+}
+
+.trace-drawer-scroll {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.trace-drawer-scroll .tj-tab {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ============================================================================
+ * 窄面板适配（容器查询）
+ *
+ * 工作流程面板挂在可拖宽的右侧面板里，宽度会变 —— 媒体查询看的是整个窗口，
+ * 判断不了面板本身多宽，所以用容器查询（container-type 定义在 .wb-body 上）。
+ * 这段必须写在文件末尾：同权重下后写的赢。
+ * ========================================================================== */
+@container wboard (max-width: 760px) {
+  /* 窄面板（面板只有 40vh 高）里成员一多，交互区就整个掉到折叠线以下，
+     等于「还是看不见成员间的交互」。所以窄面板改成上下两段：
+     成员区封顶并自己滚，交互区吃掉剩下的高度。 */
+  .wb-split {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .wb-members {
+    flex: 0 1 auto;
+    max-height: 44%;
+  }
+
+  .wb-side {
+    flex: 1 1 auto;
+    border-top: 1px solid var(--wb-line);
+    border-left: 0;
+  }
+}

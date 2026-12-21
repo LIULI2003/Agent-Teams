@@ -4,7 +4,7 @@
  * 用法：node --experimental-strip-types backend-ts/verify-plan-markdown.mjs
  */
 import { parsePlanMarkdown, parsedPlanToJson } from './core/planMarkdown.ts'
-import { normalizeDeps, planTasks, validatePlannedTasks } from './core/taskplan.ts'
+import { inferTaskPhase, normalizeDeps, planTasks, validatePlannedTasks } from './core/taskplan.ts'
 
 let failures = 0
 const check = (name, cond, detail = '') => {
@@ -130,14 +130,38 @@ check('parsedPlanToJson 字段对齐', Array.isArray(json.tasks) && json.goal ==
     (name) => (name === '前端' ? 'Qwen' : null),
   )
   const devBuildIssues = validatePlannedTasks(devBuild.tasks, devBuild.unmatched, [])
-  check('校验拦住 dev 任务里的全量构建', devBuildIssues.some((x) => x.includes('dev 任务') && x.includes('全量构建')), JSON.stringify(devBuildIssues))
+  check('校验拦住 dev 任务里的全量构建', devBuildIssues.some((x) => x.includes('开发任务') && x.includes('完整构建')), JSON.stringify(devBuildIssues))
 
   const testBuild = planTasks(
     [{ id: 't1', to: '前端', ask: '验证页面', phase: 'test', verify: 'npm --prefix frontend run build' }],
     (name) => (name === '前端' ? 'kimi' : null),
   )
   const testBuildIssues = validatePlannedTasks(testBuild.tasks, testBuild.unmatched, [])
-  check('test 任务可以跑一次全量构建', !testBuildIssues.some((x) => x.includes('全量构建')), JSON.stringify(testBuildIssues))
+  check('test 任务可以跑一次全量构建', !testBuildIssues.some((x) => x.includes('完整构建')), JSON.stringify(testBuildIssues))
+
+  const devSuite = planTasks(
+    [{ id: 't1', to: '前端', ask: '实现卡片', verify: 'npm test' }],
+    (name) => (name === '前端' ? 'Qwen' : null),
+  )
+  const devSuiteIssues = validatePlannedTasks(devSuite.tasks, devSuite.unmatched, [])
+  check('校验拦住 dev 任务里的整套测试', devSuiteIssues.some((x) => x.includes('整套测试')), JSON.stringify(devSuiteIssues))
+
+  const targetedSuite = planTasks(
+    [{ id: 't1', to: '前端', ask: '实现卡片', verify: 'npm test -- src/Card.test.tsx' }],
+    (name) => (name === '前端' ? 'Qwen' : null),
+  )
+  const targetedSuiteIssues = validatePlannedTasks(targetedSuite.tasks, targetedSuite.unmatched, [])
+  check('dev 任务可以只跑单文件测试', !targetedSuiteIssues.some((x) => x.includes('整套测试')), JSON.stringify(targetedSuiteIssues))
+
+  const duplicateBuild = planTasks(
+    [
+      { id: 't1', to: '前端', ask: '验证页面', phase: 'test', verify: 'npm run build' },
+      { id: 't2', to: '后端', ask: '验证接口', phase: 'test', verify: 'npm --prefix frontend run build' },
+    ],
+    (name) => name,
+  )
+  const duplicateBuildIssues = validatePlannedTasks(duplicateBuild.tasks, duplicateBuild.unmatched, [])
+  check('完整构建只允许一个最终任务', duplicateBuildIssues.some((x) => x.includes('完整构建只保留一次')), JSON.stringify(duplicateBuildIssues))
 }
 {
   const resolved = planTasks(
@@ -149,6 +173,26 @@ check('parsedPlanToJson 字段对齐', Array.isArray(json.tasks) && json.goal ==
   )
   const dep = normalizeDeps(resolved.tasks)
   check('有效计划没有执行校验问题', validatePlannedTasks(resolved.tasks, resolved.unmatched, dep.unresolved).length === 0)
+}
+{
+  const resumed = planTasks(
+    [
+      { id: 't5', to: '测试', ask: '跑接口测试', deps: ['t1', 't2'] },
+      { id: 't6', to: '集成', ask: '最终收口', deps: ['t3', 't4', 't5'] },
+    ],
+    (name) => name,
+  )
+  const dep = normalizeDeps(resumed.tasks, ['t1', 't2', 't3', 't4'])
+  check(
+    '续跑把已完成任务的历史依赖视为已满足',
+    dep.unresolved.length === 0 &&
+      JSON.stringify(resumed.tasks.find((t) => t.id === 't5')?.deps) === '[]' &&
+      JSON.stringify(resumed.tasks.find((t) => t.id === 't6')?.deps) === '["t5"]',
+    JSON.stringify({ unresolved: dep.unresolved, tasks: resumed.tasks }),
+  )
+  check('Review 文档任务推断为测试类', inferTaskPhase('Review 后端实现并写文档', ['docs/review-backend.md'], '') === 'test')
+  check('接口测试任务推断为测试类', inferTaskPhase('写接口测试并跑通', ['tests/last-run.log'], 'mvn test') === 'test')
+  check('普通实现任务保持开发类', inferTaskPhase('按契约实现后端骨架', ['backend/pom.xml'], 'mvn package') === 'dev')
 }
 
 console.log(`\n${failures === 0 ? 'Markdown 计划解析验收通过' : `${failures} 项失败`}`)

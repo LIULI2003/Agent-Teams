@@ -116,3 +116,29 @@ export function statusLabel(status) {
           ? "!"
           : "M";
 }
+
+/** 目录条目是否完全一致：一致就不换 state 对象，避免整棵树反复重绘。 */
+export function sameEntries(a = [], b = []) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i]?.path !== b[i]?.path || !!a[i]?.dir !== !!b[i]?.dir) return false;
+  }
+  return true;
+}
+
+/** Git 改动列表是否一致：不一致才更新，免得下游 diff 反复重载。 */
+export function sameChanges(a = [], b = []) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i]?.path !== b[i]?.path || a[i]?.status !== b[i]?.status) return false;
+  }
+  return true;
+}
+
+/** 路径是否在根目录之下（切换工作区后，旧工作区的文件不能被自动打开）。 */
+export function isUnderRoot(path, root) {
+  const p = String(path || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  const r = String(root || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  if (!p || !r) return false;
+  return p === r || p.startsWith(r + "/");
+}

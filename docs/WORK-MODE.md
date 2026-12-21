@@ -21,7 +21,8 @@
 2. 负责人进入 **DSH plan mode**：只读探索，交一份 Markdown 计划，前端弹「Approve / Keep planning」。
 3. 批准后解析计划里的任务表 → 补依赖、补里程碑闸门、同成员串行 → **先落账本，再开单**。
 4. 调度器按 DAG 派活，默认 4 个任务并发；每个任务最多 2 次尝试。两次都**没有产出证据**才换人重派一次（证据门见 2.4）。
-5. 每个任务交付后过三扇门：**交付门**（产物文件）→ **验收门**（任务卡上的命令）→ **测试关卡**（测试员真跑）。
+5. 每个任务交付后过三扇门：**交付门**（产物文件）→ **验收门**（任务卡上的命令）→
+   **测试关卡**（系统证据优先；没有可执行证据时才让测试员真跑）。
 6. 打回就带着**可照着改的证据**返工；返工记录跨轮保留，下一轮开工先看到"上次错哪了"。
 7. 全部跑完过**整轮构建/测试门**；失败会把错误定位到文件 → 任务 → 成员，开缺陷单。
 8. 负责人收口：只根据"验证过、合并过"的事实写结论；模型挂了就用本地摘要兜底。
@@ -34,8 +35,21 @@
 |---|---|---|---|
 | 用户 | 人 | 提需求、批计划、处理高危审批、确认合并、回答成员提问、点终止或继续 | 交互轮里，计划只有人能放行 |
 | 负责人 host | 团队配置的 `host_agent_id` | 规划、拆活、定跨任务约定、收口总结；也可以被派任务 | 规划轮只读；收口轮不许再动手改代码 |
-| 开发成员 | `group_agents` 里的 AI | 按任务卡写文件、跑任务卡上的验收命令、自验 | 同一成员的任务会串行；两次零产出会换人 |
-| 测试员 tester | `groups.tester_agent_id`、角色标签含「测试/test」的成员，或名字含「测试/test」的成员 | 真执行命令、给 PASS/FAIL、写缺陷证据 | 没有测试员时，只跑环境关，功能测试交给负责人派的测试任务 |
+| 开发成员 | `group_agents` 里的 AI | 按任务卡写文件、跑受影响范围的定向检查；任务卡验收命令由系统执行 | 同一成员的任务会串行；两次零产出会换人 |
+| 测试员 tester | `groups.tester_agent_id`、角色标签含「测试/test」的成员，或名字含「测试/test」的成员 | 补充没有系统执行证据的测试、给 PASS/FAIL、写缺陷证据 | 有验收命令/smoke 结果时不重复调用；没有测试员时功能测试交给负责人派的测试任务 |
+
+### 成员级原生 CLI
+
+成员默认使用统一的 DSH 工具栈。需要某个成员使用自己的代码工具时，可在成员设置里把「代码执行后端」切换为原生 CLI：
+
+- `Codex CLI`：非交互 `codex exec --json`；使用 Codex 自己的登录态、沙箱和工具。
+- `Claude Code`：非交互 `claude -p --output-format stream-json`；使用 Claude Code 自己的登录态和工具。
+- `自定义 CLI`：任务提示始终通过 stdin 传入，工作目录是当前项目；额外命令参数在成员设置中逐行填写。
+
+成员模型 ID 默认不传给原生 CLI，避免把网关模型名误当成 CLI 支持的模型；需要时可在设置中显式开启。
+规划、团队消息和最终交付门仍由产品层负责；CLI 内部工具权限由该 CLI 自己的沙箱/权限模式控制，
+任务卡权限会映射到对应模式。原生 CLI 的文本和工具步骤会回到现有运行面板，超时、停止和工作区写入
+沿用同一套任务约束。
 | 调度器 | 系统（`runTaskGraph`） | 排依赖、控并发、跑验收门、重试、记账、开单、发事件 | 判定看产物和命令，不看成员自述 |
 | 决策队列 | 系统 + 人 | `approvals`（审批）、`pending_questions`（提问）、`pending_merges`（合并确认） | 三类队列各有入口，不要混 |
 
@@ -71,16 +85,16 @@ flowchart TD
 - **工作会话才进这套**：`handlers.send` 里 `body.chatOnly` 为真时只做并行只读回答，不规划、不派活、不写文件。
 - **新建团队默认 Work**：`createTeam` 不传 mode 时按 Work 建；老库里如果还是并行/串行/主持人，
   团队头部会显示「切到工作模式」的提示（不是强制，工作区团队也允许这些模式）。
-- **小修直达（2026-11-26）**：输入框有「直接修」按钮 —— 点它跳过计划审批，先按报错文件
-  路由到对应 owner（`core/ownerRoute.ts`），找不到才回退负责人；一次贴多个错误会拆成多张单并行跑。
-  **报错类短消息即使不点按钮也会自动走这条通道**（`looksLikeBugReport` 且不是提问）；
-  交付门与整轮验证仍然照常，但不再派测试关卡/收口模型调用。**`ok` 只表示文件落盘，
+- **小修直达（2026-11-26）**：短报错会自动按报错文件路由到对应 owner（`core/ownerRoute.ts`），
+  找不到才回退负责人；一次贴多个错误会拆成多张单并行跑。输入框不再提供单独的「直接修」按钮。
+  触发条件仍是 `looksLikeBugReport` 且不是提问；
+  交付门与整轮验证仍然照常，但不再派 AI 测试关卡/收口模型调用。**`ok` 只表示文件落盘，
   只有目标验收 `verified` 和整轮门都通过才显示 ✅；否则明确显示 🟡 待验证或 ⛔ 未完成。**
   适合一句话 bug，大项目仍走规划。
   没有文件路径、也没有角色标签时，会先用**最近工单标题/交付物**推断谁干过这类活；
   仍然没有任何历史证据才回退负责人 —— 不需要用户先手工标一遍角色。
-- **直接指派 / @成员**：输入框的下拉选「指派给」或正文开头写 `@成员名`，跳过负责人规划，
-  直接把这条交给指定成员（`directTo`）。
+- **直接指派 / @成员**：正文开头写 `@成员名`，跳过负责人规划，直接把这条交给指定成员
+  （`directTo`）。输入框不再提供成员下拉。
 - **报错类需求先诊断**：识别为"报错/崩溃/500"时，负责人先做一次**只读诊断**（最多 8 步，`AT_DIAG_STEPS`），
   拿到根因再规划；避免"一个文件没读就凭空拆任务"。
   ★ 2026-11-26：**走 plan mode 的交互轮不再单独跑这一次诊断** —— plan mode 本身就是只读探索，
@@ -92,6 +106,9 @@ flowchart TD
   `getRunMeta(runId)` 读回来 —— 不读"当前侧栏选中的工作区"。用户跑完 run A、切到工作区 B、
   再说「继续」，A 的契约仍然进成员提示词；旧 run 没 meta 时 trace 明确 `contract missing`，
   并尽量从 plan_json / 工单交付物反推，不静默变成 `contract none`。
+- **跨轮追问**：负责人规划输入会带 **Work Brief**，从 `work_runs / work_run_items / tickets / task_feedback`
+  汇总最近轮次。它回答“之前做了什么、谁在做、哪些验证过、哪些还阻塞”，不依赖可能已被 DSH
+  压缩的聊天摘要。会话事实与项目事实的分层见 [WORKFLOW-ALIGNMENT.md](WORKFLOW-ALIGNMENT.md)。
 
 ### 2.1 规划轮：Markdown 计划 + 人工审批
 
@@ -112,6 +129,7 @@ flowchart TD
    不确定就填 `-`（保留原角色），新拉进来的人必须写角色；
    依赖写任务编号，多个用「、」；没有依赖写 `-`；
    验收命令必须真能执行（不能写"人工检查"）；阶段填 `dev` 或 `test`。
+   `dev` 只写 `node --check`、单文件 lint、单个测试文件等定向检查；完整构建和整套回归只放在唯一最终 `test` 任务，源码未变化时复用成功结果。
    解析器按列名认列，所以**列顺序可换、多加一列「里程碑」也能识别**（`M1`/`M2` 用于阶段闸门）。
 4. 负责人调 `exit_plan_mode` 提交整份计划。产品把它落成 `pending_questions(kind='plan-review')`，
    前端 composer 弹出计划评审卡：**Approve** 直接开工，**Keep planning** 让负责人按反馈改一版再提交。
@@ -141,6 +159,9 @@ flowchart TD
 | 里程碑闸门 | `applyMilestoneGates`：同阶段并行；阶段内测试任务依赖该阶段全部开发任务；下一阶段依赖上一阶段的测试任务 | "上一阶段不全过，下一阶段不开工"变成真实依赖 |
 | 同人串行 | `serializeSameOwner`：同一成员接的多个任务按顺序串起来 | 同一成员的会话不能并发调，宁可慢也不能让引擎互相踢 |
 | 上限 | 超过 `AT_MAX_TASKS` 时硬裁并如实告诉用户 | 防止一次派出几十个任务把预算烧穿 |
+
+短小、单产品需求（例如“做一个个人工作台”）默认最多 4 个实质任务；多文件任务按
+`16 + 产物数×2` 动态给工具步数（基础 18、封顶 32），避免模型写了 8 个文件却因固定 18 步在上限处被强制重试。
 | 落账本 | `openRun` 在**派活之前**写 `work_runs` / `work_run_items` | 中断后"继续"能接着跑；不落库就等于一切归零 |
 | 开单 | 每个任务 `createDispatchTicket`，状态 `assigned`，写依赖、交付物、`task_key` | 看板从派活那一刻就能看见，不必等任务跑完 |
 
@@ -156,10 +177,11 @@ flowchart TD
 
 `core/orchestrator.ts` 的 `runTaskGraph` 是唯一的执行器：
 
-- **就绪条件**：非 `file:` 依赖全部 `done`；`file:` 依赖只要求文件已落盘，不必等上游整个任务跑完验收。
+- **就绪条件**：非 `file:` 依赖全部 `done`；由任务自动降级的 `file:` 依赖要求
+  **上游本轮写过这个文件，或上游任务已经结束**。上一轮遗留的同名文件不能提前满足依赖。
 - **并发**：默认 4（`AT_TASK_CONCURRENCY`），整轮有 45 分钟上限（`AT_TASK_DEADLINE_MS`）；
   超时后不再启动新任务，排队中的判超时。
-- **提示词**：`buildAsk` 固定拼装——返工反馈 → 契约切片 → 上游交接 → 任务原文 → 交付要求 →
+- **提示词**：`buildAsk` 固定拼装——返工反馈 → 契约切片 → **本轮任务地图** → 上游交接 → 任务原文 → 交付要求 →
   「不许重构」规则 → 汇报格式。契约按任务过滤，避免把整份契约塞给只碰两个文件的人。
 - **上游交接**：任务成功后把产物清单 + 摘要写进记忆池，下游任务的提示词里带「上游 X 的交接」。
 - **完成权**：每次尝试有独立 `dispatchId`，旧尝试晚到的结论会被栅栏丢弃，不能覆盖新一次的结果。
@@ -173,22 +195,27 @@ flowchart TD
 |---|---|---|---|
 | 交付门 | 每次尝试结束 | 任务卡上的交付物文件存在且非空；没写交付物时，看 **ChangeProbe**：git 工作区看 `git status/diff`，非 git 先看任务级写账本、再看 `.agentteams/state/manifest-<hash>.json` 内容哈希（无固定深度） | 第 2 次尝试，提示收窄成"只写文件，不要探索" |
 | 验收门 | 交付门之后 | 任务卡上的 `verify` 命令退出码 0；没写就不跑 | 带命令与输出尾部返工一次；仍失败只标「待复核」，不阻断下游 |
-| 测试关卡 | 交付门之后、有测试员时 | 环境关（依赖 + 构建）+ 测试员 PASS + 报告里必须有【执行命令】【命令输出】 | 打回开发，带报告、失败日志与缺陷工单；`AT_TASK_TEST_GATE=0` 可关 |
+| 测试关卡 | 交付门之后、有测试员时 | **系统证据优先**：任务验收/smoke 已实际执行就直接复用；只有没有可执行证据时才调测试员。测试员的真实 shell / `run_smoke` 工具流水也算证据 | 需要返工时带报告和失败日志；`AT_TASK_TEST_GATE=0` 可关 |
 
 几个容易误解的语义：
 
 - **`ok` 不是"验收通过"**：`ok` 只表示"产物真的写出来了"，下游据此放行；
   `verified` 才表示"验收命令也过了"。一条验收命令因环境原因失败，不该把整条依赖链连坐杀掉。
 - **`blocked` 很窄**：只有"产物压根没交付"（模型调用失败、零文件、阶段测试打回）才算 blocked；
-  验收失败、测试打回都不算 blocked。
+  验收失败、逐任务待复核不算 blocked。
 - **测试证据是硬要求**：测试员只读代码就写 PASS 不算通过，报告里缺命令与输出会按"未验证"处理。
-- **阶段测试任务**默认由系统 runner 跑（`run_smoke`：起服务 → 等端口 → 打探针 → 杀进程 → 写 `tests/last-run.json`），
+- **AI 测试关有独立预算**：默认最多 12 次工具调用、8 分钟；`AT_TEST_STEPS` /
+  `AT_TEST_TIMEOUT_MS` 可调。系统验收已有结果的任务不会排在 AI 测试员后面等待；
+  测试员超时或步数耗尽时标为「无法判定、待复核」，不会把基础设施失败当成代码缺陷再次返工。
+- **阶段测试任务**默认由系统 runner 跑（`run_smoke`：检查端口空闲 → 起服务 → 等端口 → 打探针 → 杀进程 → 写 `tests/last-run.json`），
   有 `verify_cmd` 时直接执行命令，不再派模型（2026-11-26：`isVerificationAsk` 会把
   \"起后端 / 登录拿 token / POST / 期望 200\" 这类任务自动标成 `phase=test`）。
-  认不出技术栈时才退回 AI 测试员；`AT_TEST_MODE=ai` 可强制走 AI。
+  端口已被占用时立即失败，不会误连遗留服务。认不出技术栈时才退回 AI 测试员；
+  `AT_TEST_MODE=ai` 可强制走 AI。
 
-测试关卡的工单流转同时发生：开发工单从 `assigned` 进入 `testing`，通过则 `verify → closed`，
-打回则回 `fixing`；测试工单自己走 `assigned → testing → verify → closed`（通过）或 `fixing`（打回）。
+需要调用 AI 测试员时，工单流转同时发生：开发工单从 `assigned` 进入 `testing`，
+通过则 `verify → closed`，打回则回 `fixing`；测试工单自己走
+`assigned → testing → verify → closed`（通过）或 `fixing`（打回）。
 通过后开发工单自动关闭，所以「待验收」只代表测试过了，真正能不能进主目录由后面的合并门决定。
 
 ### 2.5 收口：把事实收成一句话
@@ -261,7 +288,7 @@ flowchart TD
 
 ## 三、协作通道：成员之间怎么说话
 
-主链路是"负责人 → 成员"的派活；横向协作靠 `own/teamTools.ts` 注册进 DSH 的 **24 个团队工具**。
+主链路是"负责人 → 成员"的派活；横向协作靠 `own/teamTools.ts` 注册进 DSH 的 **28 个团队工具**（2026-11-29 增加 Uiverse 组件搜索/读取，2026-12-18 增加 DawnUI 组件搜索/读取）。
 它们都走本机 `/cmd`，复用后端的权限、组解析、事件落库和看板广播。
 
 ### 3.1 工单：唯一真相，两种投影
@@ -310,7 +337,7 @@ flowchart TD
 | `cancel_delegation` | 停掉还在跑的子任务 |
 | `task_complete` | 被委派方报告完成/失败；写 `delegations` 账本与记忆池 |
 
-委派有**深度上限**（默认 2 层，`AT_DELEGATE_MAX_DEPTH`），防止无限嵌套；
+委派有**深度上限**（默认 4 层，与 Orca 对齐；`AT_DELEGATE_MAX_DEPTH`），防止无限嵌套；
 带 `requestId` 时幂等，重放不会重复开单。委派也会开一张工单，所以看板上看得见"谁把活交给了谁"。
 
 注意：主链路的完成判定**不看** `task_complete`，而是看产物文件；
@@ -347,7 +374,7 @@ flowchart TD
 
 | 工具 | 用途 | 为什么需要 |
 |---|---|---|
-| `run_smoke` | 起服务 → 等端口（60 秒硬超时）→ 打探针 → 杀进程 → 写 `tests/last-run.json` | 测试员最容易卡死的一步就是前台起服务；有界 runner 让测试变确定性 |
+| `run_smoke` | 检查端口空闲 → 起服务 → 等端口（60 秒硬超时）→ 打探针 → 杀进程 → 写 `tests/last-run.json` | 防止误连遗留服务；有界 runner 让测试变确定性 |
 | `start_service` / `service_status` / `stop_service` | 后台起 dev server 或 `mvn spring-boot:run`，看日志尾部，停掉整组 | 绕开沙箱对前台进程的限制 |
 | `terminal_open` / `send` / `read` / `signal` / `close` / `list` | 持久终端：cwd 与环境变量跨命令保留 | 连续多条命令调试时不用每次重开 |
 
@@ -363,7 +390,7 @@ flowchart TD
 边界：中途加人**不会**自动改当前已经排好的任务图 —— 要让新成员接活，走 `delegate_to_agent`，
 或者下一轮规划把他排进任务。
 
-24 个工具的分布：任务板 4、信箱 2、任务状态 2、派活/求助 3（含 `recruit_agent`）、
+28 个工具的分布：任务板 4、信箱 2、任务状态 2、Uiverse 组件 2、DawnUI 组件 2、派活/求助 3（含 `recruit_agent`）、
 委派查询与取消 2、等待 1、冒烟 1、后台服务 3、持久终端 6。
 
 ---
@@ -375,7 +402,7 @@ flowchart TD
 | 任务并发 | 4（`AT_TASK_CONCURRENCY`） | 工作模式本身是串行的：规划 → 任务 → 收口；并发只发生在任务图内部 |
 | 整轮上限 | 45 分钟（`AT_TASK_DEADLINE_MS`） | 超时不再启动新任务，排队的判超时 |
 | 同成员 | 任务图内串行 | 同一成员接的多个任务被依赖串起来，不并发调同一个会话；`delegate_to_agent` 是直调、不经过调度器，**2026-11-26 起用独立会话（`delegate-<id>`）**，不会和调度任务抢同一条 DSH 会话；仍可能与同一成员的任务并发跑（已知边界） |
-| 文件级依赖 | `file:<路径>` | 文件落盘即放行，不用等上游整个任务验收完 |
+| 文件级依赖 | `file:<路径>` | 本轮上游写账本记录该文件或上游任务完成后才放行；旧文件不算 |
 | 里程碑 | 同阶段并行，跨阶段串行 | 阶段测试依赖该阶段全部开发任务；下一阶段依赖上一阶段的测试任务 |
 | 任务级隔离 | 关（`AT_ISOLATE=1` 开） | 每个任务一个 worktree，跑完收割回工作区；默认直写，避免"幽灵写入" |
 | 整轮暂存 | 关（`AT_STAGE=1` 开） | 整轮跑在副本里，验证不过就不合回主目录；默认关闭是因为进程重启时容易留下"代码卡在暂存区"的假象 |
@@ -390,12 +417,12 @@ flowchart TD
 | 网关故障（余额/限流/超时/5xx/鉴权） | `core/failover.ts`：只对网关级故障换人，逐个试，避开正忙成员，换人要告诉用户 | 有人接上就继续；全挂给出"谁因为什么不行"的汇总 |
 | 两次都没写出任何文件 | 换一个空闲成员重派一次（只换一次） | 仍不行才 blocked，下游跳过 |
 | 验收命令真失败 | 带命令与输出尾部返工一次 | 仍失败：`ok=true`、`verified=false`，不连坐下游 |
-| 测试打回 | 把报告、`tests/last-run.log` 摘要写进 `.agentctx/failures/`，开缺陷工单，写 `task_feedback` | 下一次尝试带着报告返工 |
+| 测试打回 | 把报告、`tests/last-run.log` 摘要写进 `.agentctx/failures/`，开缺陷工单，写 `task_feedback`，并进入自动重编排口径 | 下一次尝试带着报告返工 |
 | 整轮构建/测试失败 | 错误定位到文件 → 任务 → 成员，开缺陷工单，重开账本项 | 默认直写模式不回滚，如实报告；暂存模式不合并 |
 | 用户点终止 | `isCancelled` 在两处检查（派新任务前、重试前） | 不再派活，队列里的判"已停止" |
 | 进程崩溃/重启 | `work_runs` + `run_checkpoints`；启动时 `reconcileRunCheckpoints` / `resumeFromLedger` | 已完成的跳过，未完成的接着跑 |
 | 用户说「继续」 | `resumeFromLedger` 找到未完成轮次 | 不重新规划，不重做已完成任务 |
-| 成员卡死 | watchdog（`AT_STALL_MS`，默认 120 秒没进展） | 判卡死、重试或收尾，不让整轮无限等；**等计划审批期间豁免** |
+| 成员卡死 | watchdog（`AT_STALL_MS`，默认 120 秒没进展） | 团队任务里只有思考、没有文本/工具产出也计入停滞；**等计划审批期间豁免** |
 | 嵌套委派过深 | `delegations.depth` + `AT_DELEGATE_MAX_DEPTH` | 直接拒绝，并提示"自己做或交回上一层" |
 | 失败任务扎堆 | 自动重编排（`AT_REPLAN` 默认开；默认 1 轮、最多可调到 2 轮，每轮最多 3 个替代任务） | 负责人把失败块拆成更小的替代任务，再跑一张图 |
 
@@ -436,8 +463,8 @@ flowchart TD
   运行（账本与检查点）、验收（功能冒烟）。
 - **成员卡**：每个成员当前名下的任务、状态、最近产出，以及**角色标签**（跨任务不变）；
   点卡片进工单详情看证据（checkpoints、diff、verify、时间线）。
-- **输入框 · 直接修 / 指派给**：有一句话小问题时点「直接修」，跳过计划审批直接派单；
-  也可以在下拉里选「指派给」或正文写 `@成员名`，把这条直接交给指定成员（仍过验收/构建门）。
+- **输入框**：短报错会自动走小修通道；正文写 `@成员名` 可把这条直接交给指定成员（仍过验收/构建门）。
+  「直接修」按钮和成员下拉已移除。
 - **负责人自派警告**：计划里负责人给自己派超过 1 个执行任务时，聊天里会提示"这会让负责人串行"，
   并建议拆给成员（`core/planPolicy.ts` 的 `selfAssignWarning`）。
 - **分通道耗时**：每轮结束会显示 `规划 / 排队 / 模型累计 / 验证 / 收口 / 总` 六段，
@@ -482,6 +509,8 @@ flowchart TD
 | `backend-ts/server.ts` 的 `send` / `sendAsync` | 入口；`chatOnly` 分流；长任务 job 化 |
 | `backend-ts/server.ts` 的 `callMember` | 单通道 DSH 调用、重试、记账 |
 | `backend-ts/core/orchestrator.ts` | 任务图调度、交付门/验收门、测试关卡、重试、换人、交接 |
+| `backend-ts/core/testGatePolicy.ts` | AI 测试关的证据复用顺序、工具步数预算与总时长上限 |
+| `backend-ts/core/workBrief.ts` | 跨轮任务时间线与本轮任务地图；把产品账本变成稳定模型上下文 |
 | `backend-ts/core/taskplan.ts` | 任务规划：配人、依赖归一化、里程碑闸门、同人串行 |
 | `backend-ts/core/planMarkdown.ts` | Markdown 计划 → 可执行计划（纯函数） |
 | `backend-ts/core/planPolicy.ts` | 规划轮的 systemPrompt（固定四节 + 七列表）；负责人自派警告 |
@@ -491,19 +520,22 @@ flowchart TD
 | `backend-ts/core/ticketflow.ts` | 工单状态机白名单（纯函数） |
 | `backend-ts/core/failover.ts` | 网关故障转移（规划轮/任务图/收口轮共用） |
 | `backend-ts/core/delegations.ts` | 异步委派账本与深度 |
-| `backend-ts/own/teamTools.ts` | 24 个团队工具（board / mail / delegate / recruit / task / service / terminal） |
+| `backend-ts/own/teamTools.ts` | 28 个团队工具（board / mail / delegate / recruit / task / service / terminal / Uiverse / DawnUI） |
 | `backend-ts/rpc/board.ts` | 任务板与信箱 RPC（含组地址、幂等、peek/ack） |
 | `backend-ts/rpc/delegate.ts` | 委派 RPC（异步、深度、账本） |
 | `backend-ts/rpc/decisions.ts` | 审批、成员提问、回答后唤醒 |
-| `backend-ts/capability/verify.ts` | 验收命令执行（有超时、有输出尾部） |
+| `backend-ts/capability/verify.ts` | 验收命令执行（有超时、有输出尾部；未变化源码复用成功构建） |
+| `backend-ts/core/verificationPolicy.ts` | 轻量检查、完整构建与整套测试的分层判定 |
 | `backend-ts/capability/smoke.ts` | `run_smoke`：起服务、等端口、打探针、杀进程 |
+| `backend-ts/capability/readiness.ts` | 异步环境关：依赖安装、前端构建、后端编译与缓存重定向 |
 | `backend-ts/capability/worktree.ts` | 任务级隔离与收割（`AT_ISOLATE=1` 时才用） |
 | `backend-ts/capability/watchdog.ts` | 卡死判定（`AT_STALL_MS`） |
 | `backend-ts/capability/fault.ts` | 网关故障分类与换人判定 |
 
 守卫（改这块前后跑一下）：`backend-ts/verify-dsh-planmode.mjs`、`verify-plan-markdown.mjs`、
 `verify-failover.mjs`、`verify-ticketflow.mjs`、`verify-ledger-close.mjs`、
-`verify-delegations-reap.mjs`、`verify-watchdog.mjs`、`verify-dsh-team-tools.mjs`。
+`verify-delegations-reap.mjs`、`verify-readiness.mjs`、`verify-smoke-port.mjs`、
+`verify-task-evidence.mjs`、`verify-watchdog.mjs`、`verify-dsh-team-tools.mjs`。
 
 ---
 
@@ -511,8 +543,8 @@ flowchart TD
 
 1. **默认不隔离、不暂存**：任务直接写主工作区，验证失败不会自动回滚。
    要"验证不过就不落主目录"得显式开 `AT_STAGE=1`；要任务级 worktree 得开 `AT_ISOLATE=1`。
-2. **测试关卡依赖测试员**：团队没配 `tester_agent_id`、也没人的角色或名字带"测试"时，只跑环境关，
-   功能测试交给负责人自己在计划里派的 `phase=test` 任务。
+2. **AI 测试关卡依赖测试员**：团队没配 `tester_agent_id`、也没人的角色或名字带"测试"时，
+   有验收命令/smoke 的直接用系统证据；没有系统证据的功能测试交给计划里的 `phase=test` 任务。
 3. **计划表是硬约定**：列名可以换顺序、可以多一列里程碑，但必须能被解析器认出「负责人 + 任务」两列；
    否则计划被当成"纯回答"，不派活。
 4. **计划审批默认 30 分钟**：超时本轮作废，不会自动批准。

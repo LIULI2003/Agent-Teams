@@ -126,10 +126,10 @@ function Section({ id, title, hint, dsh, at }) {
 
 const METRICS = [
   { id: 'reasoning', name: '思考行高', dsh: '.lcKema_root', at: '.dsh-reasoning', box: true },
-  { id: 'reasoning', name: '思考摘要字号/行高', dsh: '.lcKema_summary', at: '.dsh-reasoning__summary' },
+  { id: 'reasoning', name: '思考行副文本字号/行高', dsh: '.lcKema_summary', at: '.dsh-reasoning__summary' },
   { id: 'reasoning', name: '思考标题颜色', dsh: '.refd-title', at: '.dsh-disclosure__title', color: true },
   { id: 'tool', name: '工具行高', dsh: '.o3BgMG_root .refd-row', at: '.dsh-tool .dsh-disclosure__row', box: true },
-  { id: 'tool', name: '耗时字体', dsh: '.probe-duration-dsh', at: '.dsh-tool__duration', font: true },
+  { id: 'tool', name: '目标（命令）字体', dsh: '.probe-duration-dsh', at: '.dsh-tool__target[data-kind="cmd"]', font: true },
   { id: 'turn', name: '整轮折叠高度', dsh: '.l_V-RG_root', at: '.dsh-turn-process', box: true },
   { id: 'running', name: '运行中字号', dsh: '.EvIC1a_runningText', at: '.dsh-running__text' },
   { id: 'user', name: '用户气泡圆角', dsh: '.Sixlwa_bubble', at: '.dsh-msg-user__bubble', radius: true },

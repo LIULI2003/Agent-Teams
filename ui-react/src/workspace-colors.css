@@ -1,0 +1,92 @@
+/* 工作区侧栏：只用灰阶；选中态用深色文字 + 浅灰背景。
+   2026-12-06：色值从字面量改为 theme-bridge.css 的 --hc-ws-* 变量，
+   默认值与原字面量一致；Prism 配色下由 --subtle/--text/--accent-soft 接管。 */
+.side .ws-card-head,
+.side .ws-session-row,
+.side .ws-new-session {
+  color: var(--hc-ws-idle) !important;
+}
+
+.side .ws-card-head .ws-card-name,
+.side .ws-card-head .ws-act,
+.side .ws-session-row em {
+  color: inherit !important;
+}
+
+.side .ws-card.on > .ws-card-head,
+.side .ws-session-row.on {
+  color: var(--hc-ws-active) !important;
+}
+
+.side .ws-card,
+.side .ws-card.open,
+.side .ws-card.on,
+.side .ws-card-kids,
+.side .ws-card-clip,
+.side .ws-card-inner,
+.side .ws-session-row,
+.side .ws-new-session {
+  background: transparent !important;
+}
+
+.side .ws-session-row.on {
+  background: var(--hc-ws-active-bg) !important;
+}
+
+.side .ws-new-session:hover {
+  color: var(--hc-ws-active) !important;
+  background: var(--hc-ws-hover-bg) !important;
+}
+
+body[data-ds-dark-theme] .side .ws-card-head,
+body[data-ds-dark-theme] .side .ws-session-row,
+body[data-ds-dark-theme] .side .ws-new-session {
+  color: var(--hc-ws-idle-dark) !important;
+}
+
+body[data-ds-dark-theme] .side .ws-card.on > .ws-card-head,
+body[data-ds-dark-theme] .side .ws-session-row.on {
+  color: var(--hc-ws-active-dark) !important;
+}
+
+.side .ws-card,
+.side .ws-card.open,
+.side .ws-card.on,
+body[data-ds-dark-theme] .side .ws-card-kids,
+body[data-ds-dark-theme] .side .ws-card-clip,
+body[data-ds-dark-theme] .side .ws-card-inner,
+body[data-ds-dark-theme] .side .ws-session-row,
+body[data-ds-dark-theme] .side .ws-new-session {
+  background: transparent !important;
+}
+
+body[data-ds-dark-theme] .side .ws-session-row.on {
+  background: var(--hc-ws-active-bg-dark) !important;
+}
+
+/* 设置弹窗与团队卡片共用同一个表面层级，不再一边纯白、一边半透明。 */
+.ws-card.team-shell,
+.ov-card.set-card {
+  background: var(--hc-ws-shell) !important;
+  background-image: none !important;
+  border-color: var(--hc-ws-border) !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+body[data-ds-dark-theme] .ws-card.team-shell,
+body[data-ds-dark-theme] .ov-card.set-card {
+  background: var(--hc-ws-shell-dark) !important;
+  border-color: var(--hc-ws-border-dark) !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+body[data-ds-dark-theme] .ov-card.set-card::before {
+  display: none !important;
+}
+
+.ov-card.set-card > .sheet-head,
+.ov-card.set-card .sheet-body {
+  background: transparent !important;
+}

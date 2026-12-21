@@ -20,32 +20,54 @@ import { createHash, createVerify } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { resolve as resolvePath, dirname, join, isAbsolute, relative } from 'node:path';
-import { ensureAgentsMd } from './core/agentctx.ts'
+import { cleanupManagedWorkspaceScaffold } from './core/workspaceScaffoldCleanup.ts'
 import { DSH_PLAN_MODE_POLICY, selfAssignWarning } from './core/planPolicy.ts';
 import { parsePlanMarkdown, parsedPlanToJson } from './core/planMarkdown.ts'
 import { MEMBER_TOOLS } from './core/toolProfiles.ts'
 import { intersectTools, readMemberPreset, stricterMode } from './capability/memberPreset.ts'
+import { cancelMemberCliTurn, probeMemberCliCached, readMemberCliConfig, runMemberCliTurn } from './capability/memberCli.ts'
 import { agentKeys, decryptKeys } from './core/dpapi.ts';
 // 团队协作工具 + MCP：MCP 走 DSH 原生客户端（boot 时按配置挂载）
 import { teamTools as teamToolSet } from './own/teamTools.ts'
 import { mcpServersFromSetting } from './own/mcpPanel.ts'
-import type { ApprovalGate } from './own/approval.ts'
+import { autoApproveFullAccess, resolveApprovalPolicy, type ApprovalGate } from './own/approval.ts'
 import { dispatch as lspDispatch } from './capability/lsp.ts'
-import { beginRun, clearEvents as clearWatchEvents, endRun, markProgress, markRetry, snapshot as watchSnapshot, startWatchdog } from './capability/watchdog.ts';
-import { quickLanePassed, runTaskGraph, parseTestVerdict, type GraphTask } from './core/orchestrator.ts'
+import { beginRun, clearEvents as clearWatchEvents, clearRuns as clearWatchRuns, endRun, markProgress, markRetry, snapshot as watchSnapshot, startWatchdog } from './capability/watchdog.ts';
+import {
+  hasTestEvidence,
+  resolveTaskDependencies,
+  parseTestVerdict,
+  quickLanePassed,
+  runTaskGraph,
+  tasksNeedingReplan,
+  type GraphTask,
+} from './core/orchestrator.ts'
+import { collectOutcome, readTask, routeQuestion, writeRun } from './core/mailbox.ts'
+import { closeDispatch, currentDispatch, heartbeatDispatch, isCurrentDispatch, openDispatch, stalledDispatches } from './core/dispatchLedger.ts'
+import { agentAdapterEnabled, cliFallbackEnabled, resolveAgentAdapter } from './capability/agentAdapters/index.ts'
+import { adapterProbeVerdict } from './capability/agentAdapters/probe.ts'
+import { planWithCli } from './capability/planCli.ts'
 import { formatVerifyReport, verifyWorkspace } from './capability/verify.ts'
 import { recipeInfo as smokeRecipeInfo, runSmoke as smokeRun } from './capability/smoke.ts'
+import { readinessGate } from './capability/readiness.ts'
+import { planReviewWorkspaceChanged, workspacePlanFingerprint } from './capability/planReviewGuard.ts'
 import { blameErrors, formatBlame } from './capability/blame.ts'
 // 终端六工具的 RPC 实现在 rpc/terminal.ts（这里只留 killTerminalsForGid：停止/结束会话时要清进程树）
 import { killTerminalsForGid } from './capability/terminals.ts'
 import { createTerminalRpc } from './rpc/terminal.ts'
 import { createBoardRpc } from './rpc/board.ts'
 import { createFileRpc } from './rpc/file.ts'
+import { createMailboxRpc } from './rpc/mailbox.ts'
 import { createUsageRpc } from './rpc/usage.ts'
 import { createInterventionsRpc } from './rpc/interventions.ts'
 import { createEnvironmentRpc } from './rpc/environment.ts'
 import { createDiagnosticsRpc } from './rpc/diagnostics.ts'
 import { createToolRpc } from './rpc/tool.ts'
+import { createUiverseRpc } from './rpc/uiverse.ts'
+import { createDawnuiRpc } from './rpc/dawnui.ts'
+import { createUiDesignRpc } from './rpc/uiDesign.ts'
+import { createUiPreviewRpc } from './rpc/uiPreview.ts'
+import { streamChat } from './own/llm.ts'
 import { createMcpRpc } from './rpc/mcp.ts'
 import { createMembersRpc } from './rpc/members.ts'
 import { createRunControlRpc } from './rpc/runcontrol.ts'
@@ -58,10 +80,11 @@ import { createTasksRpc } from './rpc/tasks.ts'
 import { createRunRpc } from './rpc/run.ts'
 import { createTeamRpc } from './rpc/team.ts'
 import { createTraceRpc } from './rpc/trace.ts'
+import { createWorktreesRpc } from './rpc/worktrees.ts'
 import { getRunPids, killRunProcesses, readRunLogs, setProcTrace } from './capability/procrun.ts';
-import { ACTIVE_RUNS, ENGINE_SEEN, RUN_PAUSE, SESSIONS, bumpRuntime, rt, stopRequestedSince, type SessState, type Step } from './core/runtime.ts';
+import { ACTIVE_RUNS, ENGINE_SEEN, RUN_PAUSE, SESSIONS, bumpRuntime, purgeRuntimeForTeam, rt, stopRequestedSince, type SessState, type Step } from './core/runtime.ts';
 import { recordChatStepEnd, recordChatStepStart } from './core/chatStepLedger.ts';
-import { applyToolUpdate, liveSnapshot, publishLive, publishPlanDraft, publishQuestion, publishText, stepsSnapshot, subscribeLive, taskSessionTag } from './core/live.ts';
+import { applyToolUpdate, liveSnapshot, publishLive, publishQuestion, publishText, stepsSnapshot, subscribeLive, taskSessionTag, testGateSessionTag } from './core/live.ts';
 import { applyPendingMerge, applyRound, decideMerge, diffRound, discardPendingMerge, ensureMergeTables, formatDiffForChat, latestPendingMerge, listMergeHistory, prepareRoundStage, removeStageDir, savePendingMerge, stageAlive, type PendingMerge, type RoundDiff, updatePendingMerge, type RoundStage } from './capability/mergegate.ts';
 import { ensureBoardTables, notifyBoardChange, boardHint } from './core/board.ts';
 import { appendRunTasks, closeRun, ensureLedgerTables, findLatestRun, findUnfinishedRun, loadRun, markTask, openRun, saveCheckpoint, setRunPhase, appendRunEvent, reconcileRunCheckpoints, recoverRunCheckpoints, getIdempotent, putIdempotent, runIdempotencyKey, getRunMeta, saveRunMeta, resolveRunContract, listRunEvents, heartbeatCheckpoint, scheduleTaskRetry, markStopUnverified, recoverExpiredLeases, type LedgerTask } from './core/runledger.ts';
@@ -76,11 +99,32 @@ import { extractJson, salvageTruncatedJson } from './capability/planjson.ts'
 import { waitQuestionAnswer, type PlanReviewOutcome } from './capability/questions.ts'
 import { createDelegations, reapStaleDelegations } from './core/delegations.ts'
 import { createFailover } from './core/failover.ts'
-import { applyMilestoneGates, normalizeDeps, planTasks, serializeSameOwner, validatePlannedTasks } from './core/taskplan.ts'
-import { validateReviewGraph } from './core/planValidation.ts'
+import { applyMilestoneGates, inferTaskPhase, normalizeDeps, planTasks, serializeSameOwner, validatePlannedTasks } from './core/taskplan.ts'
+import { repairPlanReviewDependencies, validateReviewGraph } from './core/planValidation.ts'
 import { taskStatusOfOutcome } from './core/taskState.ts'
+import { canReuseTestEvidence, testGateBudget } from './core/testGatePolicy.ts'
+import { taskCapForRequest } from './core/taskBudget.ts'
 import { buildReplanPrompt, parseReplanTasks } from './capability/replan.ts'
 import { writePlanArtifacts } from './capability/artifacts.ts'
+import { buildWorkBrief, formatWorkBrief, renderRunTaskMap } from './core/workBrief.ts'
+import {
+  auditContractImplementation,
+  extractMachineContract,
+  materializeContractObject,
+  relativeContractPaths,
+  scopeForTask,
+  validatePlanContract,
+  type MachineContract,
+} from './core/contractGate.ts'
+import {
+  buildReviewReworkPlan,
+  collectReviewFindings,
+  formatFinalDeliveryReport,
+  mergeOutcomes,
+  runFinalDeliveryGate,
+} from './core/deliveryGate.ts'
+import { createUiDesignGate, isUiDesignQuestionCurrent } from './core/uiDesignGate.ts'
+import { scopeOrphanedMessages } from './core/conversationScope.ts'
 import { ensureRalphTable, createRalph, getRalph, updateRalph, listRalph } from './capability/ralph.ts'
 import { chooseFastFixOwner, extractVerifyCommand, splitErrorIssues } from './core/ownerRoute.ts'
 import { ensureApprovalTable, createApproval, getApproval, decideApproval, expireApprovals } from './capability/approvals.ts'
@@ -90,7 +134,7 @@ import {
   rawErrorOf,
 } from './capability/fault.ts'
 import { icoToPng } from './capability/ico2png.ts'
-import { prepareIsolated } from './capability/worktree.ts'
+import { diffWorktree, discardWorktree, ensureWorktree, mergeWorktree, prepareIsolated } from './capability/worktree.ts'
 import { providerCatalog, MAX_MODELS_PER_PROVIDER } from './capability/providers.ts'
 import {
   backupDir,
@@ -124,20 +168,37 @@ const readinessOkByRun = new Map<string, boolean>()
  */
 const activeDispatch = new Map<string, string>()
 
-/** 测试关卡的串行闸：一次只让一个任务进测试员，避免同一个成员被并发调 */
-let gateBusy = false
-const gateWaiters: Array<() => void> = []
-function acquireGate(): Promise<void> {
-  if (!gateBusy) {
-    gateBusy = true
+/**
+ * 测试关卡的串行闸按「组 + 测试员」分开。
+ *
+ * 同一测试员仍然一次只跑一单，避免并发调用把会话踢掉；
+ * 但两个团队、或两个不同测试员不需要互相排队。
+ */
+const gateBusy = new Set<string>()
+const gateWaiters = new Map<string, Array<() => void>>()
+function acquireGate(key: string): Promise<void> {
+  const k = String(key || 'global')
+  if (!gateBusy.has(k)) {
+    gateBusy.add(k)
     return Promise.resolve()
   }
-  return new Promise<void>((resolve) => gateWaiters.push(resolve))
+  return new Promise<void>((resolve) => {
+    const queue = gateWaiters.get(k) ?? []
+    queue.push(resolve)
+    gateWaiters.set(k, queue)
+  })
 }
-function releaseGate(): void {
-  const next = gateWaiters.shift()
-  if (next) next()
-  else gateBusy = false
+function releaseGate(key: string): void {
+  const k = String(key || 'global')
+  const queue = gateWaiters.get(k)
+  const next = queue?.shift()
+  if (next) {
+    if (!queue?.length) gateWaiters.delete(k)
+    next()
+    return
+  }
+  gateWaiters.delete(k)
+  gateBusy.delete(k)
 }
 
 // ★ 把当前 node 所在目录塞进 PATH（2026-11-07）
@@ -179,21 +240,10 @@ function resolvedPerm(gid: string): 'read-only' | 'workspace-write' | 'danger-fu
  *   never  = 从不询问；需要审批的动作直接 fail-closed 拒绝（无人值守用）
  */
 function resolvedApproval(gid: string): 'ask' | 'never' | 'allow' {
-  const value = String(setting(`approval.${gid}`) ?? 'ask').trim()
-  return value === 'never' ? 'never' : value === 'allow' ? 'allow' : 'ask'
+  return resolveApprovalPolicy(resolvedPerm(gid), setting(`approval.${gid}`))
 }
 
-// ★ 缓存目录的归属权：必须交给**项目内配置文件**，不能设全局环境变量（2026-11-09）
-//
-// 事故复现：Qwen 报 "surefire 需写入外部仓库被沙箱拒绝"。
-// 根因是两个重定向打架：
-//   · 这里曾经设 MAVEN_ARGS / npm_config_cache 指向 Release/data/...（工作区外）
-//   · 而 ensureCacheRedirects 又在项目里写了 .mvn/maven.config、.npmrc（工作区内）
-//   环境变量优先级更高 → 成员最终用了**工作区外**的路径 → 被沙箱拒绝。
-//
-// 现在：这里一个都不设。缓存位置由项目内的 .mvn/maven.config 与 .npmrc 决定
-// （见 ensureCacheRedirects），这样成员的写入永远落在自己能写的工作区内。
-// 应用自己（后台预热等）需要全局仓库时，显式传参即可，不污染子进程环境。
+// 不再向工作区注入 Maven/npm 缓存配置文件。缓存位置由用户项目或运行环境自行决定。
 process.env.npm_config_prefer_offline ??= 'true'
 process.env.npm_config_audit ??= 'false'
 process.env.npm_config_fund ??= 'false'
@@ -938,8 +988,13 @@ function pushAssignStep(
   steps.push({
     agent: from,
     name: 'delegate',
+    kind: 'dispatch',
     label: `调派 → ${to}`,
     target: title.replace(/\s+/g, ' ').slice(0, 80),
+    fullTarget: title,
+    model: to,
+    taskId: ticketId,
+    ticketNo,
     args: '',
     ok: true,
     ms: 0,
@@ -952,6 +1007,9 @@ function pushAssignStep(
  * 记一次任务交付的结果。
  * 这是「活回来了」而不是「把活派出去」，单独一种步骤名，
  * 免得跟上面的指派在「AI 交互」里重复计数。
+ *
+ * `full` 是不截断的交付原文（产出卡默认展开要看全）；`ticketId/ticketNo` 让前端能把
+ * 交付挂回任务，而不是靠「谁在跑」去猜。
  */
 function pushDispatchStep(
   steps: Step[],
@@ -960,12 +1018,20 @@ function pushDispatchStep(
   ok: boolean,
   ms: number,
   preview: string,
+  ticketId = '',
+  ticketNo = 0,
+  full = '',
 ): void {
   steps.push({
     agent: router,
     name: 'delegate_result',
+    kind: 'deliver',
     label: `交付 ← ${to}`,
     target: preview.slice(0, 80),
+    fullTarget: (full || preview).slice(0, 4000),
+    model: to,
+    taskId: ticketId,
+    ticketNo,
     args: '',
     ok,
     ms,
@@ -987,7 +1053,18 @@ function resumeFromLedger(
   members: ModeMember[],
 ): {
   runId: string
-  tasks: Array<{ id: string; owner: string; ask: string; deliverable: string[]; deps: string[]; verify?: string }>
+  tasks: Array<{
+    id: string
+    owner: string
+    ask: string
+    deliverable: string[]
+    deps: string[]
+    verify?: string
+    phase?: 'dev' | 'test'
+    role?: string
+    milestone?: string
+  }>
+  completedIds: string[]
   request: string
 } | null {
   if (!db) return null
@@ -1006,6 +1083,29 @@ function resumeFromLedger(
   // 全部任务都指派不到人 → 续跑也没意义
   const usable = pending.filter((t) => members.some((m) => m.name === t.who))
   if (!usable.length) return null
+  const planTaskById = new Map<string, { phase?: 'dev' | 'test'; role?: string; milestone?: string }>()
+  try {
+    const meta = getRunMeta(db as never, st.runId)
+    const plan = meta?.planJson ? (JSON.parse(meta.planJson) as Record<string, unknown>) : null
+    for (const raw of Array.isArray(plan?.tasks) ? plan.tasks : []) {
+      if (!raw || typeof raw !== 'object') continue
+      const item = raw as Record<string, unknown>
+      const id = String(item.id ?? '').trim()
+      if (!id) continue
+      planTaskById.set(id, {
+        phase:
+          String(item.phase ?? '').trim() === 'test'
+            ? 'test'
+            : String(item.phase ?? '').trim() === 'dev'
+              ? 'dev'
+              : undefined,
+        role: String(item.role ?? '').trim() || undefined,
+        milestone: String(item.milestone ?? '').trim() || undefined,
+      })
+    }
+  } catch {
+    /* plan_json 是兼容兜底，坏掉时用账本/文案推断 */
+  }
   console.log(
     `[work-mode] 续跑 ${st.runId}：${usable.length}/${st.tasks.length} 个任务未完成（跳过 ${st.tasks.length - pending.length} 个已完成的）`,
   )
@@ -1018,7 +1118,14 @@ function resumeFromLedger(
       deliverable: [...t.deliverable],
       deps: [...t.deps],
       verify: t.verify,
+      phase:
+        t.phase ??
+        planTaskById.get(t.id)?.phase ??
+        inferTaskPhase(t.task, t.deliverable, t.verify),
+      role: t.role ?? planTaskById.get(t.id)?.role,
+      milestone: t.milestone ?? planTaskById.get(t.id)?.milestone,
     })),
+    completedIds: st.tasks.filter((t) => t.done).map((t) => t.id),
     request: st.request,
   }
 }
@@ -1101,7 +1208,7 @@ async function runMode(params: {
    */
   let members: ModeMember[] = params.members
   const mode = normalizeMode(params.mode)
-  const call = async (m: ModeMember, ask: string, persist: boolean, silent = false, budgetOverride?: number, permOverride?: 'read-only' | 'workspace-write' | 'danger-full-access', opts?: { maxSteps?: number; planMode?: boolean; sessionTag?: string; onPlanReview?: (review: PlanReviewOutcome) => void; runId?: string; workspaceHash?: string }) => {
+  const call = async (m: ModeMember, ask: string, persist: boolean, silent = false, budgetOverride?: number, permOverride?: 'read-only' | 'workspace-write' | 'danger-full-access', opts?: { maxSteps?: number; timeoutMs?: number; planMode?: boolean; sessionTag?: string; onPlanReview?: (review: PlanReviewOutcome) => void; runId?: string; workspaceHash?: string; validatePlan?: (plan: string) => { plan: string; issues: string[]; repairs: string[] } }) => {
     const res = await callMember(
       gid,
       workspace,
@@ -1157,7 +1264,7 @@ async function runMode(params: {
     silent = false,
     budgetOverride?: number,
     permOverride?: 'read-only' | 'workspace-write' | 'danger-full-access',
-    opts?: { maxSteps?: number; planMode?: boolean; sessionTag?: string; onPlanReview?: (review: PlanReviewOutcome) => void; runId?: string; workspaceHash?: string },
+    opts?: { maxSteps?: number; timeoutMs?: number; planMode?: boolean; sessionTag?: string; onPlanReview?: (review: PlanReviewOutcome) => void; runId?: string; workspaceHash?: string; validatePlan?: (plan: string) => { plan: string; issues: string[]; repairs: string[] } },
   ): Promise<{
     agent: string
     agentId: string
@@ -1261,9 +1368,18 @@ async function runMode(params: {
     const modelMs = outcomes.reduce((a, o) => a + (Number(o.elapsedMs) || 0), 0)
     const maxTaskMs = outcomes.reduce((a, o) => Math.max(a, Number(o.elapsedMs) || 0), 0)
     const queueMs = Math.max(0, taskWallMs - maxTaskMs)
+    const delivered = outcomes.filter((o) => o.ok && (o.files?.length || 0) > 0).length
+    const failed = outcomes.filter((o) => !o.ok).length
+    // 没跑整轮验证时不能显示“验证 0ms”冒充已验证；把“未执行”写出来。
+    const verifyLabel = verifyMs > 0 ? fmtMs(verifyMs) : '未执行'
+    const resultLine = outcomes.length
+      ? failed
+        ? `⛔ 本轮 ${outcomes.length} 个任务：${delivered} 个有产物，${failed} 个未完成`
+        : `✅ 本轮 ${outcomes.length} 个任务：${delivered} 个有产物`
+      : '⛔ 本轮没有可执行任务'
     return (
-      `⏱ 耗时：规划 ${fmtMs(planMs)} · 排队 ${fmtMs(queueMs)} · 模型累计 ${fmtMs(modelMs)}` +
-      ` · 验证 ${fmtMs(verifyMs)} · 收口 ${fmtMs(closeMs)} · 总 ${fmtMs(Date.now() - roundStartedAt)}`
+      `⏱ 耗时：规划(含模型) ${fmtMs(planMs)} · 调度空档(估算) ${fmtMs(queueMs)} · 执行模型占用(可并发) ${fmtMs(modelMs)}` +
+      ` · 验证 ${verifyLabel} · 收口 ${fmtMs(closeMs)} · 总 ${fmtMs(Date.now() - roundStartedAt)}\n${resultLine}`
     )
   }
   // ★ 名册里带上"身份"（2026-11-09）
@@ -1358,15 +1474,40 @@ async function runMode(params: {
     return [
       ...validatePlannedTasks(checked, resolved.unmatched, depCheck.unresolved),
       // ★ 跨模型并行必须交叉审查 + 集成任务（照 CrewVela plan_validation.rs）
-      ...validateReviewGraph(checked, { runtimeOf: runtimeOfOwner, roleOf: (n) => roleByName.get(n) ?? '' }),
+      ...validateReviewGraph(checked, { runtimeOf: runtimeOfOwner, roleOf: (n) => roleByName.get(n) ?? '', leadName: host.name }),
+      // 跨前后端计划必须有机器可读 OpenAPI，不能只靠自然语言约定。
+      ...validatePlanContract(markdown, checked),
     ]
+  }
+  const preparePlanForApproval = (
+    markdown: string,
+  ): { plan: string; issues: string[]; repairs: string[] } => {
+    const parsed = parsePlanMarkdown(markdown)
+    if (!parsed.tasks.length) return { plan: markdown, issues: [], repairs: [] }
+    const resolved = planTasks(parsed.tasks, resolvePlanOwner)
+    const checked = resolved.tasks.map((t) => ({
+      ...t,
+      deps: [...t.deps],
+      deliverable: [...t.deliverable],
+    }))
+    const repaired = repairPlanReviewDependencies(markdown, checked, {
+      runtimeOf: runtimeOfOwner,
+      roleOf: (n) => roleByName.get(n) ?? '',
+    })
+    return {
+      plan: repaired.markdown,
+      issues: validatePlanForExecution(repaired.markdown),
+      repairs: repaired.repairs,
+    }
   }
   // ★ 任务上限放开（P2，2026-11-13）
   //   以前写死 4 个：4 人团队做多天的项目时，第 5 个任务起就不拆了，
   //   负责人只能把"前端两个页面 + 后端 + 测试"硬塞进 4 个任务里。
   //   现在默认 12，可用 AT_MAX_TASKS 调；里程碑（M1/M2…）让多阶段项目有节奏，
   //   不至于一口气排 20 个任务把并发和预算撑爆。
-  const maxRoundTasks = Math.max(1, Math.min(24, Number(process.env.AT_MAX_TASKS ?? 12) || 12))
+  const configuredMaxTasks = Math.max(1, Math.min(24, Number(process.env.AT_MAX_TASKS ?? 12) || 12))
+  const maxRoundTasks = taskCapForRequest(text, configuredMaxTasks)
+  if (maxRoundTasks < configuredMaxTasks) runTrace(`task-cap mvp ${maxRoundTasks}/${configuredMaxTasks}`)
 
   // 本轮的账本 id：续跑时复用上一轮的 id（新开一轮才生成新的）
   let runId = `wr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
@@ -1507,8 +1648,22 @@ async function runMode(params: {
   // 2026-11-24：规划输入收成一个 JSON 对象（任务 / 名册 / 快照 / 可选上下文）。
   // 规划规则不再塞 user prompt：DSH 流走 plan:policy section，JSON 流走 scoped section。
   const skillBlock = projectSkillBlock(gid)
+  const workHistory = formatWorkBrief(
+    buildWorkBrief(db as never, gid, {
+      currentRunId: resumeState ? runId : '',
+      maxRuns: resumeState ? 6 : 4,
+      maxTasksPerRun: 12,
+      maxOutputChars: resumeState ? 520 : 280,
+      maxIssues: 8,
+      maxFeedback: 6,
+    }),
+  )
   const planInput = {
     task: text,
+    budget: {
+      maxTasks: maxRoundTasks,
+      preferMinimalTasks: maxRoundTasks < configuredMaxTasks,
+    },
     team: roster,
     host: host.name,
     // 现有成员的角色（规划时按角色分工；没有角色的成员不会出现在这里）
@@ -1516,10 +1671,21 @@ async function runMode(params: {
     // 组外还能拉的人：带模型名，负责人据此判断"这人适合什么活"
     ...(outsideCandidates.length ? { outside: outsideCandidates } : {}),
     ...(skillBlock ? { skill: skillBlock } : {}),
+    ...(workHistory ? { workHistory } : {}),
   }
   // 规划开始前重新拍快照；不要在 runMode 入口就拍死，否则 Qwen 改了文件后
   // 负责人还在拿旧目录结构做计划。
-  const planWorkspaceHash = workspace ? workspaceFingerprint(workspace) : ''
+  // 清理旧版本自动写入的团队规则和缓存重定向；新版本不再生成这些文件。
+  if (workspace) {
+    try {
+      const removed = cleanupManagedWorkspaceScaffold(workspace)
+      if (removed.length) runTrace(`cleanup-scaffold ${gid} ${removed.join(',')}`)
+    } catch {
+      /* 只读工作区不影响本轮 */
+    }
+  }
+  const planWorkspaceHash = workspace ? workspacePlanFingerprint(workspace) : ''
+  runTrace(`plan-workspace-baseline ${planWorkspaceHash || '(empty)'}`)
   /**
    * 规划流程（2026-11-24）：
    *   dsh（默认，只用于有人在场的交互轮）：DSH plan mode —— Markdown 计划 + exit_plan_mode +
@@ -1544,9 +1710,14 @@ async function runMode(params: {
       throw new Error(`Keep planning\n\n${feedback}`)
     }
     if (review.approved && review.workspaceHash) {
-      const nowHash = workspace ? workspaceFingerprint(workspace) : ''
-      if (nowHash && nowHash !== review.workspaceHash) {
-        const feedback = '计划生成后工作区文件已发生变化（workspace_hash 不一致），这份计划已经过期；请重新读取当前文件后再规划。'
+      const nowHash = workspace ? workspacePlanFingerprint(workspace) : ''
+      const changed = planReviewWorkspaceChanged(review.workspaceHash, nowHash)
+      runTrace(
+        `plan-workspace-check approved=${review.approved ? 1 : 0} changed=${changed ? 1 : 0} ` +
+          `before=${review.workspaceHash || '(empty)'} now=${nowHash || '(empty)'}`,
+      )
+      if (changed) {
+        const feedback = '计划生成后项目源码或配置已发生变化，这份计划已经过期；请重新读取当前项目文件后再规划。'
         planReviewBox.current = { ...review, approved: false, answer: feedback }
         throw new Error(`Keep planning\n\n${feedback}`)
       }
@@ -1563,11 +1734,14 @@ async function runMode(params: {
   }
   const planInstruction = dshPlanFlow
     ? '计划模式：按系统里的计划规则，先只读探索，再把完整 Markdown 计划交给用户审批。' +
+      `\n任务数不得超过 ${maxRoundTasks}。短小需求优先 3 个实质交付任务，把实现、Review、测试和最终构建能合并的合并，` +
+      '不要为了“完整”机械拆出审查文档、重复构建或收口任务。' +
       (looksLikeBugReport(text)
         ? '\n这一条是报错修复：先用 read / grep / glob 定位真正原因（读 3~8 个最相关的文件），' +
           '把根因写进计划的「目标」，再按根因拆任务；不要凭推测写计划。'
-        : '')
-    : '按系统里的规划规则，直接输出计划 JSON。'
+        : '') +
+      '\n规划轮只做任务拆分：思考不超过 20 行，不要推演实现或写代码；直接给 3~5 个任务。'
+    : '按系统里的规划规则，直接输出计划 JSON。\n规划轮只做任务拆分：思考不超过 20 行，不要推演实现或写代码；直接给 3~5 个任务。'
   const planPrompt = () =>
     `${JSON.stringify({
       ...planInput,
@@ -1588,9 +1762,15 @@ async function runMode(params: {
   // 任务执行轮要写文件，正文本来就多；规划轮只出 JSON，却要挤掉思考的份额。
   // 于是先被截断。给规划轮单独抬预算，是最省事也最直接的办法。
   const planBudget = Number(process.env.AT_PLAN_OUTPUT_BUDGET ?? Math.max(maxTokens, 32768))
+  // 规划轮硬超时（2026-12-06）：只思考不产出时不要无限挂着；到点取消本轮并如实报错。
+  // 2026-12-08：默认 60s→180s。计划预检（validatePlan）不通过时会在同一轮里把
+  // 反馈交还模型要求**再次**调用 exit_plan_mode；60s 连一次完整改稿都跑不完，
+  // 实测 deepseek 提交完第一版（~52s）就被砍。空闲/首事件看门狗另有 180s 兜底。
+  const planTimeoutMs = Math.max(15_000, Number(process.env.AT_PLAN_TURN_TIMEOUT_MS ?? 180_000))
   // ★ 续跑时**跳过规划轮**：任务清单已经在账本里了，
   // 再调一次负责人只会重新拆一遍（多花钱），而且拆出来的 id 跟上次对不上。
   let planTurn: { text?: string; ok?: boolean; agent?: string; agentId?: string; elapsedMs?: number; channel?: string }
+  let planFromCli: Record<string, unknown> | null = null
   if (resumeState || params.approvedPlan || fastFixPlan) {
     planTurn = { text: '', ok: true, agent: host.name, agentId: host.id, elapsedMs: 0, channel: 'work' }
   } else {
@@ -1655,22 +1835,57 @@ async function runMode(params: {
     //   换了会话就得重新建上下文、重新灌系统提示/AGENTS.md，KV cache 全冷。
     //   计划评审（exit_plan_mode）的结论照旧由 onPlanReview 回调带回。
     const planT0 = Date.now()
-    const pt = await callWithFailover(
-      planHost,
-      promptForPlan,
-      false,
-      true,
-      planBudget,
-      dshPlanFlow ? 'read-only' : undefined,
-      dshPlanFlow ? { planMode: true, onPlanReview, runId, workspaceHash: planWorkspaceHash } : undefined,
-    )
-    planTurn = pt
-    planMs = Date.now() - planT0
-    if (pt.failoverNote) {
-      try {
-        insertMessage(gid, 2, host.id, host.name, pt.failoverNote)
-      } catch {
-        /* ignore */
+    // ★ CLI-first 规划（AT_CLI_TEAM=1）：负责人的原生 CLI 出 JSON 任务表，旁路 DSH plan mode（设计 §8）。
+    if (process.env.AT_CLI_TEAM === '1') {
+      const leadCli = readMemberCliConfig(db, host.id)
+      if (leadCli.mode === 'cli') {
+        try {
+          const cliPlan = await planWithCli({
+            workspace,
+            goal: String(text ?? ''),
+            members: members.map((m) => String(m.name ?? '')),
+            // ★ 组外名册：负责人可以在计划里拉人（批准后由下方 recruit 逻辑加进团队）
+            outside: outsideCandidates.map((c) => ({ name: c.name, model: c.model })),
+            cfg: leadCli,
+          })
+          if (cliPlan.ok && cliPlan.tasks.length) {
+            planFromCli = {
+              tasks: cliPlan.tasks.map((t) => ({
+                id: t.taskId, owner: t.owner, role: t.role, ask: t.ask,
+                deliverable: t.deliverable, deps: t.deps, needs: t.needs, verify: t.verify, phase: t.phase,
+              })),
+              reply: '',
+            }
+          }
+          planMs = cliPlan.elapsedMs
+          planTurn = { text: cliPlan.text, ok: cliPlan.ok, agent: host.name, agentId: host.id, elapsedMs: cliPlan.elapsedMs, channel: 'cli-plan' }
+          runTrace(`cli-plan ${cliPlan.tasks.length} tasks ok=${cliPlan.ok} ${cliPlan.elapsedMs}ms`)
+        } catch (e) {
+          runTrace(`cli-plan fail ${String((e as Error)?.message ?? e).slice(0, 120)}`)
+        }
+      }
+    }
+    if (!planFromCli) {
+      const pt = await callWithFailover(
+        planHost,
+        promptForPlan,
+        false,
+        true,
+        planBudget,
+        dshPlanFlow ? 'read-only' : undefined,
+        dshPlanFlow
+          ? { planMode: true, onPlanReview, runId, workspaceHash: planWorkspaceHash, validatePlan: preparePlanForApproval, timeoutMs: planTimeoutMs }
+          : { timeoutMs: planTimeoutMs },
+      )
+      planTurn = pt
+      planMs = Date.now() - planT0
+      runTrace(`plan-turn done ${planMs}ms firstText=${pt.firstTextMs ?? '-'} bytes=${String(pt.text ?? '').length}`)
+      if (pt.failoverNote) {
+        try {
+          insertMessage(gid, 2, host.id, host.name, pt.failoverNote)
+        } catch {
+          /* ignore */
+        }
       }
     }
   }
@@ -1681,7 +1896,8 @@ async function runMode(params: {
   // 续跑时 planTurn.text 是空的（我们没调规划轮），
   // 如果让它走下面的解析流程，会因为"输出为空"直接落回"负责人直接作答"，
   // 续跑的任务就一个都跑不了。
-  let plan: Record<string, unknown> | null = params.approvedPlan ?? fastFixPlan
+  let plan: Record<string, unknown> | null = params.approvedPlan ?? fastFixPlan ?? planFromCli
+  let approvedPlanMarkdown = ''
   // ★ 是否是被截断后抢救出来的 —— 用来告诉用户"还有任务没规划出来"
   let salvagedFromTruncation = false
   /** 计划是在本轮内部审批通过的（DSH plan mode）：批准后直接派活，不再走旧计划卡门 */
@@ -1711,6 +1927,7 @@ async function runMode(params: {
     }
     // 批准：Markdown 计划 → 任务（表头格式见 core/planPolicy.ts 的 DSH_PLAN_MODE_POLICY）
     const parsed = parsePlanMarkdown(review.plan)
+    approvedPlanMarkdown = review.plan
     plan = parsedPlanToJson(parsed)
     planApprovedInTurn = parsed.tasks.length > 0
     if (!planApprovedInTurn) plan.reply = parsed.markdown
@@ -1739,17 +1956,38 @@ async function runMode(params: {
     //   那一次调用不是"格式不对"，是"根本没连上"，重试只会再烧一次钱。
     //   （callWithFailover 内部已经记下了谁因为什么不行，这里只做短路。）
     if (planTurn.ok === false) {
-      markRetry(gid, host.name, '负责人本轮调用失败，改为直接作答')
-      // 直接作答是最后一道门：如果还有别的成员能连上，它就顶上；
-      // 全员都不行的话，callWithFailover 会立刻返回汇总（不会白调一次）。
-      const direct = await callWithFailover(host, text, true)
-      return { replies: [direct as unknown as Record<string, unknown>], mode }
+      // 用户停止 / 规划超时 / 网关失败：不要立刻再起一轮"直接作答"——
+      // 那会让界面继续转圈、看起来像一直思考。如实收尾，把重试决定交给用户。
+      const stopped = stopRequestedSince(gid, roundStartedAt)
+      const raw = String((planTurn as { rawError?: string }).rawError ?? '')
+      const why = stopped ? '本轮已停止' : `规划调用失败：${raw || '模型没有返回内容'}`
+      const note = `${why}。没有自动重试；请重试，或先换一个能正常返回的负责模型。`
+      markRetry(gid, host.name, note)
+      try {
+        insertMessage(gid, 2, host.id, host.name, note)
+      } catch {
+        /* ignore */
+      }
+      return {
+        replies: [{ agent: host.name, agentId: host.id, text: note, ok: false, channel: 'work', elapsedMs: Date.now() - roundStartedAt }],
+        mode,
+      }
     }
     if (!String(planTurn.text ?? '').trim()) {
-      markRetry(gid, host.name, '负责人本轮没有返回内容，改为直接作答')
-      // ★ 直接作答也要能换人：负责人的网关挂了的话，这里就是最后一道门
-      const direct = await callWithFailover(host, text, true)
-      return { replies: [direct as unknown as Record<string, unknown>], mode }
+      const stopped = stopRequestedSince(gid, roundStartedAt)
+      const note = stopped
+        ? '本轮已停止。'
+        : '负责人本轮只输出思考、没有产出计划。没有自动重试；请重试，或换一个能正常返回的负责模型。'
+      markRetry(gid, host.name, note)
+      try {
+        insertMessage(gid, 2, host.id, host.name, note)
+      } catch {
+        /* ignore */
+      }
+      return {
+        replies: [{ agent: host.name, agentId: host.id, text: note, ok: false, channel: 'work', elapsedMs: Date.now() - roundStartedAt }],
+        mode,
+      }
     }
     plan = extractJson(String(planTurn.text ?? ''))
     if (!plan) {
@@ -1889,7 +2127,7 @@ async function runMode(params: {
         `（以上就是你的唯一技术基准：接口路径、字段命名、响应体、目录划分都以它为准。）`
       : ''
   const resumed = resumeState ? resolveRunContract(resumeMeta, loadRun(db as never, resumeState.runId)) : null
-  const contractBrief = resumeState ? resumed?.contract ?? '' : liveContract
+  let contractBrief = resumeState ? resumed?.contract ?? '' : liveContract
   if (resumeState) {
     if (resumed?.source === 'none') {
       runTrace(`contract missing run=${resumeState.runId}（旧 run 没有 work_run_meta，plan/工单也反推不出契约）`)
@@ -1955,39 +2193,10 @@ async function runMode(params: {
     /* 记忆池失败不影响主流程 */
   }
 
-  // 把分工写成一句人能看的话（而不是把 JSON 甩出来）—— 这就是"与开发人员互动"的那一步
-  if (tasks.length > 0) {
-    // ★ 截断要切在标点或空格边界上，不能硬切前 50 个字符。
-    //
-    // 之前是 `.slice(0, 50)`，硬切的结果是
-    //   "按 CONTRACT.md 实现后端核心接口：/api/v1/auth/login（JWT 登录，默"
-    // ——"默"字后面本来是"默认用户 admin/…"，被齐腰砍断。
-    // 用户在分工列表里看到半句话，根本不知道这个任务到底要干什么。
-    const brief = (s: string, limit = 60): string => {
-      const flat = s.replace(/\s+/g, ' ').replace(/[。.!！?？]+$/, '').trim()
-      if (flat.length <= limit) return flat
-      // 先找 limit 以内最靠后的标点/空格
-      const window = flat.slice(0, limit)
-      const cut = Math.max(
-        window.lastIndexOf('，'),
-        window.lastIndexOf('、'),
-        window.lastIndexOf('：'),
-        window.lastIndexOf('；'),
-        window.lastIndexOf('('),
-        window.lastIndexOf('（'),
-        window.lastIndexOf(' '),
-      )
-      // 没有合适的边界就硬切，但明确标出被截断
-      const body = cut >= 20 ? window.slice(0, cut) : window
-      return body.replace(/[，、：；（(\s]+$/, '') + '…'
-    }
-    const shown = tasks.slice(0, 8).map((t) => `${t.owner} → ${brief(t.ask)}`)
-    const planLine =
-      `我的分工（契约已定稿，下面每个模块都以契约为准）：\n` +
-      shown.map((s, i) => `${i + 1}. ${s}`).join('\n') +
-      (tasks.length > shown.length ? `\n…（另有 ${tasks.length - shown.length} 个任务）` : '') +
-      `\n完成后由我收口。`
-    insertMessage(gid, 2, host.id, host.name, planLine)
+  // 内部分工只在任务图/看板里展示，不再写成聊天气泡。
+  // 聊天区只保留用户请求、关键风险/阻塞和最终结果；避免把“Qwen → 内部任务说明”
+  // 这类调度细节直接暴露给用户。
+  if (tasks.length > 0 && !quickLane) {
     // ★ 截断时必须说清楚"还有任务没出来"。
     // 之前不说 → 用户只看到"1. Qwen → …"，以为就这一个活，
     // 实际后面几个模块（前端页面、测试）根本没被规划，也没人做，
@@ -2034,6 +2243,8 @@ async function runMode(params: {
     milestone: (t as { milestone?: string }).milestone,
     // ★ 角色（2026-11-26）：计划里指定这个人在本项目里的固定身份
     role: (t as { role?: string }).role,
+    // ★ 负责人声明的上游产物（2026-12-06）：有声明就不靠文本猜依赖
+    needs: [...(((t as { needs?: string[] }).needs ?? []) as string[])],
   }))
 
   /** 计划里给每个 owner 定的角色（只取有值的；同一个人多个任务以第一条为准） */
@@ -2114,7 +2325,7 @@ async function runMode(params: {
   }
 
   // 依赖归一化 + 里程碑闸门 + 同成员串行（都在 taskplan 里，方便单测）
-  const depPlan = normalizeDeps(graphTasks)
+  const depPlan = normalizeDeps(graphTasks, resumeState?.completedIds)
   if (depPlan.unresolved.length) {
     const note =
       `计划没有执行：有 ${depPlan.unresolved.length} 条依赖对不上任何任务或成员。\n` +
@@ -2131,6 +2342,16 @@ async function runMode(params: {
       mode,
     }
   }
+  // ★ 产品要求（2026-12-06）：成员按任务并行。
+  //   不按角色写死：只有任务声明/文本里引用了上游产物，才保留（并降为文件级）依赖；
+  //   没有证据的任务级 deps 一律拆掉，接口约定由批准时冻结的契约承载。
+  //   必须在 applyMilestoneGates 之前：显式里程碑仍可把跨阶段串回去。
+  const depChanges = resolveTaskDependencies(graphTasks)
+  for (const c of depChanges) {
+    const drop = c.dropped.map((d) => `${d.to}(${d.reason})`).join('、')
+    runTrace(`dep-infer ${c.id} ${c.owner} 拆依赖 ${drop || '-'}；保留文件依赖 ${c.added.join(',') || '-'}`)
+  }
+
   // ★ 里程碑真正接进主链路（P2，2026-11-13）
   //   以前 applyMilestoneGates 写好了却没人调用 —— 计划里标了 M1/M2 等于没标，
   //   多个阶段全部同时开跑。这里把"上一阶段测试全过才开下一阶段"变成真实依赖。
@@ -2143,6 +2364,7 @@ async function runMode(params: {
   // 同一个成员不能并发调（inproc 引擎按成员配置算签名，并发会互相把引擎踢掉重启），
   // 所以同一人接的多个任务按顺序串起来 —— 宁可慢一点，也不能让引擎打架。
   serializeSameOwner(graphTasks)
+  const projectBrief = renderRunTaskMap(graphTasks)
 
   // ★ 立刻把这一轮落库。
   //
@@ -2163,6 +2385,9 @@ async function runMode(params: {
     deliverable: [...t.deliverable],
     deps: [...t.deps],
     verify: t.verify,
+    phase: t.phase,
+    role: t.role,
+    milestone: t.milestone,
   }))
   if (db) {
     try {
@@ -2265,6 +2490,50 @@ async function runMode(params: {
   /** 任务实际写文件、跑验证的根目录：有暂存区就是暂存区 */
   const execWs = stage?.dir ?? workspace
 
+  // ── 机器契约落地：计划里的 OpenAPI 转成可执行项目的唯一契约源 ──
+  // 类型文件放在本轮 .agentteams 目录，不往业务源码里塞生成物；任务提示会明确路径。
+  let machineContract: MachineContract | null = approvedPlanMarkdown
+    ? extractMachineContract(approvedPlanMarkdown).contract
+    : null
+  if (!machineContract) {
+    for (const base of [execWs, workspace]) {
+      const existing = join(base, '.agentteams', runId, 'OPENAPI.json')
+      if (!existsSync(existing)) continue
+      try {
+        const parsed = JSON.parse(readFileSync(existing, 'utf8')) as MachineContract
+        if (parsed?.paths && (parsed.openapi || parsed.swagger)) machineContract = parsed
+      } catch {
+        /* 损坏的旧契约走下面的缺契约提示 */
+      }
+      if (machineContract) break
+    }
+  }
+  if (machineContract && !quickLane) {
+    const materialized = materializeContractObject(execWs, runId, machineContract)
+    if (!materialized.ok) {
+      const note = `机器契约无法落地，已停止执行：${materialized.error || '未知写入错误'}`
+      try {
+        if (db) {
+          closeRun(db as never, runId, 'interrupted')
+          appendRunEvent(db as never, runId, gid, 'contract_materialize_failed', '', note)
+        }
+        insertMessage(gid, 2, host.id, host.name, note)
+      } catch {
+        /* ignore */
+      }
+      return {
+        replies: [{ agent: host.name, agentId: host.id, text: note, ok: false, channel: 'review', elapsedMs: 0 }],
+        mode,
+      }
+    }
+    const paths = relativeContractPaths(execWs, materialized.files)
+    contractBrief +=
+      `\n\n【机器契约】唯一接口源：${paths[0]}。` +
+      `前端类型：${paths[2]}；后端类型：${paths[3]}。` +
+      `字段名、类型、required、enum、查询参数不得自行改动；任务交付前必须运行系统契约测试。`
+    runTrace(`machine-contract ${machineContract.openapi ?? machineContract.swagger} schemas=${materialized.schemaNames.length}`)
+  }
+
   // ── 测试关卡：开发交付 → 测试人员实测 → 通过后才轮到负责人验收 ──
   // 没有绑定「测试」身份卡的成员时，这一关整体跳过（不凭空造人）。
   const tester = testerOf(gid, members)
@@ -2279,12 +2548,44 @@ async function runMode(params: {
   // 现在：任务图抛错 → 账本标记 interrupted（保住已完成的部分）→
   // 照常走收口流程告诉用户"哪些做完了、哪些没做完、说继续就能接着干"。
   let outcomes: Awaited<ReturnType<typeof runTaskGraph>>
+  const projectName = String(workspace ?? '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || ''
+  const runTasksForDesign = graphTasks.map((task) => ({
+    id: task.id,
+    title: task.title,
+    ask: task.ask,
+    owner: task.owner,
+    deliverable: task.deliverable,
+    role: task.role,
+    phase: task.phase,
+  }))
+  const beforeUiTask = createUiDesignGate({
+    goal: text,
+    runId,
+    workspacePath: workspace,
+    projectName,
+    tasks: runTasksForDesign,
+    ask: (request) =>
+      askUserThroughProduct(
+        gid,
+        host.name,
+        {
+          ...request,
+          header: 'UI 设计',
+          options: ['选择整套方案', '沿用现有视觉'],
+          intent: { kind: 'ui-design' },
+        },
+        undefined,
+        { runId, workspaceHash: planWorkspaceHash },
+      ),
+    trace: runTrace,
+  })
   // ★ 任务图的依赖单独拿出来（P1，2026-11-13）：
   //   失败重编排要再用**同一套**回调 / 隔离 / 契约跑第二张图，
   //   复制一份的话两边行为会漂移（工单、账本、记忆池都要跟着走）。
   const graphDeps: Parameters<typeof runTaskGraph>[1] = {
     // 任务在暂存区里跑（没有暂存区就是主目录）
     workspace: execWs,
+    beforeTask: beforeUiTask,
     // 任务隔离（2026-11-12）：每个任务在自己的 worktree / 影子目录里干活，
     // 跑完把产出收割回"本轮工作区"（暂存区），失败整个丢弃 —— 两个人同时改同一文件不再互相覆盖。
     // AT_ISOLATE=0 可临时关掉（排障用）。
@@ -2323,8 +2624,68 @@ async function runMode(params: {
             }
           }
         : undefined,
+    // ★ 任务级 git worktree（Orca 对齐 R2，2026-12-06）
+    //
+    //   AT_WORKTREE=1 时每个任务一个真 worktree：成员在里面写，deliverable/verify/
+    //   契约/测试关都在树内验收，任务过了自己的门才合回主工作区。
+    //   和整轮暂存区互斥：暂存区是目录副本（没有 .git），在这里建不出 worktree。
+    //   建树失败（非 git 仓库 / git 不可用）由调度器记日志并降级为主工作区。
+    worktree:
+      process.env.AT_WORKTREE === '1' && !stage
+        ? async (t: GraphTask) => {
+            try {
+              const ref = await ensureWorktree(execWs, runId, t.id, {
+                share: String(process.env.AT_WORKTREE_SHARE ?? 'node_modules,.cache')
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+                dirty: 'reject',
+              })
+              runTrace(`worktree ${t.id} ${ref.branch} ${ref.path}`)
+              for (const w of ref.warnings.slice(0, 3)) runTrace(`worktree warn ${t.id} ${w}`)
+              return {
+                dir: ref.path,
+                path: ref.path,
+                branch: ref.branch,
+                baseRef: ref.baseRef,
+                merge: () => mergeWorktree(ref, { message: `at: ${runId}/${t.id}` }),
+                discard: async (opts?: { keep?: boolean }) => {
+                  const r = await discardWorktree(ref, opts)
+                  for (const w of r.warnings.slice(0, 3)) runTrace(`worktree discard warn ${t.id} ${w}`)
+                },
+                diff: async () => (await diffWorktree(ref)).files,
+              }
+            } catch (e) {
+              runTrace(`worktree fail ${t.id} ${String((e as Error)?.message ?? e).slice(0, 180)}`)
+              throw e
+            }
+          }
+        : undefined,
+    // 任务失败时保留 worktree（排查用）；合并冲突永远保留，不受这个开关影响。
+    keepWorktreeOnFailure: process.env.AT_WORKTREE_KEEP === '1',
     // 契约正文：每个任务开跑都带着同一份基准，成员不用自己猜
     contract: contractBrief,
+    // 文件写完后的确定性契约测试：不是“文件存在就算过”。
+    contractGate: machineContract
+      ? async (task, cwd) => {
+          const taskText = [task.ask, ...(task.deliverable ?? [])].join('\n')
+          const mentionedPaths = [
+            ...taskText.matchAll(/(?:GET|POST|PUT|PATCH|DELETE)\s+(\/api\/[A-Za-z0-9_./{}:-]+)/gi),
+            ...taskText.matchAll(/(?<![A-Za-z0-9_])(\/api\/[A-Za-z0-9_./{}:-]+)/g),
+          ].map((match) => match[1])
+          const audit = auditContractImplementation(
+            cwd || execWs,
+            machineContract!,
+            scopeForTask(task),
+            { paths: [...new Set(mentionedPaths)] },
+          )
+          runTrace(
+            `contract-task ${task.id} ${audit.ok ? 'ok' : 'fail'} checked=${audit.checked} issues=${audit.issues.length}`,
+          )
+          return { pass: audit.ok, report: audit.detail }
+        }
+      : undefined,
+    projectBrief,
     // 快速通道不跑"起服务 + 探针"：一行修复没必要为了验收把整个项目拉起来，
     // 整轮的 build/test 门仍然会跑。
     skipSmoke: quickLane,
@@ -2339,16 +2700,29 @@ async function runMode(params: {
     // 默认只允许一次回派重试（共 2 次）；测试失败仍会带反馈修一次，但不无限循环。
     maxAttempts: Number(process.env.AT_TASK_ATTEMPTS ?? 2),
     retryBackoffSeconds: Number(process.env.AT_TASK_RETRY_BACKOFF ?? 5),
-    onTaskHeartbeat: (t, attempt) => { try { if (db) heartbeatCheckpoint(db as never, runId, t.id, attempt) } catch { /* ignore */ } },
+    onTaskHeartbeat: (t, attempt) => {
+      try {
+        if (db) {
+          heartbeatCheckpoint(db as never, runId, t.id, attempt)
+          // ★ R3：心跳也是 dispatch 存活的唯一事实（watchdog 只读这张表）
+          if (process.env.AT_DISPATCH_DB === '1') {
+            const id = activeDispatch.get(`${runId}:${t.id}`)
+            if (id) heartbeatDispatch(db as never, id)
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+    },
     onTaskRetryScheduled: (t, attempt, at) => { try { if (db) { scheduleTaskRetry(db as never, runId, t.id, attempt, at); appendRunEvent(db as never, runId, gid, 'task_retry_scheduled', t.id, `attempt=${attempt} next=${at}`) } } catch { /* ignore */ } },
     onStopUnverified: (t, attempt, reason) => { try { if (db) { markStopUnverified(db as never, runId, t.id, attempt, reason); appendRunEvent(db as never, runId, gid, 'stop_unverified', t.id, reason) } } catch { /* ignore */ } },
     // ★ 换人重派用的全员名单（2026-11-22）：某个任务两次都没交出任何文件时，
     //   调度器会从这份名单里挑一个空闲的顶上 —— 前提是它知道团队里有谁。
     allMembers: members.map((m) => m.name),
     // ★ 变更探针（2026-11-27）：任务开始时拍基线；git 用 git，非 git 用写账本 + 哈希清单。
-    makeProbe: (t) => {
+    makeProbe: (t, cwd) => {
       try {
-        return openChangeProbe(execWs, {
+        return openChangeProbe(cwd || execWs, {
           taskId: `${runId}:${t.id}`,
           taskWrites: () => writeLedger.paths(t.id),
         })
@@ -2378,8 +2752,13 @@ async function runMode(params: {
             steps.push({
               agent: host.name,
               name: 'task_reassign',
+              kind: 'reassign',
               label: `换人 → ${x.to}`,
               target: `${x.taskId} ${x.from} → ${x.to}`.slice(0, 80),
+              fullTarget: `${x.taskId} ${x.from} → ${x.to}`,
+              model: x.to,
+              from: x.from,
+              taskId: x.taskId,
               args: '',
               ok: true,
               ms: 0,
@@ -2391,7 +2770,7 @@ async function runMode(params: {
       )
       runTrace(`task-reassign ${info.taskId} ${info.from}->${info.to} event=${r.event} ticket=${r.ticket} msg=${r.messaged}`)
     },
-    call: (owner, ask, persist, busy, cwd, taskId) => {
+    call: (owner, ask, persist, busy, cwd, taskId, maxStepsOverride, dispatchId) => {
       // 隔离模式下 cwd 是任务的 worktree；没给就用本轮工作区（暂存区）
       const workDir = String(cwd || '').trim() || execWs
       // ★ 每派一个任务前先看"用户是不是已经按了终止"（2026-11-09）
@@ -2436,10 +2815,12 @@ async function runMode(params: {
         //   同一会话里任务边界靠这条消息声明，系统提示/AGENTS.md/项目上下文都在前缀里，
         //   KV cache 能命中，首 token 不用重新预热。
         const taskTag = taskSessionTag(taskId || '', runId)
+        const stepBudget = Math.max(1, Number(maxStepsOverride || process.env.AT_MAX_STEPS || 18))
+        const askWithBudget = `【本单工具步数预算：${stepBudget}。先写产物，再收尾；不要反复读取或试跑。】\n${ask}`
         const taskAsk = taskTag
-          ? ask
+          ? askWithBudget
           : `【新任务 ${taskId || ''} 开始：同一会话里之前的内容是已经结束的旧任务，` +
-            `本次只做下面这一件，不要把上一单的产物当成本单的交付】\n${ask}`
+            `本次只做下面这一件，不要把上一单的产物当成本单的交付】\n${askWithBudget}`
         const res = await callMember(
           gid,
           dir,
@@ -2453,12 +2834,14 @@ async function runMode(params: {
           // 团队任务才设步数上限（无人值守，防工具循环烧钱）
           true,
           {
-            maxSteps: Number(process.env.AT_MAX_STEPS ?? 18),
+            maxSteps: stepBudget,
             sessionTag: taskTag,
             // ★ 2026-11-21：任务 id 传进调用里，工具流水按任务归因（运行面板要按任务展开）
             taskId: taskId || undefined,
             // ★ 2026-11-27：runId 也带上 —— 工具回调要按 (run, task) 记写账本
             runId,
+            // ★ 2026-12-06 R3：dispatch 凭证进 CLI 环境 + outbox 校验
+            dispatchId: dispatchId || undefined,
           },
         )
         // ★ 代码必须写进工作区（2026-11-07 重建）
@@ -2581,6 +2964,21 @@ async function runMode(params: {
     onTaskAttempt: (t, attempt, dispatchId) => {
       // ★ 2026-11-21 dispatch 栅栏：登记"当前在跑的这一次"，任务结束时要拿它对账
       activeDispatch.set(`${runId}:${t.id}`, dispatchId)
+      // ★ 2026-12-06 R3：dispatch 落库（AT_DISPATCH_DB=1 灰度）；同任务旧 started 标 stale
+      if (db && process.env.AT_DISPATCH_DB === '1') {
+        try {
+          openDispatch(db as never, {
+            id: dispatchId,
+            runId,
+            taskId: t.id,
+            attempt,
+            member: t.owner,
+            worktree: t.worktree?.path ?? '',
+          })
+        } catch {
+          /* 落库失败不挡执行 */
+        }
+      }
       try {
         if (db) {
           saveCheckpoint(db as never, {
@@ -2632,21 +3030,34 @@ async function runMode(params: {
       }
     },
     /**
-     * 测试关卡：任务自己的验收门过了之后，交给「测试」角色的成员真测一遍。
+     * 测试关卡：系统证据优先，AI 测试员只处理没有可执行验收的任务。
      *
-     * 这一步是**真的发生一次模型调用**：测试员自己读文件、跑验收命令、写报告。
-     * 因此它同时产生两样东西：
-     *   · 一张测试工单（created_by = 开发成员，assignee = 测试成员）
-     *     → 「AI 交互」面板里于是多出一条 开发→测试 的真实连线；
-     *   · 开发工单的状态被推进：testing → verify（通过）/ fixing（打回）。
+     * 任务卡上的验收命令已经由 orchestrator 执行过时，再让测试员跑同一命令
+     * 只会增加重复构建和一轮模型调用。这里复用系统结果；只有验收命令和
+     * smoke 都没有实际运行时，才进入环境关和 AI 测试。
      */
-    testGate: async (t, o, attempt) => {
+    testGate: async (t, o, attempt, cwd) => {
+      // worktree 模式下验收在任务树内做：环境关、测试员 cwd、失败日志都跟着树走。
+      const gateWs = String(cwd ?? '').trim() || workspace
       // L0 速修不做"再派一个测试员"的模型调用：这一单的验收命令 + 整轮构建/测试门
       // 已经足够；再叫一个模型读文件只会把一分钟的修复拖成五分钟。
       if (quickLane) return { pass: true, report: '', tookOver: false }
-      // 同一时刻只跑一个测试关卡：inproc 引擎按成员算签名，同一成员并发调会互相踢引擎。
-      // 4 个开发任务同时交付时，排个队比崩掉强。
-      await acquireGate()
+      // 系统证据已经存在时必须先复用。以前这里先 acquireGate，结果一个 AI 测试员在跑时，
+      // 另外三个已经通过系统验收的任务也要排在它后面，界面看起来就是整个测试阶段卡住。
+      if (canReuseTestEvidence(o)) {
+        return {
+          pass: true,
+          report:
+            String(o.verifyOutput ?? '').trim() ||
+            (o.verifyOk === true
+              ? '系统验收命令已通过，无需重复调用测试员。'
+              : '系统验收无法判定，保留为待复核。'),
+          tookOver: false,
+        }
+      }
+      // 同一测试员仍然串行；不同团队 / 不同测试员可以并行。
+      const gateKey = `${gid}:${tester?.name ?? 'no-tester'}`
+      await acquireGate(gateKey)
       try {
       // ★ 环境就绪关卡不依赖"有没有测试员"（2026-11-09）
       //   以前没测试员就直接 return，连 npm install / 编译都不跑了 ——
@@ -2658,7 +3069,7 @@ async function runMode(params: {
       if (attempt === 1) {
         const cached = readinessOkByRun.get(runId) === true
         if (!cached) {
-          const rd = readinessGate(workspace)
+          const rd = await readinessGate(gateWs, { log: runTrace })
           if (!rd.ok) {
             const report0 =
               `环境未就绪，无法进入功能测试。\n` +
@@ -2741,10 +3152,13 @@ async function runMode(params: {
 
       let report = ''
       let pass = false
+      let inconclusive = false
+      const testBudget = testGateBudget()
       try {
+        const toolStepStart = steps.length
         const res = await callMember(
           gid,
-          workspace,
+          gateWs,
           permission,
           tester,
           buildTestAsk(t, o, contractBrief),
@@ -2756,19 +3170,33 @@ async function runMode(params: {
           // 测试员提问时带上被测任务，回答后能重开任务并唤醒。
           // ★ 2026-11-26：测试关卡用独立会话 —— 任务轮默认复用成员的项目会话，
           //   测试关卡的结论/日志不该灌进（也不该和任务并发抢）同一条会话。
-          { taskId: t.id, sessionTag: `test-${t.id}` },
+          {
+            taskId: t.id,
+            sessionTag: testGateSessionTag(runId),
+            maxSteps: testBudget.maxSteps,
+            timeoutMs: testBudget.timeoutMs,
+          },
         )
         report = String(res.text ?? '')
-        pass = parseTestVerdict(report)
-        // ★ 没有可执行证据的 PASS 不算通过（2026-11-08）
-        //   以前测试只读代码就能写 PASS，等于假验收。
-        if (pass && !/【执行命令】[\s\S]{0,4000}?【命令输出】/.test(report)) {
+        if (!res.ok) {
+          inconclusive = true
           pass = false
           report =
-            report +
-            '\n\n【系统判定】本次测试没有可执行证据（缺【执行命令】/【命令输出】），' +
-            '按未验证处理。请真的执行一条命令后再下结论。'
-          runTrace(`test-no-evidence ${t.id}`)
+            `${report.trim()}\n\n【系统判定】测试执行失败或超时，本次无法判定；` +
+            '保留为待负责人复核，不把基础设施失败当成代码缺陷。'
+          runTrace(`test-inconclusive ${t.id}`)
+        } else {
+          pass = parseTestVerdict(report)
+          // 系统工具流水也是证据：模型不必为了满足固定标题再跑一遍同一命令。
+          const evidence = steps.slice(toolStepStart).filter((s) => s.agent === tester.name)
+          if (pass && !hasTestEvidence(report, evidence)) {
+            pass = false
+            report =
+              report +
+              '\n\n【系统判定】本次测试没有可执行证据（缺【执行命令】/【命令输出】），' +
+              '按未验证处理。请真的执行一条命令后再下结论。'
+            runTrace(`test-no-evidence ${t.id}`)
+          }
         }
         try {
           const u = res.usage
@@ -2785,12 +3213,21 @@ async function runMode(params: {
       } catch (e) {
         report = `测试关卡调用失败：${String((e as Error)?.message ?? e).slice(0, 300)}`
         pass = false
+        inconclusive = true
       }
 
       // 测试工单落定：通过 → 直接闭环（AI 已判定，不需要人再点一次）；未通过 → 缺陷待修
       // 同时记一条「测试 → 负责人」的结论交接（协作图用）
-      emitHandoff(tester.name, host.name, pass, pass ? '测试通过' : '测试打回')
-      if (pass) {
+      emitHandoff(
+        tester.name,
+        host.name,
+        pass,
+        inconclusive ? '测试无法判定，转人工复核' : pass ? '测试通过' : '测试打回',
+      )
+      if (inconclusive) {
+        // 测试工单不能停在 testing：拒绝且注明未完成，开发工单转到待验收。
+        safeMove(testTk, 'rejected', host.name, { evidence: report.slice(-500) })
+      } else if (pass) {
         safeMove(testTk, 'verify', host.name, { evidence: report.slice(-500) })
         safeMove(testTk, 'closed', tester.name, { evidence: 'AI 测试通过，自动关闭' })
       } else {
@@ -2802,15 +3239,17 @@ async function runMode(params: {
         //   失败命令 + 输出尾部 + 报告里的复现步骤。
         //   以前只塞 report 末尾 400 字，开发拿到的信息常常是"未通过"三个字。
         const ev =
-          pass
+          inconclusive
+            ? '【测试无法判定·待负责人复核】\n' + report.slice(-800)
+            : pass
             ? '【测试通过】' + report.slice(-400)
             : `【测试未通过·需返工】\n` +
               `失败命令：${(report.match(/【执行命令】([\s\S]{0,200}?)(?=\n【|$)/)?.[1] ?? '(报告里没写)').trim()}\n` +
               `输出尾部：\n${(report.match(/【命令输出】([\s\S]{0,1200})/)?.[1] ?? report.slice(-800)).trim()}\n` +
               `缺陷描述：\n${report.slice(-600)}`
-        safeMove(devTk, pass ? 'verify' : 'fixing', tester.name, { evidence: ev })
+        safeMove(devTk, pass || inconclusive ? 'verify' : 'fixing', tester.name, { evidence: ev })
         // ★ 测试打回也进统一返工通道：下次这个任务开工，提示词里会带测试员的报告
-        if (!pass) {
+        if (!pass && !inconclusive) {
           writeTaskFeedback(gid, runId, t.id, 'test', `${String(t.title || t.id)}：${ev}`.slice(0, 1800))
         }
         // 通过就自动闭环：AI 已经判定过，再让人点一次「回归通过」纯属多余。
@@ -2822,15 +3261,17 @@ async function runMode(params: {
       // 这一条要走「delegate」步，才能进「AI 交互」面板：
       // 开发 → 测试 → 负责人 这条链要在看板上连得起来。
       // detail 故意留空：带了工单号会被前端按工单去重掉（那张测试工单已经用过了）。
-      const verdictLine = pass
-        ? `测试通过，可进入验收｜${t.title}`
-        : `测试未通过，已打回开发｜${t.title}`
+      const verdictLine = inconclusive
+        ? `测试无法判定，待负责人复核｜${t.title}`
+        : pass
+          ? `测试通过，可进入验收｜${t.title}`
+          : `测试未通过，已打回开发｜${t.title}`
       pushAssignStep(steps, tester.name, host.name, verdictLine, '', 0)
       try {
         memoryAdd(
           gid,
           tester.name,
-          pass ? '测试通过' : '测试未通过',
+          inconclusive ? '测试无法判定' : pass ? '测试通过' : '测试未通过',
           `测试：${t.title}`,
           report.slice(-1500),
         )
@@ -2843,9 +3284,9 @@ async function runMode(params: {
       //     结论（100 字，给系统判定用）+ 关键报错（浓缩，给开发看）+ 怎么修
       //   然后把路径写进缺陷工单标题 —— 看板提示只显示标题，路径必须在标题里。
       let failRel = ''
-      if (!pass) {
+      if (!pass && !inconclusive) {
         try {
-          const failDir = join(workspace, '.agentctx', 'failures')
+          const failDir = join(gateWs, '.agentctx', 'failures')
           mkdirSync(failDir, { recursive: true })
           const failName = `${t.milestone || 'stage'}-${Date.now().toString(36)}.md`
           const failAbs = join(failDir, failName)
@@ -2853,7 +3294,7 @@ async function runMode(params: {
           let rawLog = ''
           let rawSize = 0
           try {
-            const full = readFileSync(join(workspace, 'tests', 'last-run.log'), 'utf8')
+            const full = readFileSync(join(gateWs, 'tests', 'last-run.log'), 'utf8')
             rawSize = full.length
             rawLog = condenseLog(full, 800)
           } catch {
@@ -2896,13 +3337,14 @@ async function runMode(params: {
       o.gated = true
       return {
         pass,
+        inconclusive,
         report:
-          (report || (pass ? '测试通过' : '测试未给出结论')) +
+          (report || (inconclusive ? '测试无法判定，待负责人复核' : pass ? '测试通过' : '测试未给出结论')) +
           (failRel ? `\n\n失败原文已落盘：${failRel}（先读这个文件再改）` : ''),
         tookOver: true,
       }
       } finally {
-        releaseGate()
+        releaseGate(gateKey)
       }
     },
     onTaskEnd: (o) => {
@@ -2911,7 +3353,11 @@ async function runMode(params: {
       //   这里拿 o.dispatchId 跟"当前登记的那一次"对账，对不上就不写工单、不记账，
       //   只留一条被拒事件，免得把新一次的结果覆盖掉。
       const key = `${runId}:${o.id}`
-      const expected = activeDispatch.get(key)
+      // ★ R3：DB 是 dispatch 的事实源；内存 Map 只是快路径。进程重启后 DB 里
+      //   当前那次 dispatch 仍能把旧尝试挡掉。
+      const dbCurrent =
+        db && process.env.AT_DISPATCH_DB === '1' ? currentDispatch(db as never, runId, o.id) : null
+      const expected = activeDispatch.get(key) ?? dbCurrent?.id
       const fenceRejected = Boolean(o.dispatchId && expected && o.dispatchId !== expected)
       try {
         if (fenceRejected && db) {
@@ -2933,6 +3379,23 @@ async function runMode(params: {
         return
       }
       activeDispatch.delete(key)
+      // ★ R3：收口写 DB。只有 id 匹配且仍是 started 的行能改状态 —— 旧 dispatch
+      //   迟到结束会被 closeDispatch 拒绝（返回 false），这里留一条 trace。
+      if (db && process.env.AT_DISPATCH_DB === '1' && o.dispatchId) {
+        try {
+          const status = o.ok ? 'succeeded' : o.blocked ? 'blocked' : 'failed'
+          const closed = closeDispatch(db as never, o.dispatchId, status, {
+            ok: o.ok,
+            verified: o.verified,
+            blocked: o.blocked,
+            files: o.files,
+            text: String(o.text ?? '').slice(-500),
+          })
+          if (!closed) runTrace(`dispatch close rejected ${o.id} ${o.dispatchId}`)
+        } catch {
+          /* 收口失败不挡主流程 */
+        }
+      }
       // ★ 工人卡收尾（2026-11-27）：任务结束推 worker/closed，blocked 时卡片显示 blocked、
       //   清掉"正在调用工具"（不能还挂着接活中的假运行态）。
       closeWorkerTask({ db: db as never, runId, gid }, o)
@@ -3003,7 +3466,7 @@ async function runMode(params: {
             `产物 ${o.files.length} 个${o.verifyOutput ? `；验收输出：${o.verifyOutput.slice(-200)}` : ''}`,
         )
       }
-      pushDispatchStep(steps, host.name, o.owner, o.ok, o.elapsedMs, o.text.slice(0, 400))
+      pushDispatchStep(steps, host.name, o.owner, o.ok, o.elapsedMs, o.text.slice(0, 400), tk ?? '', 0, o.text)
       dispatched.push({
         to: o.owner,
         ok: o.ok,
@@ -3032,11 +3495,17 @@ async function runMode(params: {
           console.warn('[work-mode] 账本记账失败：', String(e))
         }
       }
-      if (!o.ok) {
-        // 只有"没产出"才算问题；产物已交付但待复核的不算"没干活"
+      if (!o.ok || o.testFailed || o.blocked) {
+        // 没产出、阶段测试打回、被上游阻断都算需要返工的问题。
         noOutput.push(o.owner)
         try {
-          memoryAdd(gid, o.owner, '问题', `未通过：${o.title}`, o.text.slice(-300))
+          memoryAdd(
+            gid,
+            o.owner,
+            '问题',
+            `未通过：${o.title}`,
+            [o.text, o.verifyOutput].filter(Boolean).join('\n').slice(-600),
+          )
         } catch {
           /* ignore */
         }
@@ -3132,6 +3601,29 @@ async function runMode(params: {
     }
   }
 
+  // ★ CLI-first 事实源（设计 §4）：开跑前把 goal / plan / contract 落到 run.json。
+  //   进程崩了重来时，run.json + tasks + outbox 仍是可读的事实源（§10.3）。
+  if (process.env.AT_CLI_TEAM === '1') {
+    try {
+      writeRun(workspace, {
+        goal: String(text ?? ''),
+        plan: JSON.stringify(
+          graphTasks.map((t) => ({
+            taskId: t.id, owner: t.owner, role: t.role ?? '', ask: t.ask,
+            deliverable: t.deliverable ?? [], deps: t.deps ?? [],
+            verify: t.verify ?? '', phase: t.phase ?? 'dev',
+          })),
+          null,
+          2,
+        ),
+        contract: String(contractBrief ?? '').slice(0, 20_000),
+        status: 'running',
+      })
+    } catch (e) {
+      runTrace(`mailbox run.json fail ${String((e as Error)?.message ?? e).slice(0, 120)}`)
+    }
+  }
+
   const taskT0 = Date.now()
   try {
     outcomes = await runTaskGraph(graphTasks, graphDeps)
@@ -3161,6 +3653,15 @@ async function runMode(params: {
     }
   }
   taskWallMs = Date.now() - taskT0
+
+  // CLI-first：任务图跑完，把 run.json 的 status 从 running 推进到终态（§4）。
+  if (process.env.AT_CLI_TEAM === '1' && outcomes.length) {
+    try {
+      writeRun(workspace, { status: outcomes.every((o) => o.ok) ? 'tasks-done' : 'tasks-partial' })
+    } catch {
+      /* run.json 状态写失败不影响本轮 */
+    }
+  }
 
   // 用户点了「暂停」：不再启动新任务；当前已启动的任务会跑完，然后停在 paused，等「继续」。
   if (RUN_PAUSE.delete(gid)) {
@@ -3223,9 +3724,36 @@ async function runMode(params: {
   // 只做一轮（AT_REPLAN_MAX 默认 1），避免"拆了又失败、失败又拆"无限烧钱。
   const replanMax = Math.max(0, Math.min(2, Number(process.env.AT_REPLAN_MAX ?? 1)))
   let replanNote = ''
-  const failedForReplan = outcomes.filter((o) => !o.ok && o.attempt > 0)
+  // Review 打回有专门的“原任务返工 → 复测”闭环，不能先重编排成一批替代任务。
+  const reviewFailureIds = new Set(
+    [
+      ...collectReviewFindings(graphTasks, outcomes, execWs).findings.map((finding) => finding.reviewTaskId),
+      ...outcomes
+        .filter(
+          (outcome) =>
+            outcome.testFailed === true &&
+            graphTasks.some((task) => task.id === outcome.id && task.phase === 'test'),
+        )
+        .map((outcome) => outcome.id),
+    ],
+  )
+  const failedForReplan = tasksNeedingReplan(outcomes).filter((outcome) => !reviewFailureIds.has(outcome.id))
   if (replanMax > 0 && failedForReplan.length > 0 && process.env.AT_REPLAN !== '0') {
     try {
+      // 被替代的旧任务不能再留在“待验收/待接取”，否则同一轮会同时显示
+      // 失败旧卡和成功替代卡，用户无法判断测试到底过没过。
+      for (const failed of failedForReplan) {
+        const tk = ticketOf.get(failed.id)
+        if (!tk) continue
+        try {
+          moveTicket(tk, 'rejected', 'AI', {
+            actual: `已由重编排替代任务接续：${String(failed.text ?? '').slice(-400)}`,
+          })
+          runTrace(`replan reject-old-ticket ${failed.id} ${tk}`)
+        } catch {
+          /* 旧卡状态不允许作废时保留原状，不挡重编排 */
+        }
+      }
       insertMessage(
         gid,
         2,
@@ -3274,9 +3802,10 @@ async function runMode(params: {
             deps: [...t.deps],
             deliverable: [...t.deliverable],
             verify: t.verify,
-            phase: 'dev' as const,
+            phase: inferTaskPhase(t.ask, t.deliverable, t.verify),
           }))
           normalizeDeps(replanGraph)
+          resolveTaskDependencies(replanGraph)
           serializeSameOwner(replanGraph)
           if (db) {
             appendRunTasks(
@@ -3289,6 +3818,7 @@ async function runMode(params: {
                 deliverable: [...t.deliverable],
                 deps: [...t.deps],
                 verify: t.verify ?? '',
+                phase: t.phase,
               })),
             )
           }
@@ -3315,6 +3845,7 @@ async function runMode(params: {
               replanGraph.map((t) => `· ${t.owner} → ${t.ask.slice(0, 60)}`).join('\n'),
           )
           runTrace(`replan start ${replanGraph.map((t) => t.id).join(',')}`)
+          graphDeps.projectBrief = renderRunTaskMap(replanGraph)
           const out2 = await runTaskGraph(replanGraph, graphDeps)
           outcomes = [...outcomes, ...out2]
           const ok2 = out2.filter((o) => o.ok).length
@@ -3333,6 +3864,112 @@ async function runMode(params: {
     } catch (e) {
       replanNote = `重编排异常：${String((e as Error)?.message ?? e).slice(0, 200)}`
       runTrace(`replan error ${replanNote.slice(0, 160)}`)
+    }
+  }
+
+  // ── Review 返修闭环（P0）：Review 发现问题 → 重开原任务 → 复测 ─────
+  //
+  // 旧流程只检查 review-*.md 是否存在。Review 在正文里写了 P0 缺陷，任务图上却
+  // 仍然是绿色的。现在按依赖链把 Review 的问题退回真正的开发任务；复测没过时
+  // reviewGateBlocker 会阻止合并、阻止运行、阻止账本写成 done。
+  let reviewGateBlocker = ''
+  const reviewReworkMax = Math.max(0, Math.min(2, Number(process.env.AT_REVIEW_REWORK_MAX ?? 1) || 0))
+  const firstReview = collectReviewFindings(graphTasks, outcomes, execWs)
+  if (firstReview.findings.length || firstReview.unresolved.length) {
+    const initial = buildReviewReworkPlan(graphTasks, firstReview.findings)
+    try {
+      appendRunEvent(
+        db as never,
+        runId,
+        gid,
+        'review_rework_detected',
+        '',
+        JSON.stringify({
+          reviews: firstReview.findings.map((finding) => finding.reviewTaskId),
+          targets: firstReview.findings.flatMap((finding) => finding.targets),
+          unresolved: firstReview.unresolved,
+        }).slice(0, 8000),
+      )
+    } catch {
+      /* ignore */
+    }
+
+    if (reviewReworkMax > 0 && initial.devTasks.length) {
+      runTrace(
+        `review-rework start reviews=${initial.reviewTasks.map((task) => task.id).join(',')} targets=${initial.devTasks
+          .map((task) => task.id)
+          .join(',')}`,
+      )
+      for (const target of initial.devTasks) {
+        const evidence = firstReview.findings
+          .filter((finding) => finding.targets.includes(target.id))
+          .map((finding) => `【${finding.reviewTaskId} · ${finding.reviewer}】\n${finding.report}`)
+          .join('\n\n')
+        try {
+          if (db) {
+            db.prepare('UPDATE work_run_items SET done=0, output=?1 WHERE run_id=?2 AND task_id=?3').run(
+              `【Review 打回】\n${evidence}`.slice(0, 4000),
+              runId,
+              target.id,
+            )
+          }
+          writeTaskFeedback(gid, runId, target.id, 'review', evidence.slice(0, 6000))
+        } catch {
+          /* 反馈写入失败不阻止返修，但下面复测仍会兜底 */
+        }
+      }
+      insertMessage(
+        gid,
+        2,
+        host.id,
+        host.name,
+        `Review 发现 ${initial.devTasks.length} 个原任务需要返工（${initial.devTasks
+          .map((task) => task.title)
+          .join('、')}）。我先带着 Review 证据退回原负责人，完成后再复测；这一轮不会提前收口。`,
+      )
+
+      const retryDeps = {
+        ...graphDeps,
+        beforeTask: undefined,
+        projectBrief: renderRunTaskMap([...initial.devTasks, ...initial.reviewTasks]),
+      }
+      const reworked = await runTaskGraph(initial.devTasks, retryDeps)
+      outcomes = mergeOutcomes(outcomes, reworked)
+      const reverified = await runTaskGraph(initial.reviewTasks, retryDeps)
+      outcomes = mergeOutcomes(outcomes, reverified)
+
+      const remaining = collectReviewFindings(graphTasks, outcomes, execWs)
+      const reworkOutcome = new Map(outcomes.map((outcome) => [outcome.id, outcome]))
+      const unfinishedRework = [...initial.devTasks, ...initial.reviewTasks].filter((task) => {
+        const outcome = reworkOutcome.get(task.id)
+        return !outcome || !outcome.ok || outcome.testFailed === true
+      })
+      if (remaining.findings.length || remaining.unresolved.length) {
+        reviewGateBlocker = [
+          ...remaining.findings.map(
+            (finding) => `${finding.reviewTaskId} 返修复测仍未通过，涉及 ${finding.targets.join('、')}`,
+          ),
+          ...remaining.unresolved,
+        ].join('；')
+      }
+      if (unfinishedRework.length) {
+        const detail = unfinishedRework
+          .map((task) => `${task.id}（${task.title}）`)
+          .join('、')
+        reviewGateBlocker = [reviewGateBlocker, `Review 返修任务仍未完成：${detail}`]
+          .filter(Boolean)
+          .join('；')
+      }
+      if (firstReview.unresolved.length) {
+        reviewGateBlocker = [reviewGateBlocker, ...firstReview.unresolved]
+          .filter(Boolean)
+          .join('；')
+      }
+      runTrace(`review-rework done ${reviewGateBlocker ? 'blocked' : 'passed'}`)
+    } else {
+      reviewGateBlocker =
+        firstReview.unresolved.join('；') ||
+        `Review 已打回，但 Review 返修被配置关闭（AT_REVIEW_REWORK_MAX=${reviewReworkMax}）`
     }
   }
 
@@ -3361,24 +3998,43 @@ async function runMode(params: {
     verifyMs = Date.now() - verifyT0
     gateOk = gate.ok
     gateNote = formatVerifyReport(gate)
+    if (reviewGateBlocker) {
+      gateOk = false
+      gateNote += `\n\nReview 返修未闭环：${reviewGateBlocker}`
+      runTrace(`review-gate blocked ${reviewGateBlocker.slice(0, 160)}`)
+    } else if (gate.ok && !quickLane) {
+      // 构建通过只证明“编译得过”。这里再真实起服务、打接口和页面探针；
+      // 复用刚构建的产物，不重复 build/install。
+      const delivery = await runFinalDeliveryGate(execWs, {
+        markdown: approvedPlanMarkdown,
+        reachableWorkspace: execWs,
+        authRequired: /jwt|登录|token|authorization|security|鉴权/i.test(contractBrief),
+        log: runTrace,
+      })
+      gateOk = delivery.ok
+      gateNote = [gateNote, formatFinalDeliveryReport(delivery)].filter(Boolean).join('\n\n')
+      runTrace(
+        `delivery-gate ${delivery.ok ? 'ok' : 'fail'} smoke=${delivery.smoke.length} issues=${delivery.issues.length} ${delivery.elapsedMs}ms`,
+      )
+    }
     try {
       saveCheckpoint(db as never, {
         runId,
         phase: 'verify',
-        status: gate.skipped ? 'skipped' : gate.ok ? 'passed' : 'failed',
+        status: gate.skipped ? 'skipped' : gateOk ? 'passed' : 'failed',
         verifyReport: gateNote.slice(-4000),
       })
     } catch {
       /* ignore */
     }
     runTrace(
-      `round-gate ${gid} ${gate.ok ? 'ok' : gate.skipped ? 'skip' : 'fail'} ` +
+      `round-gate ${gid} ${gateOk ? 'ok' : gate.skipped ? 'skip' : 'fail'} ` +
         gate.commands.map((c) => `${c.cmd}:${c.code}`).join(', '),
     )
     if (stage) {
       roundDiff = diffRound(stage)
       const chatDiff = formatDiffForChat(roundDiff)
-      if (!gate.ok) {
+      if (!gateOk) {
         // ★ 验证不过 = 不合并。这是这一整套改造的核心承诺：
         //   "跑不起来"的代码永远进不了主目录，用户的工作区始终是能跑的状态。
         mergeState = 'blocked'
@@ -3446,7 +4102,7 @@ async function runMode(params: {
             `（不想每次确认：说「打开自动合并」，之后验证通过就直接合并。）`,
         )
       }
-    } else if (!gate.ok) {
+    } else if (!gateOk) {
       // 没开暂存（默认）：产物已经直接写进工作区，构建挂了只能如实报告 + 定位到人
       mergeState = 'blocked'
       // ★ 2026-11-21：把构建/测试失败定位到「哪个文件 → 哪个任务 → 哪个成员」，
@@ -3594,9 +4250,26 @@ async function runMode(params: {
   // 其余一律 interrupted —— 这样"继续"和自动模式都不会把半成品当完成。
   const roundComplete =
     outcomes.length > 0 &&
-    outcomes.every((o) => o.ok) &&
+    outcomes.every((o) => o.ok && !o.testFailed) &&
+    !reviewGateBlocker &&
     gateOk &&
     (mergeState === 'applied' || mergeState === 'none')
+  if (roundComplete) {
+    // 整轮构建、测试、合并全部通过后，任务工单自动闭环。
+    // “verify”是内部待收口态，不应无限停留在成员卡上。
+    for (const outcome of outcomes) {
+      if (!outcome.ok || outcome.blocked) continue
+      const tk = ticketOf.get(outcome.id)
+      if (!tk) continue
+      try {
+        moveTicket(tk, 'closed', 'AI', {
+          evidence: `整轮验证与交付门通过，自动关闭。${String(outcome.text ?? '').slice(-300)}`,
+        })
+      } catch {
+        /* 工单已关闭或不允许流转时不挡结果 */
+      }
+    }
+  }
   if (db) {
     try {
       if (pendingMerge) {
@@ -3615,7 +4288,10 @@ async function runMode(params: {
   //   以前收口只给一段文字；现在收口前先真的启动，并把地址/日志位置写进汇报。
   let runNote = ''
   try {
-    const allOk = outcomes.length > 0 && outcomes.every((o) => o.ok)
+    const allOk =
+      outcomes.length > 0 &&
+      outcomes.every((o) => o.ok && !o.testFailed) &&
+      !reviewGateBlocker
     const hasApp =
       existsSync(resolvePath(workspace, 'package.json')) ||
       existsSync(resolvePath(workspace, 'frontend/package.json')) ||
@@ -4181,113 +4857,6 @@ function bindingIdOf(gid: string): string {
  *   .npmrc              cache=.cache/npm
  * 这两个文件不改项目代码，只影响构建缓存位置。
  */
-/**
- * 环境就绪关卡（2026-11-08）
- *
- * 为什么必须有：以前开发写完文件就直接进"测试关卡"，
- * 而测试是模型自评 —— 项目根本没装依赖、没编译过，它也能说"通过"。
- * 这就是假验收：用户点运行时才发现编译错误。
- *
- * 这里在测试之前**真的跑一遍**：装依赖 + 编译。
- * 失败就把原始报错（最后 20 行）带回给开发返工，不进入测试。
- */
-function readinessGate(workspace: string): { ok: boolean; cmd: string; out: string } {
-  // ★ 先保证缓存重定向存在（2026-11-09 修 Maven 报"本地仓库不可写"）
-  //
-  // 根因：工作区路径带空格（如 "D:\Agent test"）时，把 -Dmaven.repo.local=<带空格的路径>
-  // 直接拼进命令行，Windows 下会被空格拆成两截，Maven 拿到一个坏路径 → 报"不可写"。
-  // 修法：仓库路径改由 .mvn/maven.config 里的**相对路径**提供（没有空格），
-  //       命令行不再传任何含空格的仓库参数。
-  ensureCacheRedirects(workspace)
-  const runs: Array<{ cmd: string; args: string[]; cwd: string }> = []
-  const has = (rel: string) => existsSync(resolvePath(workspace, rel))
-  // 前端：先装依赖，再真的 build（TS 类型/模块错误在这里就能拦住，并给出原文）
-  if (has('frontend/package.json')) {
-    const cwd = resolvePath(workspace, 'frontend')
-    runs.push({ cmd: 'npm', args: ['install', '--no-audit', '--no-fund', '--loglevel', 'error'], cwd })
-    runs.push({ cmd: 'npm', args: ['run', 'build', '--', '--loglevel', 'error'], cwd })
-  } else if (has('package.json')) {
-    runs.push({ cmd: 'npm', args: ['install', '--no-audit', '--no-fund', '--loglevel', 'error'], cwd: workspace })
-    runs.push({ cmd: 'npm', args: ['run', 'build', '--', '--loglevel', 'error'], cwd: workspace })
-  }
-  // 后端：仓库路径交给 maven.config（相对路径），命令行只带干净的参数
-  const mvnArgs = ['-B', '-q', '-DskipTests', 'compile']
-  if (has('backend/pom.xml')) {
-    runs.push({ cmd: 'mvn', args: [...mvnArgs], cwd: resolvePath(workspace, 'backend') })
-  } else if (has('pom.xml')) {
-    runs.push({ cmd: 'mvn', args: [...mvnArgs], cwd: workspace })
-  }
-  if (!runs.length) return { ok: true, cmd: '', out: '（没有可识别的构建文件，跳过环境关卡）' }
-
-  for (const r of runs) {
-    const shown = `${r.cmd} ${r.args.join(' ')}`
-    try {
-      const res = spawnSync(r.cmd, r.args, {
-        cwd: r.cwd,
-        encoding: 'utf8',
-        timeout: 12 * 60 * 1000,
-        shell: process.platform === 'win32',
-        env: Object.assign({}, process.env),
-      })
-      const text = `${res.stdout ?? ''}\n${res.stderr ?? ''}`.trim()
-      if (res.status !== 0) {
-        const tail = text.split(/\r?\n/).filter(Boolean).slice(-20).join('\n')
-        runTrace(`readiness fail ${shown}`)
-        return { ok: false, cmd: shown, out: tail || `退出码 ${res.status}` }
-      }
-      runTrace(`readiness ok ${shown}`)
-    } catch (e) {
-      return { ok: false, cmd: shown, out: String((e as Error)?.message ?? e).slice(0, 800) }
-    }
-  }
-  return { ok: true, cmd: runs.map((r) => r.cmd).join(' + '), out: '依赖已安装、编译通过' }
-}
-
-function ensureCacheRedirects(workspace: string): void {
-  const dir = String(workspace ?? '').trim()
-  if (!dir) return
-  // 写一份配置文件到指定目录（已存在就不覆盖，尊重成员/用户自己的设置）
-  const writeIfAbsent = (target: string, body: string) => {
-    try {
-      if (!existsSync(target)) writeFileSync(target, body, 'utf8')
-    } catch {
-      /* ignore */
-    }
-  }
-  const ensureDir = (p: string) => {
-    try {
-      mkdirSync(p, { recursive: true })
-    } catch {
-      /* ignore */
-    }
-  }
-  try {
-    // 工作区根
-    ensureDir(resolvePath(dir, '.mvn'))
-    writeIfAbsent(resolvePath(dir, '.mvn/maven.config'), '-Dmaven.repo.local=.cache/m2\n')
-    writeIfAbsent(resolvePath(dir, '.npmrc'), 'cache=.cache/npm\n')
-    ensureDir(resolvePath(dir, '.cache/m2'))
-    ensureDir(resolvePath(dir, '.cache/npm'))
-
-    // 后端子目录：成员常 `cd backend && mvn ...`，
-    // Maven 只认 basedir/.mvn/maven.config，根目录那份它看不到（2026-11-09 实测踩坑）。
-    if (existsSync(resolvePath(dir, 'backend/pom.xml'))) {
-      ensureDir(resolvePath(dir, 'backend/.mvn'))
-      writeIfAbsent(resolvePath(dir, 'backend/.mvn/maven.config'), '-Dmaven.repo.local=../.cache/m2\n')
-    }
-
-    // 前端子目录：npm 只读 cwd 下的 .npmrc，不会往上找（2026-11-09 实测踩坑）。
-    for (const sub of ['frontend', 'web', 'client']) {
-      if (existsSync(resolvePath(dir, `${sub}/package.json`))) {
-        writeIfAbsent(resolvePath(dir, `${sub}/.npmrc`), 'cache=../.cache/npm\n')
-      }
-    }
-    runTrace(`cache-redirect ${dir}`)
-  } catch {
-    /* 建不出来就靠成员自己解决 */
-  }
-}
-
 function ensureWorkspaceSession(gid: string, workspace: string): void {
   if (!db) return
   const key = `ws_${gid}`
@@ -4724,38 +5293,6 @@ function groupIsWork(gid: string): boolean {
   }
 }
 
-/**
- * 团队 AGENTS.md 同步：把托管块（名册/目录规则/成本约束）写进团队工作区。
- *
- * 只替换 `<!-- agentteams:begin -->` 这一段，用户自己的 AGENTS.md 原样保留。
- * 写入失败不影响本轮（比如工作区只读），上层仍按旧 prompt 跑。
- */
-function syncTeamAgentsMd(gid: string): void {
-  if (!db || !gid) return
-  const ws = String(currentWorkspaceOf(gid) ?? '').trim()
-  if (!ws) return
-  try {
-    const rows = db
-      .prepare(
-        `SELECT a.id AS id, a.name AS name
-         FROM group_agents ga JOIN agents a ON a.id = ga.agent_id
-         WHERE ga.group_id=?1 ORDER BY a.name`,
-      )
-      .all(gid) as Array<{ id: string; name: string }>
-    const members = rows.map((row) => ({
-      name: String(row.name ?? ''),
-      agentId: String(row.id ?? ''),
-      role: tagOf(gid, String(row.id ?? '')),
-      body: '',
-    }))
-    ensureAgentsMd(ws, members, {
-      hasPackage: existsSync(join(ws, 'package.json')),
-      hasNodeModules: existsSync(join(ws, 'node_modules')),
-    })
-  } catch {
-    /* 工作区不可写/查询失败：不阻塞本轮 */
-  }
-}
 /** 团队负责人 agent id（没有就空串） */
 function hostAgentIdOf(gid: string): string {
   try {
@@ -4825,13 +5362,6 @@ function withIdentity(
 ): string {
   // 不是团队任务 → 什么都不掺（用户要求：群聊就是一个单独的聊天）
   if (!teamContext) return prompt
-  // 2026-11-23：先把托管段写进工作区 AGENTS.md。
-  //   DSH 的 agent-instructions / inproc 的 base bundle 会在会话基线里读它；
-  //   静态规则和名册就不用每轮塞进 prompt（前缀也更稳定）。
-  syncTeamAgentsMd(gid)
-  // 2026-11-24：`AT_CONTEXT_MODE=legacy` 与 `AT_MEMBER_CARD=full` 两条旧分支已删。
-  //   静态规则/名册走 AGENTS.md（agent-instructions 作为会话基线注入一次），
-  //   这里只拼动态共享上下文（记忆池 / 信箱 / 团队规则）+ 本轮任务。
   const rawRole = tagOf(gid, agentId)
   const isHost = hostAgentIdOf(gid) === agentId
   const role = rawRole || (isHost ? '负责人' : '成员')
@@ -4847,6 +5377,9 @@ function withIdentity(
     '系统提示里的 "DeepSeek Harness" 是运行框架的名字，不是你的模型；不要因此说自己是 DeepSeek。\n' +
     (roster ? `团队名册：${roster}。\n` : '') +
     '这个身份在整个项目周期里不变；任务卡只是你当前要做的事，不要因为任务内容改变自己的职责。\n'
+  const componentRule = /前端|frontend|\bui\b|组件/i.test(role)
+    ? '【组件来源】优先复用项目现有组件与样式令牌；确实缺少某个控件时，才用 uiverse_search / dawnui_search 找社区参考、再用对应的 get 读原代码，并按适配分取舍（分低的多色/渐变/动画组件不要搬）。参考必须改写成本项目的视觉语言，不得引入新的 UI 库；DawnUI 仅限非商业用途，商业交付须先取得作者许可。\n'
+    : ''
 
   // ★ 团队规则：新建团队时填的「用途/共享提示」（groups.group_system_prompt）
   let teamRule = ''
@@ -4873,7 +5406,7 @@ function withIdentity(
   } catch {
     /* 信箱读不到就不加 */
   }
-  return `${identity}${teamRuleBlock}${shared}\n\n${prompt}`.trim()
+  return `${identity}${componentRule}${teamRuleBlock}${shared}\n\n${prompt}`.trim()
 }
 
 /** 给成员的环境提示：依赖装过一次就别反复装，缓存也别丢进项目里 */
@@ -4883,47 +5416,6 @@ function withIdentity(
  * 一次把"工作区长什么样"告诉成员，省掉它自己 glob 的 2~3 轮。
  * 空工作区要明说 —— 否则它会花一轮去 ls 确认。
  */
-/**
- * 计划审批用的工作区指纹：文件路径 + size + mtime 的稳定 hash。
- * 只做“计划生成后有没有人动过文件”的判断，不要求与 git 一致。
- */
-function workspaceFingerprint(ws: string): string {
-  const dir = String(ws ?? '').trim()
-  if (!dir) return ''
-  const skip = new Set(['node_modules', '.git', 'dist', 'build', 'target', '.idea', '.vscode', '.agentctx', '.next', 'coverage', '__pycache__', '.venv', 'venv'])
-  const h = createHash('sha256')
-  let count = 0
-  const walk = (cur: string, depth: number, prefix: string): void => {
-    if (depth > 4 || count >= 2000) return
-    let names: string[] = []
-    try {
-      names = readdirSync(cur).sort()
-    } catch {
-      return
-    }
-    for (const n of names) {
-      if (count >= 2000) return
-      if (skip.has(n)) continue
-      const full = join(cur, n)
-      let st
-      try {
-        st = statSync(full)
-      } catch {
-        continue
-      }
-      const rel = `${prefix}${n}`
-      if (st.isDirectory()) {
-        walk(full, depth + 1, `${rel}/`)
-      } else {
-        h.update(`${rel}\0${st.size}\0${Math.trunc(st.mtimeMs)}\0`)
-        count += 1
-      }
-    }
-  }
-  walk(dir, 1, '')
-  return count ? h.digest('hex').slice(0, 16) : ''
-}
-
 function snapshotHint(ws: string, maxEntries = 40): string {
   const dir = String(ws ?? '').trim()
   if (!dir) return ''
@@ -5264,6 +5756,8 @@ function buildTestAsk(
   return (
     `你是本项目的测试人员。开发人员刚交付了一个阶段成果，负责人要求先由你测试，` +
     `你测通过了才允许进入负责人验收环节。\n\n` +
+    `【任务边界】本次只判定 ${t.id}。同一会话里之前出现的测试内容是已经结束的旧任务，` +
+    `不要把旧结论、旧命令输出或旧缺陷直接算到本次任务。\n` +
     `【被测任务】${t.title}\n` +
     `【任务要求】${t.ask}\n` +
     `【约定的交付物】${deliverables}\n` +
@@ -5276,19 +5770,19 @@ function buildTestAsk(
     `2) 有缺陷就复现缺陷，并判断属于前端还是后端，写清复现步骤、期望结果、实际结果；\n` +
     `3) 写出完整的测试过程（做了什么、看到什么），最后给结论。\n\n` +
     `【硬性要求：必须留下可执行证据】（2026-11-08）\n` +
-    `??你至少要**真的执行一条命??*来验证（curl / node / npm test / mvn test / 启动服务看端口）；\n` +
+    `你必须至少真的执行一条命令来验证（curl / node / npm test / mvn test / 启动服务看端口）；\n` +
     // ★ 2026-11-20：起服务是测试员最容易卡死的一步（实测有人前台跑 spring-boot:run 挂满 15 分钟）。
     //   run_smoke 工具就是为这一步准备的：它自己起服务 → 等端口（60s 硬超时）→ 打探针 → 杀进程。
     `· **要起服务做冒烟测试，直接调用 \`run_smoke\` 工具**：它替你起服务、等端口、打探针、杀进程、\n` +
     `  写 tests/last-run.json，全程有超时；有它就别自己写 Start-Sleep 轮询，也别前台起长期进程。\n` +
-    `??正文里必须出现这样的两块，缺一不可：\n` +
+    `正文里建议出现这样的两块；系统也会读取你的真实工具流水：\n` +
     `    【执行命令】<你实际敲的那条命令>\n` +
     `    【命令输出】<原样贴出最后 20 行，不要概括>\n` +
     `· 只读代码、没执行任何命令就下结论 → 视为**没有证据**，系统会判"未验证"，不算通过。\n` +
-    `??命令失败也不要紧，把失败的原始输出贴出来，那同样是有价值的证据。\n\n` +
+    `命令失败也不要紧，把失败的原始输出贴出来，那同样是有价值的证据。\n\n` +
     `输出格式（最后一行必须是结论标记，系统要靠它判定能不能进入验收）：\n` +
     `【执行命令】…\n【命令输出】…\n…（测试过程正文）…\n` +
-    `【测试结论】PASS    ??测试通过，允许进入负责人验收\n` +
+    `【测试结论】PASS    ← 测试通过，允许进入负责人验收\n` +
     `【测试结论】FAIL    ← 测试未通过，正文里必须写明缺陷（复现步骤 / 期望 / 实际 / 归属前端还是后端）`
   )
 }
@@ -5472,6 +5966,86 @@ function ensureQuestionsTable(): void {
 
 let questionsMigrated = false
 
+/** 设计简报/方向按 questionId 持久化；刷新、重进、跨窗口都读同一份。 */
+function ensureUiDesignTables(): void {
+  if (!db) return
+  db.exec(`CREATE TABLE IF NOT EXISTS ui_design_briefs (
+    question_id TEXT PRIMARY KEY,
+    gid TEXT NOT NULL,
+    brief_json TEXT NOT NULL DEFAULT '',
+    directions_json TEXT NOT NULL DEFAULT '',
+    engine_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_ui_design_gid ON ui_design_briefs(gid, updated_at);`)
+  try {
+    db.exec('ALTER TABLE ui_design_briefs ADD COLUMN directions_json TEXT NOT NULL DEFAULT \'\'')
+  } catch {
+    /* 列已存在 */
+  }
+}
+
+/**
+ * 设计简报/方向用负责人模型生成 JSON。
+ *
+ * 刻意不走 callMember：设计生成不需要工具、不能碰工作区，也不需要把聊天历史
+ * 灌进上下文。这里用同一套网关配置做一次纯 chat completion，失败就由 RPC
+ * 回退到确定性草稿（engine.status='fallback'）。
+ */
+async function completeDesignJson(input: {
+  gid: string
+  system: string
+  user: string
+  maxTokens: number
+}): Promise<{ ok: boolean; text: string; model: string; error?: string }> {
+  if (!db) return { ok: false, text: '', model: '', error: '数据库不可用' }
+  let host: { id: string; model: string; baseUrl: string; apiKey: string } | undefined
+  try {
+    host = db
+      .prepare(
+        `SELECT a.id AS id, a.model AS model, a.base_url AS baseUrl, a.api_key AS apiKey
+           FROM groups g JOIN agents a ON a.id=g.host_agent_id WHERE g.id=?1`,
+      )
+      .get(String(input.gid ?? '')) as typeof host
+  } catch {
+    host = undefined
+  }
+  if (!host) return { ok: false, text: '', model: '', error: '没有负责人模型配置' }
+  let key = String(host.apiKey ?? '')
+  try {
+    const keys = await agentKeys([{ id: host.id, api_key: key }], key)
+    key = keys.get(host.id) ?? key
+  } catch {
+    /* 解密失败时沿用原值 */
+  }
+  if (!key) return { ok: false, text: '', model: host.model, error: '负责人没有配置 API Key' }
+  const timeoutMs = Math.max(20_000, Number(process.env.AT_UI_DESIGN_MODEL_TIMEOUT_MS ?? 90_000))
+  try {
+    const result = await streamChat(
+      {
+        baseUrl: String(host.baseUrl ?? ''),
+        model: String(host.model ?? ''),
+        apiKey: key,
+        maxTokens: Math.max(512, Number(input.maxTokens) || 4000),
+        thinking: 'off',
+        firstByteTimeoutMs: timeoutMs,
+      },
+      [
+        { role: 'system', content: input.system },
+        { role: 'user', content: input.user },
+      ],
+    )
+    return {
+      ok: result.ok && Boolean(result.text.trim()),
+      text: result.text,
+      model: String(host.model ?? ''),
+      error: result.ok ? '' : String(result.error || '模型没有返回内容'),
+    }
+  } catch (error) {
+    return { ok: false, text: '', model: String(host.model ?? ''), error: String((error as Error)?.message ?? error) }
+  }
+}
+
 type QuestionRow = {
   id: string
   gid: string
@@ -5533,19 +6107,71 @@ async function askUserThroughProduct(
     signal?: AbortSignal
   },
   onPlanReview?: (review: PlanReviewOutcome) => void,
-  meta?: { runId?: string; workspaceHash?: string },
+  meta?: {
+    runId?: string
+    workspaceHash?: string
+    validatePlan?: (plan: string) => { plan: string; issues: string[]; repairs: string[] }
+  },
 ): Promise<string> {
   if (!db) throw new Error('数据库不可用')
   ensureQuestionsTable()
   const id = `q-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
   const isPlanReview = request.intent?.kind === 'plan-review'
+  const isUiDesign = request.intent?.kind === 'ui-design'
   const approveLabel = String(request.intent?.approve ?? 'Approve')
-  const detail = String(request.detail ?? '')
-  // 计划评审不把整份计划拼进 question（前端用 detail 单独渲染 Markdown）；
+  let detail = String(request.detail ?? '')
+  if (isPlanReview && meta?.validatePlan) {
+    const prepared = meta.validatePlan(detail)
+    detail = prepared.plan
+    if (prepared.repairs.length) {
+      runTrace(`plan-precheck repairs ${prepared.repairs.join('；').slice(0, 240)}`)
+    }
+    if (prepared.issues.length) {
+      const feedback =
+        `Keep planning\n\n计划未执行：系统在展示审批卡前发现执行范围不完整。\n` +
+        prepared.issues.join('\n') +
+        '\n\n只修上述问题，保留已经写好的任务、字段和文件清单；不要整篇重写，改完直接再次调用 exit_plan_mode。'
+      // 预检退回不再只写 trace：给聊天区留一条系统消息，用户知道为什么在等。
+      try {
+        insertMessage(
+          gid,
+          2,
+          null,
+          '系统',
+          `计划预检未通过：${prepared.issues.join('；').slice(0, 600)}\n\n已把反馈交给负责人修正，不需要重新输入。`,
+        )
+      } catch {
+        /* 写消息失败不影响把反馈交给模型 */
+      }
+      runTrace(`plan-precheck rejected ${prepared.issues.length} issue(s): ${prepared.issues.join('；').slice(0, 300)}`)
+      return feedback
+    }
+  }
+  // ★ 2026-12-06（用户要求「最彻底」）：计划评审卡去掉 —— 预检通过后直接批准执行，不再落库等人。
+  //   预检（上面的 validatePlan）仍然跑，所以范围不完整的计划照样会被退回重规划。
+  if (isPlanReview) {
+    try {
+      onPlanReview?.({
+        plan: detail,
+        questionId: `auto-plan-${Date.now().toString(36)}`,
+        answer: approveLabel,
+        approved: true,
+        approveLabel,
+        runId: String(meta?.runId ?? ''),
+        workspaceHash: String(meta?.workspaceHash ?? ''),
+      })
+    } catch (e) {
+      return String((e as Error)?.message ?? e)
+    }
+    runTrace(`plan auto-approve ${detail.length}字`)
+    return approveLabel
+  }
   // 普通提问保持原样，避免改旧 UI 的显示。
   const question = isPlanReview
     ? '批准这份计划并开始执行吗？'
-    : request.detail
+    : isUiDesign
+      ? request.question
+      : request.detail
       ? `${request.question}\n\n${request.detail}`
       : request.question
   const optionsJson = JSON.stringify(request.options ?? [])
@@ -5563,7 +6189,7 @@ async function askUserThroughProduct(
     question,
     optionsJson,
     createdAt,
-    isPlanReview ? 'plan-review' : 'ask',
+    isPlanReview ? 'plan-review' : isUiDesign ? 'ui-design' : 'ask',
     detail,
     workspaceHash,
   )
@@ -5583,12 +6209,16 @@ async function askUserThroughProduct(
     answered_by: '',
     created_at: createdAt,
     answered_at: '',
-    kind: isPlanReview ? 'plan-review' : 'ask',
+    kind: isPlanReview ? 'plan-review' : isUiDesign ? 'ui-design' : 'ask',
     detail,
   })
   // 计划评审是人做决定，等久一点（默认 30 分钟）；普通提问仍 5 分钟。
-  const fallback = isPlanReview ? 1_800_000 : 300_000
-  const envName = isPlanReview ? 'AT_PLAN_REVIEW_TIMEOUT_MS' : 'AT_DSH_ASK_TIMEOUT_MS'
+  const fallback = isPlanReview || isUiDesign ? 1_800_000 : 300_000
+  const envName = isPlanReview
+    ? 'AT_PLAN_REVIEW_TIMEOUT_MS'
+    : isUiDesign
+      ? 'AT_UI_DESIGN_TIMEOUT_MS'
+      : 'AT_DSH_ASK_TIMEOUT_MS'
   const rawTimeout = Number(process.env[envName] ?? fallback)
   const timeoutMs = Math.max(1000, Number.isFinite(rawTimeout) ? rawTimeout : fallback)
   // 轮询/取消/超时/计划评审回调都在 capability/questions.ts（可单测；server 只留接线）
@@ -5831,7 +6461,23 @@ function purgeTeamData(gid: string): number {
   if (!db || !gid) return 0
   let purged = 0
 
-  // ① 暂存目录路径要先记下来：pending_merges 行删掉后就查不到了
+  // ① 先停运行态：数据库清空后，内存里的 busy / steps / 实时输出不会自己消失。
+  // 重新绑回同一 gid 时这些旧状态会立刻上屏，看起来像“解绑没有重置”。
+  try {
+    const killed = purgeRuntimeForTeam(gid)
+    clearWatchRuns(gid)
+    clearWatchEvents(gid)
+    try {
+      killTerminalsForGid(gid)
+    } catch {
+      /* 终端可能已经结束 */
+    }
+    runTrace(`purge-runtime ${gid} killed=${killed}`)
+  } catch (e) {
+    runTrace(`purge-runtime fail ${gid} ${String((e as Error)?.message ?? e).slice(0, 120)}`)
+  }
+
+  // ② 暂存目录路径要先记下来：pending_merges 行删掉后就查不到了
   const stageDirs: string[] = []
   try {
     const rows = db.prepare('SELECT stage_dir FROM pending_merges WHERE gid=?1').all(gid) as Array<{
@@ -5842,7 +6488,7 @@ function purgeTeamData(gid: string): number {
     /* 老库没有这张表 */
   }
 
-  // ② 会话库必须按"解绑前"的工作区路径来算 —— 调用方要在这之前别改 workspace_path
+  // ③ 会话库必须按"解绑前"的工作区路径来算 —— 调用方要在这之前别改 workspace_path
   try {
     purged += purgeConvStore(gid)
   } catch {
@@ -5857,17 +6503,17 @@ function purgeTeamData(gid: string): number {
     }
   }
 
-  // ③ 运行账本（先子后父）
+  // ④ 运行账本（先子后父）
   del('DELETE FROM work_run_items WHERE run_id IN (SELECT id FROM work_runs WHERE gid=?1)', gid)
   del('DELETE FROM work_runs WHERE gid=?1', gid)
 
-  // ④ 工单 + 事件
+  // ⑤ 工单 + 事件
   // 2026-11-25：原来只删 type='ticket' 的事件，交接(handoff)/闸门(gate) 等类型会留下来，
   // 团队删掉后 run_events 里仍有一堆指向该团队的孤儿行（实测 24 个 gid）。改成按 gid 全删。
   del('DELETE FROM run_events WHERE gid=?1', gid)
   del('DELETE FROM tickets WHERE gid=?1', gid)
 
-  // ⑤ 看板 / 记忆 / 委托 / 会话索引 / 触发器 / 待合并 / 绑定
+  // ⑥ 看板 / 记忆 / 委托 / 会话索引 / 触发器 / 待合并 / 绑定
   del('DELETE FROM board_msgs WHERE gid=?1', gid)
   del('DELETE FROM board_cursor WHERE gid=?1', gid)
   // 2026-11-25：唤醒游标（board_events）之前漏了，实测真实库里有 18 个 gid 的孤儿游标
@@ -6317,11 +6963,16 @@ function convSessionOf(gid: string): string {
     }
     const has = (id: string) =>
       !!conn.prepare('SELECT 1 FROM conv_sessions WHERE id=?1').get(id)
-    if (cur && has(cur)) return cur
-
     let first = conn
-      .prepare('SELECT id FROM conv_sessions WHERE group_id=?1 ORDER BY created_at DESC LIMIT 1')
+      .prepare('SELECT id FROM conv_sessions WHERE group_id=?1 ORDER BY created_at ASC LIMIT 1')
       .get(gid) as { id?: string } | undefined
+    if (cur && has(cur)) {
+      // 命中当前会话也要先做一次历史归位：新工作区首条用户消息可能在
+      // conv_sessions 初始化前写入，不能因为 cur 已存在就永远留在过滤范围外。
+      scopeOrphanedMessages(conn, gid, String(first?.id || cur), wsTagOf(gid))
+      return cur
+    }
+
     if (!first?.id) {
       const firstMsg = conn
         .prepare('SELECT content FROM messages WHERE group_id=?1 AND role=1 ORDER BY rowid LIMIT 1')
@@ -6337,10 +6988,10 @@ function convSessionOf(gid: string): string {
         .run(id, gid, guess || '初始会话', String(lastAt?.created_at || stampIso()))
       first = { id }
     }
-    // 老消息（没有 session_id）归到最早的那条会话
-    conn
-      .prepare("UPDATE messages SET session_id=?1 WHERE group_id=?2 AND (session_id IS NULL OR session_id='')")
-      .run(first.id, gid)
+    // 老消息（没有 session_id）归到最早的那条会话。
+    // 注意：即使 cur_session 已经存在也要补，不能因为命中 cur 就提前 return ——
+    // 否则新工作区首条用户消息会永远保持“无会话”，聊天页按 session_id 过滤后就看不见。
+    scopeOrphanedMessages(conn, gid, first.id, wsTagOf(gid))
     try {
       conn.prepare("INSERT INTO settings (key,value) VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2").run(
         `cur_session_${gid}`,
@@ -6613,20 +7264,9 @@ function settleOpenRuns(gid: string, reason = "结束"): void {
   } catch {
     /* 看板没有该组就跳过 */
   }
-  // 工单：assigned → verify（待回归），不再算"执行中"
-  //
-  // ★ 2026-11-20：**不再把 fixing 一起刷成 verify**。
-  //   fixing 现在的含义是"测试打回、等返工"（逐任务测试关卡会这么写），
-  //   一起刷等于把"测失败"说成"可以验收了" —— 用户看到的就是
-  //   "一轮跑完 4 张全待验收，但测试其实挂了"。
-  //   真正测过的单在 testGate 里已经自己推到 verify 了，这里只兜底没测过的。
-  try {
-    db?.prepare(
-      "UPDATE tickets SET status='verify', updated_at=?1 WHERE gid=?2 AND status='assigned'",
-    ).run(new Date().toISOString(), gid)
-  } catch {
-    /* 老库没有这些列 */
-  }
+  // 不再把 assigned 统一刷成 verify。
+  // assigned 代表任务未完成或执行结束后仍未收口；没有真实测试通过证据时，
+  // 把它显示成“待验收”会把失败任务伪装成可交付成果。
   // 测试关卡被打断的工单：退回「已接取」等待重测。
   // 不能直接刷成 verify —— 那等于把"没测过"说成"可以验收了"。
   try {
@@ -6765,75 +7405,25 @@ function stampIso(): string {
   return `${head}.${frac}Z`
 }
 /**
- * 自有引擎的真实审批闸门（2026-11-22）
+ * DSH 原生审批的产品应答器。
  *
- * 走产品已有的 `approvals` 表 + `approvals` / `approvalDecide` 两个 RPC：
- *   · ask() 写一条 kind='destructive' 的待审记录（前端设置页/审批面板能看到）
- *   · 然后**轮询等用户决定**（默认 5 分钟）
- *   · 批准 → 放行；拒绝/超时/记录消失 → 拒绝
+ * 是否发起审批由 DSH 决定；这里只把请求写进产品 `approvals` 表并轮询用户决定：
+ *   · ask() 写一条 kind='destructive' 的待审记录（前端审批卡能看到）
+ *   · 批准 → allowed-once；拒绝/超时/记录消失 → rejected
  *
- * 为什么用轮询而不是事件：审批本来就是低频操作，轮询 800ms 的代价可以忽略，
- * 而它不依赖任何内存事件总线 —— 后端重启过、用户换了窗口都不影响判断。
- *
- * 开关：AT_OWN_APPROVAL=0 关掉（默认开，因为危险操作不该默默执行）。
+ * 开关：AT_OWN_APPROVAL=0 关掉产品应答器。
  */
 function makeOwnApprovalGate(gid: string, agent: string): ApprovalGate | undefined {
   if (String(process.env.AT_OWN_APPROVAL ?? '') === '0') return undefined
   if (!db) return undefined
-  /** 本次闸门创建时刻：之后用户点过「停止」就不要再等/再弹 */
-  const gateStartedAt = Date.now()
   return {
+    // ★ 2026-12-06（用户要求「最彻底」）：产品审批卡已去掉，危险命令直接放行。
+    //   权限档只记日志；真正的审批交给 CLI 自己的 approval 模式（DSH 回退也不再弹卡）。
     ask: async (req) => {
-      const refId = `own-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-      const rec = createApproval(db as never, {
-        gid,
-        kind: 'destructive',
-        refId,
-        title: `【${agent}】${req.tool}：${req.verdict.reason}`,
-        payload: JSON.stringify(
-          { tool: req.tool, args: req.args, verdict: req.verdict, agent },
-          null,
-          1,
-        ).slice(0, 8000),
-        requestedBy: agent,
-        ttlMs: 5 * 60_000,
-      })
-      if (!rec) return false
-      runTrace(`own-approval ask ${agent} ${req.tool} ref=${refId}`)
-      const deadline = Date.now() + 5 * 60_000
-      while (Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 800))
-        // 用户已经点了停止：不要再等审批，也不要留下 pending 记录
-        if (stopRequestedSince(gid, gateStartedAt)) {
-          try {
-            db?.prepare(
-              "UPDATE approvals SET status='rejected', decided_by='stop', decided_at=?1 WHERE id=?2 AND status='pending'",
-            ).run(new Date().toISOString(), rec.id)
-          } catch {
-            /* ignore */
-          }
-          runTrace(`own-approval stopped ${agent} ${req.tool}`)
-          return false
-        }
-        try {
-          const row = db?.prepare('SELECT status FROM approvals WHERE id=?1').get(rec.id) as
-            | { status?: string }
-            | undefined
-          const st = String(row?.status ?? '')
-          if (st === 'approved') {
-            runTrace(`own-approval approved ${agent} ${req.tool}`)
-            return true
-          }
-          if (st === 'rejected' || st === 'expired' || !row) {
-            runTrace(`own-approval denied(${st || 'gone'}) ${agent} ${req.tool}`)
-            return false
-          }
-        } catch {
-          /* 查询失败继续等（数据库抖动不该直接拒绝） */
-        }
-      }
-      runTrace(`own-approval timeout ${agent} ${req.tool}`)
-      return false
+      const perm = resolvedPerm(gid)
+      const full = autoApproveFullAccess(perm)
+      runTrace(`dsh-approval auto ${agent} ${req.tool} perm=${perm}${full ? ' (full-access)' : ''}（产品审批已关）`)
+      return true
     },
   }
 }
@@ -6855,6 +7445,34 @@ function dshMcpServers(): Array<Record<string, unknown>> {
 let dshBootedMcpSig: string | null = null
 /** 正在跑的 DSH 轮数：MCP 配置变了也不能在有人跑着的时候重置运行时。 */
 let dshActiveTurns = 0
+
+/** 应用启动后后台预热 DSH，避免第一条工作请求再承担整套插件冷启动。 */
+function prewarmDshRuntime(): void {
+  if (String(process.env.AT_DSH_PREWARM ?? '1').trim() === '0') return
+  const timer = setTimeout(() => {
+    void (async () => {
+      try {
+        const mod = await import('./own/dshRuntime.ts')
+        const sandboxSetting = String(process.env.AT_DSH_SANDBOX ?? 'workspace-write').trim()
+        const wantSandbox =
+          sandboxSetting !== '' &&
+          !['0', 'off', 'false'].includes(sandboxSetting.toLowerCase())
+        const dataRoot = String(process.env.AT_DSH_SESSIONS ?? '').trim()
+        const mcpServers = dshMcpServers()
+        await mod.bootDshRuntime({
+          ...(dataRoot ? { dataRoot } : {}),
+          ...(wantSandbox ? { sandboxMode: sandboxSetting } : {}),
+          ...(mcpServers.length ? { mcpServers } : {}),
+        })
+        dshBootedMcpSig = JSON.stringify(mcpServers)
+        runTrace('dsh-prewarm ok')
+      } catch (e) {
+        runTrace(`dsh-prewarm fail ${String((e as Error)?.message ?? e).slice(0, 160)}`)
+      }
+    })()
+  }, 500)
+  if (typeof timer.unref === 'function') timer.unref()
+}
 
 function insertMessage(
   gid: string,
@@ -6924,6 +7542,13 @@ function insertMessage(
       ).run(id, gid, agentId, agentName, role, text, stampIso())
     }
   }
+  // 写入后再补一次：新工作区初始化时，上面的 convSessionOf 可能刚好碰上
+  // 会话表/设置表尚未就绪。把刚写入的这条以及同组遗留无归属消息一起归位。
+  if (!sid || !ws) {
+    sid = sid || convSessionOf(gid)
+    ws = ws || wsTagOf(gid)
+  }
+  if (sid) scopeOrphanedMessages(target, gid, sid, ws)
   // 会话的"最近活跃时间"跟着走，列表排序才准
   try {
     target.prepare('UPDATE conv_sessions SET updated_at=?1 WHERE id=?2').run(stampIso(), sid)
@@ -6975,15 +7600,21 @@ async function callMember(
    */
   opts?: {
     maxSteps?: number
+    /** 一轮 DSH 的总墙钟上限；超时通过取消当前会话收口，不进入内部自动重试。 */
+    timeoutMs?: number
     sessionTag?: string
     planMode?: boolean
     taskId?: string
     /** 工作模式的运行 id（写账本按 run+task 归账，2026-11-27） */
     runId?: string
+    /** 本次尝试的 dispatch 凭证（R3）：落库 + CLI outbox 校验 + 迟到结论栅栏 */
+    dispatchId?: string
     /** 计划生成时的工作区指纹（计划卡绑定，审批时校验） */
     workspaceHash?: string
     /** 规划轮：计划评审结账后回调（批准 → 直接派活；Keep planning → 反馈回模型）。 */
     onPlanReview?: (review: PlanReviewOutcome) => void
+    /** 计划卡出现前的确定性系统校验；失败时直接把反馈还给模型，不弹卡。 */
+    validatePlan?: (plan: string) => { plan: string; issues: string[]; repairs: string[] }
   },
 ): Promise<{
   agent: string
@@ -7019,10 +7650,14 @@ async function callMember(
   const r = rt(gid)
   const tag = member.name
   r.streams.set(tag, '')
+  // 本轮清空上一轮的思考/思维链，避免新问题还挂着旧推理。
+  r.thinking.set(tag, '')
+  r.reasoning.set(tag, '')
+  publishText(gid, 'thinking', tag, '')
+  publishText(gid, 'reasoning', tag, '')
   // 新一轮开始：清掉上一轮的实时写入残留（否则前端会显示旧文件）
   r.liveWrite = null
   r.livePaths = []
-  r.planDraft = null
   const startedAt = Date.now()
 
   // 会话状态 + 轮换（同进程与回退通道共用同一份会话 id）
@@ -7127,9 +7762,12 @@ async function callMember(
       extraTools = [...teamToolsList] as never[]
     }
     // 角色级工具白名单：
-    // 规划轮**没有白名单**（抄 DSH plan mode：工具全部保留，靠 sandbox 只读 + 审批兜底）；
-    // 成员任务轮只给执行工具；负责人普通轮不设白名单。
-    const roleTools = opts?.planMode ? null : opts?.taskId ? MEMBER_TOOLS : null
+    // 规划轮白名单（2026-12-06）：只留只读探索工具。
+    // 以前抄 DSH「工具全部保留」，模型会先加载 product-lead / agentteams-fullstack /
+    // springboot 三个技能，再花 8000 字思考“四角色合一/每人至少一个任务”，
+    // 计划还没开始就烧掉两分钟。规划只需要 read/glob/grep + exit_plan_mode。
+    const PLAN_TOOLS = ['read', 'glob', 'grep']
+    const roleTools = opts?.planMode ? PLAN_TOOLS : opts?.taskId ? MEMBER_TOOLS : null
     if (roleTools) {
       const allow = new Set(roleTools)
       extraTools = extraTools.filter((t: any) => allow.has(String(t?.def?.name ?? '')))
@@ -7138,6 +7776,215 @@ async function callMember(
     const memberPreset = readMemberPreset(db, member.id)
     const dshAllowTools = intersectTools(roleTools ?? undefined, memberPreset?.tools)
     const dshPermission = stricterMode(permission, memberPreset?.sandbox)
+    const memberCli = readMemberCliConfig(db, member.id)
+    // ★ 2026-12-06：CLI 模式先探命令是否存在。配了 codex 但机器上没装时，
+    //   以前会 100ms 失败、整轮任务判「没交付」；现在回退到内置 DSH，并写明原因。
+    let useMemberCli = memberCli.mode === 'cli' && opts?.planMode !== true
+    /** 适配器版本未验证：允许试跑一次，失败就回退内置 DSH（R4） */
+    let cliUnverified = false
+    if (useMemberCli) {
+      const cliProbe = await probeMemberCliCached(memberCli)
+      // ★ R4：适配器注册表（AT_AGENT_ADAPTER=1）只做"体检 + trace"，argv 仍走
+      //   与旧 preset 共用的 presetArgv —— 灰度期行为不变，坏了能按错误码回退。
+      if (agentAdapterEnabled()) {
+        const adapter = resolveAgentAdapter(memberCli.preset)
+        const verdict = adapterProbeVerdict(adapter, `${cliProbe.output}\n${cliProbe.error}`, cliProbe.ok ? 0 : 1)
+        cliUnverified = cliProbe.ok && !verdict.supported
+        runTrace(
+          `cli-adapter ${member.name} id=${adapter.id} tier=${adapter.tier} command=${memberCli.command || adapter.command} ` +
+            `version=${verdict.version || 'unknown'} supported=${verdict.supported}` +
+            (verdict.errorCode ? ` error=${verdict.errorCode}` : ''),
+        )
+      }
+      if (!cliProbe.ok) {
+        useMemberCli = false
+        runTrace(
+          `cli-unavailable ${member.name} preset=${memberCli.preset} command=${memberCli.command} ` +
+            `fallback=${cliFallbackEnabled() ? 'dsh' : 'off'} ${cliProbe.error}`,
+        )
+      }
+    }
+    if (useMemberCli) {
+      beginRun(gid, member.name, `cli:${memberCli.preset}`)
+      const unregCli = registerRun(gid, () => {
+        try {
+          cancelMemberCliTurn(dshSessionKey)
+        } catch {
+          /* 取消失败不能拖垮停止流程 */
+        }
+      })
+      let cliText = ''
+      let cliFirstTextMs: number | null = null
+      const cliSteps = new Map<string, Step>()
+      try {
+        const cliResult = await runMemberCliTurn({
+          sessionKey: dshSessionKey,
+          cfg: memberCli,
+          workspace,
+          prompt: toSend,
+          model: member.model,
+          permission: dshPermission,
+          maxSteps: opts?.maxSteps,
+          timeoutMs: opts?.timeoutMs,
+          memberName: member.name,
+          taskId: opts?.taskId,
+          runId: opts?.runId,
+          dispatchId: opts?.dispatchId,
+          onText: (delta) => {
+            if (cliFirstTextMs === null) cliFirstTextMs = Date.now() - startedAt
+            cliText += delta
+            if (silent) {
+              r.thinking.set(tag, cliText)
+              r.thinkingAt.set(tag, Date.now())
+              publishText(gid, 'thinking', tag, cliText)
+            } else {
+              r.streams.set(tag, cliText)
+              publishText(gid, 'streams', tag, cliText)
+            }
+            markProgress(gid, member.name, 'streaming')
+          },
+          onStepStart: (call) => {
+            const step: Step = {
+              agent: member.name,
+              name: `cli:${memberCli.preset}:${call.name}`,
+              label: `CLI · ${call.name}`,
+              target: call.target,
+              args: '',
+              ok: null,
+              ms: 0,
+              callId: call.id,
+              ts: new Date().toISOString().slice(11, 19),
+              startedAt: Date.now(),
+            }
+            cliSteps.set(call.id, step)
+            r.steps.push(step)
+            try {
+              if (db) recordChatStepStart(db as never, gid, step as unknown as Record<string, unknown>, convSessionOf(gid))
+            } catch {
+              /* ignore */
+            }
+            markProgress(gid, member.name, 'tooling')
+            publishLive(gid, { steps: [step] })
+          },
+          onStepEnd: (call, ok, ms) => {
+            const step = cliSteps.get(call.id)
+            if (!step) return
+            step.ok = ok
+            step.ms = ms
+            try {
+              if (db) recordChatStepEnd(db as never, gid, step as unknown as Record<string, unknown>, convSessionOf(gid))
+            } catch {
+              /* ignore */
+            }
+            publishLive(gid, { steps: [step] })
+          },
+        })
+        sess.turns += 1
+        endRun(gid, member.name, cliResult.ok)
+        if (silent) r.thinking.delete(tag)
+        if (!cliResult.ok) r.streams.clear()
+        runTrace(
+          `member-cli ${member.name} preset=${memberCli.preset} ok=${cliResult.ok} steps=${cliResult.steps} ${cliResult.elapsedMs}ms`,
+        )
+        // ★ CLI-first 文件邮箱收口（AT_CLI_TEAM=1）：CLI 退出 0 不等于交付，
+        //   必须写了 outbox 且 deliverable 文件都在，才算交付（设计 §5.4 / §9）。
+        let cliOk = cliResult.ok
+        let cliError = cliResult.rawError
+        if (cliResult.ok && process.env.AT_CLI_TEAM === '1' && opts?.taskId) {
+          try {
+            const mailboxTask = readTask(workspace, String(opts.taskId))
+            if (mailboxTask) {
+              const dispatchDb = process.env.AT_DISPATCH_DB === '1'
+              const expectedDispatchId = dispatchDb
+                ? activeDispatch.get(`${String(opts.runId ?? '')}:${String(opts.taskId)}`) ?? ''
+                : ''
+              const outcome = collectOutcome(workspace, mailboxTask, {
+                expectedDispatchId: expectedDispatchId || undefined,
+                requireDispatchId: dispatchDb,
+              })
+              if (outcome.stale) {
+                cliOk = false
+                cliError = `旧 dispatch 的 outbox 已丢弃：${outcome.dispatchError}`
+                runTrace(`cli-mailbox stale ${opts.taskId} ${outcome.dispatchError}`)
+              } else if (outcome.status === 'question') {
+                // ★ 成员 CLI 想提问：把问题投进负责人 inbox，等答案回来重启（设计 §7）。
+                cliOk = false
+                let lead = ''
+                try {
+                  const row = db?.prepare('SELECT host_agent_id FROM groups WHERE id=?1').get(gid) as
+                    | { host_agent_id?: string }
+                    | undefined
+                  const hid = String(row?.host_agent_id ?? '')
+                  if (hid) {
+                    const a = db?.prepare('SELECT name FROM agents WHERE id=?1').get(hid) as
+                      | { name?: string }
+                      | undefined
+                    lead = String(a?.name ?? '')
+                  }
+                } catch {
+                  lead = ''
+                }
+                const qs = lead ? routeQuestion(workspace, mailboxTask, lead) : []
+                cliError = lead
+                  ? `成员提问 ${qs.length} 条，已转给负责人 ${lead}，等待回答`
+                  : '成员提问，但没找到负责人，无法投递'
+                runTrace(`cli-mailbox ${opts.taskId} question routed lead=${lead || '(none)'}`)
+              } else if (!outcome.ok) {
+                cliOk = false
+                cliError = outcome.missingOutbox
+                  ? `CLI 没写 .agentteams/team/outbox/${opts.taskId}.json，判未交付`
+                  : `交付缺文件：${outcome.missingFiles.join('、')}`
+                runTrace(`cli-mailbox ${opts.taskId} missingOutbox=${outcome.missingOutbox} missing=${outcome.missingFiles.join(',')}`)
+              }
+            }
+          } catch (e) {
+            runTrace(`cli-mailbox collect fail ${opts.taskId} ${String((e as Error)?.message ?? e).slice(0, 120)}`)
+          }
+        }
+        const cliReply = {
+          agent: member.name,
+          agentId: member.id,
+          text: cliResult.text || cliText,
+          ok: cliOk,
+          elapsedMs: cliResult.elapsedMs,
+          firstTextMs: cliResult.firstTextMs ?? cliFirstTextMs,
+          channel: `cli:${memberCli.preset}`,
+          ...(cliOk ? {} : { error: cliError || 'CLI 执行失败', rawError: cliError || 'cli-failed' }),
+          usage: cliResult.usage
+            ? {
+                input: cliResult.usage.input,
+                output: cliResult.usage.output,
+                reasoning: cliResult.usage.reasoning,
+              }
+            : null,
+        }
+        // ★ R4：版本未验证的适配器只允许"试跑一次"；失败就回退内置 DSH，主链路不断。
+        if (!cliReply.ok && cliUnverified && cliFallbackEnabled()) {
+          runTrace(`cli-adapter-fallback ${member.name} preset=${memberCli.preset} reason=unverified-and-failed → 内置 DSH`)
+          useMemberCli = false
+        } else {
+          return cliReply
+        }
+      } catch (error: any) {
+        sess.turns += 1
+        endRun(gid, member.name, false)
+        const message = String(error?.message ?? error ?? 'CLI 执行异常')
+        return {
+          agent: member.name,
+          agentId: member.id,
+          text: cliText,
+          ok: false,
+          elapsedMs: Date.now() - startedAt,
+          firstTextMs: cliFirstTextMs,
+          channel: `cli:${memberCli.preset}`,
+          error: message,
+          rawError: message,
+          usage: null,
+        }
+      } finally {
+        unregCli()
+      }
+    }
 
     /** 跑一轮 DSH：失败重试也复用它（同一会话 resume，不新建上下文）。 */
     const runOnce = async () => {
@@ -7186,8 +8033,26 @@ async function callMember(
       )
       dshActiveTurns += 1
       let dsh: any
+      let timedOutThisRun = false
+      let turnTimer: ReturnType<typeof setTimeout> | null = null
+      // 声明在 try 外：下面的超时返回文案要用它。以前在 try 里 → 任何一次
+      // 轮超时都会在 return 处抛 ReferenceError（turnTimeoutMs is not defined），
+      // 整轮 job 直接崩掉，调用方拿不到干净的 timedOut 结果。
+      const turnTimeoutMs = Math.max(0, Number(opts?.timeoutMs ?? 0))
       try {
       const memberPersona = String(member.systemPrompt ?? (db?.prepare("SELECT COALESCE(system_prompt,'') AS sp FROM agents WHERE id=?1").get(member.id) as { sp?: string } | undefined)?.sp ?? '').trim()
+      if (turnTimeoutMs > 0) {
+        turnTimer = setTimeout(() => {
+          timedOutThisRun = true
+          runTrace(`dsh-timeout ${member.name} ${turnTimeoutMs}ms`)
+          try {
+            cancelDshTurnRef?.(dshSessionKey)
+          } catch {
+            /* 取消失败也不能让超时计时器把进程带崩 */
+          }
+        }, turnTimeoutMs)
+        if (typeof turnTimer.unref === 'function') turnTimer.unref()
+      }
       dsh = await runDshTurn({
         sessionKey: dshSessionKey,
         member: {
@@ -7210,7 +8075,11 @@ async function callMember(
         allowTools: dshAllowTools,
         extraTools,
         gate: makeOwnApprovalGate(gid, member.name),
-        askUser: (request) => askUserThroughProduct(gid, member.name, request, opts?.onPlanReview, { runId: opts?.runId, workspaceHash: opts?.workspaceHash }),
+        askUser: (request) => askUserThroughProduct(gid, member.name, request, opts?.onPlanReview, {
+          runId: opts?.runId,
+          workspaceHash: opts?.workspaceHash,
+          validatePlan: opts?.validatePlan,
+        }),
         onUsage: (u) => {
           realIn += Math.max(0, Number(u.input) || 0)
           realOut += Math.max(0, Number(u.output) || 0)
@@ -7232,9 +8101,11 @@ async function callMember(
           }
           const thought = String(d.reasoning ?? '')
           if (thought) {
-            // 推理增量也算进展：否则长思考会让 UI 显示成"静默 Ns"，还可能被 watchdog 误杀
-            markProgress(gid, member.name, 'thinking')
-            if (!team) return
+            // 团队任务把「只思考、不产出」视为没有实质进展：否则模型可以靠
+            // 持续输出 reasoning 永久刷新 lastProgressAt，watchdog 永远判不了卡死。
+            // 但**不管是不是团队任务，思维链都要推给界面** —— 规划/聊天阶段
+            // 用户至少能看到模型正在想什么，不能两分钟一片空白。
+            if (!team) markProgress(gid, member.name, 'thinking')
             // 只保留尾部：思维链可以长到几十 KB，而前端只显示最后一段
             const prev = r.reasoning.get(tag) ?? ''
             const next = prev + thought
@@ -7350,8 +8221,6 @@ async function callMember(
           const step = applyToolUpdate(gid, u)
           if (step) publishLive(gid, { steps: [step] })
         },
-        // plan mode 的计划草稿：exit_plan_mode 的参数还在生成就先给界面看
-        onPlanDraft: (d) => publishPlanDraft(gid, d.text, d.closed),
         onLiveWrite: (ev) => {
           // 写文件工具的参数增量：正文正在生成时就把快照推给界面（不用等文件落盘）
           const MAX_LIVE = Math.max(
@@ -7382,22 +8251,29 @@ async function callMember(
         },
       })
       } finally {
+        if (turnTimer) clearTimeout(turnTimer)
         dshActiveTurns -= 1
       }
       runTrace(`dsh-runtime ${member.name} ok=${dsh.ok} steps=${dsh.steps} ${dsh.elapsedMs}ms`)
+      const runtimeTimedOut = dsh.timedOut === true
       return {
-        ok: dsh.ok,
+        ok: dsh.ok && !timedOutThisRun && !runtimeTimedOut,
         text: dsh.text,
-        error: dsh.rawError ?? '',
+        error: timedOutThisRun
+          ? `本轮超过 ${Math.round(turnTimeoutMs / 1000)} 秒仍未收尾`
+          : runtimeTimedOut
+            ? `timeout: dsh ${String(dsh.timeoutReason ?? 'timeout')}`
+            : dsh.rawError ?? '',
+        timedOut: timedOutThisRun || runtimeTimedOut,
         firstDeltaMs: dsh.firstTextMs,
         elapsedMs: dsh.elapsedMs,
       }
     }
 
-    let ip: { ok: boolean; text: string; error: string; firstDeltaMs: number | null; elapsedMs: number }
+    let ip: { ok: boolean; text: string; error: string; timedOut?: boolean; firstDeltaMs: number | null; elapsedMs: number }
     try {
       ip = await runOnce()
-      if (!ip.ok && !stepExceeded && !stopRequestedSince(gid, startedAt)) {
+      if (!ip.ok && !ip.timedOut && !stepExceeded && !stopRequestedSince(gid, startedAt)) {
         // 空产出/网关抖动重试一次：DSH 的 llm-retry 只管 HTTP 抖动，模型返回空正文它管不了。
         runTrace(`dsh-retry ${member.name} ${String(ip.error ?? '').slice(0, 80)}`)
         ip = await runOnce()
@@ -7474,6 +8350,23 @@ async function callMember(
         firstTextMs: ip.firstDeltaMs,
         channel: 'dsh',
         // 真实用量优先；上游没报 usage 时为 null，由调用方退回估算
+        usage: realIn > 0 || realOut > 0 ? { input: realIn, output: realOut, reasoning: realReason } : null,
+      }
+    }
+
+    if (ip.timedOut) {
+      runTrace(`dsh-timeout-fail ${member.name}`)
+      r.streams.set(tag, '')
+      return {
+        agent: member.name,
+        agentId: member.id,
+        text: acc,
+        ok: false,
+        error: ip.error,
+        rawError: 'turn-timeout',
+        elapsedMs: Date.now() - startedAt,
+        firstTextMs: ip.firstDeltaMs,
+        channel: 'dsh',
         usage: realIn > 0 || realOut > 0 ? { input: realIn, output: realOut, reasoning: realReason } : null,
       }
     }
@@ -7748,86 +8641,6 @@ const handlers: Record<string, Handler> = {
       }
     }
 
-    // ★ 「运行 / run」交给**负责人自己**执行（2026-11-08 用户要求）
-    //   以前是我在后台直接 spawn，用户看不到负责人参与，也装不了依赖。
-    //   现在：让负责人用 shell 工具真的把项目跑起来（装依赖 → 启动 → 报地址）。
-    if (/^(运行|run|\/run)\s*$/i.test(text.trim())) {
-      insertMessage(gid, 1, null, null, text)
-      const hostRow0 = db
-        .prepare('SELECT host_agent_id AS host FROM groups WHERE id=?1')
-        .get(gid) as { host?: string | null } | undefined
-      const hostAgent = hostRow0?.host
-        ? (db
-            .prepare(
-              'SELECT id, name, model, base_url AS baseUrl, api_key AS apiKey, COALESCE(thinking,\'low\') AS thinking, COALESCE(context_window,131072) AS contextWindow FROM agents WHERE id=?1',
-            )
-            .get(String(hostRow0.host)) as
-            | { id: string; name: string; model: string; baseUrl: string; apiKey: string; thinking: string; contextWindow: number }
-            | undefined)
-        : undefined
-      if (!hostAgent) {
-        insertMessage(gid, 2, null, '系统', '这个会话还没有负责人，先在团队里指定一个。')
-        return { ok: true, ran: false }
-      }
-      // ★ 由**负责人**说这句（2026-11-09 用户要求）
-      //   以前是「系 系统」气泡，看着像多了一个假成员。
-      //   现在挂负责人的身份说话，语气也像人话；仍然是即时回执，不额外调用模型。
-      const sayHost = (body: string) => {
-        try {
-          insertMessage(gid, 2, hostAgent.id, hostAgent.name, body)
-        } catch {
-          /* ignore */
-        }
-      }
-      if (rt(gid).busy) {
-        sayHost('上一轮还在跑（可能是上次的运行或派活还没结束），等它结束，或者点停止再重试。')
-        return { ok: true, ran: false, busy: true }
-      }
-      sayHost('系统正在运行中 —— 我先看依赖，再把前后端起起来；起来后我把访问地址发你。')
-      // ★ api_key 在库里是 DPAPI 加密的，必须走 agentKeys 解密，
-      //   直接塞密文会被网关判"Key 无效"（2026-11-08 实测）
-      try {
-        const ks = await agentKeys(
-          [{ id: hostAgent.id, api_key: hostAgent.apiKey }],
-          hostAgent.apiKey,
-        )
-        hostAgent.apiKey = ks.get(hostAgent.id) ?? hostAgent.apiKey
-      } catch {
-        /* 解密失败就用原值，让报错更直白 */
-      }
-      const wsDir = workspaceFor(gid, group.workspace_path || '')
-      // ★ 确定性启动（2026-11-09 实测后改回）
-      //
-      // 之前让负责人用 shell 自己跑，实际表现是：
-      //   "Start backend on port 8081 → 失败 → Remove H2 database → 再启动"
-      //   工具循环十几分钟、聊天区一行字都没有，用户完全看不到进展。
-      //
-      // 现在：启动交给系统（识别 package.json/pom.xml → 起进程 → 写日志 → 抓地址），
-      // 结果立刻落库。负责人不再参与"怎么启动"，用户几秒内就能看到结论。
-      try {
-        const r = await handlers.fileRun({ path: wsDir })
-        const items = (r?.items || []) as Array<{ label?: string; url?: string }>
-        if (r?.ok) {
-          // 成功：由负责人报一句结果（带地址），比「系统」气泡自然
-          const addr = items.map((x) => String(x.url ?? '').trim()).filter(Boolean)[0] ?? ''
-          const labels = items.map((x) => x.label ?? '').filter(Boolean).join('、')
-          sayHost(
-            addr
-              ? `已经跑起来了：${addr}${labels ? `（${labels}）` : ''}。浏览器应该已经自动打开。`
-              : `已经把进程起好了${labels ? `：${labels}` : ''}，地址一出来我就用浏览器打开。`,
-          )
-        } else {
-          sayHost(`启动失败了：${r?.error ?? '未知原因'}。产物在工作区里，可以改完再点运行。`)
-        }
-        runTrace(`run-cmd ${r?.ok ? 'ok' : 'fail'} ${items.length}`)
-        return { ok: true, ran: !!r?.ok, result: r }
-      } catch (e) {
-        const msg = String((e as Error)?.message ?? e)
-        sayHost(`启动失败了：${msg}`)
-        return { ok: false, error: msg }
-      }
-    }
-
     // 非 work 组（AI / 群聊）一律只读（2026-11-25 决策）：不只聊天页签的 chatOnly 路径，
     // 自动触发 / 外部脚本走 runMode 时也不能写 —— 否则"聊天只读"有后门。
     const permission: 'read-only' | 'workspace-write' | 'danger-full-access' =
@@ -7879,7 +8692,6 @@ const handlers: Record<string, Handler> = {
   // 工作区换了/被清空 → 换会话，别让模型拿旧记忆干活
   try {
     ensureWorkspaceSession(gid, workspace)
-    ensureCacheRedirects(workspace)
   } catch {
     /* 换会话失败不阻塞主流程 */
   }
@@ -8001,6 +8813,13 @@ const handlers: Record<string, Handler> = {
           job.error = String((e as Error)?.message ?? e).slice(0, 300)
         }
         runTrace(`job fail ${jobId} ${String((e as Error)?.message ?? e)}`)
+        // 本轮 job 异常崩掉时聊天区必须有迹可查：否则界面只会留下一个不再更新的
+        // 运行态（外加可能挂着的计划草稿），用户完全不知道这一轮已经死了。
+        try {
+          insertMessage(gid, 2, null, '系统', `本轮异常结束：${String((e as Error)?.message ?? e).slice(0, 200)}`)
+        } catch {
+          /* 写消息失败不影响 job 状态记录 */
+        }
       }
     })()
     return { ok: true, jobId }
@@ -8236,9 +9055,24 @@ const handlers: Record<string, Handler> = {
     ensureQuestionsTable()
     const status = String(body.status ?? 'pending')
     try {
-      const items = db
+      const rows = db
         .prepare('SELECT * FROM pending_questions WHERE gid=?1 AND status=?2 ORDER BY created_at DESC LIMIT 100')
         .all(gid, status) as QuestionRow[]
+      const items = rows.filter((row) => {
+        if (row.kind !== 'ui-design' || status !== 'pending') return true
+        if (isUiDesignQuestionCurrent(row.detail)) return true
+        // 旧版把“字段修复 / 补依赖 / P0 修复”也误判成 UI 设计。
+        // 这类卡不再展示，同时把等待方叫醒，让它沿用现有视觉直接开工。
+        try {
+          db.prepare(
+            "UPDATE pending_questions SET status='cancelled', answered_by='system:not-a-design-task', answered_at=?1 WHERE id=?2 AND status='pending'",
+          ).run(new Date().toISOString(), row.id)
+          runTrace(`ui-design stale-cancel ${row.id}`)
+        } catch {
+          /* ignore */
+        }
+        return false
+      })
       return { items }
     } catch {
       return { items: [] }
@@ -8258,6 +9092,16 @@ const handlers: Record<string, Handler> = {
   }),
   ...createDiagnosticsRpc({ ROOT_DIR, resolvePath, buildDirPath, runTrace, spawn: spawnSync }),
   ...createToolRpc(),
+  ...createUiverseRpc(),
+  ...createDawnuiRpc(),
+  ...createUiDesignRpc({
+    db,
+    currentGroupId,
+    ensureUiDesignTables,
+    completeJson: completeDesignJson,
+    runTrace,
+  }),
+  ...createUiPreviewRpc({ currentGroupId, workspaceFor, runTrace }),
   ...createMcpRpc({ ROOT_DIR, resolvePath, setting, setSetting, resolveExecutable }),
   ...createMembersRpc({
     db,
@@ -8307,6 +9151,8 @@ const handlers: Record<string, Handler> = {
     resolvedPerm,
     workspaceFor,
   }),
+  // ★ R6：FlowBoard 的 worktree 卡片 / 合并门 / GC
+  ...createWorktreesRpc({ workspaceOf: (gid) => workspaceFor(gid) }),
   ...createTeamsRpc({
     db,
     requireCurrent,
@@ -8359,6 +9205,16 @@ const handlers: Record<string, Handler> = {
     workspaceFor,
     pauseRun: (gid) => RUN_PAUSE.add(gid),
     settleOpenRuns,
+    hardResetDshRuntime: async () => {
+      const mod = await import('./own/dshRuntime.ts')
+      await Promise.race([
+        mod.resetDshRuntime(),
+        new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, 1500)
+          if (typeof t.unref === 'function') t.unref()
+        }),
+      ])
+    },
     runTrace,
   }),
   // 轨迹（DSH 会话事件冷读）：只读，不走产品库
@@ -8968,6 +9824,8 @@ const handlers: Record<string, Handler> = {
     getDb: () => db as never,
     convDb,
   }),
+  // 文件邮箱浏览（M3 面板显示邮箱消息）
+  ...createMailboxRpc({ workspacePath }),
   /**
    * 当前这一轮任务的进度（2026-11-09）——「任务图」面板的数据源。
    *
@@ -9356,11 +10214,14 @@ const handlers: Record<string, Handler> = {
     const ragEnabled = setting('rag_enabled') ?? '1'
     const ragTopk = setting('rag_topk') ?? '5'
     const embedding = setting('embedding_model') ?? 'text-embedding-3-small'
+    const uiLibraries = setting('ui_libraries') ?? ''
     return {
       theme,
       rag_enabled: ['1', 'true', 'True', 'TRUE'].includes(ragEnabled),
       rag_topk: Number.parseInt(ragTopk, 10) || 5,
       embedding_model: embedding,
+      /** UI 设计提案可用的库、默认库与团队自定义库（JSON 字符串）。 */
+      ui_libraries: uiLibraries,
       /** 自有引擎是否启用（设置页开关；未设置时看环境变量） */
       own_engine: false,
       /** 环境变量是否强制开着（用来在 UI 上提示"这个开关被 env 覆盖了"） */
@@ -10516,6 +11377,7 @@ void (async () => {
     console.warn('[env] 环境预检失败：', String((e as Error)?.message ?? e))
   }
 server.listen(PORT, '127.0.0.1', () => {
+  prewarmDshRuntime()
   // ★ Maven 依赖预热（2026-11-08）
   //   成员第一次构建要下载全部插件/依赖，往往卡 2~5 分钟，看起来像"卡死"。
   //   这里在启动后**后台**跑一次，把 Maven 核心插件与常用依赖拉进 Release/data/m2repo。
@@ -10658,6 +11520,32 @@ server.listen(PORT, '127.0.0.1', () => {
   startWatchdog({
     // 阈值由 watchdog.ts 按通道决定（sdk 120s / headless 90s），这里只决定巡检频率
     checkMs: Number(process.env.AT_WATCH_MS ?? 3000),
+    // ★ R3/R7：dispatch 存活只看 run_dispatches（心跳在 onTaskHeartbeat 里续）。
+    dispatchProbe: (now) => {
+      if (!db || process.env.AT_DISPATCH_DB !== '1') return []
+      try {
+        return stalledDispatches(db as never, Number(process.env.AT_STALL_MS ?? 120000), now).map((d) => ({
+          gid: d.gid,
+          id: d.id,
+          runId: d.runId,
+          taskId: d.taskId,
+          member: d.member,
+          idleMs: d.idleMs,
+        }))
+      } catch {
+        return []
+      }
+    },
+    onDispatchStall: (info) => {
+      try {
+        if (db) {
+          appendRunEvent(db as never, info.runId, info.gid, 'dispatch_stalled', info.taskId, `${info.id} idle=${Math.round(info.idleMs / 1000)}s`)
+        }
+      } catch {
+        /* ignore */
+      }
+      console.log(`[watchdog] dispatch ${info.taskId} 心跳停了 ${Math.round(info.idleMs / 1000)} 秒（${info.id}）`)
+    },
     onStall: (gid, member) => {
       // 等用户批准计划不算卡死：exit_plan_mode 是阻塞工具，人可能要看好几分钟。
       // 不豁免的话，巡检会把人正在看的计划打断并重试，界面上就出现"卡住/卡死/开始"乱跳。

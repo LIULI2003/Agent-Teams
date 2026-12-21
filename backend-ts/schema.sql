@@ -154,8 +154,16 @@ CREATE TABLE pending_questions (
     answered_at TEXT NOT NULL DEFAULT ''
   , kind TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', workspace_hash TEXT NOT NULL DEFAULT '');
 
-CREATE TABLE ralph_runs (
-      id TEXT PRIMARY KEY,
+CREATE TABLE ui_design_briefs (
+    question_id TEXT PRIMARY KEY,
+    gid TEXT NOT NULL,
+    brief_json TEXT NOT NULL DEFAULT '',
+    directions_json TEXT NOT NULL DEFAULT '',
+    engine_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL
+  );
+
+CREATE TABLE ralph_runs (      id TEXT PRIMARY KEY,
       gid TEXT NOT NULL,
       objective TEXT NOT NULL DEFAULT '',
       max_rounds INTEGER NOT NULL DEFAULT 8,
@@ -305,3 +313,19 @@ CREATE INDEX idx_tf_task ON task_feedback(gid, task_id, consumed_at);
 CREATE INDEX idx_tt_gid ON team_triggers(gid);
 
 CREATE INDEX idx_wr_gid ON work_runs(gid, updated_at);
+
+CREATE TABLE run_dispatches (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL,
+  task_id TEXT NOT NULL,
+  attempt INTEGER NOT NULL,
+  member TEXT NOT NULL,
+  worktree TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'started',
+  started_at TEXT NOT NULL,
+  ended_at TEXT NOT NULL DEFAULT '',
+  last_heartbeat_at TEXT NOT NULL DEFAULT '',
+  result_json TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX idx_dispatch_run_task ON run_dispatches(run_id, task_id, started_at);

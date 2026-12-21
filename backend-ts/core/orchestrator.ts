@@ -19,6 +19,9 @@ import { existsSync, statSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { runVerifyCommand } from '../capability/verify.ts'
 import { recipeInfo, runSmoke, type SmokeResult } from '../capability/smoke.ts'
+import { stepBudgetForDeliverables } from './taskBudget.ts'
+import { verificationPolicyPrompt } from './verificationPolicy.ts'
+import { appendInbox, bumpAttempt, readAnswerFor, writeBoard, writeTask } from './mailbox.ts'
 
 export interface GraphTask {
   id: string
@@ -36,8 +39,126 @@ export interface GraphTask {
   milestone?: string
   /** 阶段内角色：dev（默认）/ test */
   phase?: 'dev' | 'test'
+  /** 负责人声明的上游产物（相对路径）；有它就不靠猜 */
+  needs?: string[]
+  /**
+   * ★ 任务级 git worktree（Orca 对齐 R2，AT_WORKTREE=1）
+   *
+   * 由调度器在任务开跑前写入，只用于记账 / 看板 / 清理，不参与依赖判定。
+   * 没有启用 worktree（或降级）时为空。
+   */
+  worktree?: { path: string; branch: string; baseRef: string }
 }
 
+export interface DependencyChange {
+  id: string
+  owner: string
+  /** 被拆掉的任务级依赖（上游没提供可验证的数据依赖） */
+  dropped: Array<{ to: string; reason: string }>
+  /** 被补上 / 提升为文件级的依赖（`file:路径`） */
+  added: string[]
+}
+
+/**
+ * 依赖推导（2026-12-06）：只保留**有证据的数据依赖**，不按角色/成员写死。
+ *
+ * 为什么不是「前端不等后端」这种规则：项目形态千变万化，写死角色早晚出错。
+ * 任务的真实依赖只有两种证据：
+ *   ① 任务自己声明要读上游的产物（`needs` 里的文件路径）；
+ *   ② 任务的说明 / 验收命令里出现了上游的产出文件（相对路径或带扩展名的文件名）。
+ * 两者都没有时，计划里的任务级 deps 一律视为「怕出错的保险」，拆掉并记日志，
+ * 让成员按任务并行。接口约定由批准时冻结的契约承载，不算互相等待的理由。
+ *
+ * 永远保留的串行：
+ *   · 同一成员（同一引擎并发会互相踢重启）；
+ *   · 显式文件级依赖（`file:` / 路径）；
+ *   · 测试任务（并自动依赖全部 dev 任务；集成永远是最后一步）。
+ *
+ * 在里程碑闸门**之前**调用：负责人显式写 M1/M2 时，跨阶段仍会被闸门串回去。
+ * `AT_DEP_INFER=0` 可整体回滚到「原样执行 deps」。
+ */
+export function resolveTaskDependencies(tasks: GraphTask[]): DependencyChange[] {
+  if (process.env.AT_DEP_INFER === '0') return []
+  const norm = (v: string) =>
+    String(v ?? '')
+      .replace(/\\/g, '/')
+      .replace(/^\.\//, '')
+      .trim()
+      .toLowerCase()
+  const byId = new Map(tasks.map((t) => [t.id, t]))
+  const devIds = tasks.filter((t) => (t.phase ?? 'dev') !== 'test').map((t) => t.id)
+  const filesOf = (t: GraphTask) => (t.deliverable ?? []).map(norm).filter(Boolean)
+  const textOf = (t: GraphTask) => `${t.ask ?? ''}\n${t.verify ?? ''}`.toLowerCase().replace(/\\/g, '/')
+  const needsOf = (t: GraphTask) => (t.needs ?? []).map(norm).filter(Boolean)
+  const mentions = (text: string, path: string) => {
+    if (!path) return false
+    if (text.includes(path)) return true
+    const base = path.split('/').pop() ?? ''
+    // 只提文件名时必须带扩展名，避免 "index" / "server" 这类词误判
+    return base.includes('.') && text.includes(base)
+  }
+  const changes: DependencyChange[] = []
+  for (const t of tasks) {
+    const owner = String(t.owner ?? '')
+    const text = textOf(t)
+    const needs = needsOf(t)
+    const kept: string[] = []
+    const dropped: Array<{ to: string; reason: string }> = []
+    const added: string[] = []
+    const addFile = (file: string) => {
+      const fd = `file:${file}`
+      if (!kept.includes(fd)) {
+        kept.push(fd)
+        if (!added.includes(fd)) added.push(fd)
+      }
+    }
+    for (const d of t.deps ?? []) {
+      const up = byId.get(d)
+      const explicitFile = d.startsWith('file:') || d.includes('/') || d.includes('\\')
+      if (!up || explicitFile) {
+        kept.push(d)
+        continue
+      }
+      if (String(up.owner ?? '') === owner) {
+        kept.push(d)
+        continue
+      }
+      if ((up.phase ?? 'dev') === 'test') {
+        kept.push(d)
+        continue
+      }
+      // 证据：本任务声明 / 文本里引用了上游产物
+      const declared = filesOf(up).filter((f) => needs.some((n) => n === f || n.endsWith(`/${f}`) || f.endsWith(`/${n}`)))
+      const mentioned = filesOf(up).filter((f) => mentions(text, f))
+      const hit = [...new Set([...declared, ...mentioned])]
+      if (hit.length) {
+        for (const f of hit) addFile(f)
+        dropped.push({ to: d, reason: `改为文件依赖 ${hit.join(', ')}` })
+      } else {
+        dropped.push({ to: d, reason: '说明/验收/needs 里没有引用上游产物' })
+      }
+    }
+    // 计划没写、但文本/needs 明确引用了别人的产物：补文件级依赖
+    for (const up of tasks) {
+      if (up.id === t.id) continue
+      const declared = filesOf(up).filter((f) => needs.some((n) => n === f || n.endsWith(`/${f}`) || f.endsWith(`/${n}`)))
+      const mentioned = filesOf(up).filter((f) => mentions(text, f))
+      for (const f of [...new Set([...declared, ...mentioned])]) addFile(f)
+    }
+    // 测试任务：尊重显式依赖；没有显式依赖时等全部 dev（集成验证整轮）
+    if ((t.phase ?? 'dev') === 'test') {
+      const explicit = kept.filter((d) => byId.has(d))
+      if (!explicit.length) for (const id of devIds) if (id !== t.id && !kept.includes(id)) kept.push(id)
+    }
+    const next = [...new Set(kept)]
+    const prev = t.deps ?? []
+    t.deps = next
+    if (dropped.length || added.length || next.join(',') !== prev.join(',')) {
+      changes.push({ id: t.id, owner, dropped, added })
+    }
+  }
+  return changes
+}
 export interface TaskFileChange {
   file: string
   status: 'added' | 'modified' | 'removed' | 'conflict'
@@ -92,6 +213,12 @@ export interface TaskOutcome {
   text: string
   /** 阶段测试任务：测试结论是否不通过（打回） */
   testFailed?: boolean
+  /** 开发任务是否通过机器契约检查；没配置契约闸门时为空 */
+  contractPassed?: boolean
+  /** 契约检查详情（字段/接口/查询参数不一致时给开发返工看） */
+  contractReport?: string
+  /** 逐任务测试关未能取得结论（超时 / 步数耗尽 / 测试员调用失败） */
+  testInconclusive?: boolean
   /** 逐任务测试关卡是否已经跑过（server 的 testGate 会置 true，避免重复测） */
   gated?: boolean
   /** 阶段测试任务的里程碑 */
@@ -119,6 +246,40 @@ export interface TaskOutcome {
   harvestConflicts?: string[]
   /** 每个改动文件的状态/行数/受限 diff（任务证据面板用） */
   changes?: TaskFileChange[]
+  /** 任务级 worktree 的绝对路径 / 分支 / 基线（AT_WORKTREE=1 时才有值） */
+  worktreePath?: string
+  worktreeBranch?: string
+  worktreeBase?: string
+  /** 是否合并回主工作区；没启用 worktree 时为空 */
+  mergeOk?: boolean
+  /** 合并产生的提交（任务提交或主工作区合并提交） */
+  mergeCommit?: string
+  /** 合并失败原因（冲突时 conflicts 里有文件清单） */
+  mergeError?: string
+  /** worktree 是否按保留策略留在了磁盘上（失败排查 / 冲突待处理） */
+  worktreeKept?: boolean
+}
+
+/**
+ * 一个任务的隔离工作树（Orca 对齐 R2）
+ *
+ * 由 server 用 `capability/worktree.ts` 实现；orchestrator 只认这个最小接口：
+ * 成员在 `dir` 里干活，验收也在 `dir` 里做，任务过了自己的验收门才 `merge()`。
+ * 这样调度器不需要知道 git 细节，也能在测试里用假目录验证接线。
+ */
+export interface TaskWorktree {
+  /** 成员干活 / 验收的目录（绝对路径） */
+  dir: string
+  /** worktree 绝对路径（通常与 dir 相同；给账本/看板） */
+  path?: string
+  branch?: string
+  baseRef?: string
+  /** 合并回主工作区；ok=false 时看 conflicts / error */
+  merge: () => Promise<{ ok: boolean; conflicts: string[]; merged: string[]; commit?: string; error?: string }>
+  /** 丢弃；keep=true 时保留供排查（冲突/失败保留由调度层决定） */
+  discard: (opts?: { keep?: boolean }) => Promise<void>
+  /** 改动文件（证据面板用）；失败不阻断任务 */
+  diff?: () => Promise<Array<{ file: string; status: 'added' | 'modified' | 'removed'; added: number; removed: number }>>
 }
 
 export interface OrchestratorDeps {
@@ -126,6 +287,8 @@ export interface OrchestratorDeps {
   concurrency: number
   /** 负责人定稿的契约正文：每个任务开跑都带着同一份基准 */
   contract?: string
+  /** 本轮任务地图：让成员知道依赖、交接边界和其他任务由谁负责，避免重复读/越界改。 */
+  projectBrief?: string
   /** 快速通道（直接修/直接指派）：没有显式 verify 时跳过起服务探针，交给整轮构建门兜底 */
   skipSmoke?: boolean
   /** 整轮的时间上限（毫秒）：超过就不再启动新任务，排队中的直接判超时 */
@@ -163,6 +326,17 @@ export interface OrchestratorDeps {
     discard: () => void
   } | undefined
   /**
+   * ★ 任务级 git worktree（Orca 对齐 R2，2026-12-06）
+   *
+   * 和上面的 `isolate` 是两条互斥路径：
+   *   · `isolate`：影子目录 + 收割（工作区不是 git 仓库时的兜底）；
+   *   · `worktree`：真 git worktree，验收在树内做，任务完成才合并回主工作区。
+   * 返回 undefined = 降级为主工作区；抛错由调度器记日志后同样降级。
+   */
+  worktree?: (t: GraphTask) => Promise<TaskWorktree | undefined> | TaskWorktree | undefined
+  /** 任务失败时保留 worktree 供排查（AT_WORKTREE_KEEP=1）；合并冲突永远保留 */
+  keepWorktreeOnFailure?: boolean
+  /**
    * 调一个成员干活；silent=true 时不进聊天流。
    *
    * busy 是当前正在跑的成员名单（服务端用它挑替补）：
@@ -182,6 +356,9 @@ export interface OrchestratorDeps {
     busy?: string[],
     cwd?: string,
     taskId?: string,
+    maxSteps?: number,
+    /** 本次尝试的 dispatch 凭证（R3）：CLI 环境变量 + outbox 校验用 */
+    dispatchId?: string,
   ) => Promise<{
     text: string
     ok: boolean
@@ -190,6 +367,11 @@ export interface OrchestratorDeps {
   }>
   /** 记录进度（写记忆池 / 工单） */
   onTaskStart?: (t: GraphTask) => void
+  /**
+   * 任务第一次真正调模型前的人机预检（例如前端任务先确认整套 UI 方案）。
+   * 返回文本会拼进本任务以及后续重试的提示词；返回空串表示不做额外约束。
+   */
+  beforeTask?: (t: GraphTask) => Promise<string | void> | string | void
   /**
    * 任务每次尝试开始时写一个内部检查点（attempt 从 1 开始）。
    *
@@ -226,7 +408,16 @@ export interface OrchestratorDeps {
     t: GraphTask,
     o: TaskOutcome,
     attempt: number,
-  ) => Promise<{ pass: boolean; report: string; tookOver?: boolean }>
+    /** 任务实际干活 / 验收的目录（AT_WORKTREE=1 时是 worktree；不传 = 主工作区） */
+    cwd?: string,
+  ) => Promise<{ pass: boolean; report: string; tookOver?: boolean; inconclusive?: boolean }>
+  /**
+   * 开发任务的契约测试。产物文件存在后再调用；失败会带着报告返工，
+   * 并且本次任务不能进入测试、下游和收口。
+   *
+   * cwd：任务实际干活的目录（worktree），不传 = 主工作区。
+   */
+  contractGate?: (t: GraphTask, cwd?: string) => Promise<{ pass: boolean; report: string }>
   /** 注入下游任务的上游交接内容 */
   handoffOf: (id: string) => string
   addHandoff: (o: TaskOutcome) => void
@@ -261,7 +452,7 @@ export interface OrchestratorDeps {
    * 为什么由调用方决定：选策略要看"有没有 .git""有没有写账本"，那些信息在 server 手里；
    * orchestrator 只负责在正确的时间点问"到底变了什么"。
    */
-  makeProbe?: (t: GraphTask) => ChangeProbe | null
+  makeProbe?: (t: GraphTask, cwd?: string) => ChangeProbe | null
   /** 任务级写账本：这个任务用 write/edit/apply_patch 写过哪些文件（有记录就不许判"没干活"） */
   taskWrites?: (taskId: string) => string[]
   /** 这个任务有没有收到 task_complete 完成信号 */
@@ -360,6 +551,38 @@ export function parseTestVerdict(report: string): boolean {
   if (/(?:FAIL|BUG|不通过|未通过|失败|缺陷)/i.test(tail)) return false
   if (/(?:PASS|通过)/i.test(tail)) return true
   return false
+}
+
+export interface TestToolEvidence {
+  name?: string
+  target?: string
+  ok?: boolean | null
+}
+
+/**
+ * 测试证据不只看模型有没有照抄固定标题。
+ *
+ * DSH 的工具流水是系统产生的，知道测试员实际执行了什么；只要成功跑过
+ * shell / terminal / run_smoke，就已经满足“真的执行了一条命令”的硬要求。
+ * 文本里的【执行命令】【命令输出】仍是最完整的展示，但缺标题不能再把
+ * 一次真实执行误判成“没证据”。
+ */
+export function hasTestEvidence(report: string, tools: TestToolEvidence[] = []): boolean {
+  if (/【执行命令】[\s\S]{0,4000}?【命令输出】/.test(String(report ?? ''))) return true
+  return tools.some(
+    (item) =>
+      item?.ok === true &&
+      /^(pwsh|bash|shell|terminal(?:_\w+)?|exec|exec_command|run_command|run_smoke)$/i.test(
+        String(item?.name ?? ''),
+      ),
+  )
+}
+
+/** 自动重编排的失败口径：文件交付成立但测试打回/被阻断，也必须返工。 */
+export function tasksNeedingReplan(outcomes: TaskOutcome[]): TaskOutcome[] {
+  return (outcomes ?? []).filter(
+    (item) => item.attempt > 0 && (!item.ok || item.testFailed || item.blocked),
+  )
 }
 
 /**
@@ -475,6 +698,31 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
   const requeued = new Set<string>()
   const queue = [...tasks]
   const concurrency = Math.max(1, deps.concurrency)
+  const normalizeRel = (p: string): string =>
+    String(p ?? '')
+      .replace(/\\/g, '/')
+      .replace(/^\.\//, '')
+      .replace(/^\/+/, '')
+      .trim()
+  /**
+   * 文件级依赖仍记录它的上游任务。
+   *
+   * 旧实现只看“文件存在”，所以上一轮遗留的产物会在本轮一开始就满足依赖，
+   * 测试任务可能和开发任务同时启动。现在文件依赖必须满足其一：
+   *   · 上游任务已经结束；或
+   *   · 上游本轮写账本里已经出现这个文件。
+   */
+  const fastDepSources = new Map<string, Set<string>>()
+  /** CLI-first 交接投递用：原始「任务级依赖」的反向表（deps 下方会被降级成 file: 级，这里保留 task 依赖） */
+  const downstreamOf = new Map<string, Array<{ id: string; owner: string }>>()
+  for (const t of tasks) {
+    for (const d of t.deps ?? []) {
+      if (d.startsWith('file:')) continue
+      const arr = downstreamOf.get(d) ?? []
+      arr.push({ id: t.id, owner: t.owner })
+      downstreamOf.set(d, arr)
+    }
+  }
 
   /**
    * ★ 依赖归一化（2026-11-22）：把「任务级依赖」降级成「文件级依赖」。
@@ -483,7 +731,8 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
    * 2026-11-21 那轮 t2 硬等 t1 跑了 7 分 53 秒 —— 而 t2 其实只需要 t1 产出的
    * 那几个文件存在。调度器的并发能力（4）就这样被串行链吃掉了。
    *
-   * 降级规则：上游有 deliverable 且文件全部落盘 → 视作就绪，不等它验收。
+   * 降级规则：上游有 deliverable 且**本轮已经写下**这些文件 → 视作就绪，不等它验收。
+   * 文件存在但只来自上一轮时不算；上游整个任务结束后仍可作为兜底放行。
    * 用「全部 deliverable」而不是「第一个」，避免下游读到写了一半的上游产物。
    *
    * 上游没有 deliverable（或依赖本身是 file:）的不动 —— 那种只能真等它跑完。
@@ -505,7 +754,14 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
           continue
         }
         // 每个上游产物都加一条 file: 依赖（全部存在才算就绪）
-        for (const f of ups) next.push(`file:${f}`)
+        for (const f of ups) {
+          next.push(`file:${f}`)
+          const rel = normalizeRel(f)
+          if (!rel) continue
+          const sources = fastDepSources.get(rel) ?? new Set<string>()
+          sources.add(d)
+          fastDepSources.set(rel, sources)
+        }
       }
       t.deps = [...new Set(next)]
     }
@@ -589,10 +845,18 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
     // 实测事故：测试任务写完测试文件后"不知道干什么"，
     // 在工具循环里来回读源码、反复跑东西，一小时烧掉 147 万输入 token，产出为空。
     // 根因是它没有"先跑命令、只读失败文件"的动作约束，把"调研"当成了主要工作。
+    const systemVerifyNote = t.verify
+      ? `\n【验收命令由系统执行】\n` +
+        `· 交付后系统会执行任务卡上的唯一验收命令：\`${t.verify}\`；\n` +
+        `· 不要提前重复执行同一条命令。需要定位问题时，只跑受影响文件或单个用例；\n` +
+        `· 源码未变化时的成功完整构建/整套测试会复用系统缓存，不再启动第二次。\n`
+      : ''
     const testGuide =
       t.phase === 'test'
         ? `\n【测试任务：只做四步，别想别的】\n` +
-          `1) 跑命令：编译 / 构建 / 探测接口，输出重定向到 tests/last-run.log；\n` +
+          (t.verify
+            ? `1) 只准备测试文件、配方和必要检查；完整验收命令由系统在交付后执行，不要提前重复；\n`
+            : `1) 跑命令：编译 / 构建 / 探测接口，输出重定向到 tests/last-run.log；\n`) +
           `2) 失败只读相关的那 1 个文件，不要通读源码、不要自己深挖修复；\n` +
           `3) 回复只写两行：` +
           `「结论：通过」或「结论：不通过（哪一项）」 + 「改动：改了哪些文件（没有就写"无"）」；\n` +
@@ -613,10 +877,13 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       // ★ 返工反馈放在最前面：成员一上来就知道"上次这项工作为什么没过"，
       //   而不是读完整个任务卡才发现有旧账（或者压根不知道）。
       feedbackBlock +
-      `【第一步：先用 write 工具把文件写出来】再考虑其它。\n` +
+      `【第一步：只处理本任务文件】新文件直接 write；已存在文件先 read 再 edit/write，` +
+      `不要先做全仓探索。\n` +
+      `${verificationPolicyPrompt()}\n\n` +
       (contractForThisTask ? `${contractForThisTask}\n\n` : '') +
+      (deps.projectBrief ? `${deps.projectBrief}\n\n` : '') +
       (upstream ? `${upstream}\n\n` : '') +
-      `${t.ask}${testGuide}\n\n【交付要求】${deliver}；不要只写文档、只装依赖、只跑测试。\n` +
+      `${t.ask}${systemVerifyNote}${testGuide}\n\n【交付要求】${deliver}；不要只写文档、只装依赖、只跑测试。\n` +
       noRefactor +
       // ★ 汇报格式（2026-11-06）
       //
@@ -705,7 +972,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       `**互不依赖的调用可以在同一条消息里并行发**（多个 read / glob+grep / read+pwsh 一起发），` +
       `不要一次只发一个、等它回来再发下一个；` +
       `**已经读过的不要再读**；不要为了"稳"一次只读一个来回问；\n` +
-      `· 跑命令：能一条串起来就用 \`&&\` 串（如 npm i && npm run build），不要分多次；\n` +
+      `· 跑定向检查：能在一条命令里串起来就串起来（例如 node --check 文件 && 单文件测试），不要拆成多次；完整构建由系统最终执行；\n` +
       `· 不要在思维里复述文件内容或命令输出，直接给结论和下一步；\n` +
       `· 目标：**简单任务 3~6 次工具调用**；要写的文件多就正常写完，` +
       `**不要为了凑次数把多个文件硬塞进一次调用**；只有反复读同一批文件却没进展才叫打转。\n` +
@@ -772,7 +1039,15 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       `  绝不要硬编码一段"我记得是对的"哈希。\n` +
       `【成本约束】思维链只写你的判断和下一步计划，不要把读到的文件正文、package.json、配置项原样抄进思维链 —— ` +
       `推理 token 按输出计费（推理模型最贵的一档），复述文件内容会让这一轮的账单翻几倍，收益却为零。` +
-      `需要确认文件内容就用工具读，读完直接动手改。`
+      `需要确认文件内容就用工具读，读完直接动手改。` +
+      // ★ CLI-first 交付收口（AT_CLI_TEAM=1）：成员 CLI 拿不到 task_complete，只认文件。
+      (process.env.AT_CLI_TEAM === '1'
+        ? `\n\n【CLI 交付收口（必做）】\n` +
+          `· 完成后必须把结果写进 \`.agentteams/team/outbox/${t.id}.json\`，` +
+          `格式：{"taskId":"${t.id}","status":"done","summary":"一句话","files":["相对路径…"],` +
+          `"handoff":"给下游的交接说明","questions":[],"verify":"你自己跑过的命令"}；status 只能是 done / blocked / question。\n` +
+          `· 每个交付文件都要列进 files 且真的写进工作区，否则验收判「没交付」。\n`
+        : '')
     )
   }
 
@@ -784,6 +1059,29 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       deps.onTaskStart?.(t)
     } catch (e) {
       log(`[orchestrator] ${t.id} 开始回调失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
+    }
+    // ★ CLI-first 文件邮箱派单（AT_CLI_TEAM=1）：把任务卡写进 .agentteams/team/tasks/<id>.json，
+    //   再给成员收件箱发一条 task 通知。CLI 只认文件，不认 DSH 工具（设计 §4 / §5.2）。
+    if (process.env.AT_CLI_TEAM === '1') {
+      try {
+        writeTask(deps.workspace, {
+          taskId: t.id,
+          owner: t.owner,
+          role: t.role ?? '',
+          ask: t.ask,
+          deliverable: t.deliverable ?? [],
+          deps: t.deps ?? [],
+          verify: t.verify ?? '',
+          phase: t.phase ?? 'dev',
+          attempt: 0,
+          createdAt: new Date().toISOString(),
+        })
+        appendInbox(deps.workspace, t.owner, {
+          from: 'deepseek', to: t.owner, taskId: t.id, type: 'task', body: t.ask,
+        })
+      } catch (e) {
+        log(`[orchestrator] ${t.id} 文件邮箱派单失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
+      }
     }
     const started = Date.now()
     let attempt = 0
@@ -816,6 +1114,8 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
     let testFeedback = ''
     // ★ 验收命令的失败证据（P0，2026-11-13）：带命令 + 输出尾部让成员返工一次
     let verifyFeedback = ''
+    // 契约字段/路径不一致的返工证据
+    let contractFeedback = ''
     // 上一轮的产物是否齐全（决定第二次要不要再调模型）
     let lastFilesOk = false
     // 上一轮模型的正文（第二轮只复验时保留，别把正文弄丢）
@@ -828,16 +1128,38 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
     let isoBroken = false
     // 最近一次收割的结果（进 TaskOutcome，让用户看到"合并了什么"）
     let lastHarvest: { summary: string; conflicts: string[]; changes?: TaskFileChange[] } | null = null
+    let taskPreflight = ''
     // ★ dispatch 栅栏：这一次尝试的编号 + 上一次的（用于血缘）
     let dispatchId = ''
     let lastDispatchId = ''
     let retryOfDispatchId = ''
+    // ★ 任务级 git worktree（Orca 对齐 R2，2026-12-06）：整个任务共用一个，
+    //   验收在树内做；任务过了自己的门才合并回主工作区（见下面的 merge 段）。
+    //   起不来（非 git 工作区 / 磁盘满）就降级为主工作区 —— 隔离是加分项，不是前提。
+    let wt: TaskWorktree | null = null
+    let wtBroken = false
+    /** 任务实际干活 / 验收的目录：有 worktree 就是它，否则主工作区 */
+    let taskWs = deps.workspace
+    if (deps.worktree && !wtBroken) {
+      try {
+        wt = (await deps.worktree(t)) ?? null
+        if (wt) {
+          taskWs = wt.dir
+          t.worktree = { path: wt.path ?? wt.dir, branch: wt.branch ?? '', baseRef: wt.baseRef ?? '' }
+          log(`[orchestrator] ${t.id} 任务 worktree：${wt.dir}`)
+        }
+      } catch (e) {
+        wtBroken = true
+        wt = null
+        log(`[orchestrator] ${t.id} worktree 准备失败，改在主工作区跑：${String((e as Error)?.message ?? e).slice(0, 160)}`)
+      }
+    }
     // ★ 变更探针（2026-11-27）：整个任务（含两次尝试）共用一个基线 ——
     //   第 2 次尝试如果重新拍基线，"第一次改的东西"就会被判成没动。
     let probe: ChangeProbe | null = null
     if (deps.makeProbe) {
       try {
-        probe = deps.makeProbe(t)
+        probe = deps.makeProbe(t, taskWs)
       } catch (e) {
         log(`[orchestrator] ${t.id} 变更探针准备失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
       }
@@ -855,6 +1177,14 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       } catch (e) {
         log(`[orchestrator] ${t.id} attempt 检查点失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
       }
+      // ★ CLI-first 返工记账（AT_CLI_TEAM=1）：第二次起把 attempt +1（设计 §4「返工时追加 attempt」）。
+      if (process.env.AT_CLI_TEAM === '1' && attempt > 1) {
+        try {
+          bumpAttempt(deps.workspace, t.id)
+        } catch (e) {
+          log(`[orchestrator] ${t.id} 返工 attempt 记账失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
+        }
+      }
       startHeartbeat(attempt)
       // ★ 取消检查（2026-11-05）：用户点过「终止」就不再往下走了。
       //   特别是第 2 次尝试 —— 那会**再调一次模型**，
@@ -863,33 +1193,68 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
         log(`[orchestrator] ${t.id} 已被终止，不再重试`)
         break
       }
+      if (attempt === 1 && deps.beforeTask) {
+        try {
+          taskPreflight = String((await deps.beforeTask(t)) ?? '')
+        } catch (e) {
+          log(`[orchestrator] ${t.id} 开工预检失败（继续执行）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
+        }
+        if (cancelled()) {
+          log(`[orchestrator] ${t.id} 在开工预检时被终止`)
+          break
+        }
+      }
       gatePassed = true
       // ★ 第二次尝试是不是要重新调模型，取决于**第一次到底缺什么**：
       //   · 产物没写出来 → 必须让模型再写一遍
       //   · 产物写齐了、验收命令真跑失败了 → 带着报错让模型修一次（不是白重跑命令）
       //   · 验收命令跑不起来（环境问题）→ 不返工、也不重复调模型
       //   · ★ 测试关卡打回（2026-11-20）→ 必须让模型按测试报告返工，不能只是重跑一遍测试
-      const needsModelCallInit = attempt === 1 || !lastFilesOk || Boolean(verifyFeedback) || Boolean(testFeedback)
+      const needsModelCallInit =
+        attempt === 1 ||
+        !lastFilesOk ||
+        Boolean(contractFeedback) ||
+        Boolean(verifyFeedback) ||
+        Boolean(testFeedback)
       let needsModelCall = needsModelCallInit
-      const narrow = !needsModelCall
+      const taskPreflightPrefix = taskPreflight ? `${taskPreflight}\n\n` : ''
+      let narrow = !needsModelCall
         ? '' // 不调模型
         : attempt > 1
           ? testFeedback
-            ? `（测试人员验收未通过：请按下述测试报告返工后重新交付）\n${testFeedback}\n\n` +
+            ? taskPreflightPrefix +
+              `（测试人员验收未通过：请按下述测试报告返工后重新交付）\n${testFeedback}\n\n` +
               `只修测试报告里提到的问题，不要重写无关部分。\n\n${t.ask}`
-            : verifyFeedback
-              ? `${verifyFeedback}\n\n只修让这条命令失败的地方，不要重写无关部分。\n\n${t.ask}`
-              : `（上一轮没有产出合格的交付物，这次只做一件事）\n` +
+            : contractFeedback
+              ? taskPreflightPrefix +
+                `（机器契约测试未通过：请只修契约不一致处，并在交付前重新检查）\n${contractFeedback}\n\n${t.ask}`
+              : verifyFeedback
+              ? taskPreflightPrefix +
+                `${verifyFeedback}\n\n只修让这条命令失败的地方，不要重写无关部分。\n\n${t.ask}`
+              : taskPreflightPrefix +
+                `（上一轮没有产出合格的交付物，这次只做一件事）\n` +
                 `只写文件：${t.deliverable.join('、') || '把代码写进工作区'}，不要探索、不要装依赖、不要起服务。\n\n${t.ask}`
-          : buildAsk(t)
-      // ★ 准备隔离工作区（2026-11-04）
-      //   隔离目录只在这个任务里"活"着：成员在它里面写文件，
-      //   跑完由 Router 收割合并回主目录。
-      //   起不来（磁盘满 / 权限）就退回主目录 —— 隔离是加分项，不是前提。
-      let workDir = deps.workspace
-      if (iso) {
+          : taskPreflightPrefix + buildAsk(t)
+      // ★ CLI-first 问答重启（AT_CLI_TEAM=1）：负责人回答后，答案前置进重试提示（设计 §7.4）。
+      if (process.env.AT_CLI_TEAM === '1' && attempt > 1 && needsModelCall) {
+        try {
+          const answer = readAnswerFor(deps.workspace, t.owner, t.id)
+          if (answer) {
+            narrow = `【负责人回答】${answer}\n\n${narrow}`
+            log(`[orchestrator] ${t.id} 带负责人回答重启`)
+          }
+        } catch (e) {
+          log(`[orchestrator] ${t.id} 读负责人回答失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
+        }
+      }
+      // ★ 准备隔离工作区（2026-11-04；2026-12-06 起 worktree 优先）
+      //   worktree 模式：成员在树里写、验收也在树里做，任务完成才合并。
+      //   影子模式（旧路径）：成员在副本里写，跑完收割回主目录（验收前）。
+      //   起不来就退回主目录 —— 隔离是加分项，不是前提。
+      let workDir = taskWs
+      if (!wt && iso) {
         workDir = iso.dir
-      } else if (deps.isolate && !isoBroken) {
+      } else if (!wt && deps.isolate && !isoBroken) {
         try {
           iso = deps.isolate(t)
           if (iso) {
@@ -916,12 +1281,18 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       //   并且**跳过模型调用**：测试变成确定性的，不可能再卡。
       //   认不出栈时才退回 AI 测试员。想强制走 AI：AT_TEST_MODE=ai。
       let smokeResult: SmokeResult | null = null
-      if (t.phase === 'test' && process.env.AT_TEST_MODE !== 'ai') {
+      const reviewOnlyTask =
+        t.deliverable.length > 0 &&
+        t.deliverable.every((file) => /\.md$/i.test(file)) &&
+        /(?:review|审查|核对|评审|代码检查)/i.test(`${t.ask}\n${t.deliverable.join('\n')}`)
+      // Review 文档任务不能拿“项目能启动”代替“代码被审查”：
+      // 8080 被占用时系统 runner 会失败，却根本没有调用负责 Review 的模型。
+      if (t.phase === 'test' && !reviewOnlyTask && process.env.AT_TEST_MODE !== 'ai') {
         try {
-          const info = recipeInfo(deps.workspace)
+          const info = recipeInfo(taskWs)
           if (info.port > 0) {
             log(`[orchestrator] ${t.id} 测试走系统 runner（${info.stack} · 端口 ${info.port} · ${info.probes} 个探针）`)
-            smokeResult = await runSmoke(deps.workspace)
+            smokeResult = await runSmoke(taskWs)
             if (needsModelCall) {
               text = renderSmokeVerdict(smokeResult)
               needsModelCall = false
@@ -937,7 +1308,21 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
           // ★ 把"当前正忙的成员"传给服务端：网关故障要换人顶上时，
           //   替补不能挑到正在跑别的任务的成员
           //   （同一个成员并发调会把 inproc 引擎踢掉重启，这一轮直接白跑）。
-          const res = await deps.call(t.owner, narrow, false, [...runningOwners], workDir, t.id)
+          const res = await deps.call(
+            t.owner,
+            narrow,
+            false,
+            [...runningOwners],
+            workDir,
+            t.id,
+            stepBudgetForDeliverables(
+              t.deliverable.length,
+              Number(process.env.AT_MAX_STEPS ?? 18),
+              32,
+              t.phase === 'test' ? 'test' : 'dev',
+            ),
+            dispatchId,
+          )
           text = String(res.text ?? '')
           if (res.actualOwner && res.actualOwner !== t.owner) {
             actualOwner = res.actualOwner
@@ -971,7 +1356,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       }
 
       // 验收门：文件存在
-      const files = t.deliverable.filter((f) => fileDelivered(deps.workspace, f))
+      const files = t.deliverable.filter((f) => fileDelivered(taskWs, f))
       let filesOk: boolean
       let touched = -1
       if (t.deliverable.length) {
@@ -1037,14 +1422,14 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
         //   提示词里说了"要跑"它也不跑，所以这里做系统侧硬校验：
         //   测试任务必须留下 tests/last-run.log（testGuide 第 5 条要求把命令输出重定向进去）。
         //   文件不存在或为空 → 判"未验证"，不能算通过。
-        const runLog = join(deps.workspace, 'tests', 'last-run.log')
+        const runLog = join(taskWs, 'tests', 'last-run.log')
         // ★ 2026-11-20：测试任务改成"系统自己跑一遍通用验收"，不再只检查它留下的日志。
         //   以前只 stat 一下 last-run.log 非空就算过 —— 成员跑没跑对、跑没跑完，系统不知道。
         //   现在调 smoke.ts 的有界 runner（起服务→等端口 60s→探针→杀进程），
         //   结论由系统给；没有配方/认不出栈时退回原来的"看日志"逻辑。
         let smokeDone = false
         try {
-          const smoke = smokeResult ?? (await runSmoke(deps.workspace))
+          const smoke = smokeResult ?? (await runSmoke(taskWs))
           if (smoke.error && /没有可用的测试配方/.test(smoke.error)) {
             smokeDone = false
           } else {
@@ -1119,7 +1504,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
         //   但会在报告里如实写出来，负责人和用户都看得到）。
         let smokeRan = false
         try {
-          const sm = await runSmoke(deps.workspace, { skipBuild: true })
+          const sm = await runSmoke(taskWs, { skipBuild: true })
           if (!sm.error || !/没有可用的测试配方/.test(sm.error)) {
             smokeRan = true
             verifyRan = true
@@ -1151,7 +1536,36 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
         verifyUnknown = true
         verifyOutput = '快速通道没有提供可执行的验收命令，且已跳过功能冒烟；只能判定为已修改、待验证。'
       }
-      // 交付成立的判据仍是"产物写出来了"（ok），verified 才代表"真的验过"
+
+      // ── 机器契约测试：文件存在不等于字段/接口一致 ─────────────────
+      let contractPassed = true
+      let contractReport = ''
+      if (filesOk && t.phase !== 'test' && deps.contractGate) {
+        try {
+          const contractResult = await deps.contractGate(t)
+          contractPassed = contractResult.pass !== false
+          contractReport = String(contractResult.report ?? '')
+          if (!contractPassed) {
+            gatePassed = false
+            contractFeedback = contractReport || '契约检查未通过（未提供详情）'
+            log(`[orchestrator] ${t.id} 契约测试未通过`)
+          } else {
+            contractFeedback = ''
+          }
+        } catch (e) {
+          contractPassed = false
+          contractReport = `契约测试执行异常：${String((e as Error)?.message ?? e).slice(0, 300)}`
+          gatePassed = false
+          contractFeedback = contractReport
+          log(`[orchestrator] ${t.id} 契约测试异常：${contractReport.slice(0, 160)}`)
+        }
+        if (contractReport) {
+          verifyOutput = [verifyOutput, contractReport].filter(Boolean).join('\n')
+        }
+      }
+
+      // 交付成立的判据：产物写出来了，并且契约测试没有打回。
+      // verified 才代表目标验收（命令 / smoke）也真的通过。
       //
       // ★ 2026-11-22：三种走法分开算，别让"没写 verify"凭空算通过。
       //   · 测试任务：verifyUnknown 为假就算验过（系统/测试员给过结论）
@@ -1160,7 +1574,8 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       //     —— 以前这里落到 `!verifyUnknown`，而 smoke 失败只置 verifyUnknown=false
       //        于是「服务根本起不来」被判成 verified=true（单测抓到的）。
       //   · 两种都没有（认不出栈）：verifyUnknown=true，不算验过
-      const verified = filesOk
+      const taskOk = filesOk && contractPassed
+      const verified = taskOk
         ? t.phase === 'test'
           ? !verifyUnknown
           : verifyCmd
@@ -1174,8 +1589,8 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
         id: t.id,
         title: t.title,
         owner: t.owner,
-        // ★ 交付成立的判据是"产物写出来了"，不是"验收命令 exit 0"
-        ok: filesOk,
+        // 产物存在且契约测试通过；验收命令是否通过另看 verified
+        ok: taskOk,
         verified,
         verifyUnknown,
         verifyCmd,
@@ -1190,6 +1605,8 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
         files,
         verifyOutput,
         text,
+        contractPassed,
+        contractReport,
         actualOwner,
         failoverNote,
         // 收割结果（隔离模式下有值）：让用户看到"合了哪些文件、有没有冲突"
@@ -1213,15 +1630,27 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       // 结果是「待验收」只代表跑完了、不代表测过了：阶段测试任务挂了，工单照样进 verify。
       // 现在回到"每个开发任务交付后先过测试员"，失败就带着测试报告返工。
       // 想关掉：AT_TASK_TEST_GATE=0。
-      if (filesOk && t.phase !== 'test' && deps.testGate && process.env.AT_TASK_TEST_GATE !== '0') {
+      if (taskOk && t.phase !== 'test' && deps.testGate && process.env.AT_TASK_TEST_GATE !== '0') {
         try {
           const g = await deps.testGate(t, last, attempt)
-          gatePassed = g.pass !== false
+          const inconclusive = g.inconclusive === true
+          gatePassed = inconclusive || g.pass !== false
           last.testFailed = !gatePassed
+          last.testInconclusive = inconclusive
+          if (inconclusive) {
+            // 测试员超时/步数耗尽属于“无法取得结论”，不是代码缺陷。
+            // 保留待复核并让下游继续，避免把同一测试预算再烧一遍。
+            last.verified = false
+            last.verifyUnknown = true
+            last.verifyOutput = [last.verifyOutput, String(g.report ?? '')]
+              .filter(Boolean)
+              .join('\n')
+            log(`[orchestrator] ${t.id} 测试关无法判定（转待复核，不触发自动返工）`)
+          }
           if (!gatePassed) {
             testFeedback = String(g.report || '（测试员没有给出原因）')
             log(`[orchestrator] ${t.id} 测试关卡未通过（attempt ${attempt}）`)
-          } else {
+          } else if (!inconclusive) {
             log(`[orchestrator] ${t.id} 测试关卡通过`)
           }
         } catch (e) {
@@ -1239,7 +1668,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
 
       // ★ 还要返工的条件：交付没成立，或验收命令**真的**跑失败了（环境问题不算）。
       //   第二次仍然失败就收手，如实记"未通过"，把输出交给收口/全局验证门判断。
-      const verifyRework = filesOk && verifyRan && !verifyOk && !verifyUnknown
+      const verifyRework = taskOk && verifyRan && !verifyOk && !verifyUnknown
       if (verifyRework && attempt < maxAttempts) {
         verifyFeedback =
           `（任务卡上的验收命令没有通过，请先修掉再交付）\n` +
@@ -1322,7 +1751,7 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
     if (!cancelled() && !(final.ok && !final.testFailed) && !requeued.has(t.id)) {
       const writes = readWrites(t.id)
       const completed = taskCompleted(t.id)
-      const delivered = t.deliverable.some((f) => fileDelivered(deps.workspace, f))
+      const delivered = t.deliverable.some((f) => fileDelivered(taskWs, f))
       const changedNow = writes.length ? writes : await probeChanged(probe)
       const worked = writes.length > 0 || completed || delivered || changedNow.length > 0
       if (!worked) {
@@ -1343,6 +1772,14 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
               /* 清理失败不影响重派 */
             }
             iso = undefined
+          }
+          if (wt) {
+            try {
+              await wt.discard({ keep: false })
+            } catch {
+              /* 清理失败不影响重派 */
+            }
+            wt = null
           }
           // 次数跟着实际尝试上限走（2026-11-27：默认 3 次，原来写死 2 次）。
           // 2 次时就是需求里那句「GLM 两次无产出，已由 Qwen 接手」；3 次时如实说 3 次。
@@ -1367,6 +1804,72 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       }
     }
 
+    // ★ 任务级 worktree 合并（Orca 对齐 R2，2026-12-06）
+    //
+    //   验收已经在树内做完（deliverable / verify / 契约 / 测试关都用了 taskWs），
+    //   这里才把产出合回主工作区。合并放在 doneIds.add 之前：
+    //   下游任务在下一个调度节拍启动时，主工作区里已经有上游产物。
+    //   合并冲突不自动解决：任务标 blocked、worktree 保留，下游按上游未完成跳过。
+    if (wt) {
+      final.worktreePath = wt.path ?? wt.dir
+      final.worktreeBranch = wt.branch ?? ''
+      final.worktreeBase = wt.baseRef ?? ''
+      if (wt.diff) {
+        try {
+          const files = await wt.diff()
+          final.changes = files.map((f) => ({
+            file: f.file,
+            status: f.status,
+            added: f.added,
+            removed: f.removed,
+            diff: '',
+          }))
+        } catch {
+          /* 证据面板拿不到 diff 不影响合并 */
+        }
+      }
+      if (final.ok && !final.testFailed) {
+        try {
+          const m = await wt.merge()
+          final.mergeOk = m.ok === true
+          final.mergeCommit = m.commit ?? ''
+          if (m.ok) {
+            final.mergeError = ''
+            final.harvestSummary = `worktree ${final.worktreeBranch || final.worktreePath} 已合入主工作区（${m.merged.length} 个文件）`
+            log(`[orchestrator] ${t.id} worktree 合并成功：${m.merged.length} 个文件`)
+          } else {
+            final.ok = false
+            final.blocked = true
+            final.mergeError = m.error ?? (m.conflicts.length ? '合并冲突' : '合并失败')
+            final.harvestConflicts = m.conflicts ?? []
+            final.harvestSummary = `worktree 合并失败：${final.mergeError}`
+            log(`[orchestrator] ${t.id} worktree 合并失败：${final.mergeError}`)
+          }
+        } catch (e) {
+          final.ok = false
+          final.blocked = true
+          final.mergeOk = false
+          final.mergeError = `合并异常：${String((e as Error)?.message ?? e).slice(0, 200)}`
+          final.harvestSummary = `worktree 合并异常：${final.mergeError}`
+          log(`[orchestrator] ${t.id} ${final.mergeError}`)
+        }
+      }
+      // 清理：成功合并 → 丢弃；失败/冲突 → 冲突永远保留，其余看调度层开关。
+      const keepWt = !final.ok && ((final.harvestConflicts?.length ?? 0) > 0 || deps.keepWorktreeOnFailure === true)
+      try {
+        await wt.discard({ keep: keepWt })
+      } catch (e) {
+        log(`[orchestrator] ${t.id} worktree 清理失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
+      }
+      final.worktreeKept = keepWt
+      if (!keepWt) {
+        final.worktreePath = undefined
+        final.worktreeBranch = undefined
+        final.worktreeBase = undefined
+      }
+      wt = null
+    }
+
     outcomes.set(t.id, final)
     running.delete(t.id)
     runningScopes.delete(t.id)
@@ -1384,6 +1887,19 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
         deps.addHandoff?.(final)
       } catch (e) {
         log(`[orchestrator] ${t.id} 交接记录失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
+      }
+      // ★ CLI-first 交接投递（AT_CLI_TEAM=1）：把产物 handoff 投给依赖本任务的下游成员
+      //   的文件邮箱 inbox（设计 §5.6「handoff 通过 inbox 投递给下游」）。
+      if (process.env.AT_CLI_TEAM === '1') {
+        try {
+          const body = `上游 ${t.id}（${t.owner}）已交付：${final.files?.join('、') || '产物见工作区'}`
+          for (const x of downstreamOf.get(t.id) ?? []) {
+            if (!x.owner) continue
+            appendInbox(deps.workspace, x.owner, { from: t.owner, to: x.owner, taskId: x.id, type: 'handoff', body })
+          }
+        } catch (e) {
+          log(`[orchestrator] ${t.id} 文件邮箱交接投递失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
+        }
       }
     } else {
       // 产物没交付，或阶段测试打回 → 下游（下一阶段）跳过
@@ -1456,10 +1972,24 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       // 同一个成员被并发调两次会把引擎踢掉重启，这轮直接白跑。
       // 所以这个成员已经有人在跑时，先跳过它，等前一个跑完再上。
       if (runningOwners.has(t.owner)) continue
-      // 文件级依赖：文件已落盘就算就绪 —— 不用等上游整个任务跑完 + 验收，
-      // 这是"契约先定稿、代码立刻开工"能成立的关键。
-      const depReady = (d: string): boolean =>
-        d.startsWith('file:') ? fileDelivered(deps.workspace, d.slice(5)) : doneIds.has(d)
+      // 文件级依赖看“本轮”证据：旧文件不能让下游提前开工。
+      const depReady = (d: string): boolean => {
+        if (!d.startsWith('file:')) return doneIds.has(d)
+        const rel = normalizeRel(d.slice(5))
+        if (!rel) return false
+        const sources = fastDepSources.get(rel)
+        // 计划里手写的 file: 依赖没有任务来源，沿用“文件存在即就绪”。
+        if (!sources?.size) return fileDelivered(deps.workspace, rel)
+        for (const source of sources) {
+          if (doneIds.has(source)) return true
+          try {
+            if ((deps.taskWrites?.(source) ?? []).some((p) => normalizeRel(p) === rel)) return true
+          } catch {
+            /* 账本读不到时继续看上任务完成状态 */
+          }
+        }
+        return false
+      }
       const ready = t.deps.every(depReady)
       // 依赖里有 blocked 的，直接判死，别再等（文件级依赖不会 blocked）
       //
@@ -1470,7 +2000,12 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       //   这是"整轮做一半就停"的第二个根因：
       //   以前 verify 一失败 → ok=false → blocked → 所有下游"上游未完成"跳过。
       //   现在只有真的没东西产出才判死。
-      const deadDeps = t.deps.filter((d) => !d.startsWith('file:') && blocked.has(d))
+      const depBlocked = (d: string): boolean => {
+        if (!d.startsWith('file:')) return blocked.has(d)
+        const sources = fastDepSources.get(normalizeRel(d.slice(5)))
+        return Boolean(sources && [...sources].some((source) => blocked.has(source)))
+      }
+      const deadDeps = t.deps.filter(depBlocked)
       if (deadDeps.length) {
         queue.splice(i, 1)
         i--
@@ -1481,7 +2016,9 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       // ★ 写范围冲突（2026-11-27，照 CrewVela 的串行写）：两个任务都要改同一份文件时，
       //   让先跑的跑完再上 —— 否则后收工的那份会覆盖前一份（或留下半合并状态）。
       //   没有声明产出物的任务不参与排队（保持旧并发行为）。
-      if (runningScopes.size) {
+      //   ★ 2026-12-06：worktree 模式下**不再按写范围串行** —— 每个任务在独立树里写，
+      //     同文件并行正是这套隔离要支持的事；冲突交给合并门识别、任务标 blocked。
+      if (!deps.worktree && runningScopes.size) {
         const clash = [...runningScopes].find(([id, scope]) => scopesOverlap(t.deliverable, scope))
         if (clash) {
           log(`[orchestrator] ${t.id} 与运行中的 ${clash[0]} 写范围重叠，等它收工再上`)
@@ -1515,6 +2052,22 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       break
     }
     if (running.size) await new Promise((r) => setTimeout(r, 250))
+  }
+
+  // ★ CLI-first 进度板（AT_CLI_TEAM=1）：run.json + board.md 是持久化事实源（设计 §12），
+  //   给人看的一页进度，收工时重写一遍。
+  if (process.env.AT_CLI_TEAM === '1') {
+    try {
+      const lines = ['# 进度板', '']
+      for (const t of tasks) {
+        const o = outcomes.get(t.id)
+        const status = o ? (o.blocked ? 'blocked' : o.ok ? 'done' : 'failed') : 'pending'
+        lines.push(`- [${status}] ${t.id}（${t.owner}）${t.title}`)
+      }
+      writeBoard(deps.workspace, lines)
+    } catch (e) {
+      log(`[orchestrator] 进度板写盘失败（忽略）：${String((e as Error)?.message ?? e).slice(0, 120)}`)
+    }
   }
 
   return tasks.map((t) => outcomes.get(t.id)).filter(Boolean) as TaskOutcome[]

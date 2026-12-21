@@ -122,6 +122,13 @@ const reorderedB = createRepeatGuard(1)
 reorderedA.check('x', { a: 1, b: 2 })
 reorderedB.check('x', { b: 2, a: 1 })
 check('参数 key 顺序不影响签名', reorderedB.check('x', { a: 1, b: 2 }).repeat === true)
+const rangedRead = createRepeatGuard(2)
+rangedRead.check('read', { file_path: 'src/a.ts', offset: 1 })
+rangedRead.check('read', { file_path: 'src/a.ts', offset: 100 })
+check(
+  '同一文件换 offset 仍按重复读取计数',
+  rangedRead.check('read', { file_path: 'src/a.ts', offset: 200 }).repeat === true,
+)
 
 await rt.dispose()
 await mock.close()

@@ -10,12 +10,12 @@
  * main.jsx 有 4 千多行、没法单测，这些判断放这里就能被 verify-live-streams.mjs 覆盖。
  */
 
-/** 接活中的成员集合：工单状态是 assigned / fixing 的接单人。 */
+/** 接活中的成员集合：工单状态是 assigned / fixing / testing 的接单人。 */
 export function workerSet(tickets) {
   const set = new Set();
   (Array.isArray(tickets) ? tickets : []).forEach((t) => {
     const who = String(t?.assignee || "").trim();
-    if (who && ["assigned", "fixing"].includes(String(t?.status))) set.add(who);
+    if (who && ["assigned", "fixing", "testing"].includes(String(t?.status))) set.add(who);
   });
   return set;
 }
@@ -83,7 +83,6 @@ export function applyLive(state, value) {
     // 全量帧只带最近 12 条：按 callId 合并，不能把历史步骤丢掉
     out.steps = mergeLiveSteps(state.steps, value.steps).slice(-400);
   }
-  if ("planDraft" in value) out.planDraft = value.planDraft || null;
   // 工人卡终态（worker/closed）：任务结束 blocked/done 后卡片停止转圈、显示终态。
   // 全量帧整体替换（重连后以服务端为准），增量帧按成员合并。
   if (value.workers) out.workers = full ? { ...value.workers } : { ...(state.workers || {}), ...value.workers };
@@ -99,7 +98,23 @@ export function liveQuestion(value) {
   return { present: true, question: value.question || null };
 }
 /**
- * 把 live 里的步骤合并进完整 steps（按 callId 对齐）。
+ * 一条步骤的稳定 key（跟后端 core/chatStepLedger.ts 的 chatStepKey 同一套口径）：
+ * callId 优先；没有 callId 就用 agent+名称+开始时间+目标 的签名。
+ *
+ * 为什么不能只看 callId（2026-12-19）：工具账本里落盘的步骤大多没有 callId，
+ * 只按 callId 合并会把它们当成新步骤再追加一遍 —— 同一个动作在面板里出现两次。
+ */
+function stepKey(step) {
+  if (!step) return '';
+  const callId = step.callId ? String(step.callId) : '';
+  if (callId) return `call:${callId}`;
+  const sig = `${String(step.agent ?? '')}|${String(step.name ?? '')}|${String(step.startedAt ?? step.ts ?? '')}|${String(step.target ?? '')}`;
+  // 什么都不带的步骤没有签名：宁可追加，也不能把两条不同的步骤并成一条
+  return sig.replace(/\|+$/, '') ? `sig:${sig}` : '';
+}
+
+/**
+ * 把 live 里的步骤合并进完整 steps（按稳定 key 对齐）。
  *
  * live 帧可能只带最近 12 条（全量快照）或变更的几条（增量补丁）；
  * 合并时不能丢掉历史，也不能把同一条步骤重复追加。
@@ -108,18 +123,19 @@ export function mergeLiveSteps(steps, liveSteps) {
   const out = Array.isArray(steps) ? steps.slice() : [];
   const index = new Map();
   out.forEach((s, i) => {
-    if (s && s.callId) index.set(String(s.callId), i);
+    const key = stepKey(s);
+    if (key && !index.has(key)) index.set(key, i);
   });
   for (const live of Array.isArray(liveSteps) ? liveSteps : []) {
     if (!live) continue;
-    const callId = live.callId ? String(live.callId) : "";
-    if (!callId) {
+    const key = stepKey(live);
+    if (!key) {
       out.push(live);
       continue;
     }
-    const at = index.get(callId);
+    const at = index.get(key);
     if (at === undefined) {
-      index.set(callId, out.length);
+      index.set(key, out.length);
       out.push(live);
     } else {
       out[at] = { ...out[at], ...live };

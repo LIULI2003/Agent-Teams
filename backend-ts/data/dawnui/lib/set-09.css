@@ -1,0 +1,105 @@
+/* ============ Set 09 — Dashboard ============ */
+.d9 {
+  position: relative; border-radius: 12px; color: #ececef;
+  background: linear-gradient(180deg, #18181b, #111113); box-shadow: inset 0 0 0 1px #2a2a2e;
+}
+#zoom .d9 { cursor: pointer; }
+.d9-h { display: flex; align-items: center; justify-content: space-between; font-size: 9px; line-height: 10px; color: #dcdce0; }
+.d9-h svg { fill: none; stroke: #7c7c84; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.d9-mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.d9-big { margin-top: 5px; font-size: 25px; font-weight: 500; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.d9-big small { margin-left: 3px; font-size: 9px; font-weight: 400; letter-spacing: 0; color: #8a8a92; }
+.d9-roll { position: relative; display: inline-block; overflow: hidden; vertical-align: top; }
+.d9-roll span { display: block; }
+.d9-roll span + span { position: absolute; right: 0; top: 0; }
+.d9-pill {
+  display: inline-flex; align-items: center; gap: 4px; height: 15px; padding: 0 7px; border-radius: 8px;
+  background: #222226; box-shadow: inset 0 0 0 1px #34343a; font-size: 7.5px; color: #e4e4e8;
+}
+.d9-pill i { width: 4px; height: 4px; border-radius: 50%; background: #f2f2f4; }
+
+/* 01 Run Counters */
+.d9-rc { display: flex; gap: 6px; }
+.d9-st { width: 72px; height: 86px; padding: 9px 10px 9px 9px; display: flex; flex-direction: column; justify-content: space-between; }
+.d9-st > span { font-size: 9.5px; color: #e6e6ea; }
+.d9-st-t { display: flex; align-items: flex-start; justify-content: space-between; }
+.d9-st b { font-size: 30px; font-weight: 500; line-height: 30px; height: 30px; letter-spacing: -.02em; }
+.d9-dot { width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, .16); }
+.d9-dot.bad { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, .16); }
+.d9-dot svg { width: 11px; height: 11px; fill: none; stroke: #08130b; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.d9-dot.bad svg { stroke: #2a0505; stroke-width: 1.5; }
+
+/* 02 Success Rate */
+.d9-sr { width: 148px; height: 122px; padding: 10px; }
+.d9-sr > svg { position: absolute; left: 10px; bottom: 8px; width: 128px; height: 58px; overflow: visible; }
+.d9-sr .g line { stroke: #2c2c31; stroke-width: .7; stroke-dasharray: 1.5 2.5; }
+.d9-sr .bar { stroke: #9a9aa0; stroke-width: .6; transform-box: fill-box; transform-origin: bottom; }
+.d9-sr .stp { fill: none; stroke: #d0d0d5; stroke-width: 1.1; stroke-linejoin: round; stroke-dasharray: 1 1; }
+.d9-sr .amb { fill: #ffb21e; }
+
+/* 03 Agent Sparkline */
+.d9-sa { width: 148px; height: 122px; padding: 10px; }
+.d9-sa > svg { display: block; width: 128px; height: 44px; margin-top: 7px; overflow: hidden; }
+.d9-sa polyline { fill: none; stroke: #f2f2f4; stroke-width: 1.2; stroke-linejoin: round; }
+.d9-sa .ln circle { fill: #f2f2f4; transition: fill .4s; }
+.d9-sa .ln circle.lime { fill: #d4ff1c; }
+.d9-sa .ring { fill: none; stroke: #d4ff1c; stroke-width: .9; transform-box: fill-box; transform-origin: center; animation: d9ring 1.6s ease-out infinite; transition: opacity .2s; }
+@keyframes d9ring { from { transform: scale(.6); opacity: 1; } to { transform: scale(2.2); opacity: 0; } }
+.d9-meta { display: flex; align-items: center; justify-content: space-between; margin-top: 7px; font-size: 7.5px; color: #8a8a92; }
+.d9-meta b { font-weight: 400; color: #b4b4ba; }
+.d9-ruler {
+  position: relative; height: 11px; margin-top: 7px; border-radius: 2px;
+  background: repeating-linear-gradient(90deg, #6a6a72 0 1px, transparent 1px 3.4px);
+}
+.d9-ruler i {
+  position: absolute; top: -1px; left: 45%; width: 12px; height: 13px; margin-left: -6px; border-radius: 3px;
+  background: #3a3a40; box-shadow: inset 0 0 0 1px #55555c; transition: left .7s cubic-bezier(.5, 0, .2, 1);
+}
+.d9-ruler i::after { content: ''; position: absolute; left: 4px; right: 4px; top: 4px; bottom: 4px; border-left: 1px solid #b0b0b6; border-right: 1px solid #b0b0b6; }
+
+/* 04 Budget Gauge */
+.d9-bg { width: 148px; height: 122px; padding: 10px; }
+.d9-bg > svg { display: block; width: 116px; height: 75px; margin: 4px auto 0; overflow: visible; }
+.d9-bg .dots circle { fill: #55555c; }
+.d9-bg .tk line { stroke-width: 2.4; stroke-linecap: round; }
+.d9-bg .ends circle { fill: #1c1c1f; stroke: #3c3c42; }
+.d9-bg .ends text { font-size: 13px; fill: #d9d9de; text-anchor: middle; }
+.d9-gv { position: absolute; left: 0; right: 0; top: 52px; text-align: center; font-size: 24px; font-weight: 500; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; transition: color .3s; }
+.d9-gv small { margin-left: 1px; font-size: 8px; font-weight: 400; color: #8a8a92; letter-spacing: 0; }
+.d9-gl { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 8px; color: #8a8a92; }
+.d9-gl b { font-weight: 500; color: #ececef; font-variant-numeric: tabular-nums; }
+.d9-bg.alert .d9-gv { color: #ffb21e; }
+
+/* 05 Live Tasks */
+.d9-lt { width: 148px; height: 122px; padding: 10px; }
+.d9-rows { margin-top: 8px; }
+.d9-row { display: flex; align-items: center; gap: 5px; height: 22px; margin-bottom: 4px; overflow: hidden; font-size: 7.5px; color: #e2e2e6; }
+.d9-row i { flex: none; width: 13px; height: 13px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1px #3c3c42; color: #c8c8ce; }
+.d9-row i svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.d9-row i .spin { animation: spin .9s linear infinite; }
+.d9-row .tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d9-row .tag { flex: none; height: 13px; padding: 0 5px; border-radius: 7px; display: grid; place-items: center; font-size: 6.5px; color: #c8c8ce; background: #202024; box-shadow: inset 0 0 0 1px #34343a; }
+.d9-row.done .tx { color: #9a9aa2; }
+.d9-row.wait .tag { color: #d4ff1c; box-shadow: inset 0 0 0 1px rgba(212, 255, 28, .35); }
+.d9-row.wait.ok i { color: #d4ff1c; box-shadow: inset 0 0 0 1px rgba(212, 255, 28, .5); }
+.d9-row.wait.ok .tag { color: #0d0f02; background: #d4ff1c; box-shadow: none; }
+
+/* 06 Run Latency */
+.d9-rl { width: 148px; height: 122px; padding: 10px; }
+.d9-lg { display: grid; grid-template-columns: 22px repeat(3, 1fr); gap: 4px 3px; margin-top: 10px; align-items: center; perspective: 200px; }
+.d9-lh { text-align: center; font-size: 6.5px; color: #85858d; }
+.d9-chip {
+  height: 15px; border-radius: 8px; display: grid; place-items: center; font-size: 7px; color: #d6d6dc;
+  background: #1c1c20; box-shadow: inset 0 0 0 1px #303036; font-variant-numeric: tabular-nums;
+}
+.d9-chip.k { background: #2a2a2f; color: #e6e6ea; }
+.d9-chip.up { color: #d4ff1c; }
+
+/* 07 Spend Today */
+.d9-sp { width: 148px; height: 122px; padding: 10px; }
+.d9-money { margin-top: 6px; font-size: 23px; font-weight: 500; line-height: 1; letter-spacing: -.02em; color: #d4ff1c; font-variant-numeric: tabular-nums; transform-origin: left center; }
+.d9-sub { margin-top: 5px; font-size: 7.5px; color: #85858d; }
+.d9-sub b { font-weight: 500; color: #d4ff1c; }
+.d9-bars { position: absolute; left: 10px; right: 10px; bottom: 9px; height: 30px; display: flex; align-items: flex-end; justify-content: flex-end; overflow: hidden; }
+.d9-bars i { flex: none; width: 2px; margin-right: 1.6px; background: #8d8d94; border-radius: 1px 1px 0 0; transform-origin: bottom; transition: background 1s; }
+.d9-bars i.new { background: #d4ff1c; }

@@ -15,6 +15,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { appendRunEvent, listCheckpoints, listRunEvents, loadRun } from '../core/runledger.ts'
 import { ACTIVE_RUNS, LAST_STOP, SESSIONS, killActiveRuns, rt } from '../core/runtime.ts'
 import { listApprovals, rejectPendingApprovals } from '../capability/approvals.ts'
+import { buildWorkBrief, formatWorkBrief } from '../core/workBrief.ts'
 
 type Row = Record<string, unknown>
 type Db = {
@@ -36,6 +37,8 @@ export type RunRpcDeps = {
   // ── 停止 / 复位需要（编排层还留在 server.ts） ────────────────
   /** 把还开着的账本 run 收尾（标记为已停止） */
   settleOpenRuns: (gid: string, reason?: string) => void
+  /** 丢弃 DSH 运行时：兜底打断阻塞工具/计划审批 */
+  hardResetDshRuntime?: () => Promise<void>
   runTrace: (msg: string) => void
 }
 
@@ -67,6 +70,32 @@ export function createRunRpc(deps: RunRpcDeps) {
         gid,
         runId,
         items: runId ? listRunEvents(db as never, runId, Number(body.limit ?? 500)) : [],
+      }
+    },
+
+    /**
+     * 最近几轮的项目级任务时间线。
+     *
+     * 与 runEvents 的区别：runEvents 是单轮的低层事实流；workBrief 跨轮，
+     * 面向“之前做了什么、为什么卡住、当前该继续哪一轮”的稳定问答。
+     */
+    workBrief: (body: Row) => {
+      const gid = deps.currentGroupId(body)
+      const db = deps.getDb()
+      if (!db) return { gid, text: '', brief: null }
+      const brief = buildWorkBrief(db as never, gid, {
+        currentRunId: String(body.runId ?? deps.findLatestRun(db, gid)?.runId ?? ''),
+        maxRuns: Number(body.maxRuns ?? 8),
+        maxTasksPerRun: Number(body.maxTasksPerRun ?? 20),
+        maxOutputChars: Number(body.maxOutputChars ?? 420),
+        maxIssues: Number(body.maxIssues ?? 12),
+        maxFeedback: Number(body.maxFeedback ?? 12),
+      })
+      return {
+        gid,
+        currentRunId: brief.currentRunId,
+        text: formatWorkBrief(brief, Number(body.maxChars ?? 12_000)),
+        brief,
       }
     },
 
@@ -159,10 +188,11 @@ export function createRunRpc(deps: RunRpcDeps) {
      *
      * 返回结构必须与 Rust 一致（不要多塞诊断字段，否则 parity 会飘）。
      */
-    stop: (body: Row) => {
+    stop: async (body: Row) => {
       const gid = deps.currentGroupId(body)
       if (!gid) return { ok: false, note: '当前没有在跑的引擎进程' }
-      const gids = new Set<string>([gid, ...ACTIVE_RUNS.keys(), ...SESSIONS.keys()])
+      const gids = new Set<string>([gid, ...ACTIVE_RUNS.keys()])
+      for (const key of SESSIONS.keys()) gids.add(String(key).split('::')[0])
       const db = deps.getDb()
       for (const g of gids) {
         LAST_STOP.set(g, Date.now())
@@ -186,10 +216,16 @@ export function createRunRpc(deps: RunRpcDeps) {
         deps.settleOpenRuns(g, '已停止')
         rr.streams.clear()
       }
+      // 计划审批/长工具可能不响应单次 cancel；丢弃共享运行时作为硬停止兜底。
+      try {
+        await deps.hardResetDshRuntime?.()
+      } catch {
+        /* 运行时可能尚未启动 */
+      }
       return {
         ok: true,
         cancelled: true,
-        note: `已请求停止：覆盖 ${gids.size} 个组，正在生成的成员会在本次调用结束后退出，不再发起新的调用`,
+        note: `已停止：覆盖 ${gids.size} 个组，后台生成和阻塞工具已强制中断`,
       }
     },
 

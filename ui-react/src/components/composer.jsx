@@ -7,12 +7,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ask } from "../bridge.js";
 
-export function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandbox, wsTab, permBtn, mergeBtn, planTakeover, workMode = false, members = [] }) {
+export function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir, sandbox, wsTab, permBtn, mergeBtn, mailboxBtn, extraBtn, planTakeover, members = [] }) {
   const taRef = useRef(null);
   const [text, setText] = useState("");
   const [models, setModels] = useState(null);
   const [model, setModel] = useState("");
-  const [assignTo, setAssignTo] = useState("");
   const [slashItems, setSlashItems] = useState([]);
   const [slashResult, setSlashResult] = useState("");
   // ★ 正在停止：点了终止之后、后端确认之前，按钮显示"停止中"并禁用。
@@ -69,7 +68,7 @@ export function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir
     return () => ro.disconnect();
   }, [fit]);
 
-  const send = async (fastFix = false) => {
+  const send = async () => {
     const t = text.trim();
     if (!t || busy) return;
     // @成员：跳过负责人，直接指派（2026-11-26）
@@ -88,8 +87,8 @@ export function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir
       setSlashItems([]);
       return;
     }
-    const target = assignTo || mentioned?.name || "";
-    onSend(body, model, target ? { directTo: target } : fastFix ? { fastFix: true } : undefined);
+    const target = mentioned?.name || "";
+    onSend(body, model, target ? { directTo: target } : undefined);
     setText("");
   };
 
@@ -146,8 +145,10 @@ export function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir
           </svg>
         )}
         </button>
+        {extraBtn || null}
         {permBtn || null}
         {mergeBtn || null}
+        {mailboxBtn || null}
         {slashResult ? (
           <div className="slash-result">
             <div className="slash-result-text">{slashResult}</div>
@@ -185,32 +186,6 @@ export function Composer({ busy, onSend, onStop, mode = "cards", onMode, workDir
             }
           }}
         />
-
-        {workMode && !busy && members.length ? (
-          <select
-            className="dock-assign"
-            value={assignTo}
-            onChange={(e) => setAssignTo(e.target.value)}
-            title="直接指派给某个成员（跳过负责人规划）"
-          >
-            <option value="">负责人分派</option>
-            {members.map((m) => (
-              <option key={m.id || m.name} value={m.name}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        ) : null}
-
-        {workMode && !busy && !assignTo && text.trim() ? (
-          <button
-            className="dock-quickfix"
-            onClick={() => send(true)}
-            title="跳过计划，直接修（适合一句话小问题）"
-          >
-            直接修
-          </button>
-        ) : null}
 
         {busy ? (
           <button

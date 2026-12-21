@@ -1,0 +1,450 @@
+/* 团队实时（2026-12-17 改版）：照 Orca 的视觉语言重做。
+   成员行（.wb-mrow）、分节标题（.wb-sec）直接复用 flow-board.css 里那套 Orca 样式，
+   本文件只补面板外壳和几处面板专属的细节，不复制 Orca 的数值。
+   纪律：扁平（没有卡片、没有阴影、没有渐变、**不画分隔条**）、两行密集行、
+   状态色点是行里唯一的颜色、选中行是圆角底色而不是描边、层级只靠三档灰。
+   刻意不做：头像、胶囊、脉冲动画、块状光标、等宽日志带、拟人化文案。
+   进度清单（.tl-prog*）与产出总结行（.tl-sum*）也在这里；
+   工具钮（文件 / 浏览器 / 终端 / 任务视图）不在本卡片上 —— 2026-12-19 搬到标题栏右侧，
+   同日又搬回聊天卡右上角、窗口控制键下方（.chat-pane-tool），点开是右侧一整页四个页签（.pane-tab）；
+   外部编辑器胶囊（.ed-pill / .ed-menu）跟它并排；
+   私聊是悬浮小卡（.dm-float）。 */
+
+.pane-live {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--wb-ink);
+  font-family: var(--wb-font);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow: hidden;
+}
+
+.pane-live-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 26px;
+  padding: 0 6px 0 8px;
+}
+
+.pane-live-head b { font-size: 12px; font-weight: 600; }
+
+/* 收起面板的图标钮（常驻栏里不显示，见 chat.css 的 .team-rail .pane-live-fold） */
+.pane-live-fold {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--wb-r);
+  background: transparent;
+  color: var(--wb-faint);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pane-live-fold:hover {
+  background: var(--wb-hover);
+  color: var(--wb-ink);
+}
+
+/* 工具簇（2026-12-19 又搬回聊天卡右上角、窗口控制键下方）：外部编辑器胶囊 + 工具钮；
+   工具钮点开 = 右侧一整页，四个功能在页顶做页签（文件 / 浏览器 / 终端 / 任务视图）。 */
+.chat-pane-tools { position: absolute; top: 10px; right: 12px; z-index: 5; display: flex; align-items: center; gap: 6px; }
+.chat-pane-tool { width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--subtle); cursor: pointer; }
+.chat-pane-tool:hover, .chat-pane-tool[aria-expanded="true"] { background: var(--accent-soft); color: var(--text); }
+.ed-pick { position: relative; }
+.ed-pill { display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--subtle); cursor: pointer; }
+.ed-pill:hover, .ed-pill[aria-expanded="true"] { background: var(--accent-soft); color: var(--text); }
+.ed-menu { position: absolute; right: 0; top: 34px; z-index: 80; min-width: 148px; padding: 4px; border-radius: 10px; background: var(--fx-raise, var(--dsw-alias-bg-base)); box-shadow: var(--fx-shadow-xl, 0 16px 40px -18px rgba(16, 24, 40, .5)); transform-origin: top right; animation: pane-tools-in 140ms ease both; }
+@keyframes pane-tools-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+.ed-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--fx-ink); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.ed-item:hover { background: var(--fx-hover, var(--dsw-alias-interactive-bg-hover)); }
+.ed-item-on { margin-left: auto; color: var(--fx-muted); font-size: 11px; }
+.ed-empty { display: block; padding: 6px 8px; color: var(--fx-muted); font-size: 12px; }
+
+/* 右侧面板顶上的四个页签 + 终端整页（工具钮点开就是这一页） */
+.pane-tabs { flex: none; display: flex; align-items: center; gap: 2px; }
+.pane-tab { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--subtle); font: inherit; font-size: 12px; cursor: pointer; }
+.pane-tab:hover, .pane-tab.on { background: var(--accent-soft); color: var(--text); }
+.pane-terminal { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.pane-terminal .dock-term { flex: 1 1 auto; height: auto; border-top: 0; }
+
+/* 分节箭头不参与压缩，并且靠右（标题在左、箭头在右） */
+.pane-live .wb-sec .wb-close { flex: none; margin-left: auto; }
+
+/* 面板里不画分隔条：展开区上沿那条也去掉 */
+.pane-live .wb-mexp { border-top: 0; }
+
+/* 卡片做小（宽度 320 → 280）：面板里的 Orca 行收紧一档，只调内边距与行高，不动行结构 */
+.pane-live .wb-members { padding: 6px 4px 8px 8px; }
+.pane-live .wb-sec { height: 22px; margin-bottom: 2px; }
+.pane-live .wb-mrow { padding: 5px 4px 5px 6px; }
+.pane-live .wb-mstat { margin-top: 5px; }
+
+/* 状态点不脉冲：只靠颜色区分在跑 / 阻塞 / 完成 / 空闲 */
+.pane-live .wb-mstat.on { animation: none; }
+
+/* 阻塞 = 红点（Orca 的成员行只有 wait / done / stale / closed，没有失败态） */
+.pane-live .wb-mstat.s-bad { background: var(--wb-bad); }
+
+/* 点行展开的本轮输出：无框文本，最多 6 行，超出滚动 */
+.tl-out {
+  max-height: 132px;
+  overflow: auto;
+  padding: 2px 6px 4px;
+  color: var(--wb-ink-2);
+  font-size: 11.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ── 进度：本轮任务一行一条（照 agent 自己的进度清单）—— 已完成画实心勾，其余空心圆 + 行尾状态词 ── */
+
+.tl-prog {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 220px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 4px 0 8px;
+}
+
+.tl-prog-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 6px;
+}
+
+.tl-prog-ic {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+  color: var(--wb-faint);
+}
+
+.tl-prog-ic.done { color: var(--wb-muted); }
+
+.tl-prog-ic.done path { stroke: var(--wb-surface); }
+
+.tl-prog-t {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--wb-ink);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tl-prog-w {
+  flex: none;
+  margin-left: auto;
+  color: var(--wb-faint);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+/* ── 实时化（2026-12-19）：状态词上色 + 负责人 / 文件数 ─────────────────── */
+
+/* 分节标题右侧的实时计数（进度 2/5、交付物 12 个文件） */
+.tl-sec-n {
+  color: var(--wb-faint);
+  font-size: 10.5px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 进度行：状态词按状态上色（进行中蓝 / 待验收橙 / 未完成红 / 被阻塞红 / 换人黄） */
+.tl-prog-w.running { color: var(--wb-run); }
+.tl-prog-w.pending { color: var(--wb-wait); }
+.tl-prog-w.failed { color: var(--wb-bad); }
+.tl-prog-w.blocked { color: var(--wb-bad); }
+.tl-prog-w.reassigned { color: var(--wb-warn); }
+
+/* 进度图标：进行中的那个点跟状态词一个颜色 */
+.tl-prog-ic.running { color: var(--wb-run); }
+
+/* 进度行的负责人（次要灰，排在状态词左边） */
+.tl-prog-who {
+  flex: none;
+  color: var(--wb-faint);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+/* 交付物行的文件数（次要灰，跟负责人一个口径） */
+.tl-sum-n {
+  flex: none;
+  color: var(--wb-faint);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+/* ── 交付物：一条任务一行「做了什么」的总结，点开才列文件（高度随内容，不撑满） ── */
+
+.tl-prod {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 4px 8px 8px;
+}
+
+.tl-sum { padding-bottom: 2px; }
+
+/* 总结行：文档图标 + 一句话（单行省略），点开才列文件 */
+.tl-sum-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 3px 6px;
+  border-radius: var(--wb-r);
+  cursor: pointer;
+}
+
+.tl-sum-row:hover,
+.tl-sum.open .tl-sum-row { background: var(--wb-hover); }
+
+.tl-sum-row:focus-visible { outline: 1px solid var(--wb-line); }
+
+.tl-sum-ic {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: var(--wb-surface-3);
+  color: var(--wb-faint);
+}
+
+.tl-sum-t {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--wb-ink);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 展开后把整句放出来：原生 title 提示被 main.jsx 全局关掉（挪成 data-title），只能靠展开看全 */
+.tl-sum.open .tl-sum-t {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 展开区：这一条覆盖了哪些文件（目录先让给省略号，文件名实在放不下才省略） */
+.tl-sum-exp { padding: 0 6px 5px 32px; }
+
+.tl-sum-eh {
+  padding: 2px 0;
+  color: var(--wb-faint);
+  font-size: 10.5px;
+}
+
+.tl-sum-f {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  padding: 2px 0;
+  overflow: hidden;
+}
+
+.tl-sum-dir {
+  flex: 0 100 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--wb-faint);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tl-sum-base {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--wb-muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 悬浮私聊小卡（渲染在聊天卡外面，沿用聊天皮肤的 --fx-*） ─────────────── */
+
+.dm-float {
+  position: fixed;
+  right: 22px;
+  bottom: 92px;
+  z-index: 40;
+  width: 318px;
+  max-height: min(58vh, 500px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--fx-line, var(--dsw-alias-border-l2));
+  border-radius: 12px;
+  background: var(--fx-card, var(--dsw-alias-bg-base));
+  box-shadow: 0 18px 48px -20px rgba(16, 24, 40, 0.38);
+  color: var(--fx-ink);
+  overflow: hidden;
+}
+
+.dm-float-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--fx-line, var(--dsw-alias-border-l2));
+}
+
+.dm-float-head .avatar {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.dm-float-head b {
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dm-float-sub {
+  flex: none;
+  color: var(--fx-muted);
+  font-size: 11px;
+}
+
+.dm-float-typing {
+  color: var(--fx-accent);
+  font-size: 11px;
+}
+
+.dm-float-x {
+  flex: none;
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fx-ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.dm-float-x:hover {
+  background: var(--fx-hover, var(--dsw-alias-interactive-bg-hover));
+  color: var(--fx-ink);
+}
+
+.dm-float-msgs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 96px;
+  padding: 10px;
+  overflow: auto;
+}
+
+.dm-float-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.dm-float-msg b {
+  color: var(--fx-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.dm-float-msg span {
+  max-width: 88%;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: var(--fx-sunken, var(--dsw-alias-interactive-bg-hover));
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dm-float-msg.me {
+  align-items: flex-end;
+}
+
+.dm-float-msg.me span {
+  background: var(--fx-ink);
+  color: var(--on-accent);
+}
+
+.dm-float-empty {
+  margin: 0;
+  padding: 12px 2px;
+  color: var(--fx-muted);
+  font-size: 12px;
+}
+
+.dm-float-input {
+  display: flex;
+  gap: 8px;
+  flex: none;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--fx-line, var(--dsw-alias-border-l2));
+}
+
+.dm-float-input input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--fx-line, var(--dsw-alias-border-l2));
+  border-radius: 8px;
+  background: var(--fx-sunken, transparent);
+  color: var(--fx-ink);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.dm-float-input input:focus {
+  outline: none;
+  border-color: var(--fx-accent);
+  box-shadow: var(--fx-ring);
+}
+
+.dm-float-input button {
+  flex: none;
+  height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fx-accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.dm-float-input button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

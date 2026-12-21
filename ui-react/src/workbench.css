@@ -1,0 +1,746 @@
+/* ============================================================================
+ * 多 agent 协同工作台（2026-12-08 新增，同日按「浅色大屏」需求重排）
+ *
+ * 视觉规则（需求原文）：
+ *   · 冷白背景 #F7F9FC / #FFFFFF，黑白灰主色，弱玻璃拟态，低饱和、干净、B 端产品感
+ *   · 彩色只留给 Agent 呼吸状态灯（蓝 #247AFF / 绿 #38FF73 / 橙黄 #FFD036 / 红 #FF3E47）
+ *     和连线上少量的流光粒子；其余一律黑、白、灰
+ *   · 呼吸灯只作用在节点周围，不扩散到面板；连线浅灰 #D1D5DB，克制、清晰
+ *   · 不做深色主题：需求明确「不使用深色背景」，所以这里只有一套浅色令牌
+ *
+ * 写法：简单规则压成一行（和 chat.css / styles.css 同一风格），压紧是为了守住
+ * verify-debt-budget 的 D-2（CSS 总量预算）。
+ *
+ * 接线：ui-react/src/main.jsx 在 flow-board.css 之后、app-skin.css 之前 import。
+ * 守卫：verify-agent-workbench（结构、纯计算、令牌与呼吸周期）。
+ * ========================================================================== */
+
+.aw-root {
+  /* 底色与面板 */
+  --aw-bg: #f7f9fc;
+  --aw-surface: #ffffff;
+  --aw-surface-2: #f7f9fc;
+  --aw-surface-3: #eef1f5;
+  --aw-hover: #f3f5f8;
+  --aw-sel: #eaf1ff;
+  /* 文字三档灰 */
+  --aw-ink: #111827;
+  --aw-ink-2: #374151;
+  --aw-muted: #6b7280;
+  --aw-faint: #9ca3af;
+  /* 边框与连线 */
+  --aw-line: #e5e7eb;
+  --aw-line-2: #d1d5db;
+  --aw-edge: #d1d5db;
+  /* 点缀蓝（按钮 / 选中态） */
+  --aw-accent: #247aff;
+  /* 四个呼吸状态色 —— 全站唯一的彩色 */
+  --aw-s-idle: #247aff;
+  --aw-s-work: #38ff73;
+  --aw-s-comm: #ffd036;
+  --aw-s-alert: #ff3e47;
+  /* 状态文字用（红字在白底上要看得清，压暗一档） */
+  --aw-bad-ink: #dc2626;
+  --aw-r: 6px;
+  --aw-r-lg: 10px;
+  --aw-shadow: 0 18px 48px -24px rgba(15, 23, 42, 0.28);
+  --aw-font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --aw-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.aw-mask { position: fixed; inset: 0; z-index: 70; background: rgba(15, 23, 42, 0.28); }
+
+.aw-root {
+  position: absolute;
+  /* 2026-12-17：别再铺满整屏。
+     原来 inset:14px = 整个窗口都是工作台，用户反馈"展开后铺开的太大了"；
+     现在改成居中的浮动面板（最多 86vw × 84vh），四周留出应用本体，
+     底排从 32% 收到 24%，两侧栏也收窄，内部不再大片留白。 */
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(86vw, 1400px);
+  height: min(84vh, 860px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) minmax(0, 24%);
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--aw-line);
+  border-radius: 12px;
+  background: var(--aw-bg);
+  box-shadow: var(--aw-shadow);
+  color: var(--aw-ink);
+  font-family: var(--aw-font);
+  font-size: 12px;
+  overflow: hidden;
+}
+
+/* ── 顶部：标题 / 全局状态 / 时间 / 运行摘要 ─────────────────────────── */
+.aw-head { display: flex; align-items: center; gap: 12px; }
+.aw-head-id { display: flex; align-items: baseline; gap: 8px; }
+.aw-title { font-size: 14px; font-weight: 600; }
+.aw-sub { color: var(--aw-muted); font-size: 11px; }
+.aw-stats { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+
+.aw-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--aw-line);
+  border-radius: 999px;
+  background: var(--aw-surface);
+  color: var(--aw-ink-2);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.aw-chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--aw-faint); }
+.aw-chip.run i { background: var(--aw-s-work); }
+.aw-chip.bad { border-color: rgba(255, 62, 71, 0.35); color: var(--aw-bad-ink); }
+.aw-chip.bad i { background: var(--aw-s-alert); }
+.aw-clock { padding: 0 2px; color: var(--aw-muted); font-family: var(--aw-mono); font-size: 11.5px; }
+
+.aw-close {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: var(--aw-r);
+  background: none;
+  color: var(--aw-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.aw-close:hover { background: var(--aw-hover); color: var(--aw-ink); }
+
+/* ── 三栏 ─────────────────────────────────────────────────────────────── */
+/* 两侧收窄（272/316 → 240/280），腾出来的宽度给中间的协同图 */
+.aw-body { display: grid; grid-template-columns: 240px minmax(0, 1fr) 280px; gap: 10px; min-height: 0; }
+
+.aw-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--aw-line);
+  border-radius: var(--aw-r-lg);
+  background: var(--aw-surface);
+  overflow: hidden;
+}
+
+.aw-col-people, .aw-col-graph, .aw-col-side { min-width: 0; }
+
+.aw-sec {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--aw-line);
+}
+
+.aw-sec-t { color: var(--aw-ink-2); font-size: 11px; font-weight: 600; white-space: nowrap; }
+
+.aw-sec-t i {
+  margin-left: 5px;
+  color: var(--aw-faint);
+  font-family: var(--aw-mono);
+  font-style: normal;
+  font-weight: 400;
+}
+
+.aw-sec-s { margin-left: auto; color: var(--aw-faint); font-size: 11px; white-space: nowrap; }
+
+.aw-seg { display: inline-flex; gap: 2px; margin-left: auto; padding: 2px; border-radius: var(--aw-r); background: var(--aw-surface-3); }
+
+.aw-seg-btn {
+  height: 20px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--aw-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.aw-seg-btn.on { background: var(--aw-surface); color: var(--aw-ink); }
+
+.aw-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--aw-line);
+  color: var(--aw-muted);
+  font-size: 11px;
+}
+
+.aw-link { border: 0; background: none; color: var(--aw-accent); font: inherit; font-size: 11px; cursor: pointer; }
+.aw-empty { margin: auto; padding: 16px; color: var(--aw-muted); text-align: center; }
+.aw-empty b { display: block; margin-bottom: 4px; color: var(--aw-ink-2); font-weight: 600; }
+.aw-empty-note { padding: 10px; color: var(--aw-faint); font-size: 11px; text-align: center; }
+.aw-faint { margin: 0; color: var(--aw-faint); font-size: 11px; }
+
+/* ── 状态灯：卡片和图例里的小圆点，和节点光晕同色同周期 ───────────────── */
+.aw-lamp { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--aw-s-idle); }
+.aw-lamp.st-idle { background: var(--aw-s-idle); animation: aw-lamp 3s ease-in-out infinite; }
+.aw-lamp.st-work { background: var(--aw-s-work); animation: aw-lamp 2s ease-in-out infinite; }
+.aw-lamp.st-comm { background: var(--aw-s-comm); animation: aw-lamp 1s ease-in-out infinite; }
+.aw-lamp.st-alert { background: var(--aw-s-alert); animation: aw-lamp 0.6s ease-in-out infinite; }
+
+/* ── 左：Agent 列表卡片 ───────────────────────────────────────────────── */
+.aw-people {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  padding: 6px;
+  overflow: auto;
+}
+
+.aw-agent {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--aw-line);
+  border-radius: 8px;
+  background: var(--aw-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.aw-agent:hover { border-color: var(--aw-line-2); }
+.aw-agent.open { border-color: var(--aw-accent); box-shadow: 0 0 0 1px rgba(36, 122, 255, 0.18); }
+.aw-agent.dim { opacity: 0.45; }
+.aw-agent-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+
+.aw-agent-top b {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aw-agent-role { flex: none; color: var(--aw-faint); font-size: 10.5px; }
+.aw-agent-state { flex: none; margin-left: auto; color: var(--aw-muted); font-size: 11px; }
+
+.aw-agent-line {
+  overflow: hidden;
+  color: var(--aw-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aw-agent-line.live { color: var(--aw-ink-2); }
+.aw-agent-line.bad { color: var(--aw-bad-ink); }
+
+.aw-agent-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--aw-line);
+}
+
+.aw-agent-metrics span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.aw-agent-metrics i { color: var(--aw-faint); font-size: 10px; font-style: normal; }
+
+.aw-agent-metrics b {
+  overflow: hidden;
+  color: var(--aw-ink);
+  font-family: var(--aw-mono);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 中：协同图 ───────────────────────────────────────────────────────── */
+.aw-graph { display: flex; flex: 1 1 auto; min-height: 0; padding: 8px; }
+.aw-legend { display: inline-flex; align-items: center; gap: 10px; margin-left: 12px; overflow: hidden; }
+
+.aw-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--aw-faint);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.aw-net { position: relative; flex: 1 1 auto; min-height: 180px; overflow: hidden; }
+.aw-net-lines { position: absolute; inset: 0; overflow: visible; }
+.aw-net-edge { cursor: pointer; }
+
+.aw-net-edge path {
+  fill: none;
+  stroke: var(--aw-edge);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+
+.aw-net-edge.dim { opacity: 0.22; }
+.aw-net-edge.on path { stroke: var(--aw-accent); stroke-width: 1.6; }
+.aw-net-edge.bad path { stroke: rgba(255, 62, 71, 0.5); }
+
+/* 流光粒子：浅蓝 / 浅橙，跟着两端状态走 */
+.aw-net-particle.cool { fill: #8db8ff; }
+.aw-net-particle.warm { fill: #ffc46b; }
+
+/* 节点：灰白圆形 + 外圈呼吸光晕（状态只体现在光晕上） */
+.aw-node-wrap { position: absolute; z-index: 2; width: 0; height: 0; }
+
+.aw-node {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.aw-node-halo {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 78px;
+  height: 78px;
+  margin: -39px 0 0 -39px;
+  border-radius: 50%;
+  opacity: 0;
+}
+
+.aw-node-core {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--aw-line-2);
+  border-radius: 50%;
+  background: var(--aw-surface);
+}
+
+/* 全局 `.avatar` 在 chat.css 里写死了 36px !important，这里只能跟着压。
+   底色压成浅灰：节点本体要的是「灰白圆形」，彩色只留给外圈呼吸光晕 */
+.aw-node-core .avatar {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  border-radius: 50% !important;
+  background: var(--aw-surface-3);
+  color: var(--aw-ink-2);
+  font-size: 13px !important;
+  filter: grayscale(1);
+  opacity: 0.92;
+}
+
+.aw-node-label {
+  position: absolute;
+  top: 31px;
+  left: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--aw-ink-2);
+  font-size: 11.5px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.aw-node-label b { font-weight: 500; }
+.aw-node-label em { color: var(--aw-faint); font-family: var(--aw-mono); font-size: 10.5px; font-style: normal; }
+.aw-node:hover .aw-node-core { border-color: var(--aw-muted); }
+.aw-node.on .aw-node-core { border-color: var(--aw-accent); box-shadow: 0 0 0 2px rgba(36, 122, 255, 0.16); }
+
+/* 四态呼吸：只亮节点周围一圈，周期 3s / 2s / 1s / 0.6s */
+.aw-node.st-idle .aw-node-halo {
+  background: radial-gradient(circle, rgba(36, 122, 255, 0.34) 0%, rgba(36, 122, 255, 0.12) 46%, rgba(36, 122, 255, 0) 70%);
+  animation: aw-breathe 3s ease-in-out infinite;
+}
+
+.aw-node.st-work .aw-node-halo {
+  background: radial-gradient(circle, rgba(56, 255, 115, 0.42) 0%, rgba(56, 255, 115, 0.14) 46%, rgba(56, 255, 115, 0) 70%);
+  animation: aw-breathe 2s ease-in-out infinite;
+}
+
+.aw-node.st-comm .aw-node-halo {
+  background: radial-gradient(circle, rgba(255, 208, 54, 0.46) 0%, rgba(255, 208, 54, 0.16) 46%, rgba(255, 208, 54, 0) 70%);
+  animation: aw-breathe 1s ease-in-out infinite;
+}
+
+.aw-node.st-alert .aw-node-halo {
+  background: radial-gradient(circle, rgba(255, 62, 71, 0.42) 0%, rgba(255, 62, 71, 0.15) 46%, rgba(255, 62, 71, 0) 70%);
+  animation: aw-flash 0.6s ease-in-out infinite;
+}
+
+.aw-node.st-idle .aw-node-core { border-color: rgba(36, 122, 255, 0.5); }
+.aw-node.st-work .aw-node-core { border-color: rgba(56, 255, 115, 0.75); }
+.aw-node.st-comm .aw-node-core { border-color: rgba(255, 208, 54, 0.85); }
+.aw-node.st-alert .aw-node-core { border-color: rgba(255, 62, 71, 0.75); }
+
+@keyframes aw-breathe {
+  0%, 100% { opacity: 0.42; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+/* 告警：急促闪烁，不是慢呼吸 */
+@keyframes aw-flash {
+  0%, 100% { opacity: 1; transform: scale(1.05); }
+  50% { opacity: 0.16; transform: scale(0.92); }
+}
+
+@keyframes aw-lamp {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+
+/* ── 中：接力时间线（保留的第二种视图） ───────────────────────────────── */
+.aw-tl { flex: 1 1 auto; min-height: 0; padding-top: 4px; overflow: auto; }
+
+.aw-tl-axis {
+  position: relative;
+  height: 14px;
+  margin-left: 96px;
+  color: var(--aw-faint);
+  font-family: var(--aw-mono);
+  font-size: 10.5px;
+}
+
+.aw-tl-axis span { position: absolute; transform: translateX(-50%); }
+.aw-tl-body { display: grid; grid-template-columns: 96px minmax(0, 1fr); }
+.aw-tl-lanes { display: flex; flex-direction: column; }
+
+.aw-tl-lane {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 8px;
+  border-right: 1px solid var(--aw-line);
+  color: var(--aw-muted);
+  font-size: 11.5px;
+}
+
+.aw-tl-lane.on { color: var(--aw-ink); }
+
+.aw-tl-lane .avatar {
+  width: 20px !important;
+  height: 20px !important;
+  min-width: 20px !important;
+  font-size: 9px !important;
+}
+
+.aw-tl-lane b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.aw-tl-plot { position: relative; }
+.aw-tl-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.aw-tl-link { fill: none; stroke: var(--aw-edge); stroke-width: 1; opacity: 0.7; }
+.aw-tl-link.on { stroke: var(--aw-accent); stroke-width: 2; opacity: 1; }
+.aw-tl-item { position: absolute; top: 0; bottom: 0; width: 0; }
+
+.aw-tl-dot {
+  position: absolute;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--aw-muted);
+  cursor: pointer;
+}
+
+.aw-tl-dot.to { background: var(--aw-faint); }
+.aw-tl-dot.on { background: var(--aw-accent); transform: scale(1.5); }
+
+/* ── 右：任务详情 / Agent 信息 ─────────────────────────────────────────── */
+.aw-side-body { flex: 1 1 auto; min-height: 0; padding: 10px; overflow: auto; }
+.aw-detail { display: flex; flex-direction: column; gap: 10px; }
+.aw-detail-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+
+.aw-detail-title {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+}
+
+.aw-detail-no { flex: none; margin-left: auto; color: var(--aw-faint); font-family: var(--aw-mono); font-size: 11px; }
+
+.aw-tag {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--aw-line);
+  border-radius: 4px;
+  background: var(--aw-surface-2);
+  color: var(--aw-ink-2);
+  font-size: 10.5px;
+}
+
+.aw-tag.bad, .aw-tag.b-bad { border-color: rgba(255, 62, 71, 0.35); color: var(--aw-bad-ink); }
+.aw-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; margin: 0; }
+.aw-kv div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.aw-kv dt { color: var(--aw-faint); font-size: 10.5px; }
+
+.aw-kv dd {
+  overflow: hidden;
+  margin: 0;
+  color: var(--aw-ink);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aw-detail-out {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--aw-line);
+  border-radius: 8px;
+  background: var(--aw-surface-2);
+}
+
+.aw-detail-out i, .aw-detail-chain i, .aw-chart-t { color: var(--aw-faint); font-size: 10.5px; font-style: normal; }
+
+.aw-detail-out p {
+  max-height: 88px;
+  margin: 0;
+  overflow: auto;
+  color: var(--aw-ink-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.aw-detail-chain { display: flex; flex-direction: column; gap: 4px; }
+.aw-chain-row { display: flex; align-items: baseline; gap: 6px; color: var(--aw-muted); font-size: 11px; }
+.aw-chain-when { flex: none; color: var(--aw-faint); font-family: var(--aw-mono); font-size: 10.5px; }
+.aw-chain-who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aw-chain-who b { color: var(--aw-ink-2); font-weight: 500; }
+.aw-chain-kind { flex: none; margin-left: auto; color: var(--aw-faint); font-size: 10.5px; }
+
+.aw-btn {
+  align-self: flex-start;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--aw-line-2);
+  border-radius: var(--aw-r);
+  background: var(--aw-surface);
+  color: var(--aw-ink-2);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.aw-btn:hover { border-color: var(--aw-accent); color: var(--aw-accent); }
+
+.aw-mini-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--aw-line);
+  border-radius: var(--aw-r);
+  background: var(--aw-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.aw-mini-card:hover { border-color: var(--aw-line-2); }
+
+.aw-mini-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--aw-ink-2);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aw-mini-card em { flex: none; color: var(--aw-faint); font-size: 10.5px; font-style: normal; }
+
+/* ── 底部：日志流 / 任务队列 / 统计图表 ───────────────────────────────── */
+.aw-bottom { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.1fr); gap: 10px; min-height: 0; }
+
+.aw-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--aw-line);
+  border-radius: var(--aw-r-lg);
+  background: var(--aw-surface);
+  overflow: hidden;
+}
+
+/* 日志流 / 统计图表两块：底部一行里它们是最窄的两列，允许收缩，别把网格撑破 */
+.aw-panel-log,
+.aw-panel-charts {
+  min-width: 0;
+}
+
+.aw-log { flex: 1 1 auto; min-height: 0; padding: 2px 4px 4px; overflow: auto; }
+
+.aw-log-head, .aw-log-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr) 56px minmax(0, 1.1fr);
+  gap: 8px;
+  align-items: baseline;
+  padding: 4px 8px;
+}
+
+.aw-log-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-bottom: 1px solid var(--aw-line);
+  background: var(--aw-surface);
+  color: var(--aw-faint);
+  font-size: 10.5px;
+}
+
+.aw-log-row {
+  width: 100%;
+  border: 0;
+  border-radius: var(--aw-r);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.aw-log-row:hover { background: var(--aw-hover); }
+.aw-log-row.on { background: var(--aw-sel); }
+.aw-log-when { color: var(--aw-faint); font-family: var(--aw-mono); font-size: 10.5px; }
+.aw-log-who, .aw-log-type, .aw-log-state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aw-log-who { color: var(--aw-ink-2); }
+.aw-log-type, .aw-log-state { color: var(--aw-muted); }
+.aw-log-row.bad .aw-log-state { color: var(--aw-bad-ink); }
+
+/* 任务队列的表头要放得下「全部 + 五个状态」六颗筛选：放不下就换行，不截断 */
+.aw-panel-queue .aw-sec { height: auto; min-height: 30px; flex-wrap: wrap; padding: 4px 10px; }
+.aw-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-left: auto; }
+
+.aw-mini-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--aw-line);
+  border-radius: 999px;
+  background: var(--aw-surface);
+  color: var(--aw-muted);
+  font: inherit;
+  font-size: 10.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.aw-mini-chip.on { border-color: var(--aw-ink-2); color: var(--aw-ink); }
+.aw-mini-chip i { color: var(--aw-faint); font-family: var(--aw-mono); font-style: normal; }
+.aw-queue { flex: 1 1 auto; min-height: 0; padding: 4px; overflow: auto; }
+
+.aw-q-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--aw-r);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.aw-q-row:hover { background: var(--aw-hover); }
+.aw-q-row.on { background: var(--aw-sel); }
+
+.aw-q-owner {
+  flex: none;
+  max-width: 78px;
+  overflow: hidden;
+  color: var(--aw-ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aw-q-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--aw-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aw-q-state { flex: none; color: var(--aw-faint); font-size: 10.5px; }
+.aw-q-no { flex: none; color: var(--aw-faint); font-family: var(--aw-mono); font-size: 10px; font-style: normal; }
+
+/* 状态点：灰阶为主，只有「已作废」用告警红 */
+.aw-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--aw-faint); }
+.aw-dot.b-wait, .aw-dot.wait { background: var(--aw-faint); }
+.aw-dot.b-run, .aw-dot.run { background: var(--aw-ink-2); }
+.aw-dot.b-pending { background: var(--aw-muted); }
+.aw-dot.b-done, .aw-dot.done { background: var(--aw-line-2); }
+.aw-dot.b-bad, .aw-dot.bad { background: var(--aw-s-alert); }
+
+.aw-charts {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  min-height: 0;
+  padding: 8px 10px;
+  overflow: auto;
+}
+
+.aw-chart { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.aw-bar-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) 44px; gap: 6px; align-items: center; }
+
+.aw-bar-label {
+  overflow: hidden;
+  color: var(--aw-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aw-bar-track { height: 6px; overflow: hidden; border-radius: 3px; background: var(--aw-surface-3); }
+.aw-bar-fill { display: block; height: 100%; border-radius: 3px; background: var(--aw-faint); }
+.aw-bar-val { color: var(--aw-ink-2); font-family: var(--aw-mono); font-size: 10.5px; text-align: right; }
+
+/* 系统开了「减少动态效果」：呼吸灯停在常亮，不再闪 */
+@media (prefers-reduced-motion: reduce) {
+  .aw-node-halo, .aw-lamp { animation: none; }
+  .aw-node.st-idle .aw-node-halo,
+  .aw-node.st-work .aw-node-halo,
+  .aw-node.st-comm .aw-node-halo,
+  .aw-node.st-alert .aw-node-halo { opacity: 0.6; }
+  .aw-lamp { opacity: 1; }
+}

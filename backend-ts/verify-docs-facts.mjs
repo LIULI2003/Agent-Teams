@@ -13,6 +13,15 @@
  *   · 用例总数
  * 任何一处对不上就失败，并告诉你该改成什么。
  *
+ * 判据（2026-12-21 改严）：**只认权威行，不认整篇文档里的任意子串**。
+ * 之前是 `t.includes(want)` —— 只要文档任意角落出现过这个数字就算过，于是
+ * 「表格行写旧值 + 记录行写新值」会静悄悄放行（实测就是这样：四份文档的表格行
+ * 还写着 CSS 27,970 行，脚本却报"通过"）。现在按每份文档选权威行：
+ *   · 有对应表格行（`| CSS …`、`| \`server.ts\` …`）→ 就看那一行：
+ *     CSS 行必须**恰好有一个**加粗的「**N 行**」且 N = 实测；
+ *     server.ts 行必须含实测值。
+ *   · 没有表格行（现役文档里是 AUDIT-STATUS）→ 看**最后一条** `<!-- … -->` 记录行。
+ *
  * 加数字时**别加进来** —— 只钉这四个，否则维护成本超过收益。
  */
 import fs from 'node:fs'
@@ -43,32 +52,83 @@ const totalCases = backendCases + uiCases
 
 const read = (f) => fs.readFileSync(f, 'utf8')
 
-// ── 1) server.ts 行数在文档里一致 ──
+/**
+ * 一份文档里某个数字的"权威行"：
+ *   · 有对应的表格行 → 就用那一行（表格里写的就是当前值）
+ *   · 没有表格行 → 用最后一条 `<!-- … -->` 记录行（现役文档靠它声明当前状态）
+ */
+function authorityLine(text, { row, rec }) {
+  const lines = text.split('\n')
+  const rows = lines.map((l) => l.trim()).filter((l) => row.test(l))
+  if (rows.length) return { where: '表格行', line: rows[rows.length - 1] }
+  const recs = lines.filter((l) => l.includes('<!--') && rec.test(l))
+  if (recs.length) return { where: '最后一条记录', line: recs[recs.length - 1].trim() }
+  return { where: '没找到', line: '' }
+}
+
+// ── 1) server.ts 行数：权威行里必须写的是实测值 ──
 {
   const want = fmt(serverLines)
   for (const f of ['docs/HANDOFF.md', 'ARCHITECTURE.md', 'docs/AUDIT-STATUS.md', 'docs/SUMMARY.md']) {
     const t = read(f)
-    // 接受 "10,151 行" 或 "**10,151 行**"
-    const ok = t.includes(`${want} 行`)
-    check(`${f} 里的 server.ts 行数是最新的（${want}）`, ok, ok ? '' : `改成 ${want}`)
+    const { where, line } = authorityLine(t, {
+      row: /^\|\s*`?(?:backend-ts\/)?server\.ts`?/,
+      rec: /server\.ts\s+\d[\d,]*\s*行/,
+    })
+    let ok = false
+    let detail = ''
+    if (!line) {
+      detail = '找不到 server.ts 那一行'
+    } else if (where === '表格行') {
+      ok = line.includes(want)
+      detail = ok ? '' : `那一行写的是 ${line.replace(/\s+/g, ' ').slice(0, 90)}，改成 ${want}`
+    } else {
+      const got = (line.match(/server\.ts\s+(\d[\d,]*)\s*行/) || [])[1]
+      ok = got === want
+      detail = ok ? '' : `最后一条记录里写的是 ${got || '没写'}，改成 ${want}`
+    }
+    check(`${f} 里的 server.ts 行数是最新的（${want}，按${where}判）`, ok, detail)
   }
 }
 
-// ── 2) CSS 合计行数 ──
+// ── 2) CSS 合计行数：表格行里必须恰好有一个加粗的「**N 行**」且 N = 实测 ──
 {
   const want = fmt(cssLines)
   for (const f of ['docs/HANDOFF.md', 'ARCHITECTURE.md', 'docs/AUDIT-STATUS.md', 'docs/SUMMARY.md']) {
     const t = read(f)
-    const ok = t.includes(want)
-    check(`${f} 里的 CSS 行数是最新的（${want}）`, ok, ok ? '' : `改成 ${want}`)
+    const { where, line } = authorityLine(t, {
+      row: /^\|\s*CSS/,
+      rec: /CSS\s+\d[\d,]*\s*行/,
+    })
+    let ok = false
+    let detail = ''
+    if (!line) {
+      detail = '找不到 CSS 那一行'
+    } else if (where === '表格行') {
+      const bold = [...line.matchAll(/\*\*(\d[\d,]*)\s*行\*\*/g)].map((m) => m[1])
+      ok = bold.length === 1 && bold[0] === want
+      detail = ok
+        ? ''
+        : bold.length
+          ? `那一行里的当前值是 ${bold.join(' / ')}，改成 ${want}`
+          : `那一行没有加粗的「${want} 行」`
+    } else {
+      const got = (line.match(/CSS\s+(\d[\d,]*)\s*行/) || [])[1]
+      ok = got === want
+      detail = ok ? '' : `最后一条记录里写的是 ${got || '没写'}，改成 ${want}`
+    }
+    check(`${f} 里的 CSS 行数是最新的（${want}，按${where}判）`, ok, detail)
   }
 }
 
-// ── 3) !important 个数 ──
+// ── 3) !important 个数：现役文档靠最后一条记录声明当前状态 ──
 {
   const want = fmt(important)
   const t = read('docs/AUDIT-STATUS.md')
-  check(`AUDIT-STATUS 里的 !important 个数是最新的（${want}）`, t.includes(want), `改成 ${want}`)
+  const recs = t.split('\n').filter((l) => l.includes('<!--') && /!important/.test(l))
+  const last = recs[recs.length - 1] || ''
+  const got = (last.match(/!important\s+(\d[\d,]*)/) || [])[1]
+  check(`AUDIT-STATUS 最后一条记录里的 !important 个数是最新的（${want}）`, got === want, `改成 ${want}`)
 }
 
 // ── 3b) DECISIONS 的编号：连续、不重复、倒序 ──

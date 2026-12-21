@@ -15,6 +15,7 @@
 
 /** 轮询类工具：同一参数反复调用是正常用法，不参与计数。 */
 const EXEMPT = new Set(['job_output', 'job_list'])
+const READ_TOOL_RE = /^(?:read|read_file|view|view_file)$/i
 
 /** 稳定序列化：对象 key 排序，避免 `{a,b}` / `{b,a}` 被当成不同签名。 */
 function stableStringify(value: unknown, depth = 0): string {
@@ -24,6 +25,25 @@ function stableStringify(value: unknown, depth = 0): string {
   const record = value as Record<string, unknown>
   const keys = Object.keys(record).sort()
   return `{${keys.map((key) => `${JSON.stringify(key)}:${stableStringify(record[key], depth + 1)}`).join(',')}}`
+}
+
+/**
+ * 读工具按文件归一化。
+ *
+ * 同一个文件换 offset/limit 再读，不应被当成“全新调用”无限绕过守卫；
+ * 但不同文件、grep 的不同查询仍然各自计数。
+ */
+function signatureOf(tool: string, args: unknown): string {
+  if (!READ_TOOL_RE.test(String(tool ?? ''))) return `${tool}:${stableStringify(args ?? {})}`
+  const record = args && typeof args === 'object' ? (args as Record<string, unknown>) : {}
+  const value = record.file_path ?? record.path ?? record.file ?? record.filename
+  if (typeof value !== 'string' || !value.trim()) return `${tool}:${stableStringify(args ?? {})}`
+  const path = value
+    .replace(/\\/g, '/')
+    .replace(/^\.\//, '')
+    .replace(/^\/+/, '')
+    .trim()
+  return `read:${path}`
 }
 
 export interface RepeatVerdict {
@@ -52,7 +72,7 @@ export function createRepeatGuard(limit: number): RepeatGuard {
   const max = Number.isFinite(limit) ? Math.floor(limit) : 3
   return {
     check(tool: string, args: unknown): RepeatVerdict {
-      const signature = `${tool}:${stableStringify(args ?? {})}`
+      const signature = signatureOf(tool, args)
       if (max <= 0 || EXEMPT.has(tool)) {
         return { repeat: false, count: 0, limit: max, signature, reason: '' }
       }

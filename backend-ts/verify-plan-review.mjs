@@ -10,7 +10,7 @@
  *
  * 用法：node --experimental-strip-types backend-ts/verify-plan-review.mjs
  */
-import { validateReviewGraph } from './core/planValidation.ts'
+import { repairPlanReviewDependencies, validateReviewGraph } from './core/planValidation.ts'
 
 let failures = 0
 const check = (name, cond, detail = '') => {
@@ -115,6 +115,45 @@ check(
   ]
   const issues = validateReviewGraph(tasks, lookup)
   check('只有集成任务不够，仍要 Review', issues.filter((x) => x.includes('缺少由不同模型')).length === 2, JSON.stringify(issues))
+}
+
+// ⑩ 集成任务漏 Review 依赖：产品层直接补全，不再让模型重规划一整轮
+{
+  const tasks = [
+    t('t1', 'GLM'),
+    t('t2', 'Qwen'),
+    t('r1', 'Kimi', { phase: 'test', deps: ['t1'] }),
+    t('r2', 'Tester', { phase: 'test', deps: ['t2'] }),
+    t('i1', 'Kimi', { role: '集成', deps: ['r1'] }),
+  ]
+  const markdown = [
+    '| 编号 | 负责人 | 角色 | 任务 | 产出文件 | 依赖 | 验收命令 | 阶段 |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| t1 | GLM | 后端 | 实现一 | a.ts | - | echo ok | dev |',
+    '| t2 | Qwen | 前端 | 实现二 | b.ts | - | echo ok | dev |',
+    '| r1 | Kimi | 测试 | 审查一 | a.md | t1 | echo ok | test |',
+    '| r2 | Tester | 测试 | 审查二 | b.md | t2 | echo ok | test |',
+    '| i1 | Kimi | 集成 | 收口 | c.md | r1 | echo ok | test |',
+  ].join('\n')
+  const repaired = repairPlanReviewDependencies(markdown, tasks, lookup)
+  check('集成漏 Review 依赖可自动补全', repaired.markdown.includes('| i1 | Kimi | 集成 | 收口 | c.md | r1、r2 | echo ok | test |'), repaired.markdown)
+  check('自动补全记录修复项', repaired.repairs.some((x) => x.includes('i1') && x.includes('r2')), JSON.stringify(repaired.repairs))
+  const repairedTasks = tasks.map((task) => (task.id === 'i1' ? { ...task, deps: ['r1', 'r2'] } : task))
+  const complete = repairPlanReviewDependencies(repaired.markdown, repairedTasks, lookup)
+  check('依赖已完整时不再改写', complete.markdown === repaired.markdown && complete.repairs.length === 0)
+}
+
+// ⑪ 负责人即集成人：传 leadName 时，缺显式「集成」任务也通过（2026-12-06）
+{
+  const tasks = [
+    t('t1', 'GLM'),
+    t('t2', 'Qwen'),
+    t('r1', 'Kimi', { phase: 'test', deps: ['t1'] }),
+    t('r2', 'Tester', { phase: 'test', deps: ['t2'] }),
+  ]
+  const withLead = { ...lookup, leadName: 'GLM' }
+  check('负责人即集成人：缺显式集成任务也通过', validateReviewGraph(tasks, withLead).length === 0, JSON.stringify(validateReviewGraph(tasks, withLead)))
+  check('不传 leadName 时仍要求集成任务（向后兼容）', validateReviewGraph(tasks, lookup).length === 1 && validateReviewGraph(tasks, lookup)[0].includes('集成任务'))
 }
 
 console.log(`\n${failures === 0 ? '计划交叉审查校验通过' : `${failures} 项失败`}`)

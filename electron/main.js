@@ -449,6 +449,7 @@ ipcMain.handle("fs:pickFolder", async () => {
   return r.canceled ? null : r.filePaths[0];
 });
 
+
 ipcMain.handle("fs:reveal", async (_e, target) => {
   try {
     if (!target) return { ok: false };
@@ -462,6 +463,30 @@ ipcMain.handle("fs:reveal", async (_e, target) => {
   } catch (e) {
     return { ok: false, error: String(e) };
   }
+});
+
+// 外部编辑器（2026-12-19）：渲染进程只给「选哪个」和「打开哪个路径」，
+// 命令与可执行文件路径全在 editors.js 的白名单 / 用户挑的那个里，主进程不拼命令行、不走 shell。
+const { createEditorRegistry } = require("./editors");
+const editorRegistry = () =>
+  createEditorRegistry({ storeFile: pathMod.join(defaultUserDataDir(), "editors.json") });
+ipcMain.handle("editor:list", () => editorRegistry().list());
+ipcMain.handle("editor:open", (_e, payload) =>
+  editorRegistry().open(String(payload?.id || ""), String(payload?.target || "")),
+);
+ipcMain.handle("editor:choose", async () => {
+  const { dialog } = require("electron");
+  const r = await dialog.showOpenDialog(win, {
+    title: "选择编辑器",
+    properties: ["openFile"],
+    filters:
+      process.platform === "win32"
+        ? [{ name: "可执行文件", extensions: ["exe"] }]
+        : [{ name: "所有文件", extensions: ["*"] }],
+  });
+  const picked = r?.filePaths?.[0];
+  if (r?.canceled || !picked) return { ok: false, canceled: true };
+  return editorRegistry().setCustom(picked);
 });
 
 // 渲染进程 → 后端

@@ -11,8 +11,9 @@ import { applyTheme } from "../lib/theme.js";
 import { findProvider, modelsOf, normalizeBase } from "../providers.js";
 import { MenuSelect } from "./menu-select.jsx";
 import { AgentPanel } from "./agent-panel.jsx";
+import { UiLibrarySettings } from "./ui-library-settings.jsx";
 
-export function SettingsPanel({ onClose }) {
+export function SettingsPanel({ onClose, initialSection = "appearance" }) {
   const [cfg, setCfg] = useState(null);
   const [msg, setMsg] = useState("");
   const [engine, setEngine] = useState("claw");
@@ -23,7 +24,7 @@ export function SettingsPanel({ onClose }) {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState(null);
   const [busy, setBusy] = useState("");
-  const [sec, setSec] = useState("appearance"); // 分栏设置：当前分类页
+  const [sec, setSec] = useState(initialSection); // 分栏设置：当前分类页
 
   // 2026-11-26：打开动画改成**纯 CSS 关键帧**（不再等两帧 rAF、不再 420ms）
   //
@@ -258,6 +259,7 @@ export function SettingsPanel({ onClose }) {
             <nav className="set-nav">
               {[
                 ["appearance", "外观"],
+                ["ui", "UI 库"],
                 ["engine", "扩展"],
                 ["providers", "供应商"],
                 ["models", "模型"],
@@ -292,6 +294,16 @@ export function SettingsPanel({ onClose }) {
                 />
               </label>
             </section>
+            )}
+
+            {sec === "ui" && (
+              <UiLibrarySettings
+                value={cfg.ui_libraries}
+                onChange={async (next) => {
+                  setCfg((current) => (current ? { ...current, ui_libraries: next } : current));
+                  await save("ui_libraries", JSON.stringify(next));
+                }}
+              />
             )}
 
             {sec === "engine" && (

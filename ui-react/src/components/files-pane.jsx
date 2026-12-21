@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ask } from "../bridge.js";
 import { FpIcon, TreeRows } from "./file-tree.jsx";
+import { sameEntries } from "../lib/fileWorkspace.js";
 
 export function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, livePaths = null, onClose = null ,
   onToggleTerm,
@@ -34,8 +35,16 @@ export function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, 
     return () => document.removeEventListener("pointerdown", onDown);
   }, [moreOpen]);
   const [root, setRoot] = useState("");
+  // 树当前挂在哪个根目录下。以前靠「谁先被写进去谁就是根」推断 ——
+  // 两个工作区的响应交错时，旧目录晚回来就会把根顶掉，文件树来回跳。
+  // 根目录必须显式记。
+  const [treeRoot, setTreeRoot] = useState("");
   const [tree, setTree] = useState({});
   const [open, setOpen] = useState({});
+  // 「代」：工作区一变就 +1，在途请求回来对不上就整份作废。
+  const genRef = useRef(0);
+  const rootRef = useRef(root);
+  rootRef.current = root;
   // 当前活动的目录（只有它一个用蓝色文件夹图标，其他保持灰色）
   const [activeDir, setActiveDir] = useState("");
   const [msg, setMsg] = useState("");
@@ -179,9 +188,12 @@ export function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, 
 
   const load = useCallback(
     async (path) => {
+      const gen = genRef.current;
       const payload = path ? { path } : {};
       if (root) payload.root = root;
       const r = await ask("files", payload);
+      // 工作区已经切走，这份响应作废（否则旧目录会盖回新工作区）。
+      if (gen !== genRef.current) return null;
       const d = r?.data;
       if (!d) return null;
       // 保留还在写入中的条目（90 秒内），别让每 3 秒的轮询把"写入中"刷没
@@ -194,12 +206,28 @@ export function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, 
         const have = new Set(disk.map((e) => String(e.path).toLowerCase()));
         const extra = keep.filter((e) => !have.has(String(e.path).toLowerCase()));
         const merged = extra.length ? [...disk, ...extra] : disk;
+        // 内容没变就别换对象：3 秒轮询一次，不该每次都把整棵树重绘一遍。
+        if (sameEntries(t[d.path], merged)) return t;
         return { ...t, [d.path]: merged };
       });
+      if (path && path === root) setTreeRoot(d.path);
       return d;
     },
     [root],
   );
+
+  /**
+   * 重新挂载某个根目录：目录到手后一次性换根 + 换树。
+   * 以前这里是「先清空再加载」，中间必然空一帧 —— 点一下刷新就闪一下。
+   */
+  const reloadRoot = useCallback(async (path) => {
+    const d = await load(path || null);
+    if (!d?.path) return null;
+    setTreeRoot(d.path);
+    setTree({ [d.path]: d.entries || [] });
+    setOpen({});
+    return d;
+  }, [load]);
 
   /**
    * ★ 文件树自动同步（2026-11-07）
@@ -240,9 +268,15 @@ export function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, 
   useEffect(() => {
     if (!rev) return;
     (async () => {
+      // 先看当前工作区；只有当前还没有根目录时才退回全局 workspace，
+      // 否则会把另一个工作区的目录写进树里，根目录来回跳。
+      const current = rootRef.current;
+      if (current) {
+        await load(current);
+        return;
+      }
       const w = (await ask("workspace"))?.data || {};
-      const base = root || w.path || "";
-      if (base) await load(base);
+      if (w.path) await load(w.path);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rev]);
@@ -349,15 +383,17 @@ export function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, 
     //   又覆盖成空 —— 表现就是「只有工作区能看见文件，AI/群聊里什么都没有」。
     if (workDir) return;
     let alive = true;
+    const gen = ++genRef.current;
     (async () => {
       const w = (await ask("workspace"))?.data || {};
       const start = w.path || "";
-      if (!alive || workDirRef.current) return;
+      if (!alive || workDirRef.current || gen !== genRef.current) return;
       setRoot(start);
       const r = await ask("files", start ? { path: start } : {});
-      if (!alive || workDirRef.current) return;
+      if (!alive || workDirRef.current || gen !== genRef.current) return;
       const d = r?.data;
       if (!d) { setMsg("无法读取目录"); return; }
+      setTreeRoot(d.path);
       setTree({ [d.path]: d.entries || [] });
       if (!d.exists) setMsg("当前会话还没有绑定工作文件夹");
       else setMsg("");
@@ -367,18 +403,23 @@ export function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, 
   }, [workDir]);
 
   // 切换会话 / 切换工作区 → 文件树跟着跳到该工作区的目录
+  // ★ 2026-11-30 修「来回闪动」：以前先清空树再加载，
+  //   中间那一帧是空树；旧工作区的响应晚回来还会把树顶回去。
+  //   现在等新根的目录到手，一次性换根 + 换树 + 清展开态。
   useEffect(() => {
     if (!workDir) return;
     let alive = true;
+    const gen = ++genRef.current;
     (async () => {
       setRoot(workDir);
-      setTree({});
-      setOpen({});
-      setProbs(null);
       const r = await ask("files", { path: workDir });
       const d = r?.data;
-      if (!alive || !d) return;
+      if (!alive || gen !== genRef.current) return;
+      if (!d) { setMsg("无法读取目录：" + workDir); return; }
+      setTreeRoot(d.path);
       setTree({ [d.path]: d.entries || [] });
+      setOpen({});
+      setProbs(null);
       setMsg(
         !d.exists
           ? "这个工作区目录不存在：" + workDir
@@ -408,7 +449,9 @@ export function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, 
     onOpenCode({ path: e.path, name: e.name, text: r.data.text || "", tooBig: !!r.data.tooBig, line: e.line || 0 });
   };
 
-  const rootPath = Object.keys(tree)[0] || "";
+  // 树的根：显式记录，不能靠插入顺序猜 ——
+  // 那等于「谁先写进去谁就是根」，两个工作区的响应交错时树会来回跳。
+  const rootPath = treeRoot || "";
 
   // 隔离区正在写的文件：按 task worktree → 主工作区相对路径映射成 pending 节点，
   // 让用户看到“文件正在长出来”，但明确标成隔离区，不是真实落盘。
@@ -524,9 +567,11 @@ export function FilesPane({ onOpenCode, rev = 0, workDir = "", sandbox = false, 
         ) : null}
 
         <div className="fp-actions">
-          <button className="icon-btn fp-btn" title="打开目录" onClick={async () => { setTree({}); setOpen({}); await load(root || null); }}><FpIcon kind="folder" /></button>
-          <button className="icon-btn fp-btn" title="上一级" onClick={async () => { const p = rootPath.replace(/[\\/][^\\/]+$/, ""); setRoot(p); setTree({}); setOpen({}); await load(p); }}><FpIcon kind="up" /></button>
-          <button className="icon-btn fp-btn" title="刷新" onClick={async () => { setTree({}); setOpen({}); await load(rootPath || null); }}><FpIcon kind="refresh" /></button>
+          {/* 这三个按钮以前都「先清空树再加载」→ 中间必然空一帧，闪一下。
+              现在统一走 reloadRoot：目录到手后一次性换根 + 换树。 */}
+          <button className="icon-btn fp-btn" title="打开目录" onClick={async () => { await reloadRoot(root || null); }}><FpIcon kind="folder" /></button>
+          <button className="icon-btn fp-btn" title="上一级" onClick={async () => { const p = rootPath.replace(/[\\/][^\\/]+$/, ""); setRoot(p); await reloadRoot(p); }}><FpIcon kind="up" /></button>
+          <button className="icon-btn fp-btn" title="刷新" onClick={async () => { await reloadRoot(rootPath || null); }}><FpIcon kind="refresh" /></button>
           <button
             className="icon-btn fp-btn"
             title="运行当前工作区（自动识别 npm / maven / cargo）"

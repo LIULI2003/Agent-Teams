@@ -282,11 +282,10 @@ export function TaskGraph({ gid, runId, highlightTask, groups: allGroups, onOpen
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
       const el = scrollRef.current;
-      if (el && layout.w > el.clientWidth - 24) fit();
+      if (el && el.clientWidth && layout.w > el.clientWidth - 24) fit();
     });
     return () => cancelAnimationFrame(raf);
   }, [layout.w, groups.length, fit]);
-
   const depCount = groups.reduce((n, g) => n + ((g.upstreams || []).length), 0);
   const applyExtraEdges = async () => {
     if (!runId || !extraEdges.length) return;

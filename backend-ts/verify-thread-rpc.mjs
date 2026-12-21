@@ -118,15 +118,14 @@ const make = (over = {}) =>
   check('工作区组全权限 sandbox=false', full.permission === 'danger-full-access' && full.sandbox === false, JSON.stringify({ p: full.permission, s: full.sandbox }))
 }
 
-// ── 5) 计划草稿 + 待审批计划问题进快照（2026-11-26：刷新/重连后直接上卡）──
+// ── 5) 待审批计划问题进快照（2026-11-26：刷新/重连后直接上卡）──────────
 {
   const work = { id: 'g4', name: '计划组', workspace_path: '/ws', kind: 'work', mode: 'work' }
   const pendingQ = { id: 'q-plan-1', gid: 'g4', kind: 'plan-review', status: 'pending', detail: '# 计划：加登录页' }
   const out = make({ db: fakeDb(work, pendingQ) }).thread({})
   check('thread 带待审批计划问题', out.pendingPlanQuestion?.id === 'q-plan-1' && out.pendingPlanQuestion?.kind === 'plan-review', JSON.stringify(out.pendingPlanQuestion))
-  check('没有草稿时 planDraft=null', out.planDraft === null, JSON.stringify(out.planDraft))
   const unbound = make({ db: fakeDb({ id: 'g5', name: '解绑', workspace_path: '', kind: 'work' }, pendingQ) }).thread({})
-  check('解绑组不返回待审批问题', unbound.pendingPlanQuestion === null && unbound.planDraft === null, JSON.stringify({ q: unbound.pendingPlanQuestion, d: unbound.planDraft }))
+  check('解绑组不返回待审批问题', unbound.pendingPlanQuestion === null, JSON.stringify({ q: unbound.pendingPlanQuestion }))
 }
 
 // ── 6) 工具步骤账本：进程重启后历史工具行还在（2026-11-27，照 DSH 的 append-only 事件）──

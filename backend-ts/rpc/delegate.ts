@@ -137,8 +137,8 @@ export function createDelegateRpc(deps: DelegateRpcDeps) {
       const now = new Date().toISOString()
       // ★ A 档第 2 条（照 Orca 的 dispatch depth）：限制嵌套派活层数。
       //   调用者如果是"被派的成员"，它的深度 = 它自己那次派活所处的层级 + 1。
-      //   默认上限 2（负责人 → 成员 → 成员）；可用 AT_DELEGATE_MAX_DEPTH 调。
-      const maxDepth = Math.max(1, Number(process.env.AT_DELEGATE_MAX_DEPTH ?? 2) || 2)
+      //   默认上限 4（与 Orca 对齐：负责人 → 成员 → 成员 → 成员）；可用 AT_DELEGATE_MAX_DEPTH 调。
+      const maxDepth = Math.max(1, Number(process.env.AT_DELEGATE_MAX_DEPTH ?? 4) || 4)
       const callerDepth = parentName ? delegations.depthOf(gid, parentName) : 0
       if (parentName && callerDepth >= maxDepth) {
         throw new Error(
@@ -213,6 +213,9 @@ export function createDelegateRpc(deps: DelegateRpcDeps) {
             ok,
             Date.now() - startedAt,
             String(res.text || res.error || '').slice(0, 400),
+            ticketId,
+            0,
+            String(res.text || res.error || ''),
           )
           try {
             memoryAdd(gid, agentName, ok ? '总结' : '问题', `委派：${task.slice(0, 40)}`, String(res.text || '').slice(-600))
@@ -228,6 +231,9 @@ export function createDelegateRpc(deps: DelegateRpcDeps) {
             agentName,
             false,
             Date.now() - startedAt,
+            String((e as Error)?.message ?? e),
+            ticketId,
+            0,
             String((e as Error)?.message ?? e),
           )
         }
