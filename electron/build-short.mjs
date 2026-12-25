@@ -6,6 +6,7 @@
  * 用法：
  *   node build-short.mjs --dir        # 只打 win-unpacked，便于本地验证
  *   node build-short.mjs --zip        # 打正式分发的 zip
+ *   node build-short.mjs --zip --lite # 精简版：不带 Java 语言服务（省 ~390MB）
  *
  * 环境变量：
  *   AGENTTEAMS_BUILD_SHORT  短路径根，默认 C:\at-build
@@ -21,7 +22,11 @@ const root = path.resolve(appDir, "..");
 const pkg = JSON.parse(fs.readFileSync(path.join(appDir, "package.json"), "utf8"));
 const product = pkg.build?.productName || "AgentTeams";
 const shortRoot = process.env.AGENTTEAMS_BUILD_SHORT || "C:\\at-build";
-const outDir = process.env.AGENTTEAMS_BUILD_OUT || path.join(shortRoot, "out");
+/** 精简版：去掉 Java 语言服务链（.run/ls/jdtls131 + .run/jdk21 + .run/ls/node_modules，约 390MB）。
+ *  代价是 Java 项目的 LSP 补全不可用 —— TypeScript / JavaScript 不受影响。 */
+const lite = process.argv.includes("--lite");
+// 精简版用独立产物目录，免得和标准版同名互相覆盖。
+const outDir = process.env.AGENTTEAMS_BUILD_OUT || path.join(shortRoot, lite ? "out-lite" : "out");
 if (process.argv.includes("--portable")) {
   console.error("portable target 已下线；请使用 --zip 或 --dir");
   process.exit(1);
@@ -47,6 +52,18 @@ const args = [
   "--config.electronDist=node_modules/electron/dist",
   `--config.directories.output=${outDir}`,
 ];
+if (lite) {
+  // electron-builder 的 --config 会整体接管 package.json 的 build 段，
+  // 所以这里写一份完整的（只是少了 Java LS 那三条 extraResources）。
+  const cfg = JSON.parse(JSON.stringify(pkg.build ?? {}));
+  cfg.extraResources = (cfg.extraResources ?? []).filter(
+    (r) => !/\/\.run\//.test(r.from ?? ""),
+  );
+  const cfgPath = path.join(outDir, "build-lite.json");
+  fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
+  args.push(`--config=${cfgPath}`);
+  console.log(`[build-short] 精简版：已剔除 ${(pkg.build?.extraResources ?? []).length - cfg.extraResources.length} 条 Java 语言服务资源`);
+}
 if (process.env.AGENTTEAMS_BUILD_AS_INVOKER === "1") {
   args.push("--config.win.requestedExecutionLevel=asInvoker");
 }

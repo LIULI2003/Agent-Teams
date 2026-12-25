@@ -8,7 +8,8 @@
     "start": "electron .",
     "dist": "node build-short.mjs --zip",
     "pack:dir": "node build-short.mjs --dir",
-    "pack:zip": "node build-short.mjs --zip"
+    "pack:zip": "node build-short.mjs --zip",
+    "pack:lite": "node build-short.mjs --zip --lite"
   },
   "devDependencies": {
     "electron": "44.7.0"
@@ -32,18 +33,28 @@
         "from": "../backend-ts",
         "to": "backend-ts",
         "filter": [
-          "**/*"
+          "**/*",
+          "!**/*.map"
         ]
       },
       {
         "from": "../engine",
         "to": "engine",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*",
+          "!**/node_modules/**",
+          "!**/*.map"
+        ]
       },
       {
         "from": "../engine/node_modules",
         "to": "engine/node_modules",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*",
+          "!**/.vitest-cache/**",
+          "!**/.vite/**",
+          "!**/*.map"
+        ]
       },
       {
         "from": "../vendor/node/node.exe",

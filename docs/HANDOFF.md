@@ -28,7 +28,7 @@ cd ui-react && npm run build:electron   # 前端构建 + 同步到 electron/ui
 **一个入口、一份共享假网关**（`verify-lib/mock-llm.mjs`）。新增用例只管往
 `backend-ts/verify-*.mjs` 或 `ui-react/verify-*.mjs` 放，runner 自动发现。
 
-### 26 道"结构防线"——失败时先看它守的是什么
+### 27 道"结构防线"——失败时先看它守的是什么
 
 这些用例不是测业务逻辑的，是**守住重构成果不倒退**。改完代码如果它们红了，看这一列就知道动到了什么：
 
@@ -60,6 +60,7 @@ cd ui-react && npm run build:electron   # 前端构建 + 同步到 electron/ui
 | `verify-output-round.mjs` | 多 agent 轮次块的渲染层：结论头两行 + 一行一条的任务清单、问题置顶、符号 + 词、默认收起与展开全部统管、没有花名册头像药丸 | 轮次块又退回成整块大卡片（实测 641px），或失败的任务被埋在下面看不见 |
 | `verify-steer-inbox.mjs` | 插话（用户成员正输出时插一句）的三件事：收件箱 `type=steer` + ack 账本的协议、CLI 提示词里"每步读收件箱"的规则、`steer` RPC 的判定分支与打断重定向接线 | 插话又变成"发不出去"（忙时被静默吞掉），或 CLI 成员不再读收件箱、或重定向请求留在那儿下一轮突然生效 |
 | `verify-electron-icon.mjs` | 应用图标齐备且接得上：icon.svg / 各尺寸 PNG / icon.ico 都在、ICO 里带着那几档尺寸、main.js 的窗口图标指对了、打包带上 `icon/**` 且 `win.icon` 指对了、标题栏画着那枚标记 | 项目没有自己的图标（任务栏 / Alt-Tab 落回 Electron 默认图标），或打包漏了 `icon/` 文件夹 |
+| `verify-package-filters.mjs` | 分发包内容：打包规则不扫进测试缓存 / source map、`engine` 不重复拷 node_modules、`rail/` 与 `icon/` 都在包内、便携版脚本不产坏包（engine / rail / 主进程模块齐）、`--lite` 只砍 Java LS | 打包规则又变成"全收"（256MB 测试缓存进包，用户下载 664MB），或便携版脚本漏拷 `engine/`（后端断链 → 没有 AI 后端） |
 
 > 血泪教训：`verify-imports` 只查语法和 import 路径，**查不到运行时错误**。
 > 本系列改动里出过三次这类事故（`spawnSync`、`modelOverride`、`handlers` 自引用），

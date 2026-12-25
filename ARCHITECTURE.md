@@ -144,7 +144,7 @@ Electron main (electron/main.js)
 ## 六、测试与验证
 
 ```bash
-node backend-ts/verify-all.mjs          # 全部 163 个用例
+node backend-ts/verify-all.mjs          # 全部 164 个用例
 node backend-ts/verify-all.mjs --fast   # 跳过起真后端的三四个慢用例
 node backend-ts/verify-all.mjs --list   # 只列不跑
 ```
