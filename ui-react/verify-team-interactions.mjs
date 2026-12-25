@@ -99,7 +99,12 @@ check('交互区用共享纯计算', comp.includes('mergeInteractionRows') && co
 check('成员看板接上交互视图', member.includes('TeamInteractions') && member.includes('onHoverName={setHoverName}'))
 check('成员看板与交互区共用悬停联动', member.includes('hoverRow') && member.includes('hoverName'))
 check('工作流程把 gid / runId 交给成员看板', flow.includes('gid={gid}') && flow.includes('runId={ledger?.runId}'))
+// ★ 2026-12-22（用户：「改回去」——只撤回任务视图的页签栏）：
+//   FlowBoard 恢复成 标题行(.wb-head) + 页签行(.wb-tabs，看板/任务图/验收) + 右侧工具区。
+//   页签按钮由 FlowBoard 自己渲染（不再受控于外层 .fws-tabs）。
 check('面板头部与页签用新类名', flow.includes('wb-head') && flow.includes('wb-tabs') && !flow.includes('fb-head'))
+check('页签按钮回到 FlowBoard 自己渲染（TABS + wb-tab）', flow.includes('const TABS') && flow.includes('TABS.map') && flow.includes('"wb-tab"'))
+check('工具钮不再包在 .wb-tabs-actions 里（回到原始结构，直接放在页签行）', !flow.includes('wb-tabs-actions') && !css.includes('.wb-tabs-actions'))
 check('旧类名已从看板组件里消失', !/"mb-/.test(member) && !/"mrg-/.test(flow) && !/"fb-/.test(flow))
 
 check('新样式文件提供令牌与两种主题', css.includes('--wb-accent') && css.includes('body[data-ds-dark-theme] .flow-full'))

@@ -6,10 +6,10 @@
  *   轮次 Round（一次用户诉求）
  *   └── 任务 Task（谁在做 / 状态 / 依赖）
  *       ├── 产出 Deliverable（文件清单 · 验收结果 · 失败原因）
- *       └── 事件 Event（调派 / 换人 / 交付）← 降级为脚注
+ *       └── 事件 Event（调派 / 换人 / 交付）← 2026-12-25 起界面不再单独画协同轨，数据仍算给实时面板与守卫
  *
  * 这个文件**没有任何 React / DOM 依赖**：只吃 `thread.steps` / `thread.tickets` /
- * `thread.members`，吐纯数据。渲染在 `components/output/*.jsx`，样式在 `output.css`，
+ * `thread.members`，吐纯数据。渲染在 `components/output/RoundSheet.jsx`，样式在 `output.css`，
  * 守卫在 `verify-output-model.mjs`。
  *
  * 写死的口径（守卫逐条守）：
@@ -22,6 +22,9 @@
  *   · delegate / delegate_result / task_reassign 三类步骤后端**不写 startedAt**，
  *     区间只能用 `[ts - ms, ts]` 反推；ts 只有 HH:MM:SS，跨午夜按「比现在还晚 → 昨天」进位。
  */
+
+// 工具名 → 人话（checkpoint 那句「最后在做什么」用；与工作流程面板同一份映射，不另抄）
+import { STEP_ACT, TOOL_LABEL, stepHumanLabel } from './constants.js'
 
 const SECOND = 1000
 const DAY = 24 * 60 * 60 * SECOND
@@ -51,18 +54,29 @@ const STATE_LABEL = {
   empty: '未完成',
 }
 
+/**
+ * 任务状态 → 单字符符号（2026-12-21 V3；2026-12-25 任务单）
+ *
+ * 状态词在 components/output/RoundSheet.jsx（已交回 / 未验收 / 验收未过…），这里只管符号：
+ *   · 已交回和未验收都是 ✓（交回来了，只是还没人验收）
+ *   · 失败用 ✕、等别人用 –，和「进行中 ▸」一眼能分开
+ * 不用彩色药丸 —— 用户明确反感「AI 感」的胶囊；符号 + 词就够。
+ */
+export const STATE_SYMBOL = {
+  running: '▸',
+  done: '✓',
+  pending: '✓',
+  failed: '✕',
+  blocked: '–',
+  reassigned: '↻',
+  empty: '·',
+}
+
 /** 轮次状态 → 界面文案 */
 const ROUND_LABEL = {
   running: '进行中',
   closed: '已收口',
   failed: '有失败',
-}
-
-/** 事件类型 → 界面文案 */
-export const EVENT_LABEL = {
-  dispatch: '调派',
-  deliver: '交付',
-  reassign: '换人',
 }
 
 /** 工单里的 deliverable / touchPaths 可能是数组，也可能是 JSON 字符串 */
@@ -247,8 +261,20 @@ export function isMultiAgentRound({ steps, tickets } = {}) {
   return rows.length >= 2
 }
 
-/** 从 target / args 里挑出真正有用的那个字段（路径 / 命令 / 查询） */
-function pickTarget(raw) {
+/** JSON 字符串值里那几个转义（路径里最多见 \\ 和 \"） */
+function unescapeJsonish(text) {
+  return String(text).replace(/\\(["\\/bfnrt])/g, '$1')
+}
+
+/**
+ * 从 target / args 里挑出真正有用的那个字段（路径 / 命令 / 查询）。
+ *
+ * 后端把工具参数截断到 160 字，CLI 步骤的 target 常常是**半截 JSON**（实测 write_file / edit 都断在中间），
+ * 严格解析一定失败。所以给两档：
+ *   · 默认（宽松）：解析不了就按已知字段名正则捞一个出来 —— checkpoint 摘要要的就是那个路径；
+ *   · strict（严格）：解析不出就当没有 —— 产物清单宁可少列一个，也不要把半截 JSON 当成路径写进去。
+ */
+function pickTarget(raw, { strict = false } = {}) {
   const text = String(raw ?? '').trim()
   if (!text) return ''
   if (!text.startsWith('{')) return text
@@ -258,8 +284,58 @@ function pickTarget(raw) {
       obj.path || obj.file || obj.file_path || obj.command || obj.cmd || obj.query || obj.pattern || obj.url || ''
     return picked ? String(picked) : ''
   } catch {
-    return ''
+    if (strict) return ''
+    const hit = /"(path|file|file_path|command|cmd|query|pattern|url)"\s*:\s*"([^"]{1,400})"/.exec(text)
+    return hit ? unescapeJsonish(hit[2]) : ''
   }
+}
+
+/**
+ * 思考步：CLI 成员的 `cli:<模型>:thinking`（还有裸的 `thinking`）。
+ * 它不是「做了什么」，checkpoint 摘要要跳过它，才落得到真正动过的那个文件上。
+ */
+const THINKING_STEP = /(^|:)thinking$/i
+function isThinkingStep(row) {
+  return THINKING_STEP.test(String(row?.name || ''))
+}
+
+/**
+ * 账本 output 的第一行是**合成摘要**（"✅ 标题｜产物 N 个：…"），第二行起才是成员自己的话。
+ * 行上那句只取成员原话 —— 标题已经在行首了，重复一遍没意义。
+ */
+function memberLine(output) {
+  const lines = String(output || '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+  const own = lines.find((line) => !line.includes('｜产物'))
+  const picked = own || lines[0] || ''
+  return picked.length > 120 ? `${picked.slice(0, 120)}…` : picked
+}
+
+/** Observation 预览：工具结果的第一行（失败时最有用 —— 往往就是错误信息） */
+function observationOf(row) {
+  const text = String(row?.tail || '').trim()
+  if (!text) return ''
+  const first = text.split('\n').map((line) => line.trim()).find(Boolean) || ''
+  return first.length > 120 ? `${first.slice(0, 120)}…` : first
+}
+
+/**
+ * 工具步的人话动作。
+ * 顺序：STEP_ACT（写文件 / 读文件…）→ TOOL_LABEL → CLI 那套「剥前缀 + 查表」。
+ * 只认表里自己有的键：工具名撞上 Object 原型成员（constructor / toString…）时不能把函数当动作渲染。
+ */
+function humanActionOf(row) {
+  const name = String(row?.name || '')
+  if (Object.prototype.hasOwnProperty.call(STEP_ACT, name)) return STEP_ACT[name]
+  if (Object.prototype.hasOwnProperty.call(TOOL_LABEL, name)) return TOOL_LABEL[name]
+  // CLI 步骤的 name 是 `cli:<模型>:<工具>`，末段才是工具名（edit → 改文件）
+  const tool = name.split(':').pop()
+  if (Object.prototype.hasOwnProperty.call(STEP_ACT, tool)) return STEP_ACT[tool]
+  const human = stepHumanLabel(row?.label, name)
+  if (human) return human
+  return name || '动作'
 }
 
 /** 行数增减（后端目前不写，字段在就显示，不在就不显示） */
@@ -278,7 +354,8 @@ function lineDelta(step) {
 export function filesOfStep(step) {
   const name = String(step?.name || '').toLowerCase()
   if (!WRITE_TOOL.test(name)) return []
-  const path = pickTarget(step?.target || step?.args)
+  // 严格版：target 是半截 JSON 时宁可不算 —— 清单里塞一条猜出来的路径比少列一条更糟
+  const path = pickTarget(step?.target || step?.args, { strict: true })
   if (!path) return []
   return [{ path, ...lineDelta(step) }]
 }
@@ -295,6 +372,7 @@ function normalizeStep(step, index, now) {
     index,
     kind,
     name,
+    label: String(step?.label || ''),
     agent: String(step?.agent || '').trim(),
     to: counterpartyOf(step),
     from: reassign ? reassign.from : String(step?.agent || '').trim(),
@@ -333,7 +411,7 @@ function ownerOfRows(rows, ticket) {
 }
 
 /** 一个任务桶 → 一张产出卡模型 */
-function summarizeTask(bucket, memberByName, now) {
+function summarizeTask(bucket, memberByName, now, ledgerTask) {
   const rows = bucket.rows.slice().sort((a, b) => a.at - b.at || a.index - b.index)
   const ticket = bucket.ticket || null
 
@@ -377,6 +455,33 @@ function summarizeTask(bucket, memberByName, now) {
   const settled = Boolean(deliver && deliver.ok === true)
   const strip = concurrencyStrip(rows, now)
 
+  // checkpoint（V3）：这个任务「交回了什么 / 最后在做什么」——
+  // 交回优先（那才是 agent 的"回答"，以前被 EventRail 直接丢掉），没交回就看最后一个**动手**的工具步。
+  // 思考步不算「做了什么」：它只是过程里的一句自言自语，跳过它才能落到真正改过的那个文件上。
+  const lastTool = rows.filter((row) => row.kind === 'tool' && !isThinkingStep(row)).pop() || null
+  // 交回有两个来源：DSH 的 delegate_result（编排者转述），以及**账本里成员自己的收口**
+  // （ledger.output —— CLI 成员的原话不进聊天消息，只落在这本账上；与 agent-workbench 同一个口径）。
+  const ledgerOutput = String(ledgerTask?.output || '').trim()
+  const handed = deliver
+    ? { detail: String(deliver.target || '').trim(), full: String(deliver.title || '') }
+    : ledgerOutput
+      ? { detail: memberLine(ledgerOutput), full: ledgerOutput }
+      : null
+  const last = handed
+    ? { kind: 'deliver', action: '交回', detail: handed.detail, full: handed.full }
+    : lastTool
+      ? {
+          kind: 'tool',
+          action: humanActionOf(lastTool),
+          detail: pickTarget(lastTool.target || ''),
+          full: '',
+          ok: lastTool.ok,
+          // Observation：这一步工具看到了什么（CLI 的 tool_result 现在会落进 step.tail）
+          observe: observationOf(lastTool),
+          observeFull: String(lastTool.tail || '').slice(-1000),
+        }
+      : null
+
   let state
   if (running) state = 'running'
   else if (reassigns.length && !settled) state = 'reassigned'
@@ -413,6 +518,7 @@ function summarizeTask(bucket, memberByName, now) {
     files,
     verify,
     reason,
+    last,
     attempts: reassigns.length + 1,
     deps: arrOf(ticket?.deps).map(String),
     blockedBy: [],
@@ -508,7 +614,7 @@ export function buildDeliverable(step, options = {}) {
  *   3. 这个 agent 在本轮**只**负责一个工单任务 → 并进去；否则各自成任务
  *      （不猜：宁可多一张卡，也不要把两个任务的产物混在一起）。
  */
-export function buildRound({ steps, tickets, members, now, goal = '' } = {}) {
+export function buildRound({ steps, tickets, members, ledger, now, goal = '' } = {}) {
   const at = Number(now) || Date.now()
   const rows = (Array.isArray(steps) ? steps : [])
     .filter(Boolean)
@@ -529,6 +635,14 @@ export function buildRound({ steps, tickets, members, now, goal = '' } = {}) {
     const id = String(raw || '').trim()
     if (!id) return ''
     return idByTaskKey.get(id) || id
+  }
+
+  // 账本（run ledger）：每个任务一条记录，带 ticketId 和成员的收口原文。
+  // 成员的原话不进聊天消息（只落在这本账上），所以这里是「交回」的唯一可靠来源。
+  const ledgerByTicket = new Map()
+  for (const item of Array.isArray(ledger?.tasks) ? ledger.tasks : []) {
+    const id = String(item?.ticketId || '').trim()
+    if (id) ledgerByTicket.set(id, item)
   }
 
   const buckets = new Map()
@@ -568,7 +682,9 @@ export function buildRound({ steps, tickets, members, now, goal = '' } = {}) {
     buckets.delete(bucket.key)
   }
 
-  const allTasks = [...buckets.values()].map((bucket) => summarizeTask(bucket, memberByName, at))
+  const allTasks = [...buckets.values()].map((bucket) =>
+    summarizeTask(bucket, memberByName, at, ledgerByTicket.get(String(bucket.ticket?.id || ''))),
+  )
   allTasks.sort((a, b) => a.at - b.at || a.key.localeCompare(b.key))
   applyBlocks(allTasks)
   // 没有标题的桶不是一个"任务"：它只是"某个 agent 在这一轮里调了些工具"。

@@ -631,7 +631,7 @@ body[data-ds-dark-theme] .pane-live {
 /* ── 成员行 ─────────────────────────────────────────────────────────── */
 .wb-mrow {
   display: grid;
-  grid-template-columns: 12px minmax(0, 1fr) 20px;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
   align-items: start;
   gap: 8px;
   padding: 7px 6px 7px 8px;
@@ -775,6 +775,107 @@ body[data-ds-dark-theme] .pane-live {
 
 .wb-mpin.on {
   color: var(--wb-accent);
+}
+
+/* 行尾动作区：插话 + 私聊（列宽跟着内容走，正文列自动让位） */
+.wb-macts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 1px;
+}
+
+/* 插话入口：闪电（临时插一句、马上改方向），和私聊一样 hover 才浮出来 */
+.wb-msteer {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--wb-r-sm);
+  background: transparent;
+  color: var(--wb-faint);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+.wb-mrow:hover .wb-msteer,
+.wb-mrow.open .wb-msteer,
+.wb-msteer.on {
+  opacity: 1;
+}
+
+.wb-msteer:hover {
+  background: var(--wb-surface-3);
+  color: var(--wb-ink-2);
+}
+
+.wb-msteer.on {
+  color: var(--wb-accent);
+}
+
+/* 插话输入框：就地长在成员行里，不另起卡片 */
+.wb-msteer-box {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--wb-line);
+}
+
+.wb-msteer-box textarea {
+  width: 100%;
+  min-height: 46px;
+  padding: 6px 8px;
+  border: 1px solid var(--wb-line);
+  border-radius: var(--wb-r-sm);
+  background: var(--wb-surface);
+  color: var(--wb-ink);
+  font-family: var(--wb-font);
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.wb-msteer-box textarea:focus {
+  outline: none;
+  border-color: var(--wb-accent);
+}
+
+.wb-msteer-ops {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wb-msteer-go {
+  padding: 3px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--wb-r-sm);
+  background: var(--wb-accent);
+  color: #ffffff;
+  font-family: var(--wb-font);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.wb-msteer-go.ghost {
+  border-color: var(--wb-line);
+  background: transparent;
+  color: var(--wb-ink-2);
+}
+
+.wb-msteer-go:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.wb-msteer-note {
+  color: var(--wb-muted);
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 /* 展开区：就地在选中行里长出来，不另起卡片 */

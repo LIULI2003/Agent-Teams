@@ -55,12 +55,25 @@
 
 /* 工具簇（2026-12-19 又搬回聊天卡右上角、窗口控制键下方）：外部编辑器胶囊 + 工具钮；
    工具钮点开 = 右侧一整页，四个功能在页顶做页签（文件 / 浏览器 / 终端 / 任务视图）。 */
-.chat-pane-tools { position: absolute; top: 10px; right: 12px; z-index: 5; display: flex; align-items: center; gap: 6px; }
+/* 工具簇挂到聊天区右上角（.stage-main 内，absolute）：
+   ★ 2026-12-22：锚点从「窗口」改成「聊天区」。
+   以前是 position:fixed 钉在窗口右上角（top:56 / right:12），而右侧面板
+   `.grid > .stage-pane` 的 z-index 是 6 > 这里的 5 —— 面板一展开，
+   这排按钮就整排沉到面板底下消失（用户反馈「一展开就没了」）。
+   现在 absolute 挂在 .stage-main 上：面板展开时聊天区变窄，按钮跟着往左让，
+   和右侧面板在几何上不重叠，谁的 z-index 高都盖不到它。
+   top: 6  → 落在聊天区顶沿内 6px；.team-rail 那 44px 的上边距正好让出这 30px 高的工具簇。
+   right: 20 → 贴回聊天区右缘内侧 20px。★ 2026-12-24：面板入口卡搬去独立悬浮窗
+              （electron/rail/，钉在主窗口外缘）之后，这里不用再给它让位了。 */
+.chat-pane-tools { position: absolute; top: 6px; right: 20px; z-index: 5; display: flex; align-items: center; gap: 8px; }
 .chat-pane-tool { width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--subtle); cursor: pointer; }
-.chat-pane-tool:hover, .chat-pane-tool[aria-expanded="true"] { background: var(--accent-soft); color: var(--text); }
+.chat-pane-tool:hover,
+.chat-pane-tool[aria-expanded="true"],
+.chat-pane-tool[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); }
 .ed-pick { position: relative; }
-.ed-pill { display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--subtle); cursor: pointer; }
+.ed-pill { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 9px 0 7px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--subtle); cursor: pointer; }
 .ed-pill:hover, .ed-pill[aria-expanded="true"] { background: var(--accent-soft); color: var(--text); }
+.ed-pill-logo { flex: none; display: block; }
 .ed-menu { position: absolute; right: 0; top: 34px; z-index: 80; min-width: 148px; padding: 4px; border-radius: 10px; background: var(--fx-raise, var(--dsw-alias-bg-base)); box-shadow: var(--fx-shadow-xl, 0 16px 40px -18px rgba(16, 24, 40, .5)); transform-origin: top right; animation: pane-tools-in 140ms ease both; }
 @keyframes pane-tools-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
 .ed-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--fx-ink); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
@@ -68,10 +81,7 @@
 .ed-item-on { margin-left: auto; color: var(--fx-muted); font-size: 11px; }
 .ed-empty { display: block; padding: 6px 8px; color: var(--fx-muted); font-size: 12px; }
 
-/* 右侧面板顶上的四个页签 + 终端整页（工具钮点开就是这一页） */
-.pane-tabs { flex: none; display: flex; align-items: center; gap: 2px; }
-.pane-tab { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--subtle); font: inherit; font-size: 12px; cursor: pointer; }
-.pane-tab:hover, .pane-tab.on { background: var(--accent-soft); color: var(--text); }
+/* 终端整页（右侧面板里那一页） */
 .pane-terminal { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .pane-terminal .dock-term { flex: 1 1 auto; height: auto; border-top: 0; }
 

@@ -14,7 +14,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react'
 import { chatSnapshotFromThread } from '../../lib/chatSnapshot.js'
-import { RoundCard } from '../output/RoundCard.jsx'
+import { RoundSheet } from '../output/RoundSheet.jsx'
 import {
   AssistantMessage,
   ContextInjectionRow,
@@ -24,7 +24,6 @@ import {
   RunningStatus,
   ToolRow,
   TurnProcessNode,
-  TurnTail,
   UserMessage,
 } from './rows.jsx'
 
@@ -33,6 +32,7 @@ export function ChatTimeline({
   questions,
   members,
   liveStreams,
+  workerStreams,
   filterAuthor = '',
   showTags = false,
   onOpenLink,
@@ -92,13 +92,11 @@ export function ChatTimeline({
       case 'tool-call':
         return <ToolRow key={node.key} node={node} now={now} />
       case 'round':
-        return <RoundCard key={node.key} node={node} />
+        return <RoundSheet key={node.key} node={node} workerStreams={workerStreams} />
       case 'context':
         return <ContextInjectionRow key={node.key} node={node} />
       case 'question':
         return <QuestionRow key={node.key} node={node} />
-      case 'turn-tail':
-        return <TurnTail key={node.key} node={node} />
       case 'running':
         return (
           <React.Fragment key={node.key}>
@@ -134,10 +132,12 @@ export function ChatTimeline({
   }
 
   const hasRunning = snapshot.entries.some((entry) => snapshot.nodes[entry.key]?.kind === 'running')
+  // 最后一轮是任务单：成员实时正文已经写进任务行，尾部那张「成员执行卡」不再单独出现
+  const sheetAtTail = Boolean(snapshot.turns?.[snapshot.turns.length - 1]?.roundNode)
   return (
     <div className={('dsh-flow ' + className).trim()} data-dsh-chat-flow="">
       {snapshot.entries.map((entry) => renderNode(entry.key))}
-      {hasRunning ? null : tailSlot}
+      {hasRunning || sheetAtTail ? null : tailSlot}
     </div>
   )
 }

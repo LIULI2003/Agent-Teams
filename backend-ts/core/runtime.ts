@@ -120,6 +120,33 @@ export const RUN_PAUSE = new Set<string>()
 export const SESSIONS = new Map<string, SessState>()
 /** 这条（团队|会话|成员）在本次进程里是否已经喂过历史（决定要不要补灌） */
 export const ENGINE_SEEN = new Set<string>()
+
+/**
+ * 打断重定向请求（2026-12-24）：用户点了「打断重定向」时记在这里。
+ *
+ * 为什么需要它：「打断」= 杀掉成员当前那一轮进程，可杀掉之后**这一轮就结束了** ——
+ * 必须有人负责"带着这句话重跑"。调用方（callMember 的 CLI / DSH 分支）在这一轮
+ * 收尾时取走它，取走即消费（不重复重跑，也不会无限循环）。
+ *
+ * key = 该成员这一轮的引擎会话键（dshSessionKey）：同一组里不同成员不会串。
+ */
+const REDIRECTS = new Map<string, { gid: string; member: string; text: string; at: number }>()
+
+/** 记一条重定向请求（插话内容 + 收件人）。 */
+export function requestRedirect(gid: string, sessionKey: string, member: string, text: string): void {
+  const key = String(sessionKey ?? '')
+  if (!key) return
+  REDIRECTS.set(key, { gid: String(gid ?? ''), member: String(member ?? ''), text: String(text ?? ''), at: Date.now() })
+}
+
+/** 取走一条重定向请求：取走即消费，调用方据此重跑一次。 */
+export function takeRedirect(sessionKey: string): { gid: string; member: string; text: string; at: number } | null {
+  const key = String(sessionKey ?? '')
+  const value = REDIRECTS.get(key)
+  if (!value) return null
+  REDIRECTS.delete(key)
+  return value
+}
 /**
  * 运行时版本号（每个组一个）：任何会改变界面内容的动作（delta / 工具 / 后台输出）
  * 都 +1。`/events` 的 live 流靠它做"有变化才推"，不用等 1.2 秒的整份 thread 轮询。
@@ -215,6 +242,9 @@ export function purgeRuntimeForTeam(gid: string): number {
   }
   for (const key of [...ENGINE_SEEN]) {
     if (key.startsWith(`${gid}|`)) ENGINE_SEEN.delete(key)
+  }
+  for (const [key, value] of [...REDIRECTS]) {
+    if (value.gid === gid) REDIRECTS.delete(key)
   }
   bumpRuntime(gid)
   return killed

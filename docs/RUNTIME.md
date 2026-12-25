@@ -238,6 +238,7 @@ node scripts/check-backend-imports.mjs
 | `AT_AUTO_MERGE` | 设为 '1' | `server.ts:317` | 2 |
 | `AT_AUTO_REVIEW` | 不等于 '0' | `server.ts:2759` | 1 |
 | `AT_BUILD_CACHE_TTL_MS` | 300000 | `own/buildCache.ts` | 1 |
+| `AT_CIRCUIT_BREAK` | — | `core\circuitBreak.ts:90` | 1 |
 | `AT_CLI_TEAM` | — | `core\orchestrator.ts` / `server.ts` | 4 |
 | `AT_CLI_FALLBACK` | — | `server.ts` / `capability\agentAdapters\index.ts` | 3 |
 | `AT_CONTRACT_CHARS` | 12000 | `server.ts:974` | 1 |

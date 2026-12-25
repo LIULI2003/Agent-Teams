@@ -283,8 +283,6 @@ body .stage-pane .pane-splitter {
   display: none !important;
 }.fws {
   --fws-side-w: 224px;
-  --fws-tabs-h: 40px;
-  --fws-side-title-h: 40px;
   height: 100%;
   min-height: 0;
   display: flex;
@@ -300,89 +298,11 @@ body .stage-pane .pane-splitter {
   min-height: 0;
   display: flex;
   flex-direction: column;
-}.fws-tabs {
-  flex: none;
-  height: var(--fws-tabs-h);
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 0 6px;
-  background: var(--dsw-alias-bg-base);
-  border-bottom: 1px solid var(--dsw-alias-border-l2);
-  overflow: hidden;
-}.fws-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  height: 28px;
-  border: 0;
-  border-radius: 6px;
-  color: var(--dsw-alias-label-secondary);
-  background: transparent;
-  font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-  white-space: nowrap;
-}.fws-tab:hover {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-bg-layer-1);
-}.fws-tab-scroll {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}.fws-tab-scroll::-webkit-scrollbar {
-  display: none;
-}.fws-tab {
-  flex: 0 0 180px;
-  width: 180px;
-  max-width: 220px;
-  padding: 0 6px 0 8px;
-  border-radius: 8px;
-}.fws-tab.on {
-  color: var(--hc-ink);
-  font-weight: 600;
-  background: #e9edf3;
-  box-shadow: inset 0 0 0 1px #dce2ea;
-}.fws-tab-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}.fws-tab-dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--dsw-alias-state-business-primary);
-}.fws-tab-x {
-  flex: none;
-  margin-left: auto;
-  padding: 2px 4px;
-  border-radius: 4px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 10px;
-  opacity: 0;
-}.fws-tab:hover .fws-tab-x,
-.fws-tab.on .fws-tab-x {
-  opacity: 1;
-}.fws-tab-x:hover {
-  color: var(--dsw-alias-state-error-primary);
-  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
 }.fws-body {
   flex: 1 1 auto;
   min-height: 0;
   display: block;
   overflow: hidden;
-}.fws:not(.expanded) .fws-tab {
-  flex-basis: 140px;
-  width: 140px;
 }.fws-editor {
   height: 100%;
   min-width: 0;
@@ -548,60 +468,14 @@ body .stage-pane .pane-splitter {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  padding-top: calc(var(--fws-tabs-h) + var(--fws-side-title-h));
+  /* ★ 2026-12-24：页签栏提到面板层了（不在 .fws 里），侧栏顶部不用再让出那一行 ——
+     以前让出 40px 是为了和 .fws-main 里那条页签行对齐。 */
   border-left: 0;
   background: var(--dsw-alias-bg-layer-1);
 }.fws.expanded {
   --fws-side-w: clamp(270px, 31%, 380px);
-}.fws-side-titlebar {
-  position: absolute;
-  z-index: 7;
-  top: var(--fws-tabs-h);
-  right: 0;
-  width: var(--fws-side-w);
-  height: var(--fws-side-title-h);
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 10px;
-  box-sizing: border-box;
-  border-left: 1px solid var(--dsw-alias-border-l2);
-  border-bottom: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-1);
-}.fws-side-titlebar b {
-  flex: none;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: .04em;
-}.fws-side-titlebar span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 10.5px;
-}.fws-side-close {
-  position: absolute;
-  z-index: 8;
-  top: 7px;
-  right: 10px;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
-}.fws-side-close:hover {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-interactive-bg-hover);
-}.fws-side-close svg {
-  display: block;
-}/* 文件树左边缘的拖拽热区（2026-12-08：用户反馈文件树宽度拖不动）。
+}
+/* 文件树左边缘的拖拽热区（2026-12-08：用户反馈文件树宽度拖不动）。
    宽度一直写死在 --fws-side-w 上、没有任何可拖的元素，所以只能加一条。
    放在 .fws-sidebar 内部并让侧栏成为定位容器：热区永远贴着文件树自己的左边缘，
    不会因为外层锚点和 flex 布局不一致而错位。 */
@@ -992,12 +866,6 @@ body .stage-pane .pane-files .files-body {
 }.mp-banner-btn.primary {
   border-color: var(--fg-accent, var(--hc-accent));
   color: var(--fg-accent, var(--hc-accent));
-}.fws-tab-dirty {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--fg-amber, var(--hc-warn));
-  flex: none;
 }.fws-loading {
   height: 100%;
   display: flex;
@@ -1087,14 +955,515 @@ body .stage-pane .pane-files .files-body {
   opacity: 0.75;
 }
 /* New-tab page: VS Code-style search + quick actions */
-.fws.newtab .fws-main { flex: 1 1 100% !important; width: 100% !important; }.fws.newtab .fws-tabs { padding-right: calc(var(--fws-side-w) + 6px); }.fws-newtab-btn { flex: none; width: 28px; height: 26px; margin: 0 4px; border: 0; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-secondary); font-size: 18px; line-height: 1; cursor: pointer; }.fws-newtab-btn:hover { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }.fws-newtab { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; justify-content: center; padding: 64px 28px 40px; background: var(--dsw-alias-bg-base); }.fws-newtab-inner { width: min(860px, 100%); }.fws-newtab-search { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 18px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 999px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-secondary); box-shadow: 0 2px 8px color-mix(in srgb, var(--hc-ink) 4%, transparent); }.fws-newtab-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 14px; }.fws-newtab-search input::placeholder { color: var(--dsw-alias-label-tertiary); }.fws-newtab-busy { font-size: 11px; color: var(--dsw-alias-label-tertiary); }.fws-newtab-hits { margin: 8px 0 0; padding: 4px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; background: var(--dsw-alias-bg-base); }.fws-newtab-hit { display: block; width: 100%; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--dsw-alias-label-primary); font-size: 12px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }.fws-newtab-hit:hover { background: var(--dsw-alias-bg-layer-1); }.fws-newtab-label { margin: 34px 0 14px; color: var(--dsw-alias-label-secondary); font-size: 13px; font-weight: 600; }.fws-newtab-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }.fws-newtab-card { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; min-height: 104px; padding: 18px; border: 0; border-radius: 12px; background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }.fws-newtab-card:hover { background: var(--dsw-alias-bg-layer-2); }.fws-newtab-card svg { color: var(--dsw-alias-label-primary); }body[data-ds-dark-theme] .fws-newtab { background: #1e1e1e; }body[data-ds-dark-theme] .fws-newtab-card { background: #252526; color: #cccccc; }body[data-ds-dark-theme] .fws-newtab-card:hover { background: #2a2d2e; }body[data-ds-dark-theme] .fws-newtab-search { background: #1e1e1e; border-color: #3c3c3c; }
-/* New tab quick-action cards need a visible surface (reference is VS Code) */
-.fws-newtab-card { background: #f3f4f6 !important; border: 1px solid #eceef1 !important; }.fws-newtab-card:hover { background: #e9edf3 !important; border-color: #dfe4ea !important; }body[data-ds-dark-theme] .fws-newtab-card { background: #252526 !important; border-color: #333 !important; }body[data-ds-dark-theme] .fws-newtab-card:hover { background: #2d2d2d !important; border-color: #444 !important; }
-body[data-ds-dark-theme] .fws-tabs,
-body[data-ds-dark-theme] .fws-side-titlebar {
-  background: #1e1e1e;
-}body[data-ds-dark-theme] .fws-tab.on {
-  color: #f5f7fa;
-  background: #2c3037;
-  box-shadow: inset 0 0 0 1px #3b414a;
-}.fws { position: relative; }
+.fws { position: relative; }
+
+/* ============================================================================
+   Search Everywhere / 命令面板（2026-12-22）
+   对标 IDEA 的 Search Everywhere：居中浮层，敲字找文件 / 符号 / 命令。
+   ========================================================================== */
+.se-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 12vh 24px 24px;
+  background: rgba(15, 23, 42, .28);
+  backdrop-filter: blur(2px);
+}
+.se-panel {
+  width: min(720px, 100%);
+  max-height: 72vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 18px 48px rgba(15, 23, 42, .22);
+}
+.se-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+.se-input-icon { display: inline-flex; color: var(--dsw-alias-label-tertiary); }
+.se-input-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 14px;
+}
+.se-input-row input::placeholder { color: var(--dsw-alias-label-tertiary); }
+.se-loading { flex: none; color: var(--dsw-alias-label-tertiary); font-size: 11px; }
+.se-err { padding: 10px 14px; color: var(--hc-warn); font-size: 12px; }
+.se-empty { padding: 22px 14px; color: var(--dsw-alias-label-tertiary); font-size: 12.5px; text-align: center; }
+.se-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 6px; }
+.se-group + .se-group { margin-top: 4px; }
+.se-group-title {
+  padding: 6px 8px 4px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.se-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.se-row:hover { background: var(--dsw-alias-bg-layer-1); }
+.se-row.on { background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent); }
+.se-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; }
+.se-kind { font-size: 10px; font-weight: 700; line-height: 1; opacity: .8; }
+.se-title { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.se-title b { font-weight: inherit; }
+.se-title b.hit { color: var(--dsw-alias-state-business-primary); font-weight: 700; }
+.se-badge {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 999px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10px;
+}
+.se-sub { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--dsw-alias-label-tertiary); font-size: 11px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.se-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 14px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10.5px;
+}
+.se-foot-hint { margin-left: auto; }
+/* 暗色下不再单独盖一层底色：--dsw-alias-* 在 styles.css 里本来就随
+   body[data-ds-dark-theme] 换指向（qoder-skin 也各有一套），这里写死会把它盖回去。 */
+/* ============================================================================
+   文件头 logo + 文件树打磨（2026-12-22）
+   ========================================================================== */
+/* 文件树：缩进参考线（按 --depth 逐级画一条淡竖线） */
+.fws-tree-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(6px + var(--depth, 0) * 12px);
+  background-image: repeating-linear-gradient(
+    to right,
+    transparent 0 11px,
+    color-mix(in srgb, var(--dsw-alias-label-tertiary) 26%, transparent) 11px 12px
+  );
+  pointer-events: none;
+}
+/* 参考线别盖住文字 */
+.fws-tree-row > * { position: relative; }
+/* 目录名略加粗，文件名单独一行 —— 和 IDE 的树一致 */
+.fws-tree-row.dir .fws-tree-name { font-weight: 550; }
+.fws-tree-row .fws-twisty { color: var(--dsw-alias-label-tertiary); }
+.fws-tree-row.on .fws-twisty { color: var(--dsw-alias-state-business-primary); }
+/* ============================================================================
+   Git 面板 + 并排 diff（2026-12-22）
+   ========================================================================== */
+/* 右侧栏的「文件 / Git」页签 */
+.fws-side-tabs {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 4px 8px 6px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+.fws-side-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.fws-side-tab:hover { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
+.fws-side-tab.on { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); font-weight: 600; }
+.fws-side-tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-business-primary);
+}
+.fws-git {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+/* ── Git 面板本体 ───────────────────────────────────────────────────── */
+.gp {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.gp-branch {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px 6px;
+}
+.gp-branch-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 7px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.gp-branch-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gp-branch-btn:hover { border-color: var(--dsw-alias-border-l2); }
+.gp-refresh {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+.gp-refresh:hover { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
+.gp-branches {
+  flex: none;
+  max-height: 180px;
+  overflow: auto;
+  margin: 0 10px 6px;
+  padding: 4px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+}
+.gp-branch-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.gp-branch-item:hover { background: var(--dsw-alias-bg-layer-1); }
+.gp-branch-item.on { color: var(--dsw-alias-state-business-primary); font-weight: 600; }
+.gp-branch-item i { color: var(--dsw-alias-label-tertiary); font-size: 10px; font-style: normal; }
+.gp-files { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 6px 8px; }
+.gp-group {
+  padding: 8px 8px 4px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: .03em;
+}
+.gp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 0;
+}
+.gp-code {
+  flex: none;
+  width: 30px;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-align: center;
+}
+.gp-code[data-sev="mod"] { color: var(--hc-amber); }
+.gp-code[data-sev="new"] { color: var(--hc-ok-3); }
+.gp-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.gp-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gp-name:hover { background: var(--dsw-alias-bg-layer-1); }
+.gp-act {
+  flex: none;
+  width: 22px;
+  height: 20px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.gp-act:hover { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
+.gp-act:disabled { opacity: .4; cursor: default; }
+.gp-empty { padding: 18px 10px; color: var(--dsw-alias-label-tertiary); font-size: 11.5px; text-align: center; }
+.gp-commit { flex: none; padding: 8px 10px 10px; border-top: 1px solid var(--dsw-alias-border-l1); }
+.gp-commit textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 7px;
+  outline: 0;
+  resize: vertical;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+}
+.gp-commit textarea:focus { border-color: var(--dsw-alias-state-business-primary); }
+.gp-commit-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.gp-msg { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--dsw-alias-label-tertiary); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+.gp-commit-btn {
+  flex: none;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--dsw-alias-state-business-primary);
+  color: #fff;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gp-commit-btn:disabled { opacity: .45; cursor: default; }
+
+/* ── 并排 diff ──────────────────────────────────────────────────────── */
+.fws-pair { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.fws-pair-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-base);
+}
+.fws-pair-title { color: var(--dsw-alias-label-primary); font-size: 12px; font-weight: 600; }
+.fws-pair-tag { color: var(--dsw-alias-label-tertiary); font-size: 10.5px; }
+.fws-pair-close {
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+.fws-pair-close:hover { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
+.fws-diff-editor { flex: 1 1 auto; min-height: 0; }
+/* Git 状态徽标不再另写一套暗色值：--hc-amber / --hc-ok-3 本身在明暗两套主题下都读得清 */
+/* ============================================================================
+   调试面板（2026-12-22）
+   ========================================================================== */
+/* 底部停靠的调试面板（盖在代码区下方，右侧让给文件树） */
+.fws-debug {
+  position: absolute;
+  left: 0;
+  right: var(--fws-side-w);
+  bottom: 0;
+  height: 280px;
+  z-index: 6;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-base);
+  box-shadow: 0 -6px 18px rgba(15, 23, 42, .06);
+}
+
+.dbg { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+.dbg-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+.dbg-adapter {
+  flex: 2 1 240px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 6px;
+  outline: 0;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 11.5px;
+}
+.dbg-args {
+  flex: 1 1 140px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 6px;
+  outline: 0;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 11.5px;
+}
+.dbg-adapter:focus, .dbg-args:focus { border-color: var(--dsw-alias-state-business-primary); }
+.dbg-btn {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 6px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.dbg-btn:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2); }
+.dbg-btn:disabled { opacity: .4; cursor: default; }
+.dbg-btn.primary { border-color: transparent; background: var(--dsw-alias-state-business-primary); color: #fff; font-weight: 600; }
+.dbg-btn.danger { color: var(--dsw-alias-state-error-primary); }
+.dbg-status {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 10.5px;
+}
+.dbg-status.running { color: var(--hc-ok-3); }
+.dbg-status.stopped { color: var(--hc-amber); }
+.dbg-status.error { color: var(--dsw-alias-state-error-primary); }
+.dbg-close {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+.dbg-close:hover { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
+.dbg-error { padding: 6px 10px; color: var(--dsw-alias-state-error-primary); font-size: 11.5px; }
+.dbg-cands { flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 10px; color: var(--dsw-alias-label-tertiary); font-size: 10.5px; }
+.dbg-cand { padding: 2px 8px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 999px; background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; font-size: 10.5px; cursor: pointer; }
+.dbg-cand:hover { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
+.dbg-body { flex: 1 1 auto; min-height: 0; display: flex; gap: 1px; background: var(--dsw-alias-border-l1); }
+.dbg-col { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--dsw-alias-bg-base); }
+.dbg-col.grow { flex: 2 1 0; }
+.dbg-col-title {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+/* 断点列右上角的「清空」：平时只有字，hover 才浮出边框 */
+.dbg-clear-bp {
+  padding: 1px 6px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  font: inherit;
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.dbg-clear-bp:hover {
+  border-color: var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+}
+.dbg-list { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 4px 6px; }
+.dbg-bp, .dbg-frame {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.dbg-bp:hover, .dbg-frame:hover { background: var(--dsw-alias-bg-layer-1); }
+.dbg-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--hc-danger-3); }
+.dbg-bp-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbg-bp-line { flex: none; color: var(--dsw-alias-label-tertiary); }
+.dbg-frame-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dbg-frame-loc { flex: none; max-width: 45%; overflow: hidden; color: var(--dsw-alias-label-tertiary); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+.dbg-scope { margin-bottom: 6px; }
+.dbg-scope-name { padding: 2px 6px; color: var(--dsw-alias-label-secondary); font-size: 10.5px; font-weight: 600; }
+.dbg-var { display: flex; gap: 8px; padding: 2px 6px 2px 16px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; }
+.dbg-var-name { flex: none; color: var(--dsw-alias-state-business-primary); }
+.dbg-var-value { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--dsw-alias-label-primary); text-overflow: ellipsis; white-space: nowrap; }
+.dbg-output { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px 10px 8px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; }
+.dbg-line { white-space: pre-wrap; word-break: break-all; color: var(--dsw-alias-label-secondary); }
+.dbg-line.error { color: var(--dsw-alias-state-error-primary); }
+.dbg-line.system { color: var(--dsw-alias-state-business-primary); }
+.dbg-empty { padding: 10px; color: var(--dsw-alias-label-tertiary); font-size: 11px; }
+
+/* Monaco 左边距的断点圆点 */
+.dbg-bp-glyph { background: var(--hc-danger-3); border-radius: 50%; }

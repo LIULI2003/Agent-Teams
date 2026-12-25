@@ -332,7 +332,7 @@ const interleaved = projector.chatSnapshotFromThread(interleavedThread, { now: t
 const interleavedTop = interleaved.order.map((key) => interleaved.nodes[key])
 check(
   '已结算轮：答案前的过程折进 turn-process，答案是单独一行',
-  interleavedTop.map((n) => n.kind).join(',') === 'user,turn-process,assistant-step,tool-call,turn-tail',
+  interleavedTop.map((n) => n.kind).join(',') === 'user,turn-process,assistant-step,tool-call',
   interleavedTop.map((n) => n.kind).join(','),
 )
 check(
@@ -355,10 +355,11 @@ const commandThread = {
   steps: [],
 }
 const commandSnapshot = projector.chatSnapshotFromThread(commandThread, { now: todayAt(10, 1) })
-const commandTail = commandSnapshot.entries
-  .map((entry) => commandSnapshot.nodes[entry.key])
-  .find((node) => node.kind === 'turn-tail')
-check('只有命令回执的轮次也能计算真实耗时', commandTail?.durationMs >= 12000, String(commandTail?.durationMs))
+check(
+  '轮次结尾不再挂「本轮交互 + 时长」收尾行（2026-12-22：结尾给结论，不给耗时）',
+  !commandSnapshot.entries.some((entry) => commandSnapshot.nodes[entry.key]?.kind === 'turn-tail'),
+  commandSnapshot.entries.map((entry) => commandSnapshot.nodes[entry.key]?.kind).join(','),
+)
 
 const orphanThread = {
   gid: 'g-orphan',
@@ -375,13 +376,15 @@ check(
   orphanSnapshot.entries.map((entry) => orphanSnapshot.nodes[entry.key]?.kind).join(','),
 )
 
-// ── 多 agent 轮次：收敛成 round 节点，原始流水仍留作次级入口 ──
+// ── 多 agent 轮次：一轮一块 —— 计划 → 任务单 → 原始流水（收起）→ 结论 ──
 const multiThread = {
   gid: 'g-multi',
   busy: false,
   messages: [
     { id: 'u1', seq: 1, role: 'user', author: '你', text: '把登录页和接口一起改了', time: '10:00', createdAt: isoAt(10, 0) },
-    { id: 'a1', seq: 2, role: 'ai', author: '负责人', text: '已分工完成', time: '10:03', createdAt: isoAt(10, 3) },
+    { id: 'a0', seq: 2, role: 'ai', author: '负责人', text: '拆成 2 个工单：后端骨架给 GLM，前端页面给 Qwen。', time: '10:00', createdAt: isoAt(10, 0, 5) },
+    { id: 'a1', seq: 3, role: 'ai', author: '负责人', text: 'GLM 已交回，Qwen 还在写。', time: '10:01', createdAt: isoAt(10, 1, 40) },
+    { id: 'a2', seq: 4, role: 'ai', author: '负责人', text: '已分工完成', time: '10:03', createdAt: isoAt(10, 3) },
   ],
   members: [
     { name: '负责人', role: '负责人', avatar: '', color: '#111' },
@@ -402,25 +405,142 @@ const multiThread = {
 }
 const multi = projector.chatSnapshotFromThread(multiThread, { now: todayAt(10, 2) })
 const multiTop = multi.order.map((key) => multi.nodes[key])
-check('多 agent 轮次投影出 round 节点', multiTop.some((n) => n.kind === 'round'), multiTop.map((n) => n.kind).join(','))
-check('单 agent 轮次不生成 round 节点', !interleavedTop.some((n) => n.kind === 'round'))
-check('原始流水仍留作次级入口', multiTop.some((n) => n.kind === 'turn-process'))
 const roundNode = multiTop.find((n) => n.kind === 'round')
-check('round 节点在用户消息之后', multiTop.indexOf(roundNode) === 1, multiTop.map((n) => n.kind).join(','))
+const rawNode = multiTop.find((n) => n.kind === 'turn-process')
+check('多 agent 轮次投影出 round 节点', !!roundNode, multiTop.map((n) => n.kind).join(','))
+check('单 agent 轮次不生成 round 节点', !interleavedTop.some((n) => n.kind === 'round'))
+check(
+  '一轮一块：用户消息 → 计划 → 任务单 → 原始流水 → 结论',
+  multiTop.map((n) => n.kind).join(',') === 'user,assistant-step,round,turn-process,assistant-step',
+  multiTop.map((n) => n.kind).join(','),
+)
+check('计划消息 = 第一条出现在「成员动手之前」的助手正文', (multiTop[1]?.text || '').includes('拆成 2 个工单'))
 check('round 节点带目标一句话', roundNode?.round?.goal === '把登录页和接口一起改了')
 check('round 节点按工单归出两个任务', roundNode?.round?.tasks?.length === 2, String(roundNode?.round?.tasks?.length))
-check('round 节点带三段条数据', ['wallMs', 'busyMs', 'idleMs', 'peak'].every((k) => k in (roundNode?.round?.totals || {})))
-const multiHtml = renderToStaticMarkup(
-  h(timeline.ChatTimeline, { thread: multiThread, members: multiThread.members, questions: [] }),
+check('round 节点带三段条数据（计算层口径没动）', ['wallMs', 'busyMs', 'idleMs', 'peak'].every((k) => k in (roundNode?.round?.totals || {})))
+check(
+  'round 节点带着原始步骤（task.raw 能按它取回每一步）',
+  Array.isArray(roundNode?.steps) &&
+    roundNode.steps.length === 5 &&
+    roundNode.round.tasks.every((task) => (task.raw || []).every((index) => !!roundNode.steps[index])),
 )
-check('渲染出轮次卡', multiHtml.includes('ou-round'))
-check('渲染出产出卡并默认展开产物清单', multiHtml.includes('ou-card__files') && multiHtml.includes('backend/Api.java'))
-check('渲染出三段条', multiHtml.includes('ou-strip') && multiHtml.includes('峰值并发'))
-check('协同轨默认展开', multiHtml.includes('ou-rail') && multiHtml.includes('ou-rail__body'))
-check('失败任务显示原因', multiHtml.includes('交付失败'))
-check('轮次头列出参与人花名册', multiHtml.includes('ou-roster') && multiHtml.includes('ou-agent__role'))
-check('任务卡带角色徽章与工单号', multiHtml.includes('ou-card__role') && multiHtml.includes('#1'))
-check('验收命令放在内层块里', multiHtml.includes('ou-card__verify') && multiHtml.includes('mvn -q test'))
+check(
+  '负责人的过程备注进任务单（不再单独占一行）',
+  roundNode?.remarks?.length === 1 &&
+    roundNode.remarks[0].text === 'GLM 已交回，Qwen 还在写。' &&
+    !multiTop.some((n) => n.kind === 'assistant-step' && n.text === 'GLM 已交回，Qwen 还在写。'),
+  JSON.stringify(roundNode?.remarks),
+)
+check(
+  '原始流水留作次级入口：默认收起、不标 live',
+  !!rawNode &&
+    rawNode.label === '原始流水 · 5 条' &&
+    rawNode.open === false &&
+    !rawNode.live &&
+    rawNode.children.length === 5,
+  JSON.stringify({ label: rawNode?.label, open: rawNode?.open, live: rawNode?.live, children: rawNode?.children?.length }),
+)
+
+// 负责人自己的工具步排在第一句话之前（实测：exit_plan_mode 04:15:08.652 早于第一句话 04:15:08.6899）
+// → 第一句话仍是计划，不能掉进过程备注
+const ownToolFirst = projector.chatSnapshotFromThread(
+  {
+    ...multiThread,
+    steps: [
+      { agent: '负责人', name: 'exit_plan_mode', label: '退出计划模式', target: '', ok: false, ms: 300, ts: '10:00:02' },
+      ...multiThread.steps,
+    ],
+  },
+  { now: todayAt(10, 2) },
+)
+const ownToolTop = ownToolFirst.order.map((key) => ownToolFirst.nodes[key])
+check(
+  '负责人自己的工具步排在第一句话之前 → 第一句话仍是计划',
+  ownToolTop.map((n) => n.kind).join(',') === 'user,assistant-step,round,turn-process,assistant-step' &&
+    (ownToolTop[1]?.text || '').includes('拆成 2 个工单') &&
+    ownToolFirst.nodes['round:0']?.remarks?.length === 1,
+  ownToolTop.map((n) => n.kind).join(','),
+)
+
+// 第一句话在成员动手之后 → 不判为计划：任务单紧跟用户消息，那句话是结论
+const lateSpeech = projector.chatSnapshotFromThread(
+  { ...multiThread, messages: [multiThread.messages[0], multiThread.messages[3]] },
+  { now: todayAt(10, 2) },
+)
+const lateTop = lateSpeech.order.map((key) => lateSpeech.nodes[key])
+check(
+  '第一句话在成员动手之后 → 不判为计划（任务单紧跟用户消息）',
+  lateTop.map((n) => n.kind).join(',') === 'user,round,turn-process,assistant-step' &&
+    (lateTop[3]?.text || '') === '已分工完成' &&
+    lateSpeech.nodes['round:0']?.remarks?.length === 0,
+  lateTop.map((n) => n.kind).join(','),
+)
+
+// 运行中的多 agent 轮次：任务单已经在说「谁在跑」，底部不再有运行行 / 成员气泡
+const busyMulti = projector.chatSnapshotFromThread(
+  {
+    ...multiThread,
+    busy: true,
+    activity: [{ agent: 'Qwen', kind: 'think', text: 'Qwen 正在调用工具…', ts: '10:03' }],
+  },
+  {
+    now: todayAt(10, 3, 30),
+    liveStreams: [
+      { name: 'GLM', text: 'GLM 的流式正文' },
+      { name: '负责人', text: '负责人的流式正文' },
+    ],
+  },
+)
+const busyTop = busyMulti.order.map((key) => busyMulti.nodes[key])
+check(
+  '最后一轮有任务单 → 不再输出底部运行行',
+  !busyTop.some((n) => n.kind === 'running') && busyMulti.running === true,
+  busyTop.map((n) => n.kind).join(','),
+)
+check('任务单标了「运行中」', busyMulti.nodes['round:0']?.live === true)
+check(
+  '任务单里的成员不再在尾部起流式气泡（正文写在任务行里）',
+  !Object.values(busyMulti.nodes).some((n) => n.kind === 'assistant-step' && n.streaming && n.author === 'GLM'),
+)
+check(
+  '负责人的流式正文照常上屏',
+  Object.values(busyMulti.nodes).some((n) => n.kind === 'assistant-step' && n.streaming && n.author === '负责人'),
+)
+check(
+  '运行中还没有结论：过程备注全进任务单',
+  busyMulti.nodes['round:0']?.remarks?.length === 2,
+  JSON.stringify(busyMulti.nodes['round:0']?.remarks?.map((item) => item.text)),
+)
+
+const multiHtml = renderToStaticMarkup(
+  h(timeline.ChatTimeline, {
+    thread: multiThread,
+    members: multiThread.members,
+    questions: [],
+    tailSlot: h('span', { className: 'worker-streams' }, 'WORKER-CARD'),
+  }),
+)
+check('渲染出任务单', multiHtml.includes('ou-round') && multiHtml.includes('ou-task__title'))
+check('任务行带负责人与状态词', multiHtml.includes('ou-task__who') && multiHtml.includes('已交回') && multiHtml.includes('交付失败'))
+check(
+  '不再有轮次头目标行 / 并发条 / 协同轨 / 展开全部 / 产出卡',
+  !multiHtml.includes('ou-round__goal') &&
+    !multiHtml.includes('ou-strip') &&
+    !multiHtml.includes('ou-rail') &&
+    !multiHtml.includes('ou-round__toggle') &&
+    !multiHtml.includes('ou-card'),
+)
+check('原始流水默认收起（工具明细不在 DOM）', multiHtml.includes('原始流水') && !multiHtml.includes('mvn -q test'))
+check('成员执行卡不再出现在任务单轮次尾部', !multiHtml.includes('WORKER-CARD'))
+check(
+  '过程备注收在任务单里（收口后默认收起）',
+  multiHtml.includes('负责人过程备注 1 条') && !multiHtml.includes('GLM 已交回，Qwen 还在写。'),
+)
+check(
+  '计划消息在任务单上面、结论在原始流水下面',
+  multiHtml.indexOf('拆成 2 个工单') < multiHtml.indexOf('ou-round') &&
+    multiHtml.indexOf('已分工完成') > multiHtml.indexOf('原始流水'),
+)
 
 // 只有"两个 agent 各自调工具"、没有工单也没有派活记录 → 一个任务都归不出来，不画轮次卡
 const noEvidenceThread = {
@@ -439,7 +559,7 @@ const noEvidenceThread = {
 }
 const noEvidence = projector.chatSnapshotFromThread(noEvidenceThread, { now: todayAt(10, 2) })
 check(
-  '没有工单也没有派活记录 → 不画轮次卡（退回原 DSH 行）',
+  '没有工单也没有派活记录 → 不画任务单（退回原 DSH 行）',
   !noEvidence.order.map((key) => noEvidence.nodes[key]).some((n) => n.kind === 'round'),
 )
 

@@ -15,11 +15,31 @@ import {
   type MachineContract,
 } from './contractGate.ts'
 
+/**
+ * 一条**结构化争点**（P0-3，2026-12-22）：从 Review 报告里抽出来的可查询记录。
+ *
+ * 之前 Review 打回只留一段 `report` 文本 —— 谁提的、提了什么、严重级别、有没有解决，
+ * 全靠读整段文本。这里把它结构化：`severity`（P0/P1/P2）+ `claim`（一句话指控）+
+ * `evidence`（证据片段）。多个争点聚成 `ReviewFinding.claims`，可回放、可统计。
+ *
+ * 注意：`claims` 是**附加字段**，旧的 `report` 仍保留（下游调用方/测试依赖它）。
+ */
+export interface ReviewClaim {
+  /** 严重级别：P0（阻断）、P1（重要）、P2（建议）；从报告里的 P0/P1/P2 标记抽 */
+  severity: 'P0' | 'P1' | 'P2'
+  /** 一句话争点（抽自行首带 P0/P1/P2 的那一行） */
+  claim: string
+  /** 证据片段（争点所在行及其后一两行，可选） */
+  evidence: string
+}
+
 export interface ReviewFinding {
   reviewTaskId: string
   targets: string[]
   report: string
   reviewer: string
+  /** ★ 结构化争点（P0-3）：从 report 里按 P0/P1/P2 行抽出来的列表；抽不到时为空数组 */
+  claims?: ReviewClaim[]
 }
 
 export interface ReviewReworkPlan {
@@ -27,6 +47,29 @@ export interface ReviewReworkPlan {
   devTasks: GraphTask[]
   reviewTasks: GraphTask[]
   unresolved: string[]
+}
+
+/**
+ * 把一批 ReviewFinding 压成 `review_rework_detected` 事件的 payload（P0-3）。
+ *
+ * 放在这里而不是 server.ts：server.ts 有行数预算（D-1）。payload 里带
+ * - reviews/targets/unresolved（原有字段，保持向后兼容）
+ * - claims：结构化争点（谁提的、什么级别、一句话指控）—— 可查询、可回放
+ */
+export function buildReviewEventPayload(findings: ReviewFinding[], unresolved: string[]): string {
+  return JSON.stringify({
+    reviews: findings.map((f) => f.reviewTaskId),
+    targets: findings.flatMap((f) => f.targets),
+    unresolved,
+    claims: findings.flatMap((f) =>
+      (f.claims ?? []).map((c) => ({
+        review: f.reviewTaskId,
+        reviewer: f.reviewer,
+        severity: c.severity,
+        claim: c.claim,
+      })),
+    ),
+  }).slice(0, 8000)
 }
 
 export interface FinalDeliveryReport {
@@ -41,6 +84,41 @@ function isReviewTask(task: GraphTask | undefined): boolean {
   if (!task) return false
   if (task.phase === 'test') return true
   return /测试|审查|review|qa|验收/i.test(String(task.role ?? ''))
+}
+
+/**
+ * 从 Review 报告文本里抽结构化争点（P0-3，2026-12-22）。
+ *
+ * 规则（尽量稳，不误伤普通文本）：
+ *   · 一行开头带 `P0` / `P1` / `P2`（可带 `-数字` 后缀，如 `P0-1`）才算争点；
+ *   · 争点文本 = 该行冒号/破折号之后的内容（没有分隔符就取整行）；
+ *   · 证据 = 该行 + 紧跟的非空行（最多 2 行），拼成一段。
+ *
+ * 抽不到就返回空数组 —— 不编造。这样「有结构化争点」和「只有一段文字」可以区分。
+ */
+export function parseReviewClaims(report: string): ReviewClaim[] {
+  const lines = String(report ?? '').split(/\r?\n/)
+  const claims: ReviewClaim[] = []
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i]
+    const m = line.match(/^\s*(?:[-*]\s*)?(?:\*\*)?\s*(P[012])(?:-\d+)?(?:\*\*)?\s*[:：\-—]?\s*(.+?)\s*$/)
+    if (!m) continue
+    const severity = m[1] as 'P0' | 'P1' | 'P2'
+    const claim = m[2].replace(/^[:：\-—\s]+/, '').trim()
+    if (!claim) continue
+    const evidenceLines = [line.trim()]
+    let j = i + 1
+    while (j < lines.length && evidenceLines.length < 3) {
+      const nxt = lines[j]
+      if (!nxt.trim()) break
+      // 遇到下一个争点就停（证据不要串到别的争点里）
+      if (/^\s*(?:[-*]\s*)?(?:\*\*)?\s*P[012](?:-\d+)?(?:\*\*)?\s*[:：\-—]?/.test(nxt)) break
+      evidenceLines.push(nxt.trim())
+      j += 1
+    }
+    claims.push({ severity, claim, evidence: evidenceLines.join('\n') })
+  }
+  return claims
 }
 
 function isIntegrationTask(task: GraphTask | undefined): boolean {
@@ -117,6 +195,8 @@ export function collectReviewFindings(
       targets,
       report: trimmedReport,
       reviewer: outcome.actualOwner || outcome.owner || task.owner,
+      // ★ 结构化争点（P0-3）：从报告里按 P0/P1/P2 行抽；抽不到就是空数组
+      claims: parseReviewClaims(trimmedReport),
     })
   }
   return { findings, unresolved }

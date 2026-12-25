@@ -22,6 +22,7 @@ import { recipeInfo, runSmoke, type SmokeResult } from '../capability/smoke.ts'
 import { stepBudgetForDeliverables } from './taskBudget.ts'
 import { verificationPolicyPrompt } from './verificationPolicy.ts'
 import { appendInbox, bumpAttempt, readAnswerFor, writeBoard, writeTask } from './mailbox.ts'
+import { recordReject, clearCircuit, circuitThresholdFromEnv } from './circuitBreak.ts'
 
 export interface GraphTask {
   id: string
@@ -493,6 +494,19 @@ export interface OrchestratorDeps {
    * 这时不自动重试、也不装成"已停止"，由服务端落一条显式状态给界面冻结"继续"。
    */
   onStopUnverified?: (t: GraphTask, attempt: number, reason: string) => void
+  /**
+   * ★ 协作熔断（P0-1，2026-12-22）：同一任务被测试关连续打回达到阈值。
+   * 服务端据此落 `circuit-break` 事件 + 一条聊天系统消息，把任务交回负责人。
+   */
+  onCircuitBreak?: (info: {
+    taskId: string
+    owner: string
+    by: string
+    count: number
+    threshold: number
+    reason: string
+    attempt: number
+  }) => void
 }
 
 /**
@@ -618,6 +632,10 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
   const outcomes = new Map<string, TaskOutcome>()
   const doneIds = new Set<string>()
   const running = new Set<string>()
+  // ★ 协作熔断（P0-1，2026-12-22）：按 taskId 记「被测试员连续打回几次」。
+  //   到阈值 → 熔断该任务（不再调模型），交回负责人。见 circuitBreak.ts。
+  const rejectCounts = new Map<string, number>()
+  const circuitThreshold = circuitThresholdFromEnv()
   /** 取消判定：deps 没给就永远返回 false（保持旧行为） */
   const cancelled = (): boolean => {
     try {
@@ -1110,6 +1128,8 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       if (typeof heartbeat.unref === 'function') heartbeat.unref()
     }
     let last: TaskOutcome | null = null
+    // ★ 协作熔断（P0-1）：本任务已被熔断 → 跳出重试循环，交回负责人
+    let circuitBroken = false
     // 测试关卡打回的报告：下一轮提示要带上它，否则开发根本不知道要改什么
     let testFeedback = ''
     // ★ 验收命令的失败证据（P0，2026-11-13）：带命令 + 输出尾部让成员返工一次
@@ -1650,8 +1670,36 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
           if (!gatePassed) {
             testFeedback = String(g.report || '（测试员没有给出原因）')
             log(`[orchestrator] ${t.id} 测试关卡未通过（attempt ${attempt}）`)
+            // ★ 协作熔断：同一任务被测试关连续打回达到阈值 → 停掉循环，交回负责人。
+            //   （maxAttempts 兜的是"单任务反复失败"；这条兜的是"测试员 ↔ 开发 反复拉锯"。）
+            if (circuitThreshold > 0) {
+              const dec = recordReject(
+                rejectCounts,
+                { taskId: t.id, by: '测试关', owner: String(last.owner || t.owner), attempt },
+                circuitThreshold,
+              )
+              if (dec.break) {
+                circuitBroken = true
+                log(`[orchestrator] ${t.id} 熔断：${dec.reason}`)
+                try {
+                  deps.onCircuitBreak?.({
+                    taskId: t.id,
+                    owner: String(last.owner || t.owner),
+                    by: '测试关',
+                    count: dec.count,
+                    threshold: dec.threshold,
+                    reason: dec.reason,
+                    attempt,
+                  })
+                } catch {
+                  /* 熔断事件落库失败不挡流程 */
+                }
+              }
+            }
           } else if (!inconclusive) {
             log(`[orchestrator] ${t.id} 测试关卡通过`)
+            // 真的过了 → 清掉累计，避免把上次的账带到下次
+            clearCircuit(rejectCounts, t.id)
           }
         } catch (e) {
           // 测试关卡自己炸了不算没通过（可能只是网关抖动），但这单要标出来
@@ -1677,6 +1725,18 @@ export async function runTaskGraph(tasks: GraphTask[], deps: OrchestratorDeps): 
       if (verifyUnknown && verifyRan) {
         // 验收命令真的跑了，但超时/缺命令/被沙箱拦截：不是代码问题，重试只会再烧一遍。
         log(`[orchestrator] ${t.id} 验收环境失败（timeout/missing/environmental），不再重试`)
+        break
+      }
+      // ★ 协作熔断（P0-1）：测试关连续打回达到阈值 → 本轮到此为止，不再调模型。
+      //   记录 blocked + 把原因写进 text，让上层/用户看到"是被熔断的，不是莫名停的"。
+      if (circuitBroken) {
+        if (last) {
+          last.blocked = true
+          last.ok = false
+          last.text = `${last.text || ''}`.trim()
+            ? `${last.text}\n（已熔断：测试关连续打回 ${rejectCounts.get(t.id) ?? 0} 次，交回负责人重规划）`
+            : `已熔断：测试关连续打回 ${rejectCounts.get(t.id) ?? 0} 次，交回负责人重规划`
+        }
         break
       }
       if (last.ok && gatePassed && !(verifyRework && attempt < maxAttempts)) break

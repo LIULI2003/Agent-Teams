@@ -27,6 +27,7 @@ import { monacoLanguage } from "../monaco/languages.js";
 import { ensureLsp, lspLanguageForPath, sessionForPath, uriToPath } from "../monaco/lsp.js";
 import { registerLspProviders } from "../monaco/lsp-providers.js";
 import { claimForeignModel, disposeForeignModels } from "../monaco/lsp-providers.js";
+import { breakpointsFor, onBreakpointsChange, toggleBreakpoint } from "../lib/debug-state.js";
 import { ask } from "../bridge.js";
 
 installMonacoWorkers();
@@ -64,7 +65,7 @@ function configureLanguageServices() {
 const SEVERITY_ERROR = 8;
 const SEVERITY_WARNING = 4;
 
-export default function MonacoPane({ file, rev = 0, openPaths = [], onDirtyChange, onOpenFile }) {
+export default function MonacoPane({ file, rev = 0, openPaths = [], onDirtyChange, onOpenFile, onCursorChange }) {
   const hostRef = useRef(null);
   const editorRef = useRef(null);
   const modelRef = useRef(null);
@@ -73,6 +74,7 @@ export default function MonacoPane({ file, rev = 0, openPaths = [], onDirtyChang
   const saveRef = useRef(() => {});
   const dirtyCbRef = useRef(onDirtyChange);
   const openFileRef = useRef(onOpenFile);
+  const onCursorChangeRef = useRef(onCursorChange);
   const dirtyRef = useRef(false);
   const pendingRevealRef = useRef(null);
   const markerTimerRef = useRef(null);
@@ -93,6 +95,7 @@ export default function MonacoPane({ file, rev = 0, openPaths = [], onDirtyChang
 
   dirtyCbRef.current = onDirtyChange;
   openFileRef.current = onOpenFile;
+  onCursorChangeRef.current = onCursorChange;
 
   useEffect(() => {
     if (Array.isArray(openPaths) && openPaths.length === 0) disposeForeignModels();
@@ -226,6 +229,8 @@ export default function MonacoPane({ file, rev = 0, openPaths = [], onDirtyChang
 
     const curtain = editor.onDidChangeCursorPosition((e) => {
       setCursor({ line: e.position.lineNumber, col: e.position.column });
+      // 交给外层：用来「在外部编辑器里打开当前文件并定位到光标」
+      onCursorChangeRef.current?.(e.position.lineNumber, e.position.column);
     });
     const markersSub = monaco.editor.onDidChangeMarkers(() => scheduleMarkerRefresh());
     const themeWatch = watchAgentTeamsTheme(() => {
@@ -235,6 +240,39 @@ export default function MonacoPane({ file, rev = 0, openPaths = [], onDirtyChang
 
     // Ctrl+S 只在编辑器有焦点时触发；窗口级 Ctrl+S 由下方 effect 兜底。
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current?.());
+
+    // ── 断点（2026-12-22）──────────────────────────────────────────
+    // 点左边距（字形边距）加/去断点，断点存在 lib/debug-state.js 里，
+    // 调试面板那边看到的是同一份。
+    const bpDecorations = editor.createDecorationsCollection([]);
+    const refreshBp = () => {
+      const model = editor.getModel();
+      if (!model) return;
+      const list = breakpointsFor(model.uri.fsPath);
+      bpDecorations.set(
+        list.map((b) => ({
+          range: new monaco.Range(b.line, 1, b.line, 1),
+          options: {
+            isWholeLine: false,
+            glyphMarginClassName: "dbg-bp-glyph",
+            glyphMarginHoverMessage: { value: `断点：第 ${b.line} 行` },
+            stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+          },
+        })),
+      );
+    };
+    const bpSub = onBreakpointsChange(refreshBp);
+    const bpClick = editor.onMouseDown((e) => {
+      if (e.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN) return;
+      const model = editor.getModel();
+      if (!model) return;
+      const line = e.target.position?.lineNumber;
+      if (!line) return;
+      toggleBreakpoint(model.uri.fsPath, line);
+    });
+    // 换文件后要按新文件的断点重画
+    const bpModelSub = editor.onDidChangeModel(() => refreshBp());
+    refreshBp();
 
     // F12 自己处理：LSP 定义可能跨文件，先读盘再走 FileWorkspace 的 onOpenFile 开页签，
     // 不能只依赖 Monaco 默认的 revealDefinition（standalone 对未打开模型会失败）。
@@ -283,6 +321,9 @@ export default function MonacoPane({ file, rev = 0, openPaths = [], onDirtyChang
       modelListenerRef.current = null;
       if (markerTimerRef.current) clearTimeout(markerTimerRef.current);
       markerTimerRef.current = null;
+      bpSub();
+      bpClick.dispose();
+      bpModelSub.dispose();
       curtain.dispose();
       markersSub.dispose();
       themeWatch?.();
@@ -331,6 +372,10 @@ export default function MonacoPane({ file, rev = 0, openPaths = [], onDirtyChang
       pendingRevealRef.current = null;
       editor.setPosition({ lineNumber: pending.line, column: pending.col });
       editor.revealPositionInCenter({ lineNumber: pending.line, column: pending.col });
+    } else if (Number(file.line) > 0) {
+      // 调试面板点断点跳过来时，file.line 带着目标行号
+      editor.setPosition({ lineNumber: Number(file.line), column: 1 });
+      editor.revealPositionInCenter({ lineNumber: Number(file.line), column: 1 });
     }
     setLanguage(model.getLanguageId());
     setExternal(null);
@@ -501,36 +546,60 @@ export default function MonacoPane({ file, rev = 0, openPaths = [], onDirtyChang
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  /**
+   * 从磁盘重新读当前文件并同步到编辑器。
+   *
+   * 为什么需要它（2026-12-22）：
+   *   之前只有 `rev` 变化（后端说"这个文件改了"）才读盘。可用户把文件交给
+   *   **外部编辑器**（比如 OpenIDEA）改完再切回来时，后端根本不知道磁盘变了 ——
+   *   代码区就停在旧内容，看起来像"改了没反应"。
+   *   现在窗口重新拿到焦点 / 页面重新可见时也读一次盘，行为跟 VS Code 一致。
+   *
+   * 规则跟 rev 那条一样：
+   *   · 内容和已保存内容一致 → 什么都不做；
+   *   · 本地有未保存修改 → 不覆盖，弹"重新加载 / 保留我的"让用户选；
+   *   · 干净 → 直接换内容（保留光标与滚动位置），提示"已同步外部修改"。
+   */
+  const reloadFromDisk = useCallback(async (_reason = "") => {
+    const path = file?.path;
+    if (!path) return "skip";
+    const r = await ask("readFile", { path, large: true });
+    const text = r?.data?.text;
+    if (typeof text !== "string") return "skip";
+    const model = modelRef.current;
+    if (!model || pathRef.current !== norm(path)) return "skip";
+    const key = norm(path);
+    const saved = savedTexts.get(key) ?? "";
+    if (text === saved) return "same";
+    if (model.getValue() === text) {
+      savedTexts.set(key, text);
+      return "same";
+    }
+    if (dirtyRef.current) {
+      setExternal({ text });
+      return "conflict";
+    }
+    const vs = editorRef.current?.saveViewState();
+    const pos = editorRef.current?.getPosition();
+    savedTexts.set(key, text);
+    model.setValue(text);
+    if (vs) editorRef.current?.restoreViewState(vs);
+    if (pos) editorRef.current?.setPosition(pos);
+    applyDirty(false);
+    setExternal(null);
+    setMsg("已同步外部修改");
+    setTimeout(() => setMsg((m) => (m === "已同步外部修改" ? "" : m)), 1800);
+    return "updated";
+  }, [file?.path, applyDirty]);
+
   // ── 外部改动：rev 变化时读盘，不覆盖未保存修改 ──────────────────
   useEffect(() => {
     if (!rev || !file?.path) return undefined;
     let alive = true;
     const timer = setTimeout(async () => {
       try {
-        const r = await ask("readFile", { path: file.path, large: true });
-        const text = r?.data?.text;
-        if (!alive || typeof text !== "string") return;
-        const model = modelRef.current;
-        if (!model || pathRef.current !== norm(file.path)) return;
-        const key = norm(file.path);
-        const saved = savedTexts.get(key) ?? "";
-        if (text === saved) return;
-        if (model.getValue() === text) {
-          savedTexts.set(key, text);
-          return;
-        }
-        if (dirtyRef.current) {
-          setExternal({ text });
-          return;
-        }
-        const vs = editorRef.current?.saveViewState();
-        savedTexts.set(key, text);
-        model.setValue(text);
-        if (vs) editorRef.current?.restoreViewState(vs);
-        applyDirty(false);
-        setExternal(null);
-        setMsg("已同步外部修改");
-        setTimeout(() => setMsg((m) => (m === "已同步外部修改" ? "" : m)), 1800);
+        if (!alive) return;
+        await reloadFromDisk("rev");
       } catch {
         /* 读盘失败不打扰用户 */
       }
@@ -541,6 +610,43 @@ export default function MonacoPane({ file, rev = 0, openPaths = [], onDirtyChang
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rev, file?.path]);
+
+  // ── 窗口回到前台 → 再读一次盘（外部编辑器改完切回来）────────────
+  useEffect(() => {
+    if (!file?.path) return undefined;
+    let alive = true;
+    let timer = null;
+    let lastCheck = 0;
+    const check = () => {
+      if (!alive) return;
+      // 连着切窗口时别把磁盘读爆了：合并成一次，并且两次之间至少隔 1.5 秒
+      // （大文件一次读盘要几十毫秒，频繁切窗口会明显感觉到卡）。
+      const now = Date.now();
+      if (now - lastCheck < 1500) return;
+      lastCheck = now;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(async () => {
+        timer = null;
+        try {
+          await reloadFromDisk("focus");
+        } catch {
+          /* 读盘失败不打扰用户 */
+        }
+      }, 350);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") check();
+    };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file?.path, reloadFromDisk]);
 
   // ── 流式写入：正文在变但路径没变 ────────────────────────────────
   useEffect(() => {

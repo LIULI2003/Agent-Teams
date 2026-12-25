@@ -109,6 +109,104 @@ check('参与 agent 只算真正干活的', round.agents.map((a) => a.name).join
 check('事件轨收下调派 / 交付', round.events.filter((e) => e.kind === 'dispatch').length === 2 && round.events.filter((e) => e.kind === 'deliver').length === 2)
 check('事件轨按时间排序', round.events.every((e, i) => i === 0 || round.events[i - 1].at <= e.at))
 
+// ── ②b. checkpoint（2026-12-21 V3）：这个任务「交回了什么 / 最后在做什么」──
+// 行上那句摘要的来源：交回优先（那才是 agent 的"回答"），没交回就看最后一个工具步。
+const tk1 = round.tasks.find((t) => t.id === 'tk1')
+const tk2 = round.tasks.find((t) => t.id === 'tk2')
+check(
+  'checkpoint：交回优先，动作写「交回」',
+  tk1?.last?.action === '交回',
+  JSON.stringify(tk1?.last),
+)
+check(
+  'checkpoint：交回摘要用交付回执的预览',
+  tk1?.last?.detail === '接口写好了',
+  tk1?.last?.detail,
+)
+check(
+  'checkpoint：交回全文整段留着（以前被 EventRail 丢掉）',
+  tk1?.last?.full === '接口写好了，共 3 个文件',
+  tk1?.last?.full,
+)
+check(
+  'checkpoint：交回失败的那条也给摘要',
+  tk2?.last?.detail === '页面没写出来',
+  tk2?.last?.detail,
+)
+
+// ── ②c. 交回的来源：都是「总体循环自己的记录」────────────────────
+// 两个来源：① DSH 的 delegate_result 步（总体循环的交回，live）；
+// ② 账本里任务项的收口（ledger.output，含成员原话，跨重启也在）。
+// 两者都没有才退回最后一个工具步 —— 那句「改了哪个文件」只是兜底，不是叙事主线。
+const ledger = {
+  tasks: [
+    {
+      id: 't3',
+      who: 'Qwen',
+      task: '收尾',
+      ticketId: 'tk3',
+      output: '✅ 收尾｜产物 1 个：a.txt\n✅ 成员原话：收尾做完了',
+    },
+  ],
+}
+const ledgerRound = buildRound({
+  steps: [
+    { agent: 'Qwen', name: 'write', label: '写入', target: 'a.txt', ok: true, ms: 100, ts: clock(10, 0, 5), startedAt: at(10, 0, 4) },
+  ],
+  tickets: [
+    { id: 'tk3', no: 3, title: '收尾', assignee: 'Qwen', taskKey: 't3', deps: [], deliverable: [], touchPaths: [], status: 'new' },
+  ],
+  members,
+  ledger,
+  now: at(10, 2),
+})
+const tk3 = ledgerRound.tasks.find((t) => t.id === 'tk3')
+check('交回：账本任务项按 ticketId 挂回工单', Boolean(tk3), JSON.stringify(ledgerRound.tasks.map((t) => t.id)))
+check('交回：账本的收口当成交回', tk3?.last?.action === '交回', JSON.stringify(tk3?.last))
+check(
+  '交回：摘要取成员原话（跳过合成的「｜产物」那行）',
+  tk3?.last?.detail === '✅ 成员原话：收尾做完了',
+  tk3?.last?.detail,
+)
+check('交回：全文整段留着', String(tk3?.last?.full || '').includes('产物 1 个'), String(tk3?.last?.full || ''))
+
+// 两份交回都在：delegate_result（总体循环的交回）优先于账本收口
+const bothRound = buildRound({
+  steps: [
+    { agent: 'Qwen', name: 'write', label: '写入', target: 'a.txt', ok: true, ms: 100, ts: clock(10, 0, 5), startedAt: at(10, 0, 4) },
+    { agent: '负责人', name: 'delegate_result', kind: 'deliver', label: '交付 ← Qwen', target: '交回预览', fullTarget: '交回全文', model: 'Qwen', taskId: 'tk3', ticketNo: 3, ok: true, ms: 10, ts: clock(10, 0, 30) },
+  ],
+  tickets: [
+    { id: 'tk3', no: 3, title: '收尾', assignee: 'Qwen', taskKey: 't3', deps: [], deliverable: [], touchPaths: [], status: 'new' },
+  ],
+  members,
+  ledger,
+  now: at(10, 2),
+})
+check(
+  '两份交回都在时：delegate_result 优先',
+  bothRound.tasks[0]?.last?.detail === '交回预览',
+  JSON.stringify(bothRound.tasks[0]?.last),
+)
+
+// 既没有交回也没有账本收口，才退回最后一个工具步
+const bareRound = buildRound({
+  steps: [
+    { agent: 'GLM', name: 'write', label: '写入', target: 'b.ts', ok: true, ms: 100, ts: clock(10, 0, 5), startedAt: at(10, 0, 4) },
+  ],
+  tickets: [
+    { id: 'tk4', no: 4, title: '写文件', assignee: 'GLM', taskKey: 't4', deps: [], deliverable: [], touchPaths: [], status: 'new' },
+  ],
+  members,
+  now: at(10, 2),
+})
+const tk4 = bareRound.tasks.find((t) => t.id === 'tk4')
+check(
+  '没有交回时才退回最后一个工具步',
+  tk4?.last?.action === '写文件' && tk4?.last?.detail === 'b.ts',
+  JSON.stringify(tk4?.last),
+)
+
 // 工单坐标只在 detail 里（老数据）
 check('detail 里的 tk 坐标能解析', parseTicketRef('tk:abc:7')?.id === 'abc' && parseTicketRef('tk:abc:7')?.no === 7)
 check('不是 tk 坐标就返回 null', parseTicketRef('随便什么') === null)
@@ -179,6 +277,103 @@ const reassigned = buildRound({
 check('换人步骤按计划任务号对回工单', reassigned.tasks.length === 1 && reassigned.tasks[0].id === 'tk1', reassigned.tasks.map((t) => t.key).join(','))
 check('换人后负责人是接手的那位', reassigned.tasks[0].who === 'GLM', reassigned.tasks[0].who)
 check('换人记了第几次尝试', reassigned.tasks[0].attempts === 2 && reassigned.events.find((e) => e.kind === 'reassign')?.attempt === 2)
+check(
+  'checkpoint：只有记账步骤时没有摘要',
+  reassigned.tasks[0].last === null,
+  JSON.stringify(reassigned.tasks[0].last),
+)
+
+// CLI 步骤（2026-12-21）：label 是后端拼的「CLI · <工具名>」，target 是整坨 JSON
+const cliRound = buildRound({
+  steps: [
+    {
+      agent: 'Qwen',
+      name: 'cli:qwen:write_file',
+      label: 'CLI · write_file',
+      target: '{"file_path":"D:/Agent shop/web/index.html","content":"..."}',
+      ok: true,
+      ms: 20,
+      ts: clock(10, 0),
+      startedAt: at(10, 0),
+    },
+    {
+      agent: 'Qwen',
+      name: 'cli:qwen:thinking',
+      label: 'CLI · thinking',
+      target: 'Now I am done.',
+      ok: true,
+      ms: 4,
+      ts: clock(10, 1),
+      startedAt: at(10, 1),
+    },
+  ],
+  tickets: [{ id: 'tk1', no: 1, title: '活', assignee: 'Qwen', taskKey: 't1', deps: [], deliverable: [] }],
+  members,
+  now: at(10, 2),
+})
+check(
+  'checkpoint：CLI 步骤走人话表（剥掉「CLI · 」前缀）',
+  cliRound.tasks[0].last?.action === '写文件',
+  JSON.stringify(cliRound.tasks[0].last),
+)
+check(
+  'checkpoint：目标解析成路径（不是整坨 JSON）',
+  cliRound.tasks[0].last?.detail === 'D:/Agent shop/web/index.html',
+  cliRound.tasks[0].last?.detail,
+)
+check(
+  'checkpoint：思考步不算「做了什么」（落到真正动过的文件上）',
+  cliRound.tasks[0].last?.detail === 'D:/Agent shop/web/index.html',
+  cliRound.tasks[0].last?.detail,
+)
+
+const thinkingOnly = buildRound({
+  steps: [
+    { agent: 'Qwen', name: 'cli:qwen:thinking', label: 'CLI · thinking', target: '想完了', ok: true, ms: 4, ts: clock(10, 0), startedAt: at(10, 0) },
+  ],
+  tickets: [{ id: 'tk1', no: 1, title: '活', assignee: 'Qwen', taskKey: 't1', deps: [], deliverable: [] }],
+  members,
+  now: at(10, 2),
+})
+check(
+  'checkpoint：只有思考步时没有摘要',
+  thinkingOnly.tasks[0].last === null,
+  JSON.stringify(thinkingOnly.tasks[0].last),
+)
+
+// 后端把工具参数截断到 160 字 → CLI 步骤的 target 是**半截 JSON**，严格解析必然失败
+const truncated = buildRound({
+  steps: [
+    {
+      agent: 'Qwen',
+      name: 'cli:qwen:edit',
+      label: 'CLI · edit',
+      target: '{"file_path":"D:\\\\shop\\\\web\\\\styles.css","old_string":"背景",',
+      ok: true,
+      ms: 20,
+      ts: clock(10, 0),
+      startedAt: at(10, 0),
+    },
+  ],
+  tickets: [{ id: 'tk1', no: 1, title: '活', assignee: 'Qwen', taskKey: 't1', deps: [], deliverable: [] }],
+  members,
+  now: at(10, 2),
+})
+check(
+  'checkpoint：target 是半截 JSON 也能捞出路径',
+  truncated.tasks[0].last?.detail === 'D:\\shop\\web\\styles.css',
+  JSON.stringify(truncated.tasks[0].last),
+)
+check(
+  'checkpoint：CLI 工具名末段走 STEP_ACT（改文件）',
+  truncated.tasks[0].last?.action === '改文件',
+  truncated.tasks[0].last?.action,
+)
+check(
+  '产物清单：半截 JSON 不塞猜出来的路径（宁可少列一条）',
+  truncated.tasks[0].files.length === 0,
+  JSON.stringify(truncated.tasks[0].files),
+)
 
 // ── ③ 状态映射与失败原因 ──────────────────────────────────────────
 const byId = (r, id) => r.tasks.find((t) => t.id === id)
@@ -256,6 +451,11 @@ const aborted = buildRound({
 })
 check('没有任何产出 → 未完成', aborted.tasks[0].state === 'empty')
 check('主动中止写进原因', aborted.tasks[0].reason === '主动中止', aborted.tasks[0].reason)
+check(
+  'checkpoint：没交回就看最后一个工具步（动作走 STEP_ACT 的人话）',
+  aborted.tasks[0].last?.action === '读文件' && aborted.tasks[0].last?.detail === 'a.java',
+  JSON.stringify(aborted.tasks[0].last),
+)
 
 const depDone = buildRound({
   steps: [

@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import {
   chatStepKey,
   loadChatSteps,
+  recordChatLoopStep,
   recordChatStepEnd,
   recordChatStepStart,
 } from './core/chatStepLedger.ts'
@@ -117,10 +118,45 @@ check(
 check('不传 sessionId 时能读到所有会话', loadChatSteps(db, 'g3').length === 3, JSON.stringify(loadChatSteps(db, 'g3').map((s) => s.callId)))
 check('老数据没有 sessionId 时不过滤', loadChatSteps(db, 'g3', 300, 's1').some((s) => s.callId === 'old-c1'))
 
+// ── 总体 ReAct 的步（派活 / 交回 / 换人）也落同一本账本 ──
+// 以前这三步只进进程内 runtime.steps —— 进程一重启就丢，
+// 于是聊天里的轮次块只剩工具步，交回（成员原话）那条读不到。
+const loopStep = {
+  agent: '负责人',
+  name: 'delegate_result',
+  kind: 'deliver',
+  label: '交付 ← Qwen',
+  target: '收尾做完了',
+  fullTarget: '收尾做完了\n产物 1 个：a.txt',
+  model: 'Qwen',
+  taskId: 'tk-1',
+  ticketNo: 2,
+  ok: true,
+  ms: 1200,
+  ts: '10:10:00',
+  startedAt: 5000,
+  detail: '',
+}
+recordChatLoopStep(db, 'g4', loopStep)
+const loopSteps = loadChatSteps(db, 'g4')
+check('总体 ReAct 的步也落账本', loopSteps.length === 1 && loopSteps[0]?.name === 'delegate_result', JSON.stringify(loopSteps))
+check(
+  '交回原文留得住（fullTarget 不截）',
+  loopSteps[0]?.fullTarget === '收尾做完了\n产物 1 个：a.txt',
+  JSON.stringify(loopSteps[0]?.fullTarget),
+)
+check(
+  '交回挂得回任务（kind / taskId / ticketNo）',
+  loopSteps[0]?.kind === 'deliver' && loopSteps[0]?.taskId === 'tk-1' && loopSteps[0]?.ticketNo === 2,
+  JSON.stringify(loopSteps[0]),
+)
+check('总体步与工具步互不干扰', loadChatSteps(db, 'g1').every((s) => s.name !== 'delegate_result'))
+
 // 接线守卫：server 的工具开始/结束都要真的写账本（否则测试全绿、重启后照样丢）
 const serverSrc = readFileSync(join(process.cwd(), 'backend-ts', 'server.ts'), 'utf8')
 check('server 工具开始写账本', serverSrc.includes('recordChatStepStart('))
 check('server 工具结束写账本', serverSrc.includes('recordChatStepEnd('))
+check('server 把总体 ReAct 的步写进账本', serverSrc.includes('recordChatLoopStep('))
 const threadSrc = readFileSync(join(process.cwd(), 'backend-ts', 'rpc', 'thread.ts'), 'utf8')
 check('thread 读账本并与 runtime 合并', threadSrc.includes('loadChatSteps(') && threadSrc.includes('chatStepKey('))
 

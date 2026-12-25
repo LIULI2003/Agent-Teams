@@ -20,7 +20,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
-const { CANDIDATES, createEditorRegistry, detectEditors, resolveExe } = require('./editors.js')
+const { CANDIDATES, createEditorRegistry, detectEditors, resolveExe, scanOpenidea, looksLikeOpenidea, editorArgs } = require('./editors.js')
 
 let failed = 0
 const check = (name, fn) => {
@@ -47,7 +47,14 @@ const fakeEnv = {
   'ProgramFiles(x86)': path.join(tmp, 'pf86'),
 }
 const sameFile = (a, b) => path.normalize(String(a)).toLowerCase() === path.normalize(String(b)).toLowerCase()
-const registry = () => createEditorRegistry({ env: fakeEnv, storeFile })
+// 探测扫描的根目录显式传 [] —— 否则会扫本机真实盘符，结果依赖这台机器装了什么
+const registry = () => createEditorRegistry({ env: fakeEnv, storeFile, scanRoots: [] })
+
+// 假的 OpenIDEA 安装目录：<tmp>/应用/OpenIDEA/openidea.exe
+const fakeOpenideaDir = path.join(tmp, '应用', 'OpenIDEA')
+fs.mkdirSync(fakeOpenideaDir, { recursive: true })
+const fakeOpenideaExe = path.join(fakeOpenideaDir, 'openidea.exe')
+fs.writeFileSync(fakeOpenideaExe, 'not a real exe')
 
 check('白名单 id 不重复、label 不为空、每个都有候选路径', () => {
   const ids = CANDIDATES.map((c) => c.id)
@@ -69,7 +76,7 @@ check('候选路径都是绝对路径，且不含 shell 元字符（不拼命令
 
 check('探测只看真实存在的文件（假 env 里只有 VS Code → 只探出它）', () => {
   assert.ok(sameFile(resolveExe('vscode', fakeEnv), fakeExe), `resolveExe 命中了 ${resolveExe('vscode', fakeEnv)}`)
-  const list = detectEditors(fakeEnv)
+  const list = detectEditors(fakeEnv, [])
   assert.deepEqual(list.map((e) => e.id), ['vscode'])
   assert.ok(sameFile(list[0].exe, fakeExe))
   assert.ok(fs.existsSync(list[0].exe), '探测结果里的 exe 必须真实存在')
@@ -78,7 +85,7 @@ check('探测只看真实存在的文件（假 env 里只有 VS Code → 只探�
 check('没装的编辑器探测不到，未知 id 也不认', () => {
   assert.equal(resolveExe('cursor', fakeEnv), '')
   assert.equal(resolveExe('不存在的编辑器', fakeEnv), '')
-  assert.ok(!detectEditors(fakeEnv).some((e) => e.id === 'cursor'))
+  assert.ok(!detectEditors(fakeEnv, []).some((e) => e.id === 'cursor'))
 })
 
 check('没挑过自定义编辑器时，下拉里只有白名单探到的那些', () => {
@@ -128,6 +135,72 @@ check('默认 env 探测不抛错（这台机器上装没装都不影响）', ()
   const list = detectEditors()
   assert.ok(Array.isArray(list))
   for (const item of list) assert.ok(fs.existsSync(item.exe))
+})
+
+// ── OpenIDEA（2026-12-22） ───────────────────────────────────────────────
+
+check('OpenIDEA 在白名单里，且候选路径都是绝对路径', () => {
+  const hit = CANDIDATES.find((c) => c.id === 'openidea')
+  assert.ok(hit, '白名单里没有 openidea')
+  assert.equal(hit.label, 'OpenIDEA')
+  assert.ok(hit.paths.length > 0)
+  for (const p of hit.paths) {
+    assert.match(p, /^(%[A-Za-z_][A-Za-z0-9_]*(\([A-Za-z0-9_]*\))?%[\\/]|[A-Za-z]:[\\/])/, `路径不是绝对路径：${p}`)
+    assert.ok(!/[;&|`><\n\r]/.test(p), `路径含 shell 元字符：${p}`)
+  }
+})
+
+check('OpenIDEA 扫描能找到非标准安装目录（盘根 + 应用目录）', () => {
+  assert.ok(sameFile(scanOpenidea([tmp]), fakeOpenideaExe), `扫描没找到 ${fakeOpenideaExe}`)
+  assert.equal(scanOpenidea([path.join(tmp, 'nothing-here')]), '', '不该在空目录里找到东西')
+})
+
+check('扫不到 OpenIDEA 时下拉里就没有它，扫得到就有（只出现一条）', () => {
+  const without = createEditorRegistry({ env: fakeEnv, storeFile, scanRoots: [] })
+  assert.ok(!without.list().some((e) => e.id === 'openidea'), '没装就不该出现 openidea')
+  const with_ = createEditorRegistry({ env: fakeEnv, storeFile, scanRoots: [tmp] })
+  const hits = with_.list().filter((e) => e.id === 'openidea')
+  assert.equal(hits.length, 1, 'openidea 条目应该只有一条')
+  assert.equal(hits[0].label, 'OpenIDEA')
+})
+
+check('用户挑的就是 OpenIDEA 时，它进白名单条目而不是匿名的 custom', () => {
+  const r = registry().setCustom(fakeOpenideaExe)
+  assert.equal(r.ok, true)
+  assert.equal(r.id, 'openidea', '挑 OpenIDEA 应该返回 id = openidea')
+  assert.equal(r.label, 'OpenIDEA')
+  const list = registry().list()
+  assert.equal(list.filter((e) => e.id === 'openidea').length, 1, '不能出现两条 openidea')
+  assert.ok(!list.some((e) => e.id === 'custom'), '挑了 OpenIDEA 就不该再有 custom')
+})
+
+check('按文件名认出 OpenIDEA（其它 exe 不算）', () => {
+  assert.equal(looksLikeOpenidea('D:\\应用\\OpenIDEA\\openidea.exe'), true)
+  assert.equal(looksLikeOpenidea('C:\\x\\OpenIDEA.EXE'), true)
+  assert.equal(looksLikeOpenidea('C:\\x\\Code.exe'), false)
+  assert.equal(looksLikeOpenidea(''), false)
+})
+
+// ── 行号定位（2026-12-22）────────────────────────────────────────────────
+// 「在外部编辑器里打开当前文件」要能把光标带过去。
+// OpenIDEA 的 CLI 是 `openidea [--line n] [--column n] path` —— 选项排在路径前面。
+
+check('OpenIDEA 打开时带 --line/--column，且排在路径前面', () => {
+  const args = editorArgs('openidea', 'D:\\x\\a.ts', { line: 12, column: 3 })
+  assert.deepEqual(args, ['--line', '12', '--column', '3', 'D:\\x\\a.ts'])
+  assert.ok(args.indexOf('D:\\x\\a.ts') === args.length - 1, '路径必须在最后')
+})
+
+check('没给行号就只给路径；行号非法（<1 / 非数字）也当没给', () => {
+  assert.deepEqual(editorArgs('openidea', 'D:\\x\\a.ts'), ['D:\\x\\a.ts'])
+  assert.deepEqual(editorArgs('openidea', 'D:\\x\\a.ts', { line: 0 }), ['D:\\x\\a.ts'])
+  assert.deepEqual(editorArgs('openidea', 'D:\\x\\a.ts', { line: 'abc' }), ['D:\\x\\a.ts'])
+  assert.deepEqual(editorArgs('openidea', 'D:\\x\\a.ts', { line: 5, column: 0 }), ['--line', '5', 'D:\\x\\a.ts'])
+})
+
+check('别的编辑器不带行号参数（命令行格式各不相同，乱加会把路径解析坏）', () => {
+  assert.deepEqual(editorArgs('vscode', 'D:\\x\\a.ts', { line: 12, column: 3 }), ['D:\\x\\a.ts'])
+  assert.deepEqual(editorArgs('idea', 'D:\\x\\a.ts', { line: 12 }), ['D:\\x\\a.ts'])
 })
 
 fs.rmSync(tmp, { recursive: true, force: true })

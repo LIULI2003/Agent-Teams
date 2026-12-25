@@ -304,3 +304,106 @@ Ctrl+S、`onOpenFile` 定义跳转入口、`tooBig` 提示（走 CodePane 回退
 | jdtls JDK | `.run/ls/jdtls131` + JDK21 已验证；旧 `.run/ls/jdtls` 1.8.0 要求 JavaSE 25，仅备份 | 打包时只带 jdtls131；旧目录可删 |
 | jdtls Maven 导入 | 已通过 `USERPROFILE/HOME=.run/m2home` + `.run/m2` 绕过本机 `.m2` ACL；旧 workspace 缓存的失败 project 要清一次 | 首次使用如仍报 ACL，删 `.run/ls/jdtls-workspace` 或设 `AGENTTEAMS_JDTLS_DATA` |
 | `monaco-editor` / `vscode-jsonrpc` / `vscode-languageclient` 是手工解包进 `ui-react/node_modules`，`pnpm-lock.yaml` 未更新 | 干净环境 `pnpm install --frozen-lockfile` 会失败/被还原 | 下次动依赖时用匹配版本的 pnpm 重新生成 lock；package.json 已声明这些依赖 |
+
+---
+
+## 八、IDE 体验层（2026-12-22）
+
+这一轮把"编辑器只是能看代码"补成"像个 IDE"。参照物是 IntelliJ IDEA /
+OpenIDEA（`l0ng-ai/openidea`，Rust + Tauri 的原生 IDE）的交互，但**没有内嵌它**
+——原因见下。
+
+### 1. 为什么没有把 OpenIDEA 本体嵌进来
+
+OpenIDEA 的对外扩展面只有三个，**没有一个是"把 IDE 塞进我们的 Electron 窗口"**：
+
+| 扩展面 | 真实作用 |
+|---|---|
+| `openidea` CLI（`crates/ide-cli`） | 只有 `open` / `--new-window` / `diff` / `--help`。Windows 上走命名管道 `\\.\pipe\openidea-<hash>`，一行 JSON 进一行 JSON 出，协议是 `Request{version,targets[{path,line,column}],diff,new_window}`，回复 `Ok` 或 `Error`。**只能让已运行的 OpenIDEA 打开文件/目录、拉起 diff，没有任何读文件 / 查符号 / 搜内容的接口。** |
+| `ide-web` crate | 名字容易误会：它**不是** IDE 的 Web 版，是预览服务器（IntelliJ 那套 63342 端口 + `/api/file/<path>`，给浏览器预览用）。 |
+| 插件 SDK（`sdk/rust/` + `wit/`） | Rust 写的 WASM 插件，跑在 OpenIDEA **内部**（需要 Rust 工具链），不是把它塞进别的壳。 |
+
+另外 `sdk/` 目录下**只有 `rust/`，没有 JS/TS SDK**；`crates/ide-sdk` 名字有误导性，
+实际是"解释器 / 工具链发现"（Python / Node / Rust / Go / TS 的 venv、pip、run 配置）。
+它的前端是 TS + **CodeMirror 6 / Lezer**（不是 Monaco），靠 Tauri `invoke()` 和 60+ 个 Rust crate 通信 ——
+把它的 UI 搬进 Electron 等于把 Tauri IPC 整个换成 Electron IPC（移植一个 IDE），
+内核进 Electron 则要编成 native addon 并把整棵 Rust 依赖树塞进安装包。
+
+**所以：OpenIDEA 本体不嵌，交互照着它抄。**
+它的编辑器内核是 **CodeMirror 6 + Lezer**（`src/editor/`，739 个文件，自带 angular / jsp /
+django / freemarker / astro 等 lezer 语法），跟我们的 Monaco 是两套东西 —— 但两边都是
+「能嵌进网页的编辑器内核」，所以**抄交互、自己的能力自己建**这条路是通的。
+真要把它那 739 个文件搬进来，得连它那套 Tauri `invoke()` 后端一起搬（语言服务、补全、
+结构化导航全在 Rust 侧），那是移植一个 IDE，不是一个功能。
+
+顺带把 OpenIDEA 接成了**外部编辑器**：`electron/editors.js` 白名单里加了
+`openidea` 条目（标准安装路径 + 「盘根 + 常见应用目录」的有界扫描，
+本机 `D:\应用\OpenIDEA\openidea.exe` 能自动识别，探测耗时约 350ms）。
+用户在编辑器里挑它，就等于把工作区交给真正的 OpenIDEA 打开。
+
+> **「在编辑器里挑了 OpenIDEA，为什么应用里的代码没变？」**——
+> 因为这个下拉是**外部编辑器**入口：它只决定「点『打开』时拉起哪个程序」，
+> 不会接管应用内的代码区。应用内的代码区是 Monaco + 上面那一整套 IDE 体验层
+> （33 种语法高亮 / 跳转定义 / Git 并排 diff / 断点 / 命令面板）。
+> 这两条是互补关系：外面用真 OpenIDEA 写代码，里面用我们这套看代码、管 Git、跑调试。
+> 同理，**外部编辑器改完文件切回应用，代码必须变** —— 这条链路以前是断的
+> （见下面第 2 节里的「外部编辑器回读」）。
+
+### 2. 这一轮加了什么
+
+| 能力 | 落点 | 说明 |
+|---|---|---|
+| **Search Everywhere** | `backend-ts/rpc/ide.ts` + `ui-react/src/components/search-everywhere.jsx` | `Ctrl+Shift+P` 全局唤起。后端一次性给全工作区的**文件 + 符号索引**（30 秒 TTL 缓存），前端在本地做模糊匹配（`ui-react/src/lib/fuzzy.js`），所以打字时零往返。命令 / 文件 / 符号三组结果。 |
+| **符号索引** | `backend-ts/rpc/ide.ts` | 按语言逐行扫源码抽符号（TS / JS / Python / Java / Go / Rust / C++ / C# / PHP / Ruby / Swift / Kotlin / Dart / Lua / Scala / Shell…），带行号与容器归属（方法归到它所在的类）。 |
+| **Go to Definition / References / Rename / 大纲** | 已有 LSP 能力 | `textDocument/definition` / `references` / `rename` / `documentSymbol` 的 provider 早就在 `monaco/lsp-providers.js` 里注册好了（TS / JS / Java），这次只是把它们暴露进命令面板与搜索结果。 |
+| **Git 面板** | `ui-react/src/components/git-panel.jsx` | 分支 + 已暂存 / 未暂存 / 未跟踪三组改动 + 暂存 / 取消暂存 / 切分支 / 提交。数据来自新的结构化 Git RPC，不再解析 `git status --porcelain` 文本。写操作都在后端做工作区越界检查。 |
+| **并排 diff** | `ui-react/src/components/monaco-diff.jsx` | Monaco DiffEditor 左右两栏（HEAD 版本 vs 工作区当前版本），替换原来自绘的 unified diff。 |
+| **内置终端** | 已有，本轮核对 | `ui-react/src/pty.jsx` + `main.jsx` 的 `DockTerminal`：多页签 PowerShell、运行中进程页签、自动识别 dev server 地址、可拖拽高度 —— 已经齐了，没有重写。 |
+| **调试器（DAP）** | `electron/dap-host.js` + `ui-react/src/monaco/dap.js` + `ui-react/src/components/debug-panel.jsx` | 主进程起调试适配器子进程、把 MessagePort 交给页面；页面侧跑 JSON-RPC。面板含启动 / 继续 / 跳过 / 步入 / 步出 / 停止、断点列表、变量、调用栈、输出。断点存在 `ui-react/src/lib/debug-state.js`，Monaco 点左边距与面板看到的是同一份。 |
+| **外部编辑器回读** | `ui-react/src/components/monaco-pane.jsx` + `code-pane.jsx` | 窗口重新获得焦点 / 页面重新可见时重新读盘。**没有这条，外部编辑器改完文件切回来是旧内容** —— 后端不知道磁盘变了（它只在 `rev` 变化时才通知）。有本地未保存修改时不覆盖，弹「重新加载 / 保留我的」。 |
+| **用外部编辑器打开当前文件** | `ui-react/src/components/file-workspace.jsx` + `electron/editors.js` | 文件区页签栏一枚按钮，打开**当前文件**（不是整个工作区），并把光标行列带过去（OpenIDEA 的 CLI 认 `--line/--column`，由 `editorArgs()` 拼；别的编辑器不传）。 |
+
+### 3. 代码颜色为什么以前很朴素
+
+**根因找到了**：TextMate 语法以前只注册了 5 种语言（typescript / javascript /
+java / json / xml），而 `monaco/languages.js` 声明了 60+ 种 —— python / rust / go /
+cpp / csharp / php / ruby / swift / yaml / css / html / markdown / sql / shell 全都
+退回 Monaco 内置 tokenizer，出来的颜色只有「关键字一种色 + 其余一种色」。
+
+现在从 `@shikijs/langs`（本来就是依赖）取 grammar，**接了 33 种**，
+scope 对照表在 `ui-react/src/monaco/textmate-langs.js`（单独成文件是为了能被
+纯 node 的验收脚本直接读）。顺带修掉两个映射 bug：
+
+- `.c` / `.h` 原来映射到 Monaco 根本不存在的 `"c"` 语言 id → 打开就是纯文本，
+  现在走 `cpp`。
+- `.vue` / `.svelte` 原来退回 `html`，现在用自己的语法。
+
+### 4. 验收
+
+| 用例 | 覆盖 |
+|---|---|
+| `backend-ts/verify-ide-rpc.mjs` | 符号抽取（行号 / 类型 / 容器归属）、索引缓存与跳过黑名单目录、Git 状态 / diff / 暂存 / 提交、越界与非法参数拒绝 |
+| `backend-ts/verify-dap-host.mjs` | DAP 帧解析（粘包 / 半包 / 坏 JSON）、适配器路径校验（拒绝且不 spawn）、会话清理 |
+| `ui-react/verify-fuzzy.mjs` | 模糊匹配的顺序 / 连续加分 / 驼峰边界 / 长度惩罚；断点状态的路径归一化 / 去重 / 增删 / 订阅 |
+| `ui-react/verify-textmate-langs.mjs` | 语法覆盖：`languages.js` 能产出的语言，要么 Monaco 内置，要么有 TextMate 语法 |
+| `electron/verify-editors.mjs` | OpenIDEA 白名单条目 + 非标准目录扫描 + 用户自选时的归类 |
+
+### 5. 同一轮修掉的三个真问题
+
+前两个是**新能力把旧守卫的盲点顶出来**的，第三个是**样式没走主题桥**：
+
+1. **`verify-electron-ipc.mjs` 的 exposed 表按方法名取键** —— `lsp.connect` 和
+   `dap.connect` 同名，后写的把先写的覆盖掉了。于是覆盖后 `lsp:connect` 被误判成
+   "注册了但前端调不到"，`dap:connect` 被误判成 "main 没注册"。
+   守卫改成**按命名空间解析** preload 的嵌套对象（`命名空间.方法` → 通道），
+   顺手把整行注释从属性前面剥掉（否则注释会把键名粘掉、整段解析不到）。
+2. **`dap:connect` 原来注册在 `electron/dap-host.js` 里** —— 守卫只扫 `main.js` 的
+   `ipcMain.handle("…")` 字面量。改成和 `lsp:connect` 同款，直接在 `main.js` 里写
+   `ipcMain.handle("dap:connect", connectDap)`。
+3. **`files.css` 新增的 12 处 6 位硬编码色值** —— 全部换成 `--hc-*` 桥变量
+   （`--hc-amber` / `--hc-ok-3` / `--hc-danger-3` / `--hc-warn`），
+   并删掉 4 条多余的暗色覆盖：`--dsw-alias-*` 在 `styles.css` 里本来就随
+   `body[data-ds-dark-theme]` 换指向，写死反而把它盖回去。`files.css` 硬编码回到 27 个（预算 30）。
+
+连带把 **D-2 CSS 预算按 `docs/DEBT.md` 里写明的规则上调 28,000 → 28,600**
+（IDE 体验层的 `files.css` 净增约 530 行），脚本与文档同步。

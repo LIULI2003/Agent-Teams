@@ -19,6 +19,7 @@ import { EvidenceDialog } from "./components/evidence-dialog.jsx";
 import { DARCULA, FileGlyph, FpIcon, TreeRows } from "./components/file-tree.jsx";
 import { FilesPane } from "./components/files-pane.jsx";
 import { FileWorkspace } from "./components/file-workspace.jsx";
+import { SearchEverywhere } from "./components/search-everywhere.jsx";
 import { InterventionCenter } from "./components/intervention-center.jsx";
 import { RunPanel } from "./components/run-panel.jsx";
 import { Composer } from "./components/composer.jsx";
@@ -39,13 +40,13 @@ import { AgentPanel } from "./components/agent-panel.jsx";
 import { CodePane } from "./components/code-pane.jsx";
 import { WorkerStreams } from "./components/worker-streams.jsx";
 import { MailboxView } from "./components/mailbox-view.jsx";
-import { MemberDmCard, PANE_TOOLS, PaneToolIcon, TeamLivePanel } from "./components/team-live-panel.jsx";
+import { MemberDmCard, TeamLivePanel, runningMemberNames } from "./components/team-live-panel.jsx";
 import EditorPicker from "./components/editor-picker.jsx";
 import { ChatTimeline } from "./components/dsh-chat/ChatTimeline.jsx";
 import { FlowBoard } from "./components/flow-board.jsx";
 import { SettingsPanel } from "./components/settings-panel.jsx";
 import { boardStat, darculaize, fmtMs, hhmm, relTime } from "./lib/format.js";
-import { CODE_TINTS, EVENT_LABEL, FILE_TYPES, SIDE_LABEL, SPECIAL_FILES, STEP_ACT, TICKET_STATES } from "./lib/constants.js";
+import { CODE_TINTS, EVENT_LABEL, SIDE_LABEL, STEP_ACT, TICKET_STATES } from "./lib/constants.js";
 import { fileMeta, stepText, tintFor, toolArgPreview } from "./lib/tools.js";
 import { applyLive, liveQuestion, mergeLiveSteps, splitStreams, workerSet } from "./lib/liveStreams.js";import "./styles.css";
 import { workspaceFileRoot } from "./lib/workspace-root.js";
@@ -80,6 +81,8 @@ import "./app-skin.css";
 import "./output.css";
 // Qoder 配色（2026-12-08）：必须最后 import —— 只重写令牌，靠「后写的赢」换掉整套配色
 import "./qoder-skin.css";
+// 精修层（2026-12-25）：同样必须最后 import —— 同权重靠「后写的赢」接手，只改静默态的灰阶/尺寸/层级
+import "./refine-skin.css";
 
 // 侧边栏标题随页签切换
 /**
@@ -671,29 +674,91 @@ function WebBrowser({ url, onNavigate, onClose }) {
 
   return (
     <div className="browser-pane">
+      {/* ★ 2026-12-24（用户：「重做浏览器」＝界面重做）：按钮换成统一线性 SVG，
+          地址栏改成胶囊（站点图标 + 地址 + 前往）。逻辑一行没动。 */}
       <div className="browser-bar" data-loading={loading || undefined}>
-        <button className="bb-btn" title="后退" onClick={() => { try { ref.current?.goBack(); } catch { /* ignore */ } }}>‹</button>
-        <button className="bb-btn" title="前进" onClick={() => { try { ref.current?.goForward(); } catch { /* ignore */ } }}>›</button>
-        <button className="bb-btn" title="刷新" onClick={() => { try { ref.current?.reload(); } catch { /* ignore */ } }}>⟳</button>
-        <input
-          className="bb-url"
-          value={draft}
-          spellCheck={false}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") go();
-          }}
-          title="地址（可改端口重新加载）"
-        />
-        <button className="bb-btn go" title="打开" onClick={go}>→</button>
+        <div className="bb-nav">
+          <button
+            type="button"
+            className="bb-btn"
+            title="后退"
+            aria-label="后退"
+            onClick={() => { try { ref.current?.goBack(); } catch { /* ignore */ } }}
+          >
+            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M9.8 3.4 5.2 8l4.6 4.6" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="bb-btn"
+            title="前进"
+            aria-label="前进"
+            onClick={() => { try { ref.current?.goForward(); } catch { /* ignore */ } }}
+          >
+            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6.2 3.4 10.8 8l-4.6 4.6" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="bb-btn"
+            title="刷新"
+            aria-label="刷新"
+            onClick={() => { try { ref.current?.reload(); } catch { /* ignore */ } }}
+          >
+            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M13.2 8a5.2 5.2 0 1 1-1.6-3.8" />
+              <path d="M13.4 2.6v2.8h-2.8" />
+            </svg>
+          </button>
+        </div>
+        <div className="bb-field">
+          <span className="bb-ico" aria-hidden="true">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="8" cy="8" r="5.8" />
+              <path d="M2.4 8h11.2" />
+              <path d="M8 2.2c1.9 2.1 1.9 9.5 0 11.6M8 2.2c-1.9 2.1-1.9 9.5 0 11.6" />
+            </svg>
+          </span>
+          <input
+            className="bb-url"
+            value={draft}
+            spellCheck={false}
+            placeholder="输入网址后回车"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") go();
+            }}
+            title="地址（可改端口重新加载）"
+          />
+          <button type="button" className="bb-btn go" title="打开" aria-label="打开" onClick={go}>
+            <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 8h9.4" />
+              <path d="M8.6 4.2 12.4 8l-3.8 3.8" />
+            </svg>
+          </button>
+        </div>
         <button
+          type="button"
           className="bb-btn"
           title="在系统浏览器打开"
+          aria-label="在系统浏览器打开"
           onClick={() => {
             try { window.agentTeams?.app?.openExternal?.(draft); } catch { /* ignore */ }
           }}
-        >↗</button>
-        <button className="bb-btn" title="关闭" onClick={onClose}>✕</button>
+        >
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M9.4 2.6h4v4" />
+            <path d="M13.4 2.6 7.6 8.4" />
+            <path d="M12 9.4v3a1 1 0 0 1-1 1H3.6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h3" />
+          </svg>
+        </button>
+        <button type="button" className="bb-btn" title="关闭" aria-label="关闭" onClick={onClose}>
+          <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8" />
+          </svg>
+        </button>
       </div>
       {err ? (
         <div className="browser-err" role="alert">
@@ -1079,7 +1144,7 @@ function NewTeamPanel({ workspace, onClose, onCreated }) {
 }
 
 /** 群设置（v24.0）：名称 / 描述 / 共享提示 / 成员 */
-function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDeleted, onClose }) {
+function PickGroupPanel({ groups, agents, onPick, onPickAgent, onDeleted, onClose }) {
   // 团队 = kind==='work'（2026-11-09 去身份卡：不再用 hasIdentity 判断）
   // 只列壳子（没绑工作区的模板）：已绑定的实例不出现，避免同一个团队重复显示
   // 团队壳子 = 工作区/群组里没绑工作区、也不是克隆实例的
@@ -1120,11 +1185,11 @@ function PickGroupPanel({ groups, agents, current, onPick, onPickAgent, onDelete
                 {teamGroups.map((g) => (
                   <div className="pick-tile-wrap" key={g.id}>
                     <button
-                      className={"pick-tile" + (g.id === current ? " on" : "")}
+                      className="pick-tile"
                       onClick={() => onPick(g.id)}
                       title={g.ws || "未加入工作区"}
                     >
-                      <GroupAvatar members={g.avatars || []} size={26} />
+                      <GroupAvatar members={g.avatars || []} size={32} />
                       <span className="pt-name">{g.name}</span>
                       <span className="pt-sub">{(g.members || 0)} AI</span>
                       {/* 工作区 / 未绑定 标签只出现在「团队」页，弹窗里不显示（2026-11-08） */}
@@ -1497,7 +1562,24 @@ function App() {
   const [dockTerm, setDockTerm] = useState(false);           // 终端（贴文件/代码区下方）
   // 右侧面板（2026-12-08）：看板 / 文件 / 浏览器共用一张卡，顶部页签切换；
   // null = 收起成右缘窄轨。团队实时不在这里——它已经搬进聊天卡片。
-  const [stagePane, setStagePane] = useState(null);
+  const [stagePane, setStagePaneRaw] = useState(null);
+  // ★ 2026-12-24（用户：「点击这个按钮为什么不能收回呢」）：右侧面板会被"自动弹回"。
+  //   成员实时写文件（liveWrite）和写完一步（steps）都会把面板拉回文件视图 ——
+  //   于是手动点「收回」后一两秒内它自己又回来，看起来像那枚按钮没用。
+  //   现在记一个「用户已收起」标记：显式收起就置上，自动逻辑不再抢镜头；
+  //   用户再次显式打开（工具钮 / 启动页卡片 / 文件链接）才解除。
+  const paneDismissedRef = useRef(false);
+  const setStagePane = useCallback((arg) => {
+    if (typeof arg === 'function') {
+      // updater 形式：只有自动打开那条路径在用，要不要真的打开由调用方判断
+      setStagePaneRaw(arg);
+      return;
+    }
+    paneDismissedRef.current = arg === null;
+    setStagePaneRaw(arg);
+  }, []);
+  // 团队实时卡片（聊天卡右侧那条成员栏）是否展开：右上角工具钮里带横线的方框钮控制
+  const [liveOpen, setLiveOpen] = useState(true);
   // 悬浮私聊卡：成员名（空 = 不显示）。点成员卡上的「对话」打开。
   const [dmWith, setDmWith] = useState("");
   // ★ 2026-11-22 内置浏览器（照 DSH 的 sidebar-browser）：把 localhost 的页面开在应用里，
@@ -1512,15 +1594,98 @@ function App() {
   // 聊天卡右上角的工具钮（2026-12-19 又搬回来，就在窗口控制键下方）：点开 = 右侧一整页，
   // 四个功能在页顶做页签（文件 / 浏览器 / 终端 / 任务视图）
   const [lastPaneTool, setLastPaneTool] = useState("files");
-  const togglePaneTools = () => {
-    if (stagePane) { setStagePane(null); return; }
-    setStagePane(lastPaneTool);
+  // ★ 2026-12-24（同日，用户：「单纯删除这个页面」）：文件工作区那个「打开」启动页
+  //   （搜索框 + 文件/浏览器/终端/任务视图 四张卡片）整块删除 ——
+  //   所以聊天卡右上角那颗分栏钮 / 活动栏里的入口都直接落到文件视图，不再有启动页。
+  const openPaneFiles = () => {
+    setLastPaneTool("files");
+    setStagePane("files");
+  };
+  // ★ 2026-12-24（用户：「这里的收回按钮去掉」）：页签栏里那枚「收回右侧面板」删掉了，
+  //   面板的开 / 收统一交给聊天卡右上角这颗分栏钮 —— 开着就收，收了就开。
+  //   收回走 setStagePane(null)，同时把 paneDismissedRef 置上，
+  //   成员继续写文件也不会把它自动弹回来。
+  const togglePaneLauncher = () => {
+    if (stagePane) {
+      setStagePane(null);
+      return;
+    }
+    openPaneFiles();
   };
   const openPaneTool = (kind) => {
     if (kind === "browser") setBrowserUrl((u) => u || "http://localhost:5173/");
     setLastPaneTool(kind);
     setStagePane(kind);
   };
+  // ★ 2026-12-24：页签栏提到面板层（一条栏、四种工具共用，文件页签常驻）。
+  //   FileWorkspace 不再自己画栏，改把页签栏要的状态与动作交到这里；
+  //   回调用 useCallback 钉住，FileWorkspace 那边才不会反复推送。
+  const [filesBar, setFilesBar] = useState(null);
+  const onFilesBar = useCallback((snap) => setFilesBar(snap), []);
+  // ★ 2026-12-24：面板入口搬去独立原生悬浮窗（electron/rail/）之后：
+  //   浮窗点按钮 → 主进程 → at:push{push:"paneRail"} → 这里执行动作。
+  //   用 ref 存最新的处理函数：推送订阅是在组件早期建的，闭包里拿不到最新的
+  //   filesBar 快照（调试面板 / 外部编辑器两个按钮的状态会变成旧的）。
+  const railActionRef = useRef(null);
+  useEffect(() => {
+    railActionRef.current = (action) => {
+      if (action === "files") {
+        setStagePane("files");
+        return;
+      }
+      if (action === "browser") {
+        openPaneTool("browser");
+        return;
+      }
+      if (action === "terminal") {
+        openPaneTool("terminal");
+        return;
+      }
+      if (action === "board") {
+        openPaneTool("board");
+        return;
+      }
+      if (action === "debug") {
+        if (stagePane !== "files") setStagePane("files");
+        filesBar?.onToggleDebug?.();
+        return;
+      }
+      if (action === "editor") {
+        if (stagePane !== "files") setStagePane("files");
+        filesBar?.onOpenEditor?.();
+        return;
+      }
+      if (action === "close") setStagePane(null);
+    };
+  });
+  // ★ 2026-12-24：把「浮窗现在该显示什么」推给主进程 —— 主进程据此决定浮窗
+  //   显不显示（主窗口不在前台就藏起来），再转给浮窗页面。
+  const railVisible = !!(hasSession && (thread?.members || []).length);
+  useEffect(() => {
+    const rail = window.agentTeams?.rail;
+    if (!rail?.setState) return;
+    rail.setState({
+      visible: railVisible,
+      active: stagePane || "",
+      debugOpen: !!filesBar?.debugOpen,
+      canOpenEditor: !!filesBar?.canOpenEditor,
+      editorLabel: filesBar?.editorLabel || "",
+      editorMsg: filesBar?.editorMsg || "",
+      dark: document.body?.hasAttribute?.("data-ds-dark-theme") ? 1 : 0,
+    }).catch(() => {});
+  }, [railVisible, stagePane, filesBar]);
+  // 四个内容「首次用到才挂载，之后常驻」：一开面板就起 shell / 起 webview 不行，
+  // 但用过一次之后切走绝不能再卸载 —— 否则终端的 shell 会被后端 kill（server.ts 在
+  // 连接关闭时 term.kill()），编辑器与看板的内部状态也会全丢。
+  const [paneSeen, setPaneSeen] = useState(() => ({ files: true, browser: false, board: false, terminal: false }));
+  useEffect(() => {
+    if (!stagePane) return;
+    setPaneSeen((prev) => (prev[stagePane] ? prev : { ...prev, [stagePane]: true }));
+  }, [stagePane]);
+  // ★ 2026-12-24（用户：「改为像你这样」→ 随后要求整块删掉重做）：
+  //   面板层那条常驻页签栏连同「＋」下拉菜单已删除，四个页面改由活动栏唤出
+  //   （活动栏后来又搬成独立原生悬浮窗，见 electron/rail/）。
+  //   Ctrl+T / Ctrl+P 两个快捷键也一并撤掉。
   const [previewStart, setPreviewStart] = useState(null);
   const [previewLogsOpen, setPreviewLogsOpen] = useState(false);
   const startDesignPreview = useCallback(async (questionId, workspacePath = "") => {
@@ -1618,13 +1783,22 @@ function App() {
   const paneDragRef = useRef(null);
   const onPaneResizeDown = (e) => {
     e.preventDefault();
-    const el = e.currentTarget.parentElement;
+    const el = e.currentTarget.parentElement;   // .stage-pane
     const startW = el ? el.getBoundingClientRect().width : 560;
     paneDragRef.current = { x: e.clientX, w: startW };
     const move = (ev) => {
       const d = paneDragRef.current;
       if (!d) return;
-      const next = Math.round(Math.min(720, Math.max(320, d.w - (ev.clientX - d.x))));
+      /* 上限 = 网格宽 − 聊天列最小宽。
+         聊天列有 min-width（带成员栏时 680px），面板比这个再宽就会把整块顶出屏幕；
+         以前固定按 720 算，拖到头反而横向溢出、聊天被挤没。 */
+      const grid = el?.parentElement;                       // .grid
+      const main = grid?.querySelector(".stage-main");
+      const chatMin = main ? parseFloat(getComputedStyle(main).minWidth) || 360 : 360;
+      const gridW = grid ? grid.getBoundingClientRect().width : 0;
+      // 硬上限 900（跟 CSS 的 max-width 对齐；实际还会被 55vw 那条再收一道）
+      const maxW = Math.max(320, Math.min(900, Math.round(gridW - chatMin - 4)));
+      const next = Math.round(Math.min(maxW, Math.max(320, d.w - (ev.clientX - d.x))));
       setPaneW(next);
     };
     const up = () => {
@@ -1644,6 +1818,31 @@ function App() {
   const lastLivePathRef = useRef("");                 // 实时写入：上次渲染的文件
   const lastLiveCharsRef = useRef(-1);                // 实时写入：上次渲染的字符数
   const [codeTabs, setCodeTabs] = useState([]);   // 已打开的文件标签
+  const [searchOpen, setSearchOpen] = useState(false);   // Search Everywhere 命令面板（Ctrl+Shift+P）
+
+  /**
+   * 打开一个文件到代码页签。
+   * 以前这段逻辑在四个地方各抄了一份（实时写入 / 打开文件 / 文件工作区 / 文件面板），
+   * 改一处漏一处。抽出来给「Search Everywhere」也用同一条路径。
+   */
+  const openCodeFile = useCallback((f) => {
+    setCodeFile(f);
+    setCodeTabs((ts) =>
+      ts.some((t) => t.path === f.path) ? ts.map((t) => (t.path === f.path ? f : t)) : [...ts, f],
+    );
+  }, []);
+
+  // Ctrl+Shift+P：全局唤起 Search Everywhere（跟 IDEA 一致，不用鼠标找按钮）
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "P" || e.key === "p")) {
+        e.preventDefault();
+        setSearchOpen((v) => !v);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const threadBodyRef = useRef(null);   // 消息区：新消息/思考气泡出现时自动滚到底
   const [sbThumb, setSbThumb] = useState({ top: 0, height: 0, show: false }); // 自绘细滚动条
   useEffect(() => {
@@ -2314,6 +2513,8 @@ function App() {
     const off = onPush((msg) => {
       if (msg.push === "thread" && msg.data) setThread(msg.data);
       if (msg.push === "cards" && msg.data) setCards(msg.data);
+      // ★ 2026-12-24：独立悬浮窗（electron/rail/）点按钮，主进程转发过来的动作
+      if (msg.push === "paneRail" && msg.data?.action) railActionRef.current?.(msg.data.action);
     });
 
     // 兜底轮询（推送断了也能恢复）
@@ -2351,7 +2552,9 @@ function App() {
     setCodeTabs((ts) =>
       ts.some((t) => t.path === f.path) ? ts.map((t) => (t.path === f.path ? f : t)) : [...ts, f],
     );
-    setStagePane("files");
+    // ★ 2026-12-24：自动弹出前先问一句「用户是不是刚把它收起来了」——
+    //   收起来了就别再抢镜头；已经开着别的工具（看板 / 浏览器）也别把它踢走。
+    setStagePane((prev) => (prev ? prev : (paneDismissedRef.current ? null : "files")));
   }, [thread?.liveWrite]);
 
   // 分隔条拖动：在 document 上做事件委托（不依赖 ref 时机），拖动时直接改 DOM 宽度
@@ -2497,7 +2700,8 @@ function App() {
             );
             // ★ 2026-11-22 用户反馈：成员一写文件就被强制切到代码页，把正在看任务视图的人踢走。
             //   现在只在"当前没在看任何面板"时才自动切过去；已经在看板/别的面板就保持不动。
-            setStagePane((prev) => (prev ? prev : "files"));
+            // ★ 2026-12-24：用户手动点过「收回」就别再自动弹回来（paneDismissedRef）。
+            setStagePane((prev) => (prev ? prev : (paneDismissedRef.current ? null : "files")));
           })
           .catch(() => {});
       }
@@ -2535,7 +2739,12 @@ function App() {
       "sendAsync",
       model ? { text, model, chatOnly, ...opts } : { text, chatOnly, ...opts },
     );
-    if (!r?.data?.ok) return;
+    // ★ 对方正忙：后端返回 {ok:true, busy:true} —— 消息**没**送出去。
+    //   以前这里只看 ok，消息凭空消失，用户完全不知道发生了什么。
+    if (r?.data?.busy) {
+      return { ok: false, busy: true, note: "对方正忙，这条没送出去 —— 等这轮跑完再发，或者用插话给他捎个话。" };
+    }
+    if (!r?.data?.ok) return { ok: false };
     // 卡片模式看不到对话气泡 → 发送后自动切到列表模式
     if (stageMode === "cards") {
       setStageMode("list");
@@ -2550,7 +2759,29 @@ function App() {
         if (++n > 180) clearInterval(t);
       }, 700);
     }
+    return { ok: true };
   };
+
+  /**
+   * ★ 插话（2026-12-24）：成员正忙着的时候，把用户临时想到的点子投给他。
+   *
+   * 什么时候生效由后端按"这个成员正在跑什么通道"决定，这里只负责送达，
+   * 并把后端回的「到底什么时候生效」原样说出来 —— 不美化、不假装已经插上了。
+   */
+  const steer = useCallback(async (target, text, mode = "steer") => {
+    const gid = listSel || sidebar?.current || "";
+    if (!gid) return { ok: false, note: "还没有选中会话" };
+    const r = await ask("steer", { groupId: gid, target, text, mode });
+    const d = r?.data;
+    if (!d || d.ok === false) {
+      return { ok: false, note: String(d?.note || r?.error || "插话没送出去") };
+    }
+    void pull();
+    return { ok: true, effect: String(d.effect || ""), note: String(d.note || "") };
+  }, [listSel, sidebar?.current, pull]);
+
+  // 正在跑的成员（插话要指名收件人；只有一个人在跑时可以直接给他）
+  const runningMembers = useMemo(() => runningMemberNames(thread), [thread]);
 
 
   // ★ 终止所有任务（2026-11-05）
@@ -3000,6 +3231,16 @@ function App() {
             />
           </svg>
         </button>
+        {/* 应用图标（2026-12-25）：跟 electron/icon 里那枚同一套形 —— 三根信号柱。
+            窗口图标是「白牌 + 三柱」（任务栏上白牌才立得住），标题栏底色本来就是浅的，
+            就只画柱子，墨色随主题走（currentColor）。 */}
+        <span className="win-mark" aria-hidden="true">
+          <svg viewBox="0 0 1024 1024" width="14" height="14" focusable="false">
+            <rect x="266" y="520" width="132" height="300" rx="66" fill="currentColor" opacity="0.45" />
+            <rect x="446" y="360" width="132" height="460" rx="66" fill="currentColor" opacity="0.72" />
+            <rect x="626" y="200" width="132" height="620" rx="66" fill="currentColor" />
+          </svg>
+        </span>
         <span className="win-title">Agent Teams</span>
         {/* 2026-11-26：标题栏只留「团队」（纯文字，不要胶囊按钮）；
             文件入口已经并进右侧常驻栏的「文件」页签。 */}
@@ -3771,27 +4012,68 @@ function App() {
         <main className="stage">
           <div className="grid">
             <div className="stage-main">
-            <div className="stage-chat">
+            {/* ★ 2026-12-22：工具簇必须直接挂在 .stage-main 上（不能放进 .stage-chat）。
+                以前它在 .stage-chat 里、用 position:fixed 钉在窗口右上角 ——
+                右侧面板 `.grid > .stage-pane` 的 z-index 是 6，比这排按钮的 5 高，
+                面板一展开就整排盖在面板底下（用户反馈「一展开就没了」）。
+                挂在聊天区里，面板展开时它跟着聊天区一起往左让，
+                和右侧面板在几何上不重叠，结构上就不可能再被盖住。 */}
             {hasSession && (thread?.members || []).length ? (
               <div className="chat-pane-tools">
                 <EditorPicker target={filesRoot || ""} />
+                {/* 终端（对齐 VS Code 标题栏：>_ 图标） */}
                 <button
                   type="button"
                   className="chat-pane-tool"
-                  title="展开：文件 / 浏览器 / 终端 / 任务视图"
-                  aria-label="展开面板工具"
-                  aria-expanded={!!stagePane}
-                  onClick={togglePaneTools}
+                  title={stagePane === "terminal" ? "收起终端" : "打开终端"}
+                  aria-label="终端"
+                  aria-pressed={stagePane === "terminal"}
+                  onClick={() => {
+                    if (stagePane === "terminal") setStagePane(null);
+                    else openPaneTool("terminal");
+                  }}
                 >
-                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-                    <rect x="3.5" y="3.5" width="7" height="7" rx="1.8" />
-                    <rect x="13.5" y="3.5" width="7" height="7" rx="1.8" />
-                    <rect x="3.5" y="13.5" width="7" height="7" rx="1.8" />
-                    <rect x="13.5" y="13.5" width="7" height="7" rx="1.8" />
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="3.5" y="4.5" width="17" height="15" rx="3.5" />
+                    <path d="M7.4 9.6 10 12l-2.6 2.4M12.6 14.4h3.8" />
+                  </svg>
+                </button>
+                {/* 实时卡片（团队实时那条成员栏）收起 / 展开 */}
+                <button
+                  type="button"
+                  className="chat-pane-tool"
+                  title={liveOpen ? "收起实时卡片" : "展开实时卡片"}
+                  aria-label={liveOpen ? "收起实时卡片" : "展开实时卡片"}
+                  aria-pressed={liveOpen}
+                  onClick={() => setLiveOpen((v) => !v)}
+                >
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+                    <rect x="4" y="4" width="16" height="16" rx="3.2" />
+                    <path d="M8.2 9.6h7.6M8.2 13.4h4.6" />
+                  </svg>
+                </button>
+                {/* 右侧面板：开着就收回，收了就打开「打开」启动页（文件 / 浏览器 / 终端 / 任务视图） */}
+                <button
+                  type="button"
+                  className="chat-pane-tool"
+                  title={stagePane ? "收回右侧面板" : "打开：文件 / 浏览器 / 终端 / 任务视图"}
+                  aria-label={stagePane ? "收回右侧面板" : "打开面板启动页"}
+                  aria-expanded={!!stagePane}
+                  onClick={togglePaneLauncher}
+                >
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                    <rect x="4" y="4" width="16" height="16" rx="3.2" />
+                    <path d="M14.6 4v16" />
                   </svg>
                 </button>
               </div>
             ) : null}
+            {/* ★ 2026-12-24（用户：「这个东西不能放到主窗口外吗」→ 改成独立原生悬浮窗）：
+                四个页面 + 调试 / 外部编辑器 / 收起面板 那一整块入口卡，已经从主窗口里
+                搬出去了 —— 现在是 electron/rail/ 那个独立小窗，钉在主窗口右侧外缘。
+                DOM 画不出窗口边界，CSS 负偏移只会被 overflow:hidden 裁掉，所以「出界」
+                只能是真窗口：主窗口只负责推状态（当前高亮哪个页面）+ 收动作。 */}
+            <div className="stage-chat">
             <div className={"grid-scroll" + (stageMode === "list" ? " as-list" : "")}>
               {!sidebar?.current && (
                 <div className="empty" style={{ padding: 40, textAlign: "center" }}>
@@ -3891,6 +4173,8 @@ function App() {
                                 questions={chatQuestions}
                                 members={thread?.members || []}
                                 liveStreams={liveChat}
+                                // 接活成员的实时正文：多 agent 轮次写进任务单的任务行（不再单独占一张执行卡）
+                                workerStreams={liveSplit.workers}
                                 filterAuthor={isMulti ? "" : listSel}
                                 showTags={sidePage === "home"}
                                 onOpenLink={openBrowser}
@@ -3952,57 +4236,63 @@ function App() {
                 </div>
               ) : null}
 
-              {/* 团队栏（2026-12-21）：输入框正上方一行 —— 团队名 + 头像胶囊 + ＋ 图标钮。
-                  原来那个团队按钮在输入框内的下排，是一个带箭头的按钮；
-                  现在拆成一行：名字 + 头像胶囊点开还是同一个团队弹层，＋ 单独做「添加团队」。 */}
-              {isMulti ? (
-                <div className="team-bar">
-                  <button
-                    ref={teamBtnRef}
-                    className={"team-bar-lead" + (teamPop ? " on" : "")}
-                    onClick={() => {
-                      setWsPop(false);
-                      setPermPop(false);
-                      if (teamPop) { setTeamPop(false); return; }
-                      const r = teamBtnRef.current?.getBoundingClientRect();
-                      if (r) setTeamPos({ left: r.left, bottom: window.innerHeight - r.top + 8 });
-                      setTeamPop(true);
-                    }}
-                    title="团队 · 成员 · 模式"
-                    aria-expanded={teamPop}
-                  >
-                    <span className="team-bar-name">
-                      {curName || (curKind === "work" ? "团队" : "群聊")}
-                    </span>
-                    <span className="team-bar-avas">
-                      {(thread?.members || []).slice(0, 3).map((m, i) => (
-                        <span className="team-bar-ava" key={(m.name || "") + i}>
-                          <Avatar name={m.name} src={m.avatar} />
-                        </span>
-                      ))}
-                      {(thread?.members || []).length > 3 ? (
-                        <span className="team-bar-more">+{(thread?.members || []).length - 3}</span>
-                      ) : null}
-                    </span>
-                  </button>
-                  <button
-                    className="team-bar-add"
-                    title={curWs ? `给工作区「${curWs.name}」添加团队` : "打开团队面板"}
-                    aria-label="添加团队"
-                    onClick={() => {
-                      setTeamPop(false);
-                      // 复用现有入口：有工作区就走「加入已有团队」，没有就开团队面板
-                      if (curWs) pickGroup(curWs);
-                      else setShowTeam(true);
-                    }}
-                  >
-                    <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
-                      <path d="M8 3.4v9.2M3.4 8h9.2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-                    </svg>
-                  </button>
-                </div>
-              ) : null}
+              {/* 团队栏搬进输入框了（2026-12-22）：原来是「输入框正上方单独一行」，
+                  用户反馈成员跑到框上面去了。现在整块塞进 .dock-box 的下排，
+                  见 <Composer teamBar={...}>。 */}
               <Composer
+                teamBar={
+                  /* 团队栏（2026-12-22 搬进输入框）：团队名 + 头像胶囊 + ＋ 图标钮。
+                     原来是框外单独一行（2026-12-21 改成那样），用户反馈「成员跑到输入框上面了」，
+                     现在整块交给 .dock-box，跟权限胶囊、发送键排在下排。
+                     名字 + 头像胶囊点开还是同一个团队弹层；＋ 单独做「添加团队」。 */
+                  isMulti ? (
+                    <div className="team-bar">
+                      <button
+                        ref={teamBtnRef}
+                        className={"team-bar-lead" + (teamPop ? " on" : "")}
+                        onClick={() => {
+                          setWsPop(false);
+                          setPermPop(false);
+                          if (teamPop) { setTeamPop(false); return; }
+                          const r = teamBtnRef.current?.getBoundingClientRect();
+                          if (r) setTeamPos({ left: r.left, bottom: window.innerHeight - r.top + 8 });
+                          setTeamPop(true);
+                        }}
+                        title="团队 · 成员 · 模式"
+                        aria-expanded={teamPop}
+                      >
+                        <span className="team-bar-name">
+                          {curName || (curKind === "work" ? "团队" : "群聊")}
+                        </span>
+                        <span className="team-bar-avas">
+                          {(thread?.members || []).slice(0, 3).map((m, i) => (
+                            <span className="team-bar-ava" key={(m.name || "") + i}>
+                              <Avatar name={m.name} src={m.avatar} />
+                            </span>
+                          ))}
+                          {(thread?.members || []).length > 3 ? (
+                            <span className="team-bar-more">+{(thread?.members || []).length - 3}</span>
+                          ) : null}
+                        </span>
+                      </button>
+                      <button
+                        className="team-bar-add"
+                        title={curWs ? `给工作区「${curWs.name}」添加团队` : "打开团队面板"}
+                        aria-label="添加团队"
+                        onClick={() => {
+                          setTeamPop(false);
+                          // 复用现有入口：有工作区就走「加入已有团队」，没有就开团队面板
+                          if (curWs) pickGroup(curWs);
+                          else setShowTeam(true);
+                        }}
+                      >
+                        <svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true">
+                          <path d="M8 3.4v9.2M3.4 8h9.2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                        </svg>
+                      </button>
+                    </div>
+                  ) : null
+                }
                 planTakeover={
                   designDraft ? (
                     <DesignProposalCard
@@ -4090,6 +4380,8 @@ function App() {
                 busy={!!thread?.busy}
                 onSend={send}
                 onStop={stopAll}
+                onSteer={steer}
+                runningMembers={runningMembers}
                 members={thread?.members || []}
                 extraBtn={
                   // 单聊没有团队按钮，但「新会话」不能跟着头部一起没了
@@ -4436,11 +4728,12 @@ function App() {
             </div>
             </div>
             {/* 团队实时并进聊天卡片：固定宽度的一条成员栏，和聊天同卡 */}
-            {hasSession && (thread?.members || []).length ? (
+            {hasSession && (thread?.members || []).length && liveOpen ? (
               <aside className="team-rail" aria-label="团队实时">
                 <TeamLivePanel
                   thread={thread}
                   onChat={setDmWith}
+                  onSteer={steer}
                 />
               </aside>
             ) : null}
@@ -4456,78 +4749,47 @@ function App() {
                 }}
               >
                 <div className="pane-resizer" title="拖动调整面板宽度" onMouseDown={onPaneResizeDown} />
-                <div className="pane-tabs" role="tablist" aria-label="面板">
-                  {PANE_TOOLS.map(([kind, label]) => (
-                    <button
-                      key={kind}
-                      type="button"
-                      role="tab"
-                      aria-selected={stagePane === kind}
-                      className={"pane-tab" + (stagePane === kind ? " on" : "")}
-                      onClick={() => openPaneTool(kind)}
-                    >
-                      <PaneToolIcon kind={kind} />
-                      <span>{label}</span>
-                    </button>
-                  ))}
-                </div>
-                {stagePane === "board" ? (
-                  // ★ 2026-12-08：看板搬回右侧，作为和聊天区并列的独立卡片
-                  //   （之前嵌在聊天卡里左右分屏，两半之间只有一条线，分不开）。
-                  <div className="pane-board">
+                {/* ★ 2026-12-24（用户：「为什么没有悬浮在这里」）：四个页面的入口卡整块挪到
+                    **主窗口右上角** —— 现在挂在 .stage-main 上（和 .chat-pane-tools 同一个锚点），
+                    面板展开时它跟着聊天区往左让，永远不会盖住右侧面板；
+                    .chat-pane-tools 那排按钮整体左移给它让位（见 team-live.css）。
+                    这里只剩面板自己的内容层。 */}
+                {/* ★ 2026-12-24：四个内容改成「首次用到才挂载，之后常驻，只切显隐」。
+                    隐藏方式见 chat.css：.pane-hidden（display:none）/ .pane-hidden-keep（浏览器专用，
+                    只把它摘出文档流、不动 display —— <webview> 用 display:none 藏起来再显示会重新加载）。 */}
+                {/* ★ 2026-12-08：看板搬回右侧，作为和聊天区并列的独立卡片
+                    （之前嵌在聊天卡里左右分屏，两半之间只有一条线，分不开）。 */}
+                {paneSeen.board ? (
+                  <div className={"pane-board" + (stagePane === "board" ? "" : " pane-hidden")}>
                     {renderFlowBoard()}
                   </div>
-                ) : stagePane === "browser" ? (
-                  // ★ 2026-11-22 内置浏览器（照 DSH 的 sidebar-browser）：
-                  //   localhost 的页面开在应用里，不再甩给系统浏览器。
-                  <div className="pane-browser">
+                ) : null}
+                {/* ★ 2026-11-22 内置浏览器（照 DSH 的 sidebar-browser）：
+                    localhost 的页面开在应用里，不再甩给系统浏览器。 */}
+                {paneSeen.browser ? (
+                  <div className={"pane-browser" + (stagePane === "browser" ? "" : " pane-hidden-keep")}>
                     <WebBrowser
                       url={browserUrl}
                       onNavigate={(u) => setBrowserUrl(u)}
                       onClose={() => setStagePane(null)}
                     />
                   </div>
-                ) : stagePane === "terminal" ? (
-                  <div className="pane-terminal">
-                    <DockTerminal fill onClose={() => setStagePane(null)} wsPath={filesRoot || ""} />
-                  </div>
-                ) : stagePane === "files" ? (
-                  <>
-                  <FileWorkspace
+                ) : null}
+                {/* ★ 2026-12-24：文件视图不再有页签栏（面板层那条也删了），只留单个打开项 ——
+                    打开文件就是替换 codeFile；启动页（同日删除）也没了，
+                    文件视图没打开文件时就是「选择一个文件」的空态。 */}
+                <FileWorkspace
+                    active={stagePane === "files"}
+                    onBarState={onFilesBar}
                     root={filesRoot}
                     rev={filesRev}
-                    tabs={codeTabs}
                     file={codeFile}
                     sandbox={!!thread?.sandbox}
-                    onOpenFile={(f) => {
-                      setCodeFile(f);
-                      setCodeTabs((ts) =>
-                        ts.some((t) => t.path === f.path) ? ts.map((t) => (t.path === f.path ? f : t)) : [...ts, f],
-                      );
-                    }}
-                    onSelectFile={setCodeFile}
-                    onCloseFile={(t) => {
-                      setCodeTabs((ts) => {
-                        const rest = ts.filter((x) => x.path !== t.path);
-                        if (codeFile?.path === t.path) setCodeFile(rest[rest.length - 1] || null);
-                        return rest;
-                      });
-                    }}
-                    onClose={() => setStagePane(null)}
-                    onOpenUrl={openBrowser}
-                    onQuickAction={(kind) => {
-                      if (kind === "browser") {
-                        setBrowserUrl((u) => u || "http://localhost:5173/");
-                        setStagePane("browser");
-                      } else if (kind === "board") {
-                        setStagePane("board");
-                      } else if (kind === "terminal") {
-                        setDockTerm(true);
-                      }
-                    }}
+                    onOpenFile={(f) => setCodeFile(f)}
                   />
-                  </>
-                ) : (
+                {/* 旧版分栏（.pane-split）：stagePane 只可能是 files / browser / board / terminal，
+                    这条分支走不到；原样留着，不动它的结构与判据。 */}
+                {!["files", "browser", "board", "terminal"].includes(stagePane) ? (
                   <>
                 <div
                   className={"pane-split" + (codeOpen ? "" : " no-code")}
@@ -4637,8 +4899,24 @@ function App() {
                   </div>
                 </div>
                   </>
-                )}
-                {dockTerm && stagePane !== "terminal" ? <DockTerminal onClose={() => setDockTerm(false)} wsPath={filesRoot || ""} /> : null}
+                ) : null}
+                {/* 终端：只这一份实例 —— 整页（stagePane === "terminal"）与底部停靠（dockTerm）
+                    共用同一个 DockTerminal / 同一个 PTY，切来切去不再杀 shell。
+                    必须排在最后：底部停靠时它要在内容下方。 */}
+                {paneSeen.terminal || dockTerm ? (
+                  <div
+                    className={
+                      (stagePane === "terminal" ? "pane-terminal" : "pane-dock") +
+                      (stagePane === "terminal" || dockTerm ? "" : " pane-hidden")
+                    }
+                  >
+                    <DockTerminal
+                      fill={stagePane === "terminal"}
+                      onClose={() => (stagePane === "terminal" ? setStagePane(null) : setDockTerm(false))}
+                      wsPath={filesRoot || ""}
+                    />
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -4822,7 +5100,9 @@ function App() {
           onDeleted={() => { autoPickedRef.current = false; pull(); }}
           groups={sidebar?.items || []}
           agents={agentList}
-          current={sidebar?.current}
+          // 2026-12-22：弹窗里不再有「选中态」—— 用户要求「初始状态不要有选中的」
+          // 且去掉选中竖条后，选中态与 hover 的视觉差别只剩底色，留着反而多一层。
+          // 原来传 sidebar?.current 会让弹窗一打开就有第一项带 .on，一并去掉。
           onPick={async (gid) => {
             // 团队（kind=work）：直接把这条会话绑到工作区（单向选择，不复制）
             const picked = (sidebar?.items || []).find((x) => x.id === gid);
@@ -4866,6 +5146,43 @@ function App() {
           onSaved={() => { autoPickedRef.current = false; pull(); }}
         />
       ) : null}
+      {/* Search Everywhere（Ctrl+Shift+P）：找文件、找符号、跑命令。
+          放在应用层而不是文件区里 —— 这样在任何页面（含聊天）都能唤起。 */}
+      <SearchEverywhere
+        open={searchOpen}
+        root={filesRoot}
+        tabs={codeTabs}
+        commands={[
+          { id: "files", title: "打开文件工作区", hint: "文件树 + 代码区", icon: "▤" },
+          { id: "terminal", title: "打开终端", hint: "内置终端", icon: "▸_" },
+          { id: "git", title: "打开 Git 面板", hint: "改动 / 分支 / 提交", icon: "⑂" },
+        ]}
+        onClose={() => setSearchOpen(false)}
+        onCommand={(c) => {
+          if (c?.id === "files") setStagePane("files");
+          else if (c?.id === "terminal") setDockTerm(true);
+          else if (c?.id === "git") setStagePane("files");
+        }}
+        onOpenFile={async (path, line) => {
+          const rel = String(path || "");
+          if (!rel) return;
+          const abs = /^[A-Za-z]:[\\/]/.test(rel) || rel.startsWith("/")
+            ? rel
+            : `${String(filesRoot || "").replace(/[\\/]+$/, "")}/${rel}`;
+          const r = await ask("readFile", { path: abs, large: true });
+          const text = r?.data?.text;
+          if (typeof text !== "string") return;
+          const flat = abs.replace(/\\/g, "/");
+          openCodeFile({
+            path: flat,
+            name: flat.split("/").pop() || flat,
+            text,
+            tooBig: Boolean(r?.data?.tooBig),
+            line: Number(line || 0),
+          });
+          setStagePane("files");
+        }}
+      />
     </div>
   );
 }

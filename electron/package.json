@@ -19,8 +19,12 @@
     "files": [
       "main.js",
       "lsp-host.js",
+      "dap-host.js",
+      "editors.js",
       "env-refresh.js",
       "preload.js",
+      "rail/**",
+      "icon/**",
       "ui/**"
     ],
     "extraResources": [
@@ -69,6 +73,7 @@
       "target": [
         "zip"
       ],
+      "icon": "icon/icon.ico",
       "requestedExecutionLevel": "asInvoker"
     }
   }

@@ -8,7 +8,8 @@
  * `return { act: '', target: '' };` 这类内联对象当成函数结束，切错。
  * 只复制，不重写。
  */
-import { CODE_TINTS, FILE_TYPES, SPECIAL_FILES, STEP_ACT } from './constants.js'
+import { CODE_TINTS, STEP_ACT } from './constants.js'
+import { resolveFileIcon } from './file-icon-theme.js'
 
 /** 原 main.jsx:1660 —— 步骤 → { act: 动作, target: 目标 } */
 export function stepText(st) {
@@ -34,16 +35,14 @@ export function tintFor(name) {
  *
  * 2026-11-21：不再给同类文件随机上色（以前同是 .ts 却一个橙一个紫）。
  * 同一种语言永远同一个颜色，扫一眼就能认出类型，这也是 VS Code 的做法。
+ *
+ * 2026-12-25：不再查手写的 FILE_TYPES / SPECIAL_FILES，改走图标主题
+ * （lib/file-icon-theme.js）—— 先认语言、再按扩展名归类，kind 现在是主题里的类型 id。
+ * 返回形状没变（5 个调用点不用改）；color 只留给代码页签的文件名着色。
  */
 export function fileMeta(name) {
-  const raw = String(name || "");
-  const lower = raw.toLowerCase();
-  if (SPECIAL_FILES[lower]) return { ext: "", kind: SPECIAL_FILES[lower][0], color: SPECIAL_FILES[lower][1] };
-  const ext = lower.split(".").pop().toLowerCase();
-  const hit = FILE_TYPES[ext];
-  if (!hit) return { ext, kind: "text", color: "#8B949E" };
-  const [kind, color] = hit;
-  return { ext, kind, color };
+  const r = resolveFileIcon(name);
+  return { ext: r.ext, kind: r.type, color: r.color };
 }
 
 /** 原 main.jsx:3921 —— 从工具参数里挑出"人要看的那一句"（命令 / 网址 / 路径 / 关键词） */

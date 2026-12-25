@@ -11,6 +11,19 @@ import { useEffect, useRef, useState } from "react";
 
 const STORE_KEY = "at.editorId";
 
+// VS Code 品牌标（蓝色，非 currentColor）—— 胶囊里显示的就是它（对齐参考图）
+function VsCodeLogo() {
+  return (
+    <svg className="ed-pill-logo" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path
+        fill="#007ACC"
+        fillRule="evenodd"
+        d="M23.15 2.587 18.21.21a1.494 1.494 0 0 0-1.705.29l-9.46 8.63-4.12-3.128a.999.999 0 0 0-1.276.057L.327 7.261A1 1 0 0 0 .326 8.74L3.899 12 .326 15.26a1 1 0 0 0 .001 1.479L1.65 17.94a.999.999 0 0 0 1.276.057l4.12-3.128 9.46 8.63a1.492 1.492 0 0 0 1.704.29l4.942-2.377A1.5 1.5 0 0 0 24 20.06V3.939a1.5 1.5 0 0 0-.85-1.352zM18.004 17.448 10.826 12l7.178-5.448v10.896z"
+      />
+    </svg>
+  );
+}
+
 function readPicked() {
   try {
     return window.localStorage?.getItem(STORE_KEY) || "";
@@ -99,10 +112,14 @@ export default function EditorPicker({ target = "" }) {
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
       >
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M8.6 7.6 4.2 12l4.4 4.4M15.4 7.6 19.8 12l-4.4 4.4M13.4 5.6l-2.8 12.8" />
-        </svg>
-        <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {!cur || cur.id === "vscode" ? (
+          <VsCodeLogo />
+        ) : (
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M8.6 7.6 4.2 12l4.4 4.4M15.4 7.6 19.8 12l-4.4 4.4M13.4 5.6l-2.8 12.8" />
+          </svg>
+        )}
+        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="m4.5 6.5 3.5 3.5 3.5-3.5" />
         </svg>
       </button>

@@ -1194,9 +1194,10 @@ export function designImplementationPrompt(design, userPrompt = "") {
           ...kitSelections.map((entry) => `- ${entry.category}: ${entry.id}`),
         ]
       : ["组件来源：只使用当前项目 UI 库里的组件，不引入无关素材墙或随机组件。"]),
-    "组件落地规则：先复用项目现有组件与样式令牌；只有确实缺少某个控件时，才用 uiverse_search / uiverse_get 或 dawnui_search / dawnui_get 查社区参考。",
+    "组件落地规则：先复用项目现有组件与样式令牌；新增项目里没有的控件（按钮、开关、滑块、输入、菜单、弹窗、列表、图表、加载动画）之前，先用 uiverse_search / uiverse_get 或 dawnui_search / dawnui_get 查社区参考，适配分低于 50 的不采用。",
     "社区参考只是参考：必须改写成本项目的色板与层级（去掉社区渐变、跑马灯、3D 投影与外部图片依赖），保证可读可访问；不得为此引入新的 UI 库或第三方样式依赖。",
     "许可：DawnUI 仅限非商业用途，商业交付（含客户项目）须先取得作者许可；Uiverse 为 MIT。许可不清时只参考交互思路、自行实现，不要复制受限代码。",
+    "落地后：把改写完成的组件写进 components/ 下的独立文件（下次设计提案的组件抽屉能看到它），并在 task_progress 写明用了哪个组件 id、改了什么。",
     ...(design.uiuxProMax ? [
       `设计智能来源：${design.uiuxProMax.sourceLabel}`,
       `来源版本：${design.uiuxProMax.provenance.commit}（${design.uiuxProMax.provenance.license}）`,

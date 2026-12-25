@@ -1,0 +1,157 @@
+/* ============================================================================
+ * 精修层（2026-12-25，用户选定「C 精修」）
+ *
+ * 沿用现有黑白极简观感，只做四件事：统一暖中性灰阶、统一尺寸与圆角、拉开文字层级、
+ * 收掉多余的光晕与阴影。
+ *
+ * · 必须最后 import：上游 app-skin / qoder-skin 用 `#root … !important` 压过更早的层，
+ *   这里同权重靠「后写的赢」接手；所以只有**上游同属性也写了 !important** 时才带 !important。
+ * · 令牌只做映射：浅色是 C 的暖中性灰阶；深色不新造观感，一律指回现有 --fx-*，
+ *   颜色与今天一致，只有尺寸 / 层级跟着 C 走。
+ * · 三处会改布局的几何：.side 内边距、.thread-pane / .dock 限宽 780px、.grid-scroll 顶部留白。
+ * · 交互反馈（:hover / .on / [data-live] / :focus-within）一律留给上游，本层只改静默态。
+ * · 守卫：verify-css-integrity（结构 + class 覆盖）、verify-debt-budget（行数 / !important 预算）。
+ * ========================================================================== */
+
+/* ── 1. 令牌 ─────────────────────────────────────────────────────────────── */
+body {
+  --rf-canvas: #f5f4f2;
+  --rf-surface: #ffffff;
+  --rf-ink: #141414;
+  --rf-ink-2: #55534f;
+  --rf-ink-3: #8a8782;
+  --rf-ink-4: #b4b1ab;
+  --rf-line: #e7e5e1;
+  --rf-line-2: #d8d5cf;
+  --rf-wash: #f0efec;
+  --rf-wash-2: #e9e7e3;
+  --rf-tab-on: #ffffff;
+  --rf-tab-shadow: 0 0 0 1px rgba(20, 20, 20, 0.05), 0 1px 2px rgba(20, 20, 20, 0.06);
+  --rf-shadow: 0 1px 2px rgba(20, 20, 20, 0.05), 0 10px 28px -16px rgba(20, 20, 20, 0.18);
+  --rf-shadow-xs: 0 1px 2px rgba(20, 20, 20, 0.10), 0 6px 14px -8px rgba(20, 20, 20, 0.22);
+  --rf-fade: rgba(255, 255, 255, 0.94);
+  --rf-diff-del: rgba(201, 66, 58, 0.07);
+  --rf-diff-add: rgba(22, 138, 66, 0.08);
+}
+
+/* 深色：颜色不动（指回 --fx-*），只让尺寸 / 圆角 / 层级跟着 C 走 */
+body[data-ds-dark-theme] {
+  --rf-canvas: var(--fx-shell);
+  --rf-surface: var(--fx-card);
+  --rf-ink: var(--fx-ink);
+  --rf-ink-2: var(--fx-ink-2);
+  --rf-ink-3: var(--fx-muted);
+  --rf-ink-4: var(--fx-faint);
+  --rf-line: var(--fx-line);
+  --rf-line-2: var(--fx-line-2);
+  --rf-wash: var(--fx-sunken);
+  --rf-wash-2: var(--fx-sel);
+  --rf-tab-on: rgba(255, 255, 255, 0.1);
+  --rf-tab-shadow: none;
+  --rf-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 10px 26px -10px rgba(0, 0, 0, 0.55);
+  --rf-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.55), 0 6px 14px -8px rgba(0, 0, 0, 0.6);
+  --rf-fade: rgba(34, 34, 31, 0.94);
+  --rf-diff-del: rgba(238, 128, 121, 0.11);
+  --rf-diff-add: rgba(22, 163, 74, 0.12);
+}
+
+/* ── 2. 窗口与标题栏 ─────────────────────────────────────────────────────── */
+#root .app { background: var(--rf-canvas) !important; }
+#root .win-title { color: var(--rf-ink); }
+/* 应用图标：标题栏里那枚小小的信号柱标记（跟 electron/icon 同一套形） */
+.win-mark { display: inline-flex; align-items: center; flex: none; }
+.win-side { width: 28px; height: 28px; flex: 0 0 28px; border-radius: 7px; color: var(--rf-ink-2); }
+#root .wbtn { border-radius: 7px; color: var(--rf-ink-3); }
+
+/* ── 3. 侧栏 ─────────────────────────────────────────────────────────────── */
+#root .side { padding: 10px 10px 10px 12px !important; }
+#root .side-title { font-size: 11px !important; font-weight: 600; letter-spacing: 0.08em; color: var(--rf-ink-3); }
+#root .head-add .mini { width: 24px; height: 24px; border-radius: 7px; color: var(--rf-ink-3); }
+#root .head-add .mini:hover { color: var(--rf-ink); }
+#root .head-add .mini.on { color: var(--rf-ink); }
+#root .side-tabs { padding: 3px !important; border-radius: 9px !important; background: var(--rf-wash) !important; }
+#root .side-tab { height: 26px !important; border-radius: 7px !important; font-size: 12px !important; font-weight: 600; color: var(--rf-ink-3); background: transparent; box-shadow: none; }
+#root .side-tab.on { background: var(--rf-tab-on) !important; color: var(--rf-ink) !important; box-shadow: var(--rf-tab-shadow) !important; }
+#root .side .ws-card-head { padding: 7px 8px !important; border-radius: 8px !important; color: var(--rf-ink-2) !important; }
+#root .side .ws-row-main b { font-size: 12.5px !important; font-weight: 600; color: var(--rf-ink-2); }
+#root .side .ws-card.on .ws-row-main b { color: var(--rf-ink); }
+#root .side .ws-row-main span { font-size: 11px !important; font-weight: 400; color: var(--rf-ink-4); }
+#root .side .ws-row-n { display: inline-flex; align-items: center; height: 18px; padding: 0 6px !important; border-radius: 6px; font-size: 11px !important; font-weight: 500; color: var(--rf-ink-3); background: var(--rf-wash); }
+#root .side .ws-row-n.zero { padding: 0 !important; background: transparent !important; color: var(--rf-ink-4) !important; }
+#root .side .ws-acts .ws-act { width: 22px !important; height: 22px !important; border-radius: 6px; color: var(--rf-ink-3) !important; }
+#root .side .ws-session-row { height: 30px !important; border-radius: 8px !important; font-size: 12.5px !important; color: var(--rf-ink-2) !important; background: transparent !important; }
+#root .side .ws-session-row.on { background: var(--rf-wash-2) !important; color: var(--rf-ink) !important; font-weight: 600; }
+#root .side .ws-session-row em { font-size: 11px; font-style: normal; color: var(--rf-ink-4) !important; }
+#root .side .ws-new-session { height: 30px !important; border-radius: 8px !important; font-size: 12.5px !important; color: var(--rf-ink-3) !important; }
+#root .side-ov, #root .side-set { width: 28px; height: 28px; border-radius: 7px; color: var(--rf-ink-3); background: transparent; box-shadow: none; }
+
+/* ── 4. 舞台与聊天 ───────────────────────────────────────────────────────── */
+#root .stage-main { background: var(--rf-surface) !important; border: 1px solid var(--rf-line); border-radius: 10px; }
+.chat-pane-tools { gap: 4px; }
+.chat-pane-tool { width: 28px; height: 28px; border-radius: 7px; color: var(--rf-ink-3); }
+#root .grid-scroll { padding-top: 18px !important; }
+#root .thread-pane { max-width: 780px !important; }
+#root .dsh-msg-user__bubble { font-size: 14px; line-height: 1.6; padding: 8px 13px; border-radius: 12px; background: var(--rf-wash); color: var(--rf-ink); }
+#root .dsh-msg-user__time { font-size: 11px; color: var(--rf-ink-4); }
+.dsh-turn-process { height: 26px; font-size: 11.5px; color: var(--rf-ink-3); }
+.dsh-exec-caret { border-color: var(--rf-line-2); color: var(--rf-ink-3); }
+.dsh-msg-ai__who { margin-bottom: 6px; }
+#root .dsh-msg-ai__who .avatar { width: 28px !important; height: 28px !important; border-radius: 8px !important; }
+.dsh-msg-ai__name { font-size: 12px; font-weight: 600; color: var(--rf-ink-2); }
+.dsh-msg-ai__body { font-size: 14px; line-height: 1.75; color: var(--rf-ink); }
+#root .dsh-msg-ai__body p { margin-bottom: 14px !important; }
+#root .dsh-msg-ai__body ul { margin: 12px 0; padding-left: 20px; }
+#root .dsh-msg-ai__body li { margin: 4px 0; }
+#root .dsh-msg-ai__body strong { font-weight: 650; }
+#root .dsh-msg-ai__body :not(pre) > code { font-size: 12.5px !important; background: var(--rf-wash); border: 0; border-radius: 5px; padding: 1px 5px; color: var(--rf-ink); }
+#root .dsh-msg-ai__time { font-size: 11px; color: var(--rf-ink-4); }
+
+/* ── 5. 输入框 ───────────────────────────────────────────────────────────── */
+/* 内容滚到输入框底下时淡出，而不是被硬切 */
+#root .composer-wrap::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 44px; background: linear-gradient(to bottom, rgba(255, 255, 255, 0), var(--rf-fade)); pointer-events: none; z-index: 5; }
+#root .ws-tabchip { height: 22px !important; padding: 0 8px !important; border-radius: 6px !important; font-size: 11.5px; color: var(--rf-ink-3) !important; background: var(--rf-wash) !important; }
+#root .dock { max-width: 780px !important; margin: 0 20px !important; }
+#root .dock-box { padding: 12px 14px 10px !important; border: 0 !important; border-radius: 12px !important; box-shadow: var(--rf-shadow), var(--fx-halo) !important; }
+/* 团队栏（2026-12-25：跟输入框同一套口径 —— 不要一圈线，靠阴影浮着）
+   · 外框（.team-bar-avas 那一圈发丝线）撤掉：现在只是一排浮着的头像片子 + "+N"；
+   · 头像片子（.team-bar-ava .avatar）改「白底 + 小阴影」：不描边，靠阴影托起来
+     （白底是为了让阴影有东西可托 —— 透明盒子上的阴影只是一团脏兮兮的方晕）；
+   · ＋ 钮同理不描边：也是一枚浮着的小片子（白底 + 小阴影），hover 的底色照旧
+     （上游那层管交互：background 不带 !important，hover 那条才压得住）。 */
+.team-bar { height: 26px; gap: 8px; }
+.team-bar-name { font-size: 12px; font-weight: 600; color: var(--rf-ink); }
+.team-bar-avas { height: 26px; border: 0 !important; border-radius: 8px; }
+.team-bar-ava .avatar { border: 0 !important; border-radius: 6px !important; background: var(--rf-surface) !important; box-shadow: var(--rf-shadow-xs) !important; }
+.team-bar-more { font-size: 11px; color: var(--rf-ink-4); }
+.team-bar-add { width: 26px; height: 26px; border-radius: 8px; border: 0 !important; background: var(--rf-surface); box-shadow: var(--rf-shadow-xs); color: var(--rf-ink-3); }
+#root .perm-pill, #root .perm-pill.full { height: 26px !important; padding: 0 10px !important; border-radius: 8px !important; font-size: 11.5px; color: var(--rf-ink-3) !important; background: var(--rf-wash) !important; }
+#root .dock-send { width: 34px; height: 34px; min-width: 34px; border-radius: 9px; }
+
+/* ── 6. 团队实时卡片（.wb-* 限定在 .pane-live 下，工作流程看板不受影响）───── */
+.team-rail { background: var(--rf-surface); border: 1px solid var(--rf-line); border-radius: 10px; box-shadow: var(--rf-shadow); }
+.pane-live { color: var(--rf-ink-2); }
+.pane-live-head b { font-size: 12px; font-weight: 650; color: var(--rf-ink); }
+.pane-live .wb-sec-t { font-size: 11px; font-weight: 600; color: var(--rf-ink-3); }
+.pane-live .wb-sec-t i { background: var(--rf-wash); color: var(--rf-ink-3); border-radius: 5px; }
+.pane-live .wb-mtop b { font-size: 12.5px; font-weight: 600; color: var(--rf-ink); }
+.pane-live .wb-mrole { font-size: 11px; color: var(--rf-ink-4); }
+.pane-live .wb-mrow.idle .wb-mstat { background: var(--rf-ink-4); }
+.pane-live .wb-msteer:not(.on):not(:hover), .pane-live .wb-mpin:not(.on):not(:hover) { width: 22px; height: 22px; border-radius: 6px; color: var(--rf-ink-4); }
+
+/* ── 7. 右侧面板（文件 / diff）───────────────────────────────────────────── */
+#root .stage-pane { background: var(--rf-surface) !important; border: 1px solid var(--rf-line) !important; border-radius: 10px !important; }
+.fws-filter { height: 28px; border-radius: 7px; background: var(--rf-wash); }
+.fws-filter input { font-size: 12px; color: var(--rf-ink); }
+.fws-side-tab { font-size: 11.5px; font-weight: 600; color: var(--rf-ink-3); background: transparent; border-radius: 6px; }
+.fws-side-tab.on { color: var(--rf-ink); }
+.fws-side-title { font-size: 11px; font-weight: 600; color: var(--rf-ink-3); }
+#root .fws-tree-row { height: 24px; border-radius: 6px; color: var(--rf-ink-2); }
+#root .fws-tree-row.on { color: var(--rf-ink); }
+.fws-tree-name { font-size: 12px; font-weight: 500; color: var(--rf-ink-2); }
+#root .fws-tree-row.dir > svg path { stroke: var(--rf-ink-4) !important; }
+.fws-diff-line { font-size: 12px; }
+.fws-diff-line.meta, .fws-diff-line.meta code { color: var(--rf-ink-4); }
+.fws-diff-line.hunk { background: var(--rf-wash); color: var(--rf-ink-3); }
+.fws-diff-line.hunk code { color: var(--rf-ink-3); }
+.fws-diff-line.del { background: var(--rf-diff-del); }
+.fws-diff-line.add { background: var(--rf-diff-add); }

@@ -23,7 +23,6 @@ import { ask } from "../bridge.js";
 import { arrOf, buildRound, filesOfStep } from "../lib/output-model.js";
 import { stepText } from "../lib/tools.js";
 import { Avatar } from "./avatar.jsx";
-import { FpIcon } from "./file-tree.jsx";
 
 const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const p2 = (n) => String(n).padStart(2, "0");
@@ -255,50 +254,83 @@ function DmIcon() {
   );
 }
 
-/** 面板工具菜单：文件 / 浏览器 / 终端 / 任务视图（对齐文件页签的「新标签页」选择器）。
- *  2026-12-18：按钮从实时卡头部搬到聊天卡右上角，菜单内容不变，由 main.jsx 渲染。 */
-export const PANE_TOOLS = [
-  ["files", "文件"],
-  ["browser", "浏览器"],
-  ["terminal", "终端"],
-  ["board", "任务视图"],
-];
-
-export function PaneToolIcon({ kind }) {
-  if (kind === "files") return <FpIcon kind="folder" size={15} />;
-  if (kind === "browser") {
-    return (
-      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-        <circle cx="12" cy="12" r="8.5" />
-        <path d="M3.8 12h16.4M12 3.5c2.2 2.4 3.3 5.3 3.3 8.5s-1.1 6.1-3.3 8.5c-2.2-2.4-3.3-5.3-3.3-8.5S9.8 5.9 12 3.5z" />
-      </svg>
-    );
-  }
-  if (kind === "terminal") {
-    return (
-      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-        <rect x="3" y="4" width="18" height="16" rx="2" />
-        <path d="m7 9 3 3-3 3M12 15h5" />
-      </svg>
-    );
-  }
+/** 插话入口：一道闪电（临时插一句、马上改方向） */
+function SteerIcon() {
   return (
-    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-      <rect x="3.5" y="4" width="17" height="16" rx="2" />
-      <path d="M8 4v16M12 8h5M12 12h5M12 16h5" />
+    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+      <path
+        d="M9.4 1.6 3.7 8.9h3.2l-.7 5.4 5.6-7.2H8.5z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
 
+/**
+ * 正在跑的成员名（给输入框用）。
+ *
+ * 插话必须指名收件人，但"只有一个人在跑"时可以直接给他 ——
+ * 这条判断要和面板上"在跑"的判定口径完全一致，所以复用同一个 memberState。
+ */
+export function runningMemberNames(thread) {
+  const members = thread?.members || [];
+  const out = [];
+  for (const m of members) {
+    const state = memberState(m.name, {
+      busy: thread?.busy,
+      activity: thread?.activity,
+      workers: thread?.workers,
+      steps: thread?.steps,
+    });
+    if (state.cls === "run") out.push(m.name);
+  }
+  return out;
+}
+
 /** 聊天卡里的团队实时：Orca 成员行 + 进度清单 + 交付物总结（一条任务一行）。
  *  头部只有「实时」两个字 —— 工具钮在聊天卡右上角（main.jsx 渲染），不在本卡片上。 */
-export function TeamLivePanel({ thread, onChat, onClose }) {
+export function TeamLivePanel({ thread, onChat, onClose, onSteer }) {
   const members = thread?.members || [];
   const [openRow, setOpenRow] = useState("");
   const [membersOpen, setMembersOpen] = useState(true);
   const [progOpen, setProgOpen] = useState(true);
   const [prodOpen, setProdOpen] = useState(true);
   const [openSum, setOpenSum] = useState("");
+  // ★ 插话（2026-12-24）：正在给谁插话、插了什么、后端怎么说的。
+  //   多 agent 场景插话必须指名收件人 —— 所以入口就长在成员行上。
+  const [steerFor, setSteerFor] = useState("");
+  const [steerText, setSteerText] = useState("");
+  const [steerNote, setSteerNote] = useState("");
+  const [steerBusy, setSteerBusy] = useState(false);
+  const steerRef = useRef(null);
+
+  const closeSteer = () => {
+    setSteerFor("");
+    setSteerText("");
+    setSteerNote("");
+    setSteerBusy(false);
+  };
+
+  /** 插话落地：把后端回的「到底什么时候生效」原样显示出来，不美化 */
+  const submitSteer = async (mode) => {
+    const target = steerFor;
+    const body = steerText.trim();
+    if (!target || !body || steerBusy) return;
+    setSteerBusy(true);
+    try {
+      const r = await onSteer?.(target, body, mode);
+      const note = String(r?.note || "");
+      setSteerNote(note || (r?.ok ? "已送出" : "没送出去"));
+      if (r?.ok) setSteerText("");
+    } catch (e) {
+      setSteerNote(`没送出去：${String(e?.message || e).slice(0, 120)}`);
+    } finally {
+      setSteerBusy(false);
+    }
+  };
 
   const rows = useMemo(
     () =>
@@ -442,18 +474,92 @@ export function TeamLivePanel({ thread, onChat, onClose }) {
                       </div>
                     ) : null}
                   </div>
-                  <button
-                    type="button"
-                    className="wb-mpin"
-                    title={`和 ${row.name} 私聊`}
-                    aria-label={`和 ${row.name} 私聊`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onChat?.(row.name);
-                    }}
-                  >
-                    <DmIcon />
-                  </button>
+                  <div className="wb-macts">
+                    <button
+                      type="button"
+                      className={"wb-msteer" + (steerFor === row.name ? " on" : "")}
+                      title={`插话给 ${row.name}：临时想到的点子`}
+                      aria-label={`插话给 ${row.name}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (steerFor === row.name) {
+                          closeSteer();
+                          return;
+                        }
+                        setSteerFor(row.name);
+                        setSteerText("");
+                        setSteerNote("");
+                        setTimeout(() => steerRef.current?.focus(), 0);
+                      }}
+                    >
+                      <SteerIcon />
+                    </button>
+                    <button
+                      type="button"
+                      className="wb-mpin"
+                      title={`和 ${row.name} 私聊`}
+                      aria-label={`和 ${row.name} 私聊`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onChat?.(row.name);
+                      }}
+                    >
+                      <DmIcon />
+                    </button>
+                  </div>
+                  {steerFor === row.name ? (
+                    <div
+                      className="wb-msteer-box"
+                      onClick={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                          e.preventDefault();
+                          submitSteer("steer");
+                        }
+                      }}
+                    >
+                      <textarea
+                        ref={steerRef}
+                        value={steerText}
+                        rows={2}
+                        placeholder={`插话给 ${row.name}：写你临时想到的点子（Ctrl+Enter 送出）`}
+                        onChange={(e) => setSteerText(e.target.value)}
+                      />
+                      <div className="wb-msteer-ops">
+                        <button
+                          type="button"
+                          className="wb-msteer-go"
+                          disabled={!steerText.trim() || steerBusy}
+                          onClick={() => submitSteer("steer")}
+                          title="立刻插话：他正在跑的话，下一个步骤就看到（不打断当前这步）"
+                        >
+                          插话
+                        </button>
+                        <button
+                          type="button"
+                          className="wb-msteer-go ghost"
+                          disabled={!steerText.trim() || steerBusy}
+                          onClick={() => submitSteer("restart")}
+                          title="打断重定向：停掉他当前这一轮，带着这句话重跑"
+                        >
+                          打断重定向
+                        </button>
+                        <button
+                          type="button"
+                          className="wb-msteer-go ghost"
+                          disabled={!steerText.trim() || steerBusy}
+                          onClick={() => submitSteer("queue")}
+                          title="排队：不打断他，等这一轮跑完的下一轮生效"
+                        >
+                          排队
+                        </button>
+                        <button type="button" className="wb-msteer-go ghost" onClick={closeSteer}>
+                          取消
+                        </button>
+                      </div>
+                      {steerNote ? <div className="wb-msteer-note">{steerNote}</div> : null}
+                    </div>
+                  ) : null}
                   {open ? (
                     <div className="wb-mexp">
                       {row.output ? (
@@ -655,9 +761,18 @@ export function MemberDmCard({ name, agentId, avatar, onClose }) {
     const r = await ask("sendAsync", { groupId: gid, text, chatOnly: true });
     setSending(false);
     if (!r?.data?.ok) {
+      setDraft(text);
       setErr(r?.error || "发送失败");
       return;
     }
+    // ★ 对方正忙时后端会返回 {ok:true, busy:true}（消息**没**送出去）。
+    //   以前这里只看 ok —— 消息凭空消失，用户完全不知道发生了什么。
+    if (r?.data?.busy) {
+      setDraft(text);
+      setErr("对方正忙，这条没送出去 —— 等他这轮跑完再发，或者用插话给他捎个话。");
+      return;
+    }
+    setErr("");
     const fresh = await ask("thread", { groupId: gid });
     if (fresh?.data) setDm(fresh.data);
   }, [draft, gid, sending]);

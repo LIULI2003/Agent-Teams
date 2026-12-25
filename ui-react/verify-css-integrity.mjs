@@ -15,7 +15,7 @@ import { join } from 'node:path'
 
 // 不依赖 cwd：runner 会用 ui-react 作为工作目录启动本文件
 const SRC = join(import.meta.dirname, 'src')
-const FILES = ['styles.css', 'flow.css', 'chat.css', 'plan.css', 'files.css', 'browser.css', 'plan-dsh.css', 'design.css', 'app-skin.css', 'qoder-skin.css', 'team-live.css']
+const FILES = ['styles.css', 'flow.css', 'chat.css', 'plan.css', 'files.css', 'browser.css', 'plan-dsh.css', 'design.css', 'app-skin.css', 'qoder-skin.css', 'team-live.css', 'refine-skin.css']
 let failures = 0
 const check = (name, cond, detail = '') => {
   console.log(cond ? `✓ ${name}` : `✗ ${name}${detail ? ` — ${detail}` : ''}`)

@@ -276,6 +276,17 @@ export async function runMemberCliTurn(params: MemberCliTurnParams): Promise<Mem
   //   都不再是分叉点；custom 保留原样（未知 CLI 的契约）。
   let promptFile = ''
   let cliPrompt = params.prompt
+  // ★ 用户插话（2026-12-24）：CLI 成员没有会话记忆，也收不到产品消息 ——
+  //   收件箱里那条 type=steer 是他唯一能知道"用户临时改主意"的通道。
+  //   所以把"每步读一次收件箱"写进任务提示：他每个工具步都会照这条规则去看一眼。
+  //   （custom 预设也带 —— 规则说的是工作区里的文件路径，跟 CLI 厂商无关。）
+  const steerMember = String(params.memberName ?? '').trim()
+  const steerRule = steerMember
+    ? `\n\n【用户插话（随时可能出现）】\n` +
+      `· 每一步开始前，读一次你的收件箱 \`.agentteams/team/inbox/${steerMember}.jsonl\`，只看 type=steer 的行。\n` +
+      `· 读到还没处理过的 steer（它的 ts 不在 \`.agentteams/team/inbox/${steerMember}.ack.jsonl\` 里）就立刻按它调整当前方向；没有新 steer 就继续原任务。\n` +
+      `· 处理完把那条 steer 的 ts 追加进 \`.agentteams/team/inbox/${steerMember}.ack.jsonl\`（每行一个时间戳字符串），别重复处理同一条。\n`
+    : ''
   if (cfg.preset !== 'custom') {
     try {
       const dir = join(params.workspace, '.agentteams', 'team', 'prompts')
@@ -283,7 +294,7 @@ export async function runMemberCliTurn(params: MemberCliTurnParams): Promise<Mem
       const id = createHash('sha1').update(String(params.sessionKey) + cfg.preset).digest('hex').slice(0, 12)
       const rel = `.agentteams/team/prompts/${cfg.preset}-${id}.md`
       promptFile = join(params.workspace, rel)
-      writeFileSync(promptFile, params.prompt, 'utf8')
+      writeFileSync(promptFile, `${params.prompt}${steerRule}`, 'utf8')
       const read = `读取${rel}并严格执行其中的任务`
       if (cfg.preset === 'kimi') args.push('-p', read)
       else cliPrompt = `${read}；执行完只输出最终结果，不要复述过程`
@@ -300,6 +311,8 @@ export async function runMemberCliTurn(params: MemberCliTurnParams): Promise<Mem
         cancelled: false,
       }
     }
+  } else if (steerRule) {
+    cliPrompt = `${params.prompt}${steerRule}`
   }
   const controller = new AbortController()
   activeCliRuns.set(params.sessionKey, controller)

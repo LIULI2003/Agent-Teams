@@ -29,7 +29,7 @@
 | 13 | 代码沙箱 | `sandbox-sandbox-local`（bwrap / landlock-run / Seatbelt / Windows ACL 受限令牌，探测后 fail-closed）+ `ptc-runtime`（模型写的程序）+ `shell-pwsh-sandbox`；另有 `engine/ssh-sandbox-ssh` 未挂 | ⚠️ | 和 DSH 一致：**进程/文件系统级隔离，不是容器 + 时间/资源配额**（图里那种容器沙箱 DSH 本身也没有）。`sandbox-windows-acl` 由 local provider 内部选择，产品没有单独配置项 |
 | 14 | 任务队列（Kafka/Temporal） | 进程内 jobs（`jobs-jobs-local`，`:404`）+ 产品 `delegations` 表（异步派活）+ `schedule-schedule`（默认关，`:437`）+ `goal-goal-round-driver`（默认关，`:416`）+ `session-checkpoint-policy`（`:385`） | ✅ | 和 DSH 一致：**没有分布式队列/跨进程 worker**，重启后靠 checkpoint + 产品回收器（`reapStaleDelegations`）收尾。图里 Kafka/Temporal 那一层不存在，也不打算加 |
 | 15 | 追踪与可观测性（OTel/Langfuse） | `core/live.ts`（进程内 40ms 合并总线）→ `/events` live 流；`run_events`（产品事实日志）+ `run-panel.jsx` 的回放；`core/trajectory.ts` + `rpc/trace.ts`（DSH session 事件冷读，前端「轨迹」页签）；自写 OTLP/HTTP JSON 导出（`capability/otelTrace.ts`：每 turn 一个 `agent.turn` span）；**`engine/otel`（dsh-otel 0.2.2-alpha.2 已补进仓库）+ `session-telemetry-otel` feedback backend（2026-11-27）** | 🟡 | 回放有两套（run_events 粗粒度 + DSH 会话事件）。OTel 现在是**两层**：turn 级 span（自写，默认关）+ DSH 原生 feedback 会话日志通道（`ctx.otel` 已挂，配 `AT_OTEL_FEEDBACK_URL` 生效）。DSH backend 只上报 canonical feedback（`FEEDBACK_ONLY`），产品还没有 feedback 事件来源；`host-product-telemetry-otel` 未挂，也没有 Langfuse |
-| 16 | 评测与安全护栏 | 测试：`verify-all` **95 个用例 / 21 道结构防线** + `verify-lib/mock-llm.mjs` 假网关；安全：DSH 原生审批（`interaction-user-approval`）+ 沙箱（第 8 行）+ 文件观察策略（`fs-fs-observation-policy`，`dshRuntime` 默认挂，`AT_DSH_OBSERVATION=0` 关）+ `web-fetch-http` + **出站代理（`util-http-proxy`）** + **工具调用超时（`tools/execute` 包装）** + 重复调用守卫 | ✅ | 产品级"评测面板"没有（DSH 也没有，只有 `test-support-*` 给 DSH 自己测）；护栏已按 DSH 的接缝补齐：审批 / 沙箱 / 观察策略 / 网络 / 超时 / 重复提醒。剩余只是"评测面板"这类产品化能力 |
+| 16 | 评测与安全护栏 | 测试：`verify-all` **152 个用例 / 24 道结构防线** + `verify-lib/mock-llm.mjs` 假网关；安全：DSH 原生审批（`interaction-user-approval`）+ 沙箱（第 8 行）+ 文件观察策略（`fs-fs-observation-policy`，`dshRuntime` 默认挂，`AT_DSH_OBSERVATION=0` 关）+ `web-fetch-http` + **出站代理（`util-http-proxy`）** + **工具调用超时（`tools/execute` 包装）** + 重复调用守卫 | ✅ | 产品级"评测面板"没有（DSH 也没有，只有 `test-support-*` 给 DSH 自己测）；护栏已按 DSH 的接缝补齐：审批 / 沙箱 / 观察策略 / 网络 / 超时 / 重复提醒。剩余只是"评测面板"这类产品化能力 |
 | 17 | 审计日志存储 | DSH 会话：每 session 一个目录、不可变 generation、append-only JSONL（zstd），读时 fail-closed（`session-persistence-jsonl`）；产品：`messages` / `run_events` / `approvals` 在 SQLite；轨迹页 = 这份日志的只读视图 + **导出审计副本（2026-11-27，DSH `session-log-export` 的 `formatSessionMarkdown` / `serializeSessionLog`：Markdown + 原始 JSONL → `Release/data/exports/`）** | ✅ | 和 DSH 一致：**没有独立"审计库"、没有集中查询服务**。产品库里的 messages 是给人看的副本，审计口径以 DSH 会话日志为准；导出物是派生文件，随时可再从日志重导 |
 
 ---
@@ -62,7 +62,9 @@
 4. **边界**：只接管聊天时间线内部行；Agent Teams 的成员执行卡、计划审批卡、文件区、窗口按钮、
    输入框上方活动流全部保留。已结算轮只折叠「最终答案之前」的过程行，答案之后的工具留在原位。
    工具步骤用 `run_events` 的 `chat-tool/start|end` append-only 事件持久化（照 DSH session 事件），
-   `thread` 读取时与 runtime 合并，重启后历史工具行仍在；reasoning 仍只在内存里留 6 秒。
+   总体 ReAct 的步（派活 / 交回 / 换人）另走同表的 `chat-loop/step` 事件（payload 带 kind / fullTarget /
+   taskId / ticketNo / model），`thread` 读取时与 runtime 合并，重启后历史工具行与总体步仍在；
+   reasoning 仍只在内存里留 6 秒。
 5. **验收**：`ui-react/verify-chat-timeline.mjs`（L2 投影 + DSH order/location + L1 SSR + 折叠/展开交互共 50 条）；
    `backend-ts/verify-chat-step-ledger.mjs`（append-only 折叠/排序/隔离/中断标记）+ `verify-thread-rpc` 的账本合并用例。
    并排截图 `screenshots/dsh-chat-compare.png`（左 DSH 原始 CSS/DOM，右实装，computed style 九项一致）。

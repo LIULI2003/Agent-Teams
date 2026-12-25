@@ -1,0 +1,91 @@
+<!doctype html>
+<!--
+  面板入口悬浮窗（2026-12-24）
+
+  ★ 这是一个**独立的原生小窗**（main.js 里新建的 BrowserWindow），不是主窗口里的一块 DOM：
+    DOM 画不出窗口边界，CSS 负偏移只会被 overflow:hidden 裁掉，所以「放到主窗口外」
+    只能靠真窗口实现。窗口钉在主窗口右侧外缘、垂直居中，随主窗口移动。
+
+  ★ 形状：白色圆角卡片（44×268，圆角 22）。窗口本身是透明的、hasShadow 关掉 ——
+    窗口矩形是方的，圆角与投影全部由 CSS 画（见 rail.css）。
+
+  ★ 2026-12-24（用户给了参考图：「参考这个改」）：按钮语言照参考图那套来 ——
+    圆角方块 chip（30×30 / 圆角 9）+ 17px 图标；底部最后一枚蓝色实心块 + 白图标，
+    选中是浅灰 chip，外部编辑器挑好后变成一枚浅灰 chip + 编辑器首字母
+    （参考图里那个 "L"）。
+
+  ★ 2026-12-25（用户：「这个选中状态太丑了，又黑又大，改为浅灰」）：
+    顶部那枚原来是黑色实心块 + 白图标 —— 一块纯黑压在一排浅图标旁边，
+    既突兀又像"选中态"。改成浅灰 chip + 深色图标，选中时才深一档 + 细环。
+
+  ★ 2026-12-25（用户：「有点太大了」）：整体按 ~0.83 缩回一档（按钮 36→30、
+    图标 20→17、卡片 52×321→44×268）。
+
+  ★ 这个页面只负责发动作，切面板的是主窗口里的 React：
+    浮窗 → rail:action → 主进程 → at:push{push:"paneRail"} → 主窗口
+-->
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self';" />
+    <title>面板页面</title>
+    <link rel="stylesheet" href="rail.css" />
+  </head>
+  <body>
+    <nav class="rail" aria-label="面板页面">
+      <button type="button" class="rail-btn" data-act="files" title="文件" aria-label="文件">
+        <svg class="rail-ico" viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M1.6 12.2V4.1c0-.6.5-1 1-1h3.2l1.3 1.5h5.2c.6 0 1 .4 1 1v6.6c0 .6-.4 1-1 1H2.6c-.5 0-1-.4-1-1z" />
+        </svg>
+      </button>
+      <button type="button" class="rail-btn" data-act="browser" title="浏览器" aria-label="浏览器">
+        <svg class="rail-ico" viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="8" cy="8" r="6" />
+          <path d="M2 8h12" />
+          <path d="M8 2c2 2.2 2 9.8 0 12M8 2c-2 2.2-2 9.8 0 12" />
+        </svg>
+      </button>
+      <button type="button" class="rail-btn" data-act="terminal" title="终端" aria-label="终端">
+        <svg class="rail-ico" viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="1.8" y="3.2" width="12.4" height="9.6" rx="2" />
+          <path d="M4.6 6.8 6.6 8.4 4.6 10" />
+          <path d="M8.4 10.2h3" />
+        </svg>
+      </button>
+      <button type="button" class="rail-btn" data-act="board" title="任务视图" aria-label="任务视图">
+        <svg class="rail-ico" viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="3.2" cy="4.4" r="1.5" />
+          <circle cx="12.8" cy="4.4" r="1.5" />
+          <circle cx="8" cy="12.2" r="1.5" />
+          <path d="M4.6 5.2 11.4 5.2" />
+          <path d="M4.2 5.7 7.3 10.8" />
+          <path d="M11.8 5.7 8.7 10.8" />
+        </svg>
+      </button>
+      <span class="rail-sep" aria-hidden="true"></span>
+      <button type="button" class="rail-btn" data-act="debug" title="调试面板" aria-label="调试面板">
+        <svg class="rail-ico" viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5.6 3.4 8 2.6l2.4.8v3L8 7.2 5.6 6.4z" />
+          <path d="M5.6 7.8 8 8.6l2.4-.8v3L8 11.6l-2.4-.8z" />
+          <path d="M2.6 4.4v5.4M13.4 4.4v5.4" />
+        </svg>
+      </button>
+      <button type="button" class="rail-btn" data-act="editor" title="用外部编辑器打开当前文件" aria-label="用外部编辑器打开当前文件">
+        <svg class="rail-ico" viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9.2 2.2H13.8v4.6" />
+          <path d="M13.8 2.2 7.4 8.6" />
+          <path d="M12.2 9.6v3.2a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1V4.8a1 1 0 0 1 1-1h3.2" />
+        </svg>
+        <!-- 挑好外部编辑器之后，图标换成编辑器首字母（rail.js 负责切 .has-letter） -->
+        <span class="rail-letter" aria-hidden="true"></span>
+      </button>
+      <button type="button" class="rail-btn" data-act="close" title="收回右侧面板" aria-label="收回右侧面板">
+        <svg class="rail-ico" viewBox="0 0 24 20" width="20" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="1" y="1" width="22" height="18" rx="4" />
+          <path d="M17 2v16" />
+        </svg>
+      </button>
+    </nav>
+    <script src="rail.js"></script>
+  </body>
+</html>

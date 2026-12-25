@@ -27,8 +27,8 @@ const fmt = (n) => n.toLocaleString('en-US')
 
 // ── 预算（改动前请读 docs/DEBT.md 的说明）──
 const BUDGET = {
-  serverLines: 11600, // D-1（2026-12-06 再上调：Orca R3——dispatch 落库/栅栏/心跳，  11,500）
-  cssLines: 28000, // D-2（2026-12-08 再上调：聊天过程行卡片化 + 团队实时面板 team-live.css，  27,526）
+  serverLines: 11700, // D-1（2026-12-24 再上调 +100：插话功能——steer RPC 整块拆到 rpc/steer.ts，server.ts 只留 callMember 的重跑接线（+51 行）；上一档 11,600，来自 Orca R3——dispatch 落库/栅栏/心跳，  11,500）
+  cssLines: 28800, // D-2（2026-12-22 再上调 +200：选择团队弹窗改「横向长方形/去分割线/四向光晕/单列行」—— 单列行与暗色约 +100 行；上一档 28,600，来自 IDE 体验层——Search Everywhere 命令面板 / Git 面板 + 并排 diff / 调试面板 DAP / 文件头 logo 与文件树打磨，files.css 净增约 530 行；2026-12-08 上调：聊天过程行卡片化 + 团队实时面板 team-live.css，  27,526）
   important: 3450, // D-3（2026-11-25 收紧：  3,244）
   handlersLines: 2100, // D-4（2026-11-25 收紧：  1,834）
 }

@@ -25,8 +25,10 @@ const BY_EXT = new Map([
   ["py", "python"],
   ["pyi", "python"],
   ["cs", "csharp"],
-  ["c", "c"],
-  ["h", "c"],
+  // Monaco 没有独立的 "c" 语言（C 代码走 cpp 那一套 tokenizer 与语法）。
+  // 以前映射到 "c" → 打开 .c/.h 时没有任何高亮，等于纯文本。
+  ["c", "cpp"],
+  ["h", "cpp"],
   ["cpp", "cpp"],
   ["cc", "cpp"],
   ["cxx", "cpp"],
@@ -55,8 +57,9 @@ const BY_EXT = new Map([
   ["html", "html"],
   ["htm", "html"],
   ["xhtml", "html"],
-  ["vue", "html"],
-  ["svelte", "html"],
+  // vue / svelte 有自己的 TextMate 语法（2026-12-22 接入），不再退回 html
+  ["vue", "vue"],
+  ["svelte", "svelte"],
   ["xml", "xml"],
   ["svg", "xml"],
   ["yaml", "yaml"],
@@ -106,6 +109,25 @@ export function monacoLanguage(path) {
   return BY_EXT.get(ext) || null;
 }
 
+/**
+ * 这段文本是不是二进制（2026-12-25）。
+ *
+ * 后端 readFile 一律按 utf8 解码（backend-ts/server.ts 的 readTextFile），二进制文件解出来就是
+ * 一堆替换字符 + NUL —— 画到代码区就是一屏乱码（用户报的就是这个）。只看前 4KB：
+ *   · 出现 NUL → 一定是二进制（原来的判据）；
+ *   · 替换字符（U+FFFD）超过 10% → utf8 解码大面积失败，当二进制处理。
+ *
+ * 代码区（code-pane.jsx）与 Monaco 入口（isMonacoEligible）共用这一条，别各判各的。
+ */
+export function looksBinary(text) {
+  const s = typeof text === "string" ? text.slice(0, 4096) : "";
+  if (!s) return false;
+  if (s.includes("\u0000")) return true;
+  let bad = 0;
+  for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) === 0xfffd) bad += 1;
+  return bad / s.length > 0.1;
+}
+
 /** 这个文件值不值得交给 Monaco（大文件/二进制/未知类型回退 CodePane）。 */
 export function isMonacoEligible(file, maxBytes = 8 * 1024 * 1024) {
   if (!file || !file.path) return false;
@@ -114,6 +136,6 @@ export function isMonacoEligible(file, maxBytes = 8 * 1024 * 1024) {
   const text = typeof file.text === "string" ? file.text : "";
   if (!text) return true; // 空文件可以打开
   if (text.length > maxBytes) return false;
-  // 二进制文件：前 4KB 出现 NUL 就交回 CodePane（那边会提示/只读）
-  return !text.slice(0, 4096).includes("\u0000");
+  // 二进制文件交回 CodePane（那边会给出「二进制文件，无法预览」而不是渲染乱码）
+  return !looksBinary(text);
 }

@@ -397,26 +397,17 @@ body[data-ds-dark-theme] {
   color: var(--fx-faint);
 }
 
-#root .dsh-turn-tail {
-  border: 0;
-  border-radius: var(--fx-r-sm);
-  background: transparent;
-  color: var(--fx-muted);
-}
-
-#root .dsh-turn-tail:hover {
-  background: var(--fx-hover);
-  color: var(--fx-ink);
-}
-
 /* ── 8. 输入框：一张浮在聊天区上的卡片 ─────────────────────────────────── */
 /* 2026-12-17：白底上放白卡片 = 看不出这是一张卡（用户反馈"卡片效果不明显"）。
    画布和卡片都是 --fx-raise 那个白，只靠阴影拉不开层次，
-   所以补一条发丝边（--fx-line-2）；
-   阴影改用 --fx-halo：0 偏移的大模糊光晕，四周一样多，
-   不像 --fx-shadow-* 那样只压在底边（用户反馈"不能只有底下有阴影"）。 */
+   当初补了一条发丝边（--fx-line-2）。
+   ★ 2026-12-25（用户：「输入框不要有一圈线，要直接是阴影悬浮」）：
+   发丝边撤掉 —— 输入框不再描边，改成纯靠阴影托起来：
+   静息 = 四周均匀光晕（--fx-halo，0 偏移大模糊，上下一样多，不像 --fx-shadow-* 只压底边）；
+   hover / 聚焦 = 光晕放大（--fx-halo-lg）。
+   聚焦也不再叠 --fx-ring 那圈彩色圆环：焦点只靠"阴影变大"来表达，不要任何一圈线。 */
 #root .dock-box {
-  border: 1px solid var(--fx-line-2) !important;
+  border: 0 !important;
   border-radius: var(--fx-r-lg) !important;
   background: var(--fx-raise) !important;
   box-shadow: var(--fx-halo) !important;
@@ -430,7 +421,7 @@ body[data-ds-dark-theme] {
 
 #root .dock-box:focus-within {
   transform: none;
-  box-shadow: var(--fx-halo-lg), var(--fx-ring) !important;
+  box-shadow: var(--fx-halo-lg) !important;
 }
 
 /* 发送键：上游是 `.dock .dock-send { background: 蓝 !important }`，停止键保留红色语义 */
@@ -639,59 +630,9 @@ body[data-ds-dark-theme] {
   color: var(--dsw-alias-state-error-primary);
 }
 
-/* ── 11. 文件工作台：页签是浮起的片，目录树无框 ─────────────────────────── */
-#root .fws-tabs {
-  gap: 2px;
-  padding: 6px 8px 2px;
-  border-bottom: 0;
-  background: transparent;
-}
-
-#root .fws-tab {
-  height: 28px;
-  padding: 0 8px 0 10px;
-  border: 0;
-  border-radius: var(--fx-r);
-  background: transparent;
-  color: var(--fx-muted);
-  font-size: 12px;
-}
-
-#root .fws-tab:hover {
-  background: var(--fx-hover);
-  color: var(--fx-ink);
-}
-
-#root .fws-tab.on {
-  /* 选中态用淡灰（--fx-sel），不再用 --fx-raise 的纯白：
-     纯白在浅色主题里读作「一块白板」，和标签栏底色分不开；
-     淡灰才是「当前标签」该有的分量。深色下同一令牌是半透明白灰。 */
-  background: var(--fx-sel);
-  box-shadow: var(--fx-shadow-xs);
-  color: var(--fx-ink);
-}
-
-#root .fws-tab-x {
-  border-radius: var(--fx-r-sm);
-  color: var(--fx-faint);
-}
-
-#root .fws-tab-x:hover {
-  background: var(--fx-hover);
-  color: var(--fx-ink);
-}
-
-#root .fws-newtab-btn {
-  border: 0;
-  border-radius: var(--fx-r-sm);
-  background: transparent;
-  color: var(--fx-muted);
-}
-
-#root .fws-newtab-btn:hover {
-  background: var(--fx-hover);
-  color: var(--fx-ink);
-}
+/* ── 11. 文件工作台：目录树无框 ───────────────────────────
+   （页签栏与「＋」按钮已在 2026-12-24 整块删除：四个页面改由面板右缘的活动栏唤出，
+     这里对应的页签栏覆盖一并清掉，不留死 CSS。） */
 
 /* 文件树面板：和主区同一层底（之前是 --fx-panel 的灰，和左边编辑器不一致） */
 #root .fws-sidebar {
@@ -699,16 +640,16 @@ body[data-ds-dark-theme] {
   background: transparent;
 }
 
-#root .fws-side-titlebar {
-  padding: 6px 10px;
-  border-bottom: 0;
-  background: transparent;
-  color: var(--fx-faint);
-  font-size: 11px;
-}
-
 #root .fws-tree-row {
+  /* 上下右沿皮肤走，**左边留给「按层级缩进」**。
+     以前这里只写 `padding: 3px 8px` —— padding 简写把 .fws-tree-row 的
+     padding-left（按 --depth 算的层级缩进）一起抹平了，
+     结果树看起来是**平的**（main / java / com 全挤在同一列），
+     而缩进参考线的 ::before 没被覆盖，仍按层级画 ——
+     于是几条竖线孤零零地飘在文字中间，看着像乱线。
+     所以这里必须显式把 padding-left 写回来。 */
   padding: 3px 8px;
+  padding-left: calc(6px + var(--depth, 0) * 12px);
   border-radius: var(--fx-r-sm);
   color: var(--fx-ink-2);
   font-size: 12px;
@@ -721,36 +662,6 @@ body[data-ds-dark-theme] {
 
 #root .fws-filter {
   border-bottom: 0;
-}
-
-/* 新标签页的入口卡：悬浮 + hover 上浮 */
-#root .fws-newtab-card {
-  border: 0 !important;
-  border-radius: var(--fx-r-lg) !important;
-  background: var(--fx-raise) !important;
-  box-shadow: var(--fx-shadow-sm) !important;
-  transition: transform 140ms ease, box-shadow 140ms ease !important;
-}
-
-#root .fws-newtab-card:hover {
-  transform: translateY(-1px);
-  background: var(--fx-raise) !important;
-  box-shadow: var(--fx-shadow-md) !important;
-}
-
-#root .fws-newtab-search {
-  height: 40px;
-  border: 0;
-  border-radius: var(--fx-r-lg);
-  background: var(--fx-raise);
-  box-shadow: var(--fx-shadow-sm);
-}
-
-#root .fws-newtab-hits {
-  border: 0;
-  border-radius: var(--fx-r-lg);
-  background: var(--fx-raise);
-  box-shadow: var(--fx-shadow-lg);
 }
 
 #root .mp-status {
@@ -1270,15 +1181,26 @@ body[data-ds-dark-theme] {
   white-space: nowrap;
 }
 
-/* 团队栏（2026-12-21）：输入框正上方一行 —— 团队名 + 头像胶囊 + ＋ 图标钮。
-   原来那个团队按钮在输入框内的下排，是一个 999px 圆角胶囊；现在拆成一行，
-   名字和头像胶囊点开还是同一个团队弹层，＋ 单独做「添加团队」。 */
+/* 团队栏（2026-12-21 改成输入框正上方一行；2026-12-22 搬回输入框里）：
+   团队名 + 头像胶囊 + ＋ 图标钮。点名字/头像胶囊还是同一个团队弹层。 */
 .team-bar {
   display: flex;
   align-items: center;
   gap: 8px;
   width: calc(100% - 40px);
   margin: 0 auto 6px;
+}
+
+/* 团队栏在输入框里（2026-12-22）：跟着 .dock-box 的下排走。
+   上面那条 width: calc(100% - 40px) + margin: 0 auto 是「框外单独一行」时
+   为了跟输入框同宽写的；进了框里就按框内控件算 —— 宽度交给内容，外边距归零。
+   DOM 里它排在 .dock-box 的第一位，textarea 是 order:-2 独占首行，
+   所以它落在下排最左，跟权限胶囊、发送键一排。 */
+.dock-box > .team-bar {
+  width: auto;
+  margin: 0;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .team-bar-lead {

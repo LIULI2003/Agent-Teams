@@ -439,6 +439,63 @@ export function FlowBoard({ gid, focusTask, members, messages, steps, tickets, b
             {t.n === undefined ? null : <i>{t.n}</i>}
           </button>
         ))}
+        <button
+          className={"wb-btn" + (benchOpen ? " on" : "")}
+          onClick={() => setBenchOpen(true)}
+          title="全屏协同工作台：成员 / 协同图 / 实时动态 / 任务状态 一起看"
+        >
+          <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+            <path d="M4 5h6v6H4zM14 5h6v6h-6zM4 14h6v5H4zM14 14h6v5h-6z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+          </svg>
+          工作台
+        </button>
+
+        <button
+          className={"wb-btn auto-btn" + (auto?.auto?.enabled ? " on" : "")}
+          onClick={(ev) => {
+            const r = ev.currentTarget.getBoundingClientRect();
+            onOpenAuto({ left: Math.max(8, Math.min(window.innerWidth - 360, r.right - 360)), top: r.bottom + 8 });
+          }}
+          title="自动模式：一轮结束后自动继续，直到做完 / 超预算 / 需要人决策"
+        >
+          <i className={"wb-auto-dot" + (auto?.running ? " live" : "")} aria-hidden="true" />
+          自动
+          {auto?.auto?.enabled ? <b>{auto.auto.maxRounds} 轮</b> : null}
+        </button>
+
+        <button
+          className={"wb-btn" + (memOpen ? " on" : "")}
+          onClick={() => setMemOpen((v) => !v)}
+          title="团队共享记忆：负责人出计划、成员完成后都会写进来"
+          aria-expanded={memOpen}
+        >
+          <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
+            <path d="M12 3c-3.3 0-6 2.2-6 5 0 1.4.7 2.6 1.8 3.5-.3.9-1 1.8-2 2.5 1.7.3 3.1-.2 4-.9.7.2 1.4.3 2.2.3 3.3 0 6-2.2 6-5s-2.7-5-6-5z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+          </svg>
+          记忆池
+          <b>{memories.length}</b>
+        </button>
+
+        <button className="wb-close" onClick={onClose} title="关闭看板，回到代码 / 文件区" aria-label="关闭看板">
+          ✕
+        </button>
+
+        {memOpen ? (
+          <div className="wb-pop" role="dialog" aria-label="记忆池">
+            <div className="wb-pop-head">
+              <span>记忆池</span>
+              <button onClick={() => setMemOpen(false)} aria-label="关闭记忆池">✕</button>
+            </div>
+            <div className="wb-pop-list">
+              {memories.length ? memories.slice(0, 30).map((m, i) => (
+                <div className="wb-mem-row" key={i}>
+                  <span className="wb-mem-kind">{(MEM_KIND[m.kind] || m.kind || "记忆")}</span>
+                  <span className="wb-mem-text"><b>{m.author || "—"}</b>{m.title}</span>
+                </div>
+              )) : <p className="wb-empty-note">还空着。负责人出计划、成员完成后都会写进来。</p>}
+            </div>
+          </div>
+        ) : null}
       </nav>
 
       {focusName || pair ? (

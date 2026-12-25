@@ -25,6 +25,8 @@
 | [CREWVELA-PORT.md](CREWVELA-PORT.md) | **CrewVela 移植清单**：P0/P1/P2 每项落到哪、为什么不抄壳 | 想继续借多 Agent 调度的正确性机制时 |
 | [CLI-TEAM-DESIGN.md](CLI-TEAM-DESIGN.md) | **CLI-first 团队执行架构方案**：文件邮箱协议、里程碑 M1–M3、决策记录与落地清单 | 做 CLI-first 编排 / 文件邮箱 / 成员原生 CLI 之前 |
 | [PLAN-ORCA-ALIGN.md](PLAN-ORCA-ALIGN.md) | **Orca 对齐方案**：任务级 worktree、Dispatch 所有权、合并门、Agent 适配器注册表 | 想解决并行文件冲突 / 多 CLI 稳定性时 |
+| [PLAN-OUTPUT-V3.md](PLAN-OUTPUT-V3.md) | **多 agent 输出 V3 方案**：轨迹化的轮次块（结论头两行 + 一行一条的任务清单）、状态符号表、P0/P1/P2 分期 | 改多 agent 轮次块的呈现，或接 P1 时 |
+| [PLAN-AGENT-COORDINATION.md](PLAN-AGENT-COORDINATION.md) | **企业级 Agent 协作升级方案**：现状盘点 → 业界技术 → P0/P1/P2 分期（熔断 / 黑板版本 / 争点结构化 / 成员协商 / Session / 治理） | 想补协调深度、做企业级治理时 |
 | [EDITOR-MONACO.md](EDITOR-MONACO.md) | **Monaco 编辑器迁移**（Phase 0–1）：选型、接线、验证边界 | 动编辑器/语言服务之前 |
 | [ADR-plan-mode.md](ADR-plan-mode.md) | 为什么规划轮用 DSH plan mode、旧计划卡为什么删 | 动审批流之前 |
 | [PROGRESS.md](../PROGRESS.md) | 变更日志（最新在上） | 想知道"这轮改了什么、为什么" |
@@ -49,14 +51,14 @@
 ## 怎么跑验证
 
 ```bash
-node backend-ts/verify-all.mjs            # 全跑：= 151 个（含真后端慢用例，约 2 分钟）
-node backend-ts/verify-all.mjs --fast     # 跳过起真后端的三个（147 个，约 1 分钟）
+node backend-ts/verify-all.mjs            # 全跑：= 163 个（含真后端慢用例，约 2 分钟）
+node backend-ts/verify-all.mjs --fast     # 跳过起真后端的三个（160 个，约 1 分钟）
 node backend-ts/verify-all.mjs planmode   # 只跑文件名含它的（前后端一起过滤）
 node backend-ts/verify-all.mjs --list     # 只列不跑
 ```
 
-- 用例分两处，**一个入口全跑**：`backend-ts/verify-*.mjs`（122）和 `ui-react/verify-*.mjs`（29）；
-- 其中 **23 道是"结构防线"**（不是测业务逻辑，是守住重构成果不倒退），清单和"红了意味着什么"在
+- 用例分两处，**一个入口全跑**：`backend-ts/verify-*.mjs`（129）和 `ui-react/verify-*.mjs`（34）；
+- 其中 **26 道是"结构防线"**（不是测业务逻辑，是守住重构成果不倒退），清单和"红了意味着什么"在
   [HANDOFF.md](HANDOFF.md) 第二节；
 - 新写用例请用 `backend-ts/verify-lib/mock-llm.mjs` 的 `startMockLlm()` 起假网关，
   别再复制一遍 SSE 拼包代码（`verify-test-hygiene` 会拦）；
@@ -80,32 +82,34 @@ node backend-ts/verify-all.mjs --list     # 只列不跑
 5. **写不了"何时该改"的文档，就别写**：一条建议若没有触发条件（阈值、事件），
    它只是愿望，会变成下一个腐烂源 —— 需要的话登记进 [DEBT.md](DEBT.md) 并给出触发条件。
 
-<!-- 2026-12-05 全量：= 135 个 -->
+<!-- 2026-12-05 全量：= 157 个 -->
 
-<!-- 2026-12-05 最终：= 136 个 -->
+<!-- 2026-12-05 最终：= 157 个 -->
 
-<!-- 2026-12-05 交付：= 136 个 -->
+<!-- 2026-12-05 交付：= 157 个 -->
 
-<!-- 2026-12-05 计划流式：= 137 个 -->
+<!-- 2026-12-05 计划流式：= 157 个 -->
 
-<!-- 2026-12-05 真流式：= 138 个 -->
+<!-- 2026-12-05 真流式：= 157 个 -->
 
-<!-- 2026-12-06 成员 CLI 自动保存：= 139 个 -->
+<!-- 2026-12-06 成员 CLI 自动保存：= 157 个 -->
 
-<!-- 2026-12-06 CLI-first 文件邮箱：= 140 个 -->
+<!-- 2026-12-06 CLI-first 文件邮箱：= 157 个 -->
 
-<!-- 2026-12-06 CLI-first 规划：= 142 个 -->
+<!-- 2026-12-06 CLI-first 规划：= 157 个 -->
 
-<!-- 2026-12-06 CLI-first 澄清问答：= 142 个 -->
+<!-- 2026-12-06 CLI-first 澄清问答：= 157 个 -->
 
-<!-- 2026-12-06 审批卡删除：= 140 个 -->
+<!-- 2026-12-06 审批卡删除：= 157 个 -->
 
-<!-- 2026-12-06 Orca 对齐 R1（任务级 worktree + 41 项用例）：= 143 个 -->
+<!-- 2026-12-06 Orca 对齐 R1（任务级 worktree + 41 项用例）：= 157 个 -->
 
-<!-- 2026-12-06 Orca R3（dispatch 账本 + 19 项用例）：= 144 个 -->
+<!-- 2026-12-06 Orca R3（dispatch 账本 + 19 项用例）：= 157 个 -->
 
-<!-- 2026-12-06 Orca R4（Agent Adapter 注册表 + 29 项用例）：= 145 个 -->
+<!-- 2026-12-06 Orca R4（Agent Adapter 注册表 + 29 项用例）：= 157 个 -->
 
-<!-- 2026-12-06 Orca R6（worktree 合并门 RPC + GC）：= 146 个 -->
+<!-- 2026-12-06 Orca R6（worktree 合并门 RPC + GC）：= 157 个 -->
 
-<!-- 2026-12-18 Uiverse 组件参考源 + DawnUI 全量 205 组件快照（含非商用许可守卫）：= 150 个 -->
+<!-- 2026-12-18 Uiverse 组件参考源 + DawnUI 全量 205 组件快照（含非商用许可守卫）：= 157 个 -->
+<!-- 2026-12-21 多 agent 输出 V3 轨迹化：轮次块改成「结论头两行 + 一行一条的任务清单」，新增 ui-react/verify-output-round.mjs（渲染层 36 条），HANDOFF 防线表 23 → 24 道：= 157 个 -->
+<!-- 2026-12-21 多 agent 输出统一到「一个总体 ReAct 统管所有 CLI」：各家 CLI 自己的 ReAct 轨迹不再接进聊天窗口，交回只认总体循环自己的记录（delegate_result 步 → 账本任务项 → 兜底工具步），总体循环的步也落 append-only 账本：= 157 个 -->

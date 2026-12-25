@@ -61,7 +61,7 @@ export function buildUiversePreviewDocument(component) {
 <title>${escapeHtml(item.name || "Uiverse 组件")}</title>
 <style>
 html,body{width:100%;min-height:100%;margin:0}
-body{display:grid;place-items:center;overflow:hidden;box-sizing:border-box;padding:22px;background-color:#f3f4f5;background-image:linear-gradient(45deg,rgba(0,0,0,.025) 25%,transparent 25%,transparent 75%,rgba(0,0,0,.025) 75%),linear-gradient(45deg,rgba(0,0,0,.025) 25%,transparent 25%,transparent 75%,rgba(0,0,0,.025) 75%);background-position:0 0,8px 8px;background-size:16px 16px;color:#111}
+body{display:grid;place-items:center;overflow:hidden;box-sizing:border-box;padding:22px;background-color:#f3f4f5;color:#111}
 *,*::before,*::after{box-sizing:border-box}
 ${css}
 </style>

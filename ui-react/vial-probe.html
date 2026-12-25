@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Vial probe</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; padding: 32px 40px; display: flex; gap: 36px; align-items: flex-start;
+         background: #0e0e11; color: #f2f2f5; font: 13px/1.4 "Segoe UI", "Microsoft YaHei", sans-serif; }
+  .card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 22px;
+          border: 1px solid rgba(218, 228, 255, .09); border-radius: 16px; background: #141418; }
+  .card.light { background: #f4f7fb; color: #0f172a; border-color: rgba(15, 23, 42, .12); }
+  canvas { width: 140px; height: 321px; display: block; }
+  b { font-weight: 700; }
+  span { color: inherit; opacity: .72; font-size: 12px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <canvas id="dark-vial" width="96" height="220"></canvas>
+    <b>Obsidian · 72%</b>
+    <span>深空黑曜 / cobalt / streaming</span>
+  </div>
+  <div class="card light">
+    <canvas id="light-vial" width="96" height="220"></canvas>
+    <b>Alabaster · 35%</b>
+    <span>暖白画册 / amber / 静态</span>
+  </div>
+  <script type="module">
+    import { mountPhysicalWaterVial } from './src/vendor/vial-core.js'
+
+    const mount = (id, state) => {
+      const canvas = document.getElementById(id)
+      let raf = 0
+      let last = 0
+      const loop = (t) => {
+        const dt = last ? (t - last) / 1000 : 0.016
+        last = t
+        api.step(dt)
+        if (api.isSettled()) { raf = 0; return }
+        raf = requestAnimationFrame(loop)
+      }
+      const wake = () => { if (!raf) { last = 0; raf = requestAnimationFrame(loop) } }
+      const api = mountPhysicalWaterVial(canvas, {
+        doc: document,
+        win: window,
+        getState: () => ({ ...state, ratios: state.ratios || [0.5, 0.3, 0.2], maxTokens: 1000000 }),
+        onWake: wake,
+      })
+      wake()
+      return api
+    }
+
+    const dark = mount('dark-vial', {
+      isDark: true, fill: 0.72, streaming: true, hoveredSlice: 1,
+      palette: 'obsidian', accentTone: 'cobalt', camp: 'claude',
+    })
+    const light = mount('light-vial', {
+      isDark: false, fill: 0.35, streaming: false, hoveredSlice: -1,
+      palette: 'alabaster', accentTone: 'amber', camp: 'gemini',
+    })
+
+    window.__vialState = { darkMode: dark.getDebugState().rendererMode, lightMode: light.getDebugState().rendererMode }
+    window.__vialReady = true
+  </script>
+</body>
+</html>

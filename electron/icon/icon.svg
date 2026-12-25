@@ -1,21 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- Agent Teams 应用图标：纸上墨黑白系 + 应用内概览按钮的三根信号柱（团队/信号母题） -->
+  <!-- Agent Teams 应用图标：白色圆角牌 + 三根逐级升高的信号柱（团队 / 信号母题）。
+       位图由 make-icon.mjs 从同一份常量渲染，改设计只改那边一处。 -->
   <defs>
-    <linearGradient id="ink" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1f2430"/>
-      <stop offset="1" stop-color="#12151d"/>
-    </linearGradient>
-    <linearGradient id="bar" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="1" stop-color="#e8ebf2"/>
-    </linearGradient>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="20" stdDeviation="23.0" flood-color="#000000" flood-opacity="0.14"/>
+    </filter>
   </defs>
-  <!-- 墨色 squircle 底 -->
-  <rect x="64" y="64" width="896" height="896" rx="204" fill="url(#ink)"/>
-  <!-- 三根信号柱：矮→高，代表团队逐级汇流 -->
-  <g fill="url(#bar)">
-    <rect x="292" y="480" width="120" height="320" rx="60"/>
-    <rect x="452" y="320" width="120" height="480" rx="60"/>
-    <rect x="612" y="160" width="120" height="640" rx="60"/>
-  </g>
+  <!-- 白牌（带一层很淡的落影，浅色任务栏上才立得住） -->
+  <rect x="48" y="48" width="928" height="928" rx="208" fill="#ffffff" filter="url(#sh)"/>
+  <!-- 三根信号柱：矮→高，明度也跟着往上走 -->
+  <rect x="266" y="520" width="132" height="300" rx="66" fill="#8a8782"/>
+  <rect x="446" y="360" width="132" height="460" rx="66" fill="#55534f"/>
+  <rect x="626" y="200" width="132" height="620" rx="66" fill="#141414"/>
 </svg>

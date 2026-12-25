@@ -1022,34 +1022,6 @@ body[data-ds-dark-theme] .bubble-text.md pre::before {
   background: var(--dsw-alias-markdown-code-block-banner) !important;
 }
 
-body[data-ds-dark-theme] .fws-newtab,
-body[data-ds-dark-theme] .fws-tabs,
-body[data-ds-dark-theme] .fws-side-titlebar,
-body[data-ds-dark-theme] .fws-newtab-search {
-  background: var(--fx-bg);
-}
-
-body[data-ds-dark-theme] .fws-newtab-search {
-  border-color: var(--fx-line-2);
-}
-
-body[data-ds-dark-theme] .fws-newtab-card {
-  background: var(--fx-panel) !important;
-  border-color: var(--fx-line) !important;
-  color: var(--fx-ink) !important;
-}
-
-body[data-ds-dark-theme] .fws-newtab-card:hover {
-  background: var(--fx-sunken) !important;
-  border-color: var(--fx-line-2) !important;
-}
-
-body[data-ds-dark-theme] .fws-tab.on {
-  color: var(--fx-ink);
-  background: var(--fx-sel);
-  box-shadow: inset 0 0 0 1px var(--fx-line-2);
-}
-
 body[data-ds-dark-theme] .thread-clear.sess-btn {
   color: var(--fx-accent) !important;
   background: var(--fx-accent-soft) !important;

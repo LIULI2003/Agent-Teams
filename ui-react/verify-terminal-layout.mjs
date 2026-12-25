@@ -20,13 +20,12 @@ const check = (name, ok, detail = '') => {
   if (!ok) failures += 1
 }
 
-// 底坞终端与右侧终端面板互斥：stagePane 是终端时底坞不渲染。
-// （2026-12-21 切页签不堆叠后条件写法从「dockTerm ?」变成「dockTerm && stagePane !== "terminal"」，
-//  这里跟着改判据，别再按旧字面量卡。）
+// 2026-12-24：整页终端与底部停靠合并成同一份实例（同一个 PTY），不再互斥两条 ——
+// 切工具不再卸载终端，shell 不会被后端 kill。判据跟着改，别再按旧字面量卡。
 check(
-  '文件模式只渲染一个终端面板',
-  (main.match(/<DockTerminal/g) || []).length === 2 &&
-    main.includes('{dockTerm && stagePane !== "terminal" ? <DockTerminal'),
+  '终端只渲染一份实例（整页 / 底部停靠共用同一个 PTY）',
+  (main.match(/<DockTerminal/g) || []).length === 1 &&
+    main.includes('fill={stagePane === "terminal"}'),
 )
 check('终端顶部只有一层紧凑标签栏', !pty.includes('className="pty-bar"') && main.includes('className="dock-term-head"'))
 check('终端操作收进右侧图标组', main.includes('className="dock-term-actions"') && main.includes('aria-label="收起终端"'))

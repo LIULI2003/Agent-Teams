@@ -1545,20 +1545,20 @@ body[data-ds-dark-theme] .dock-box:focus-within::after {
   box-shadow: none !important;
 }
 
-/* == 空会话：输入框别贴在窗口底（2026-12-17）==
-   用户反馈："输入框的位置太靠下了"。
-   空会话时聊天列下面是一大片空白，输入框贴着窗口最底边看着像掉出屏幕了。
-   两步：
-     ① 常态也留 16px 底边距 —— 卡片不贴窗口边（--composer-h 是实测高度，
-        垫高后滚动区自动多让出这 16px，最后一条消息不会被压在卡片底下）；
-     ② 空会话时整块抬到聊天列上方，"还没消息"那句提示由 .composer-lead 跟着一起抬。 */
+/* == 空会话：输入框贴在聊天列底部、水平居中（2026-12-22 v2）==
+   用户反馈："输入框默认下方居中" ——
+   · 第一版改成 top:50% 的垂直正中，用户看截图后追问"位置对吗"，
+     确认要的是「贴在底部 + 水平居中」的常规排法（类似主流聊天工具）。
+   · 所以这里不再抬高：bottom:0 让它贴底，只留 16px 底边距；
+     left:0/right:0 + margin:auto 本来就水平居中（flow.css 的 .stage-chat > .composer-wrap 规则）。
+   · 提示语 .composer-lead 仍在输入框正上方，跟着输入框一起贴底。 */
 #root .composer-wrap {
   padding-bottom: 16px;
 }
 #root .stage-chat > .composer-wrap.composer-empty {
-  bottom: auto;
-  top: 40%;
-  transform: translateY(-50%);
+  bottom: 0;
+  top: auto;
+  transform: none;
 }
 #root .composer-lead {
   margin: 0 20px 10px;
@@ -1970,6 +1970,35 @@ body[data-ds-dark-theme] .ticket.t-task { background: rgba(255,255,255,.04) !imp
   min-width: 0 !important;
   max-width: 0 !important;
 }
+
+/* ================================================================
+   PANE KEEP-ALIVE (2026-12-24)
+   面板里的四个内容（文件 / 看板 / 浏览器 / 终端）改成常驻挂载、只切显隐：
+   切工具不再卸载重建 —— 编辑器状态不丢，终端的 shell 不会被后端 kill。
+   · .pane-hidden       display:none —— 文件 / 看板 / 终端。Monaco 有 automaticLayout、
+                       xterm 有 ResizeObserver，显示回来会自己重新布局。
+   · .pane-hidden-keep  浏览器专用：只把它摘出文档流（absolute + visibility:hidden），
+                       不动 display —— <webview> 用 display:none 藏起来再显示会重新加载页面，
+                       保持布局尺寸就不触发重排/重载。
+   选择器带 #root：要比 `.stage-pane > .pane-browser`（0,2,0）更具体，
+   两边都是 !important 时才压得住。
+   ================================================================ */
+#root .stage-pane .pane-hidden {
+  display: none !important;
+}
+#root .stage-pane .pane-hidden-keep {
+  position: absolute !important;
+  inset: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  z-index: 0 !important;
+}
+/* 底部停靠的终端外层：只是把 .dock-term 包一层，不让它参与拉伸（整页那份走 .pane-terminal）。 */
+.stage-pane .pane-dock {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+
 .stage-pane .pane-code {
   position: absolute !important;
   top: 0 !important;
@@ -2171,7 +2200,11 @@ body[data-ds-dark-theme] .ticket.t-task { background: rgba(255,255,255,.04) !imp
    之前面板宽度被存成一个超大值，把聊天区挤成 0 —— 整屏只剩代码区。
    =============================================================== */
 .grid > .stage-main {
-  flex: 1 1 auto !important;
+  /* basis 0（原来是 auto）：auto 的基准宽 = 内容的固有宽度，聊天列会先把整条
+     空间抢走，右侧面板只剩 min-width（380px）—— 外层那条分隔线怎么拖都不动
+     （--pane-w 改了，flex 收缩又把它压回下限）。
+     改成 0 之后聊天列只吃「面板让出来的剩余」，面板宽度才真的由 --pane-w 决定。 */
+  flex: 1 1 0 !important;
   min-width: 360px !important;
 }
 .grid > .stage-pane {
@@ -2567,8 +2600,19 @@ body[data-ds-dark-theme] .pane-board .flow-canvas {
   min-height: 0;
 }
 
+/* ★ 2026-12-24：工具条压住聊天的第一条消息（用户反馈：文字和按钮叠在一起）。
+   .chat-pane-tools 是 absolute 挂在 .stage-main 右上角（right:20px，宽 163px）。
+   实时卡展开时 .team-rail 那 44px 上边距正好让出这 30px 高的工具簇；
+   实时卡收起时聊天卡铺到窗口右缘、正文列也右对齐到同一条右缘 ——
+   没有任何东西让位，第一条用户气泡（右对齐）就从工具条底下穿过去。
+   这时按同一口径（44px = 工具条 6 + 30 + 余量）给消息流让位。
+   放在 .thread-body（滚动容器）上：只在滚到顶时占位，往下滚不影响。 */
+.stage-main:not(:has(.team-rail)) .thread-body {
+  padding-top: 44px !important;
+}
+
 /* 团队实时：聊天列右侧的悬浮卡片（圆角 + 描边 + 自己的底色 + 四周均匀发散的阴影）。
-   上 24 / 其余三边各 20px；flex: none + 固定 280px = 行内占位，聊天列让出这段宽度，消息和输入框不会被盖住。
+   上 44（让出窗口右上角那排工具钮的高度）/ 其余三边各 20px；flex: none + 固定 280px = 行内占位，聊天列让出这段宽度，消息和输入框不会被盖住。
    鼠标放上去整张卡上浮一点、阴影加深；系统开了「减少动态效果」时不做位移。 */
 .team-rail {
   flex: none;
@@ -2576,8 +2620,8 @@ body[data-ds-dark-theme] .pane-board .flow-canvas {
   min-height: 0;
   /* 高度跟着内容走：内容少就矮；内容多到顶就停在行高以内，里面各自滚动 */
   align-self: flex-start;
-  max-height: calc(100% - 44px);
-  margin: 24px 20px 20px 20px;
+  max-height: calc(100% - 64px);
+  margin: 44px 20px 20px 20px;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--fx-line, var(--dsw-alias-border-l2));
@@ -2633,3 +2677,280 @@ body[data-ds-dark-theme] .pane-board .flow-canvas {
     display: none;
   }
 }
+
+/* ============================================================================
+ * 选择团队弹窗：横向长方形 + 无分割线 + 四向均匀光晕 + 内部团队小卡片重设计
+ * （2026-12-22 · 用户第二轮反馈：「改为横向的长方形，不要有分割线，
+ *   卡片四周的阴影发散不均匀，内部的团队小卡片要重新设计」）
+ * ────────────────────────────────────────────────────────────────────────────
+ * 上一版（同日早些时候）的实测是 360 × 381 的竖长条，问题按用户原话逐条对：
+ *
+ *   ① 「改为横向的长方形」
+ *        .sheet.sm 是 width:min(360px, 88vw) —— 5 个团队竖着摞，弹窗被撑到
+ *        381px 高，是一根竖条。改成 620px 宽：小卡片排成两列（grid），
+ *        5 项从 5 行变成 3 行，整体 620 × 352 —— 宽明显大于高。
+ *
+ *   ② 「不要有分割线」
+ *        分割线来自 .sheet-head 的 border-bottom（styles.css:3622 的
+ *        sheet-head-no-glass-v1 把它写死了）。这里用 !important 压掉。
+ *        注意：sheet-head 还带 sticky + z-index:2，只去 border 不够 ——
+ *        滚动时它会压在小卡片上（透明底 → 文字叠字）。去掉 sticky，
+ *        弹窗本身不滚也没关系（max-height 够）。
+ *
+ *   ③ 「卡片四周的阴影发散不均匀」
+ *        根因是 --fx-shadow-xl：`0 28px 60px -16px` —— 偏移 28px、
+ *        负 spread 16px，光只会往底下掉，顶部/左右几乎没有影子。
+ *        改成三条 0 偏移 + 正 spread 的光晕叠起来，上下左右对称发散：
+ *          · 大范围柔光  0 0 64px 0 rgba(16,24,40,.10)   ← 远处那圈淡淡的
+ *          · 中范围       0 0 28px 2px rgba(16,24,40,.07) ← 主体
+ *          · 贴边窄晕     0 0 12px 1px rgba(16,24,40,.05) ← 让边缘「浮起来」
+ *        三条都是 0 偏移 → 四周一样多，不再只压底边。
+ *
+ *   ④ 「内部的团队小卡片要重新设计」
+ *        上一版：头像+名字+胶囊挤在一行，白底+1px 边+无阴影 ——
+ *        在 360px 的竖条里看着还行，排成两列后就是两块「白方框」，
+ *        没有卡片该有的厚度。重设计后：
+ *          · 底色换成画布浅一档的 --fx-sunken（卡在白弹窗上才分得开）
+ *          · 去掉 1px 边框，改用 --fx-halo 光晕 + 内白高光 → 「浮」起来
+ *          · hover 时光晕放大到 --fx-halo-lg，并轻微上浮 1px
+ *          · 头像 32→34（两列后空间更宽裕，大一点更像个头像）
+ *          · 名字 14/650 左对齐；「4 AI」从胶囊改回无框次级文字
+ *            —— 胶囊在浅底卡片上像一颗「药丸」，反而抢名字的戏
+ *          · 右侧留白 34→30（删除钮 hover 才出现，不能挡文字）
+ *
+ *   ⑤ 暗色：三条光晕换成纯黑，底色用 --fx-sunken（深一档），
+ *      hover 用 --fx-hover（提亮一档）。
+ * ========================================================================== */
+
+/* ── ① 弹窗本体：横过来 ─────────────────────────────────────────────────── */
+.pick-mask .sheet.sm {
+  /* 单列 5 行时 620 太宽：名字在左、计数在右，中间 600px 空档看着脱节。
+     收到 360 —— 仍保持横向（360 × ~270，宽大于高），右侧不再有空旷感。
+     用户要求过「横向的长方形」，所以不再往窄里收。 */
+  width: min(360px, 92vw) !important;
+  max-height: min(86vh, 640px) !important;
+  /* ★★ 关键：overflow 必须 visible ★★
+     .sheet 原本是 overflow:auto（styles.css:1934）—— 一个滚动容器。
+     滚动容器会给自身建立裁切：**box-shadow 只保留在 border-box 之内**，
+     元素外侧的阴影一律被剪掉。实测拿纯白底隔离拍照，顶部/左侧有影、
+     底部/右侧 255（一个像素都没有）—— 就是这条 overflow:auto 在剪。
+     改成 visible 后阴影才真正从四边发出去（内容少，不需要它滚）。 */
+  overflow: visible !important;
+  /* 阴影分三条 0 偏移光晕（见 ③），每条都有 spread，需要元素之外有肉，
+     overflow 砍掉之后，这三条才能同时向左/右/上/下发散。 */
+}
+
+/* ── ② 去掉头部那条分割线 ────────────────────────────────────────────────
+   styles.css:3622（sheet-head-no-glass-v1）用 !important 写死了 border-bottom，
+   这里必须同权重 + !important 对冲。同时取消 sticky —— 没底色的 sticky 头
+   滚起来会压住卡片文字。 */
+.pick-mask .sheet-head {
+  border-bottom: 0 !important;
+  position: static !important;
+}
+
+/* 头部与标题的尺寸：原来 47px 高 + 13px 字号，改版后 44px + 14px */
+.pick-mask .sheet-head {
+  padding: 14px 18px 10px !important;
+  font-size: 14px !important;
+}
+.pick-mask .sheet-head .x {
+  width: 26px !important;
+  height: 26px !important;
+}
+
+/* 关闭钮：原 inner 底在浅色下是 #f1f3f6（偏灰），改成透明 → hover 才亮起。
+   它压在白弹窗上，灰圆圈会读作「另一个按钮」。 */
+.pick-mask .sheet-head .x {
+  background: transparent !important;
+  color: var(--fx-muted) !important;
+}
+.pick-mask .sheet-head .x:hover {
+  background: var(--fx-hover) !important;
+  color: var(--fx-ink) !important;
+}
+
+/* 身体：两列小卡片的容器 */
+.pick-mask .sheet-body {
+  padding: 4px 18px 18px !important;
+  gap: 0 !important;
+}
+
+/* 「团队 5」标头：靠左 + 与卡片左边界对齐（实测 x 与 tile.x 一致才不歪） */
+.pick-mask .pick-cols {
+  grid-template-columns: 1fr !important;
+}
+.pick-mask .pick-col h4 {
+  justify-content: flex-start !important;
+  text-align: left !important;
+  margin: 0 0 10px !important;
+  padding: 0 2px !important;
+  font-size: 12.5px !important;
+}
+.pick-mask .pick-n {
+  background: var(--fx-hover) !important;
+  color: var(--fx-muted) !important;
+}
+
+/* ── ③ 四向均匀光晕（核心）───────────────────────────────────────────────
+   三条 0 偏移光晕叠加：远处淡淡一大圈 + 中段主体 + 贴边窄晕。
+   注意：app-skin.css:567 给 #root .sheet 的是 var(--fx-shadow-xl)
+   （0 28px 60px -16px —— 只压底边），这里用 .pick-mask .sheet 的
+   更高特异性 + !important 覆盖。 */
+.pick-mask .sheet {
+  box-shadow:
+    0 0 72px 4px rgba(16, 24, 40, 0.13),
+    0 0 34px 4px rgba(16, 24, 40, 0.09),
+    0 0 14px 2px rgba(16, 24, 40, 0.06) !important;
+}
+body[data-ds-dark-theme] .pick-mask .sheet {
+  box-shadow:
+    0 0 64px rgba(0, 0, 0, 0.55),
+    0 0 28px 2px rgba(0, 0, 0, 0.40),
+    0 0 12px 1px rgba(0, 0, 0, 0.30) !important;
+}
+
+/* ── ④ 团队列表：单列行（2026-12-22 用户「太丑了」后重做）───────────────
+   上一版是两列 + 三列 grid（头像 | 名字 | 计数），实际渲染出来：
+     · 名字与「4 AI」之间被撑出 ~200px 空白 —— 像「名字……数字」脱节，
+       不是读成一条信息，是读成两栏表格；
+     · 两列各自竖向排列，扫视时容易看串行（EWSR 的数字在右、test 的在更右）；
+     · 5 项挤成 3 行，第 3 行右边空着，整块看着歪。
+
+   改成**单列**，一行一条，5 行整齐下来：
+     · 名 字 | 4 AI 紧邻（名字后留 8px，不靠右对齐）—— 读成一整块信息
+     · 行高 40px，头像 26px —— 一屏放得下，不占地方
+     · 列宽随弹窗（620px）拉长，计数紧随名字之后、左对齐成一条竖线
+     · 不画卡片：无边框、无底色（静止时）；hover 才有一层浅底
+   ──────────────────────────────────────────────────────────────────────── */
+
+.pick-mask .pick-tiles {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0 !important;
+  align-items: stretch !important;
+}
+
+.pick-mask .pick-tile {
+  min-height: 40px !important;
+  padding: 6px 30px 6px 10px !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--fx-ink) !important;
+  /* 头像 | 名字 | 计数 —— 但名字列**不**撑满，用 grid-template-columns: auto auto auto
+     不行（三列各自 auto，名字列会按最长名字收缩，计数紧跟其后，再整体左对齐）。
+     用一个不伸长的 flex 排布：grid 改成 `26px auto auto` + justify-content: start，
+     名字后的计数就紧贴在名字旁边，不再被推到最右。 */
+  display: grid !important;
+  /* 头像 | 名字 | 计数，三列都 auto：名字按实际宽度收缩，计数紧跟在名字后 */
+  grid-template-columns: 26px auto auto !important;
+  justify-content: start !important;
+  column-gap: 10px !important;
+  row-gap: 0 !important;
+  align-items: center !important;
+  text-align: left !important;
+  transition: background 110ms ease !important;
+}
+
+/* 头像 */
+.pick-mask .pick-tile > .g-ava,
+.pick-mask .pick-tile > .avatar,
+.pick-mask .pick-tile > svg,
+.pick-mask .pick-tile > *:first-child {
+  grid-row: 1 !important;
+  grid-column: 1 !important;
+}
+
+.pick-mask .pick-tile .pt-name {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  color: var(--fx-ink) !important;
+}
+.pick-mask .pick-tile .pt-sub {
+  grid-column: 3 !important;
+  grid-row: 1 !important;
+  justify-self: start !important;
+  font-size: 11px !important;
+  font-weight: 400 !important;
+  line-height: 1.35 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+  color: var(--fx-faint) !important;
+}
+
+/* hover：整行一层浅底（列表行范式），不位移 */
+.pick-mask .pick-tile:hover {
+  background: var(--fx-hover) !important;
+}
+.pick-mask .pick-tile:active {
+  background: var(--fx-sel) !important;
+}
+
+/* 选中态：只用底色；不画左侧竖条（用户：选择后左边不要有条线） */
+.pick-mask .pick-tile.on {
+  background: var(--fx-sel) !important;
+  box-shadow: none !important;
+}
+
+/* 删除钮：hover 才出现，落在行右侧留白里 */
+.pick-mask .pick-del {
+  top: 50% !important;
+  right: 6px !important;
+  width: 18px !important;
+  height: 18px !important;
+  font-size: 10px !important;
+  transform: translateY(-50%);
+  background: var(--fx-hover) !important;
+}
+.pick-mask .pick-tile-wrap:hover .pick-del {
+  display: flex !important;
+}
+.pick-mask .pick-del:hover {
+  background: rgba(220, 38, 38, 0.14) !important;
+  color: var(--dsw-alias-state-error-primary, #dc2626) !important;
+}
+
+/* ── ⑤ 暗色 ───────────────────────────────────────────────────────────── */
+body[data-ds-dark-theme] .pick-mask .pick-tile,
+body[data-ds-dark-theme] .pick-mask .pick-tile .pt-name {
+  color: var(--fx-ink) !important;
+}
+/* ★ 暗色也必须显式 transparent：styles.css:6441 的
+   `body[data-ds-dark-theme] .pick-tile { background: … !important }`
+   在暗色下会给每一行铺一层灰底（读起来又像卡片了）。
+   我是 0,3,1 比它的 0,2,1 高，但前提是我得声明 background —— 不声明就不覆盖。 */
+body[data-ds-dark-theme] .pick-mask .pick-tile {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+body[data-ds-dark-theme] .pick-mask .pick-tile:hover {
+  background: var(--fx-hover) !important;
+}
+body[data-ds-dark-theme] .pick-mask .pick-tile .pt-sub {
+  color: var(--fx-faint) !important;
+}
+body[data-ds-dark-theme] .pick-mask .pick-tile.on {
+  background: var(--fx-sel) !important;
+  box-shadow: none !important;
+}
+body[data-ds-dark-theme] .pick-mask .pick-n,
+body[data-ds-dark-theme] .pick-mask .pick-head .x {
+  background: var(--fx-hover) !important;
+}
+body[data-ds-dark-theme] .pick-mask .pick-n {
+  color: var(--fx-muted) !important;
+}
+
+/* ★ 2026-12-24：这里原来住着「面板入口卡」（.pane-rail）—— 四个页面 + 调试 /
+   外部编辑器 / 收起面板，悬浮在主窗口右上角。
+   现在它搬成**独立原生悬浮窗**了（electron/rail/），钉在主窗口右侧外缘：
+   DOM 画不出窗口边界，CSS 负偏移只会被 .app 的 overflow:hidden 裁掉，
+   所以「放到主窗口外」只能靠真 BrowserWindow。
+   卡片的样式也跟着搬走了 → electron/rail/rail.css（系统 Acrylic + CSS 降级两套）。 */

@@ -26,6 +26,7 @@
  *     run.json                 # 本轮元信息：goal、plan、contract、status
  *     tasks/<taskId>.json      # 派单（编排器单写；返工时 attempt +1）
  *     inbox/<member>.jsonl     # 收件箱：每条一行 JSON
+ *     inbox/<member>.ack.jsonl # 插话确认账：每行一个 ts（已处理的 steer 不再重复生效）
  *     outbox/<taskId>.json     # 结果：status/summary/files/questions
  *     board.md                 # 给人看的进度板（每步重写）
  */
@@ -43,7 +44,7 @@ import { dirname, join } from 'node:path'
 export const MAILBOX_DIR = '.agentteams/team'
 
 export type OutboxStatus = 'done' | 'blocked' | 'question'
-export type InboxType = 'task' | 'handoff' | 'feedback' | 'answer' | 'question' | 'note'
+export type InboxType = 'task' | 'handoff' | 'feedback' | 'answer' | 'question' | 'note' | 'steer'
 
 /** run.json：本轮元信息。 */
 export interface TeamRunMeta {
@@ -94,6 +95,18 @@ export interface InboxMsg {
   type: InboxType
   body: string
   [key: string]: unknown
+}
+
+/**
+ * 插话条目（type='steer'）：用户临时想到的点子，直接投给某个正在干活的成员。
+ *
+ * mode 决定它什么时候生效：
+ *   · 'steer' —— 立刻：成员在**下一个工具步**读到它就改方向；
+ *   · 'queue' —— 排队：等这一轮跑完，编排器在下一轮组装提示词时带上它。
+ */
+export interface SteerMsg extends InboxMsg {
+  type: 'steer'
+  mode?: 'steer' | 'queue'
 }
 
 /** outbox 收口的结构化结论（编排器用它判交付/换人）。 */
@@ -276,6 +289,91 @@ export function readAnswerFor(workspace: string, member: string, taskId: string)
   return last ? String(last.body ?? '') : null
 }
 
+/* --------------------------------- 插话（steer） --------------------------------- */
+
+/**
+ * 用户插话：投进某个成员的收件箱（type=steer）。
+ *
+ * 为什么落文件而不是走消息通道：CLI 成员没有会话记忆、也不认产品 RPC ——
+ * 工作区里的文件是它唯一的对齐通道（见本文件头部「为什么要有这个」）。
+ *
+ * - mode='steer'：立刻生效 —— 成员在下一个工具步读到它就调整方向；
+ * - mode='queue'：排队 —— 等这一轮跑完，编排器在下一轮组装提示词时带上它。
+ */
+export function appendSteer(
+  workspace: string,
+  member: string,
+  body: string,
+  opts?: { taskId?: string; mode?: 'steer' | 'queue' },
+): boolean {
+  const text = String(body ?? '').trim()
+  if (!text) return false
+  return appendInbox(workspace, member, {
+    from: 'user',
+    to: member,
+    taskId: String(opts?.taskId ?? ''),
+    type: 'steer',
+    body: text,
+    mode: opts?.mode === 'queue' ? 'queue' : 'steer',
+  })
+}
+
+/** 读某成员收件箱里的全部插话条目。 */
+export function readSteers(workspace: string, member: string): SteerMsg[] {
+  return readInbox(workspace, member).filter((m) => m.type === 'steer') as SteerMsg[]
+}
+
+/**
+ * 读某成员已确认过的插话时间戳。
+ *
+ * ack 文件：inbox/<member>.ack.jsonl，每行一个时间戳字符串。
+ * 兼容两种写法：纯文本行（CLI 用 shell 追加最省事）和 JSON 行（{"ts":"..."}）。
+ */
+export function readSteerAcks(workspace: string, member: string): string[] {
+  const file = join(mailboxRoot(workspace), 'inbox', `${member}.ack.jsonl`)
+  try {
+    return readFileSync(file, 'utf8')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        if (!line.startsWith('{')) return line
+        try {
+          const obj = JSON.parse(line) as { ts?: unknown }
+          return String(obj?.ts ?? '')
+        } catch {
+          return ''
+        }
+      })
+      .filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+/** 还没被确认的插话（成员没 ack 的都算待处理）。 */
+export function readPendingSteers(workspace: string, member: string): SteerMsg[] {
+  const acked = new Set(readSteerAcks(workspace, member))
+  return readSteers(workspace, member).filter((m) => !acked.has(String(m.ts ?? '')))
+}
+
+/**
+ * 确认一条插话：把它的 ts 追加进 ack 文件（每行一个 ts）。
+ *
+ * 谁写都行：编排器投递完排队插话时写一条，CLI 成员读完插话自己写一条。
+ */
+export function ackSteer(workspace: string, member: string, ts: string): boolean {
+  const stamp = String(ts ?? '').trim()
+  if (!stamp) return false
+  ensureMailbox(workspace)
+  try {
+    appendFileSync(join(mailboxRoot(workspace), 'inbox', `${member}.ack.jsonl`), `${stamp}\n`, 'utf8')
+    return true
+  } catch {
+    return false
+  }
+}
+
 /* --------------------------------- 结果收口 --------------------------------- */
 
 /** 写结果（成员 CLI 干完或想暂停提问时写）。 */
@@ -384,4 +482,101 @@ export function readBoard(workspace: string): string {
   } catch {
     return ''
   }
+}
+
+/* ------------------------- 带版本号的共享黑板（P0-2，2026-12-22）------------------------- */
+
+/**
+ * 结构化共享黑板（`.agentteams/team/board.json`）。
+ *
+ * 为什么需要它：现在成员之间靠「编排器转述 + 文件邮箱」间接对齐，`.agentteams/team/`
+ * 里只有编排器在写（`appendInbox` 的注释就写了「CLI 只写自己的 outbox，不写别人 inbox」）。
+ * 成员**不能**把自己的状态写进一块公共区域 —— 所以「成员之间怎么协作」只能靠负责人转述。
+ *
+ * 这里补一块**成员可写**的黑板，并给写操作加版本号（乐观锁）：
+ *   · 读 -> 改 -> 带 expectedVersion 写；version 对不上说明别人先改过了，返回 conflict；
+ *   · 调用方重读重试（CAS 语义），不会把别人的改动覆盖掉。
+ *
+ * 边界（诚实说明）：文件系统上是「先读 version、再写」的两步，不是真正的原子 CAS
+ * （Windows 上没有 O_EXCL 级别的保证）。**同一个编排器进程内串行写时是安全的**；
+ * 跨进程并发是 best-effort，冲突会被检测到并拒绝，不会静默覆盖。
+ */
+export interface BoardState {
+  version: number
+  /** 成员或编排器写下的条目（按时间顺序追加） */
+  entries: BoardEntry[]
+  updatedAt: string
+  [key: string]: unknown
+}
+
+export interface BoardEntry {
+  /** 谁写的（成员名或 'orchestrator'） */
+  by: string
+  /** 写的是什么（一句话） */
+  text: string
+  /** 关联任务（可选） */
+  taskId?: string
+  /** 写入时的板版本（记账用） */
+  at: string
+}
+
+const BOARD_JSON = 'board.json'
+
+export function readBoardState(workspace: string): BoardState {
+  const st = readJson<BoardState>(join(mailboxRoot(workspace), BOARD_JSON))
+  if (st && typeof st.version === 'number' && Array.isArray(st.entries)) return st
+  return { version: 0, entries: [], updatedAt: nowIso() }
+}
+
+export interface BoardWriteResult {
+  ok: boolean
+  /** 版本冲突（别人先改了）—— 调用方应重读后重试 */
+  conflict?: boolean
+  /** 当前板上的版本（成功=写入后的新版本；冲突=别人写到的版本） */
+  version: number
+  error?: string
+}
+
+/**
+ * 带版本号的写（CAS 语义）。
+ *
+ * @param expectedVersion 调用方读到的版本；传 `undefined` 表示「不校验版本」（强制写）。
+ * @param mutate 给出旧状态，返回要写的条目列表（**只追加**，不删除旧条目）。
+ *
+ * 成功：version+1、写盘、返回 { ok:true, version }。
+ * 冲突：当前 version ≠ expectedVersion → 不写盘，返回 { ok:false, conflict:true, version:当前 }。
+ */
+export function writeBoardState(
+  workspace: string,
+  mutate: (cur: BoardState) => BoardEntry[],
+  expectedVersion?: number,
+): BoardWriteResult {
+  ensureMailbox(workspace)
+  const cur = readBoardState(workspace)
+  if (expectedVersion !== undefined && cur.version !== expectedVersion) {
+    return { ok: false, conflict: true, version: cur.version }
+  }
+  let entries: BoardEntry[]
+  try {
+    entries = mutate(cur)
+  } catch (e) {
+    return { ok: false, version: cur.version, error: String((e as Error)?.message ?? e) }
+  }
+  const next: BoardState = {
+    ...cur,
+    version: cur.version + 1,
+    entries: [...(cur.entries || []), ...entries],
+    updatedAt: nowIso(),
+  }
+  const ok = writeJson(join(mailboxRoot(workspace), BOARD_JSON), next)
+  return ok ? { ok: true, version: next.version } : { ok: false, version: cur.version, error: 'write failed' }
+}
+
+/** 追加一条黑板条目（CAS 包装）。别人先改过就返回 conflict，交给调用方重试。 */
+export function appendBoardEntry(
+  workspace: string,
+  entry: Omit<BoardEntry, 'at'>,
+  expectedVersion?: number,
+): BoardWriteResult {
+  return writeBoardState(workspace, () => [{ ...entry, at: nowIso() }], expectedVersion)
 }

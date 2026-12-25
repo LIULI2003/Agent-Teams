@@ -26,6 +26,13 @@ export interface RunState {
   stalled: boolean
   /** 是否已经发过"还在生成"提示（每个阈值周期只发一次） */
   warned?: boolean
+  /**
+   * 这一轮用的会话键（DSH sessionKey）。
+   *
+   * 插话要靠它找到"正在跑的那个 agent"：同一个成员可能同时有多个会话，
+   * 光有成员名不知道该往哪个会话里插。
+   */
+  sessionKey?: string
 }
 
 export interface WatchEvent {
@@ -68,7 +75,13 @@ function pushEvent(ev: WatchEvent): void {
 }
 
 /** 登记开始 */
-export function beginRun(gid: string, member: string, channel: string, attempt = 1): RunState {
+export function beginRun(
+  gid: string,
+  member: string,
+  channel: string,
+  attempt = 1,
+  sessionKey = '',
+): RunState {
   const now = Date.now()
   const state: RunState = {
     gid,
@@ -80,6 +93,7 @@ export function beginRun(gid: string, member: string, channel: string, attempt =
     progressEvents: 0,
     attempt,
     stalled: false,
+    ...(sessionKey ? { sessionKey } : {}),
   }
   runs.set(key(gid, member), state)
   // 新一次调用开始：清掉上一单留下的 worker/closed 终态，否则执行卡永远停在 blocked

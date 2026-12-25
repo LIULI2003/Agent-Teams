@@ -288,6 +288,13 @@ interface ProviderSlot {
 const providerSlots = new Map<string, ProviderSlot>()
 /** 正在跑的 DSH 回合：产品 sessionKey → 中止函数。 */
 const activeTurnCancels = new Map<string, (reason?: 'user' | 'plan-approved' | 'timeout') => void>()
+/**
+ * 正在跑的 DSH 回合：产品 sessionKey → 这一轮的 agent。
+ *
+ * 插话（steer）要靠它：只有拿到 agent 才能把用户临时想到的点子插进当前回合的
+ * 下一个步骤边界（agent.steer）。回合结束就删，生命周期跟 activeTurnCancels 一致。
+ */
+const activeTurnAgents = new Map<string, any>()
 
 /** 成员 → 稳定 provider 名（同一成员跨轮、跨子 agent 复用）。 */
 function providerNameOf(member: DshMember): string {
@@ -385,6 +392,32 @@ export function cancelDshTurn(sessionKey: string): boolean {
   if (!cancel) return false
   try {
     cancel('user')
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 插话：把用户临时想到的点子插进**正在跑的**这一轮。
+ *
+ * 引擎语义：agent.steer(message) → 进 next-step 队列 → 当前回合的**下一个步骤边界**
+ * 就被消费，成员在那一步看到这条新指令并调整方向（不是打断重来，是接着当前回合改）。
+ * 回合已经结束（activeTurnAgents 里没有这一轮）就返回 false，调用方要另想办法
+ * （CLI 成员走收件箱，见 core/mailbox.ts 的 appendSteer）。
+ */
+export function steerDshTurn(sessionKey: string, text: string): boolean {
+  const key = String(sessionKey ?? '')
+  const body = String(text ?? '').trim()
+  const agent = activeTurnAgents.get(key)
+  if (!agent || !body) return false
+  try {
+    agent.steer(
+      createUserMessage({
+        content: [{ type: 'text', text: body }],
+        source: { kind: 'user' },
+      }),
+    )
     return true
   } catch {
     return false
@@ -1335,6 +1368,7 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
     }
     activeCancel = cancelThisTurn
     activeTurnCancels.set(params.sessionKey, cancelThisTurn)
+    activeTurnAgents.set(params.sessionKey, handle.agent)
 
     // 模型网关可能建立连接后永远不吐任何数据。以前 only 用户点停止能退出，
     // 实测会出现 20+ 分钟“正在处理”。这里同时约束首事件、首个可见产出和流式静默；
@@ -1456,6 +1490,9 @@ export async function runDshTurn(params: DshTurnParams): Promise<DshTurnResult> 
     if (watchdogTimer) clearInterval(watchdogTimer)
     if (activeCancel && activeTurnCancels.get(params.sessionKey) === activeCancel) {
       activeTurnCancels.delete(params.sessionKey)
+    }
+    if (activeTurnAgents.get(params.sessionKey) === handle?.agent) {
+      activeTurnAgents.delete(params.sessionKey)
     }
     // 本轮结束若还留在 plan mode：直接落一条 plan/mode(false)。
     // 不走 controller.set()：那条路径会 inject“用户切回默认模式”的提示，可能唤醒下一轮；

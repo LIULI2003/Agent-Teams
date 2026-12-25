@@ -19,6 +19,179 @@
 - **事故与教训**：跨行正则吃文件、给常量赋值、自引用 handlers、乱码注释、空库静默降级
 - **测量口径**：审计里几个数字其实口径不对（"291 个重复 class"、"backend-ts 总行数"），已在对应轮次更正
 - **CLI-first 团队**：文件邮箱 / 成员原生 CLI / `AT_CLI_TEAM` 灰度 / CLI 规划与澄清问答（见 [docs/CLI-TEAM-DESIGN.md](docs/CLI-TEAM-DESIGN.md)）
+- **IDE 体验层**：Search Everywhere 命令面板 / Git 面板 + 并排 diff / DAP 调试器 / 33 种语法配色 / 文件头 logo；OpenIDEA 接成外部编辑器（不内嵌本体，理由见下）
+- **外部编辑器闭环**：外部编辑器改完文件，切回应用要看得见（窗口回前台自动读盘）+ 文件区一键「用外部编辑器打开当前文件」并定位光标
+- **企业级协作 P0**：协作熔断 / 共享黑板版本号(CAS) / 评审争点结构化（方案见 [docs/PLAN-AGENT-COORDINATION.md](docs/PLAN-AGENT-COORDINATION.md)；P1/P2 待做）
+
+---
+
+## 企业级协作 P0：协作熔断 / 共享黑板版本号 / 评审争点结构化（2026-12-22）
+
+> 出自 [docs/PLAN-AGENT-COORDINATION.md](docs/PLAN-AGENT-COORDINATION.md) 的 P0 三期，用户说「开始吧」。
+
+**做了什么**
+
+- **P0-1 协作熔断**（`core/circuitBreak.ts`）—— 同一任务被同一测试关连续打回达到阈值
+  （默认 4，`AT_CIRCUIT_BREAK` 可配、`=0` 关闭）→ 该任务**熔断**：不再调模型，转 blocked，
+  回退负责人。落 `circuit_break` 事件 + 一条聊天系统消息。
+  orchestrator 在 `testGate` 打回处 `recordReject`、通过处 `clearCircuit`；
+  `onCircuitBreak` 回调试进 `OrchestratorDeps`，服务端接线用 `makeCircuitBreakHandler`（实现挪到 core，server.ts 只留一行——有行数预算 D-1）。
+  为什么：`maxAttempts` 兜的是「单任务反复失败」，兜不住「测试员 ↔ 开发 反复拉锯」的循环烧 token。
+- **P0-2 共享黑板版本号 + 乐观锁**（`core/mailbox.ts`）—— 新增 `.agentteams/team/board.json`
+  （结构化黑板，区别于给人看的 `board.md`）：`readBoardState` / `writeBoardState` /
+  `appendBoardEntry`（CAS：带 `expectedVersion` 写，对不上返回 `conflict` 不写盘、由调用方重读重试）。
+  为什么：此前 `.agentteams/team/` 只有编排器能写，成员之间**不能**把自己的状态写进公共区域——
+  「成员间协作」只能靠负责人转述。这一块补上「成员可写」+ 版本号。
+- **P0-3 评审争点结构化**（`core/deliveryGate.ts`）—— `ReviewFinding` 增 `claims: ReviewClaim[]`
+  （`severity` P0/P1/P2 + `claim` 一句话 + `evidence`）；`parseReviewClaims` 从报告里按
+  `P0/P1/P2` 行抽（普通文本抽不到就空数组，不编造）；`review_rework_detected` 事件 payload 加 `claims`。
+  为什么：此前 Review 打回只留一段 `report` 文本，谁提的、什么级别、什么指控全靠读整段。
+
+**验证**
+
+- 新增 3 个用例（全过）：`verify-circuit-break.mjs`（18 条）/ `verify-board-version.mjs`（14 条）/
+  `verify-review-claims.mjs`（11 条）；登记进 `verify-dead-exports.mjs` 的测试缝名单。
+- `verify-all.mjs --fast`：通过 156 / 失败 2（均为既有：`.stage-main` 重复声明 + 文档数字漂移）/ 跳过 3。
+- 新环境变量 `AT_CIRCUIT_BREAK` 已补进 `docs/RUNTIME.md` 总表；文档数字（server 11,600 / CSS / `!important` / 用例 161）
+  按 `verify-docs-facts` 更新；新方案文档登记进 `docs/README.md` 索引；CSS 预算 28,600 → 28,800（DEBT.md 同步）。
+
+**为什么做这三件**：企业级多 agent 的坎在「深度」——可审计、可回放、**有熔断**、有权限。这三件是成本最低、
+能独立上线回滚的第一批（P0）；P1（成员协商通道 / Session 化 / 契约变更审批）与 P2（Trace DAG / RBAC / HITL）
+在方案文档里列好了，等下一轮。
+
+---
+
+## IDE 体验层：Search Everywhere / Git 面板 / DAP 调试器 / 配色与文件树（2026-12-22）
+
+**做了什么**
+
+- **不内嵌 OpenIDEA，改成「交互照抄 OpenIDEA、能力自建」**。
+  调研下来 OpenIDEA 的对外扩展面只有三样：`openidea` CLI（仅 `open` / `--new-window` / `diff`）、
+  `ide-web`（实为预览服务器 63342，不是 IDE 的 Web 版）、`sdk/rust/`（跑在 OpenIDEA 内部的插件 SDK，WASM）。
+  **没有读文件、查符号、搜内容的接口**，前端全靠 Tauri `invoke()` 跟 60+ 个 Rust crate 通信 ——
+  移植等于把整层 IPC 换掉。所以最终路线是：**OpenIDEA 的编辑器内核是 CodeMirror 6 + Lezer**
+  （`src/editor/` 739 个文件），跟我们用的 Monaco 是两套内核；但两边都是「能嵌进网页的编辑器内核」，
+  所以**交互照抄、能力自建**是性价比最高的做法（要搬它那 739 个文件，就得连它那套 Tauri 后端一起搬）。
+  详见 [docs/EDITOR-MONACO.md](docs/EDITOR-MONACO.md) 第八节。
+- **A：OpenIDEA 接成外部编辑器**（`electron/editors.js`）—— 白名单新增 `openidea` 条目，
+  加「盘根 + 常见应用目录」的有界扫描（PowerShell 枚举本地固定盘，带缓存）；
+  用户自选 `openidea.exe` 时归类为 id `openidea`，不再显示成匿名 custom。
+  实测本机自动识别到 `D:\应用\OpenIDEA\openidea.exe`，探测耗时 353ms。
+  顺手修掉一个打包缺陷：`electron/package.json` 的 `build.files` 此前**漏了 `editors.js`**，
+  打包版启动即崩。
+- **B1：Search Everywhere 命令面板**（Ctrl+Shift+P，命令 / 文件 / 符号三组）。
+  后端新增 `backend-ts/rpc/ide.ts`：文件 + 符号索引（30s TTL 缓存）、Git 状态 / diff / log / 分支 /
+  暂存 / 检出 / 提交。索引快照给前端，**模糊匹配全在前端本地做**（`ui-react/src/lib/fuzzy.js`），打字零往返。
+- **B2：Git 面板 + 并排 diff**（`git-panel.jsx` + `monaco-diff.jsx`，走 Monaco DiffEditor 左右两栏），
+  挂在文件区右侧栏的「文件 | Git」页签上。
+- **B3：内置终端** —— 核对后发现多页签 PowerShell、运行中进程页签、dev server 地址自动识别、
+  可拖拽高度**已经齐备**，不重写。
+- **B4：DAP 调试器** —— `electron/dap-host.js` 在主进程起调试适配器子进程、
+  MessagePort 经 preload 转交渲染进程；`debug-panel.jsx` 给启动 / 继续 / 跳过 / 步入 / 步出 / 停止、
+  断点列表、变量、调用栈、输出；`monaco-pane.jsx` 加断点字形与边距点击切换。
+  **不内置适配器**：调试器 = 用户指定的「可执行文件 + 参数」，宿主只接受真实存在的绝对路径。
+- **C：视觉** —— 代码配色从 5 种语法扩到 **33 种**（`monaco/textmate-langs.js`），
+  并修掉两个映射 bug（`.c`/`.h` 原映射到 Monaco 不存在的 `c` → 改走 `cpp`；`.vue`/`.svelte` 原退回 `html`）；
+  文件树加缩进参考线、目录名加粗、当前行箭头高亮；文件头加 logo（`app-mark.jsx`，三根竖条代表成员团队）。
+
+**为什么**
+
+- **不内嵌 OpenIDEA**：它没有可被外部调用的读文件 / 查符号 / 搜内容接口，移植成本远大于收益；
+  而它的编辑器内核是 CodeMirror + Lezer，跟我们的 Monaco 一样都是「能嵌进网页的内核」——
+  **交互可以照抄、能力可以自建**，这是性价比最高的做法。
+- **OpenIDEA 仍接成外部编辑器**：零成本拿到 100% 原生体验。代价是编辑跳出应用、Agent 看不到
+  用户在 OpenIDEA 内的改动 —— 所以应用内这一层（命令面板 / Git / 调试 / 配色）必须自己建，两者互补。
+- **Git 写操作全部收在后端**并做 root 越界检查，分支名只允许 `^[A-Za-z0-9._\-/]+$`；
+  沿用 `rpc/tool.ts` 的老规矩：读操作允许绝对路径，写操作必须在 root 内，越界直接拒，git 不拼 shell 字符串。
+- **模糊匹配与断点状态抽成纯 `.js`**（`lib/fuzzy.js` / `lib/debug-state.js`）——
+  `.jsx` 没法在纯 node 下 import 做单测。
+
+**怎么验证的**
+
+- 新增 4 个用例：`backend-ts/verify-ide-rpc.mjs`（13 项）、`backend-ts/verify-dap-host.mjs`（23 项）、
+  `ui-react/verify-fuzzy.mjs`、`ui-react/verify-textmate-langs.mjs`；`electron/verify-editors.mjs` 加 5 项（共 17 项）。
+- 修掉三个**真 bug**（都是新用例当场抓出来的）：
+  ① 模糊匹配的连续加分权重被分隔符加分盖过（streak 改成 `bonus += 4 + streak * 3`）；
+  ② 长度惩罚过弱（÷40 → ÷12）；③ 顺序用例写反（`ba` 其实顺序是对的，改用 `ab`）。
+- 同轮还修掉两个**守卫自身的问题**（都是新增 DAP 通道触发的）：
+  ① `verify-electron-ipc.mjs` 的 exposed 表按**方法名**取键，`lsp.connect` 与 `dap.connect` 同名互相覆盖 ——
+  覆盖后 `lsp:connect` 被误判成"注册了但前端调不到"、`dap:connect` 被误判成"main 没注册"；
+  改成**按命名空间解析** preload 的嵌套对象，问题消失且守卫更严。
+  ② `dap:connect` 原先在 `dap-host.js` 里注册，守卫只扫 `main.js` 的字面量 ——
+  改成和 `lsp:connect` 同款，在 `main.js` 里写 `ipcMain.handle("dap:connect", connectDap)`。
+- CSS 侧：`files.css` 新增的 **12 处 6 位硬编码色值全部换成 `--hc-*` 桥变量**（硬编码回到 27 个，预算 30），
+  删掉 4 条多余的暗色覆盖（`--dsw-alias-*` 本来就随主题换指向，写死反而把它盖回去）；
+  补上 `dbg-clear-bp` 样式与 `files.css` 末尾换行。
+- D-2 CSS 预算按 `docs/DEBT.md` 里写明的规则上调 28,000 → **28,600**（IDE 体验层 `files.css` 净增约 530 行），
+  文档与脚本同步。
+
+---
+
+## 外部编辑器改完文件，切回来代码不变（2026-12-22）
+
+**做了什么**
+
+- **代码区在窗口重新获得焦点 / 页面重新可见时重新读盘**。
+  以前只有 `rev` 变化（后端说"这个文件改了"）才读盘 —— 可用户把文件交给**外部编辑器**
+  （OpenIDEA / VS Code…）改完再切回来时，后端根本不知道磁盘变了，
+  代码区就停在旧内容，看起来就是"改了没反应"。
+  现在 `monaco-pane.jsx` 与 `code-pane.jsx` 都监听 `window.focus` 与 `visibilitychange`，
+  读盘动作抽成同一个 `reloadFromDisk()`，两条触发路径共用一套规则：
+  内容没变就什么都不做；**本地有未保存修改就不覆盖**，弹「重新加载 / 保留我的」让用户选；
+  干净就直接换内容（保留光标与滚动位置），提示「已同步外部修改」。
+- **文件区页签栏加「用外部编辑器打开当前文件」**（`file-workspace.jsx`）。
+  以前这个入口只有聊天卡右上角那一个，点开的是**整个工作区**；在文件区看代码时想用
+  OpenIDEA 改这一个文件，得自己再找一遍路径。现在页签栏上直接有一枚：打开当前文件，
+  并把**光标行列带过去**（OpenIDEA 的 CLI 认 `--line/--column`，`editorArgs()` 负责拼，
+  别的编辑器不传 —— 它们命令行格式各不相同，乱加会把路径解析坏）。
+
+**为什么**
+
+- 这正是"把它当编辑器用"的闭环缺口：外部编辑器能改文件，但改完应用里看不到，
+  等于两边各自为政。VS Code / IDEA 都是"窗口回到前台就读盘"，我们原来没有。
+- 读盘规则跟 `rev` 那条统一成一份，避免两处逻辑走偏（一条覆盖用户改动、一条不覆盖）。
+- 行号只给 OpenIDEA：它的 CLI 明确是 `openidea [--line n] [--column n] path`（选项排在路径前面），
+  而 VS Code / IDEA 各自的命令行格式不同，硬塞行号会坏掉路径解析。
+
+**怎么验证的**
+
+- `electron/verify-editors.mjs` 加 3 条（`editorArgs` 的行号/列号拼法、非法行号当没给、
+  别的编辑器不带行号），共 20 条全过。
+- `ui-react/verify-file-workspace.mjs` 加 13 条（两个代码区都监听 focus / visibilitychange、
+  读盘动作共用一个函数、有未保存修改时不覆盖、页签栏按钮存在、打开时带上光标行列、
+  记住上次挑的编辑器、按钮样式有定义），全过。
+
+---
+
+## 轮次结尾不再报耗时，改成给结论（2026-12-22）
+
+**做了什么**
+
+- **后端**：删掉轮次收尾那条独立消息。以前 `server.ts` 的 `runMetrics()` 会再插一条
+  `⏱ 耗时：规划(含模型) 16.1s · 调度空档(估算) 60ms · 执行模型占用(可并发) 247.6s · 验证 3ms · 收口 4.1s · 总 164.4s`
+  + `⛔ 本轮 5 个任务：1 个有产物，4 个未完成`；现在整条不插了 ——
+  **轮次最后一条就是负责人收口时写的结论正文**（"结论：项目未通过收口验收，当前交付不可用"那一条）。
+  分通道耗时没有丢，改由 `traceMetrics()` 写进 `Release/data/run-trace.log`（`round-metrics` 行），
+  排查"慢在哪"照样能看；快速通道那条也从正文里摘掉，只留它自己的结论头。
+- **前端**：删掉 DSH 收尾行 `TurnTail`（"本轮交互 2 分 28 秒"）——
+  `lib/chatSnapshot.js` 不再生成 `turn-tail` 节点，`dsh-chat/rows.jsx` 去掉组件，
+  `dsh-chat/ChatTimeline.jsx` 去掉分支，`dsh-chat.css` / `app-skin.css` 去掉 `.dsh-turn-tail` 样式。
+
+**为什么**
+
+用户看截图说"最后的耗时没有意义，去掉，展示的应该是结论"。那行耗时两头不讨好：
+
+- 秒数跟结论无关 —— 用户要的是"这轮成没成、为什么没成"，那正是结论正文里写着的；
+- 而且它**自相矛盾**："执行模型占用"是可并发累加的，跟墙钟时间对不上，
+  同一行里会同时出现"总 164.4s"和"执行模型占用 247.6s"，看着像 bug。
+
+顺带修掉一个信息重复：结论正文上面已经有一句完整的"结论：…"，再在结尾抄一遍是噪音。
+
+**怎么验证的**
+
+- `ui-react/verify-chat-timeline.mjs` 判据同步：已结算轮次的节点序列不再多出 `turn-tail`；
+  命令回执轮次从"能算出真实耗时"改成断言"结尾不挂收尾行"。`node ui-react/verify-chat-timeline.mjs` 101/101 通过。
+- `ui-react/verify-css-integrity.mjs`、`ui-react/verify-no-orphan-components.mjs` 通过（删掉的样式没有留下没人用的规则）。
 
 ---
 

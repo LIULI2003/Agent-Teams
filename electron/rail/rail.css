@@ -1,0 +1,158 @@
+/* ================================================================
+   面板入口悬浮窗的样式（2026-12-24）
+
+   这是**独立原生小窗**里的页面（electron/rail/rail.html），不是主窗口的 DOM。
+
+   ★ 窗口是透明的、hasShadow 关掉：窗口矩形是方的，系统阴影 / 系统材质都跟着
+     矩形走，只会得到一块方块。所以卡片的圆角与投影全部由 CSS 画 —— 卡片固定
+     44×268，在窗口里居中，四周各留 8px 透明边给投影。
+
+   ★ 2026-12-24（用户：「不要长方形，加上圆角，还是改为白色卡片」）：
+     白底 + 22px 圆角（44px 宽 → 上下两端全圆的胶囊）+ 一圈很淡的描边。
+
+   ★ 2026-12-24（用户给了参考图：「参考这个改」）：照参考图那套按钮语言重做 ——
+     · 按钮是**圆角方块 chip**，图标比按钮小一圈；
+     · 顶部第一枚是**黑色实心块 + 白图标**（主入口，最抓眼）；
+     · 底部最后一枚是**蓝色实心块 + 白图标**；
+     · 中间普通按钮选中时是**浅灰实心块**（参考图里那种灰 chip）；
+     · 外部编辑器挑好之后，按钮变成一枚浅灰 chip + 编辑器首字母（参考图那个 "L"）。
+
+   ★ 2026-12-25（用户：「有点太大了」）：整体按 ~0.83 缩回一档 ——
+     按钮 36→30、图标 20→17、卡片 52×321→44×268（正好是圆角 22 的胶囊）。
+     卡片高度是算出来的：边框 2 + 内边距 12 + 7×30 + 分隔线 9 + 7 个 5px 间隙 = 268，
+     改任何一项都要同步改 height 与 main.js 里的 RAIL_CARD_H。
+
+   ★ 2026-12-25（用户：「这个选中状态太丑了，又黑又大，改为浅灰」）：
+     顶部那枚**黑色实心块 + 白图标**改成浅灰 chip + 深色图标。
+     它本来只是"主入口"，平时面板并没有开 —— 一块纯黑压在一排浅图标旁边，
+     既突兀又像"选中态"，跟"正常都是非选中状态"对不上。
+     现在跟别的按钮走同一套浅灰 chip；真的选中了才比默认深一档 + 外圈加细环。
+     底部那枚蓝色实心块（收回面板）保持不变。
+   ================================================================ */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: transparent;
+}
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  color: #3b4252;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+.rail {
+  width: 44px;
+  height: 268px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 0;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #ffffff;
+  border: 1px solid rgba(16, 24, 40, 0.08);
+  box-shadow: 0 4px 16px rgba(16, 24, 40, 0.14);
+}
+
+.rail-btn {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.rail-btn:hover {
+  background: #eceef1;
+}
+/* 选中 = 浅灰实心 chip（参考图里那种灰块） */
+.rail-btn.on {
+  background: #e7eaee;
+  color: #1b1d21;
+}
+.rail-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.rail-btn:disabled:hover {
+  background: transparent;
+}
+
+/* 顶部主入口：浅灰 chip + 深色图标（2026-12-25 由黑色实心块改来） */
+.rail-btn[data-act="files"] {
+  background: #eceef1;
+  color: #1b1d21;
+}
+.rail-btn[data-act="files"]:hover {
+  background: #e2e5e9;
+}
+
+/* 底部动作：蓝色实心块 + 白图标 */
+.rail-btn[data-act="close"] {
+  background: #2f6bff;
+  color: #ffffff;
+}
+.rail-btn[data-act="close"]:hover {
+  background: #1f5ae6;
+}
+
+/* 浅灰 chip 本身也不够显眼，选中时比默认深一档 + 外圈加一圈细环
+   （白内环在浅灰底上看不见，留下的就是外圈那圈淡灰；卡片两侧各留 6px，放得下） */
+.rail-btn[data-act="files"].on {
+  background: #dfe3e8;
+  box-shadow: 0 0 0 1.5px #ffffff, 0 0 0 3px rgba(27, 29, 33, 0.18);
+}
+
+/* 挑好外部编辑器之后：一枚浅灰 chip + 编辑器首字母（参考图那个 "L"） */
+.rail-btn.has-letter {
+  background: #eceef1;
+  color: #1b1d21;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.rail-btn.has-letter:hover {
+  background: #e2e5e9;
+}
+.rail-btn.has-letter.on {
+  background: #e7eaee;
+}
+
+/* 图标 ↔ 首字母二选一 */
+.rail-ico {
+  display: block;
+}
+.rail-letter {
+  display: none;
+  line-height: 1;
+}
+.rail-btn.has-letter .rail-ico {
+  display: none;
+}
+.rail-btn.has-letter .rail-letter {
+  display: inline;
+}
+
+.rail-sep {
+  flex: none;
+  width: 26px;
+  height: 1px;
+  margin: 4px 0;
+  background: rgba(16, 24, 40, 0.1);
+}

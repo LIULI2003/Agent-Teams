@@ -22,6 +22,21 @@ import { buildRound, isMultiAgentRound } from './output-model.js'
 const SECOND = 1000
 const STEP_ANCHOR_GAP = 10
 
+/** 编排步的名字（派活 / 交付 / 换人）；结构化 kind 优先，老数据按名字认 */
+const ORCHESTRATION_STEPS = new Set(['delegate', 'delegate_result', 'task_reassign'])
+
+/** 编排步：派活 / 交付 / 换人 —— 都不算「成员动手」 */
+function isOrchestrationStep(step) {
+  const kind = String(step?.kind || '').trim()
+  if (kind === 'dispatch' || kind === 'deliver' || kind === 'reassign') return true
+  return ORCHESTRATION_STEPS.has(String(step?.name || ''))
+}
+
+/** agent 名归一：去掉 `::` 后面的模型后缀，忽略大小写（工单写 Qwen、步骤写 qwen） */
+function agentKeyOf(value) {
+  return String(value || '').split('::')[0].trim().toLowerCase()
+}
+
 /** 工具名 → 人话（比 constants 多补了 DSH 原生的 read/grep/glob/apply_patch）；
     动作词对齐 Qoder 执行块：读取文件 / 终端命令 / 搜索内容 */
 const TOOL_LABELS = {
@@ -614,7 +629,7 @@ export function chatSnapshotFromThread(thread, options = {}) {
     // 有工具但没有任何 assistant 的 Turn：补一个 step 0 的时间边界
     if (!stepLocs.size) ensureStep(0, turn.startAt, turn.startSeq)
 
-    // ── 4) 已结算 Turn：过程行折进 turn-process，最终回答留在外面（DSH 的答案锚点）──
+    // ── 4) 顶层节点：单 agent 走 DSH 的折叠；多 agent 走「任务单」──
     const userNode = turn.nodes.find((node) => node.kind === 'user')
     const assistants = turn.nodes.filter((node) => node.kind === 'assistant-step' && !node.streaming)
     const finalAssistant = assistants.length ? assistants[assistants.length - 1] : null
@@ -625,7 +640,126 @@ export function chatSnapshotFromThread(thread, options = {}) {
     const afterAnswer = finalIndex >= 0 ? content.slice(finalIndex + 1) : []
     turn.finalAssistant = finalAssistant
     turn.processChildren = []
-    if (status === 'closed' && finalAssistant && beforeAnswer.length > 0) {
+
+    // 多 agent 轮次：这一轮的流水收敛成一张任务单，原始流水留作次级入口。
+    // 一个任务都归不出来（没有工单、也没有派活记录）就不画：宁可退回原 DSH 行，
+    // 也不要把一屏日志挂到「（无标题任务）」上。
+    const turnSteps = turn.loose.filter((item) => item.type === 'step' && item.step).map((item) => item.step)
+    const turnTickets = ticketsByTurn.get(turn.index) || []
+    const round = isMultiAgentRound({ steps: turnSteps, tickets: turnTickets })
+      ? buildRound({
+          steps: turnSteps,
+          tickets: turnTickets,
+          members: thread?.members,
+          // 账本：成员自己的收口原文只落在这里（聊天消息里没有成员的话）
+          ledger: thread?.ledger,
+          now,
+          goal: String(userNode?.text || ''),
+        })
+      : null
+    const hasSheet = Boolean(round && round.tasks.length)
+
+    if (hasSheet) {
+      // 计划消息 = 第一条出现在「成员动手之前」的助手正文（负责人「拆成 N 个工单」那段）。
+      // 不能按「第一条工具步之前」判：实测（2026-12-25，团队 552）负责人自己的
+      // exit_plan_mode / read_file 和派活都排在第一句话之前，会把开场白错当成过程备注。
+      // 「动手」只认成员的编排之外工具步：归到任务里的（task.raw），或执行者就是任务负责人。
+      const owners = new Set(round.tasks.map((task) => agentKeyOf(task.who)).filter(Boolean))
+      const taskRows = new Set()
+      for (const task of round.tasks) for (const index of task.raw || []) taskRows.add(index)
+      // task.raw 是 turnSteps 的下标，工具节点的 key 用的是 steps 全局下标，这里对回去
+      const toolNodeByStep = new Map()
+      let stepCursor = 0
+      for (const item of turn.loose) {
+        if (item.type !== 'step' || !item.step) continue
+        const node = nodes[`tool:${turn.index}:${item.index}`]
+        if (node) toolNodeByStep.set(stepCursor, node)
+        stepCursor += 1
+      }
+      const firstWork = turnSteps.reduce((found, step, index) => {
+        if (found) return found
+        if (isOrchestrationStep(step)) return found
+        if (!taskRows.has(index) && !owners.has(agentKeyOf(step?.agent))) return found
+        return toolNodeByStep.get(index) || found
+      }, null)
+      // 整轮还没有成员动手（刚派完活 / 进程重启后步骤不落库）→ 退回第一条助手正文；
+      // 一条都没有就紧跟用户消息（任务单直接跟在用户消息下面）
+      const planNode = firstWork
+        ? assistants.find((node) => node.anchorSeq < firstWork.anchorSeq) || null
+        : assistants[0] || null
+      // 结论 = 已收口轮次的最后一条助手正文；它同时也是计划时（整轮只有一条）不再重复画一遍
+      const conclusion = status === 'closed' && finalAssistant !== planNode ? finalAssistant : null
+      // 负责人过程备注：进任务单（运行中给最新一条，收口后收在开关里），不再单独占一行
+      const remarks = assistants.filter((node) => node !== planNode && node !== conclusion)
+      // 原始流水：工具步 + 思考行整轮收成一个默认收起的入口，什么都不丢
+      const rawChildren = content.filter((node) => node.kind === 'tool-call' || node.kind === 'reasoning')
+      // 其它节点（提问等）不藏：提问要用户回答
+      const others = content.filter(
+        (node) => node.kind !== 'assistant-step' && node.kind !== 'tool-call' && node.kind !== 'reasoning',
+      )
+
+      const roundNode = makeNode(
+        {
+          key: `round:${turn.index}`,
+          kind: 'round',
+          anchorSeq: (planNode?.anchorSeq ?? userNode?.anchorSeq ?? 0) + 1,
+          location: { kind: 'turn', turn: turnLoc },
+        },
+        {
+          turn: turn.index,
+          round,
+          // task.raw 是这张表的下标：任务行展开时要按它取回原始步骤
+          steps: turnSteps,
+          remarks: remarks.map((node) => ({ key: node.key, author: node.author, text: node.text })),
+          live: status === 'open',
+        },
+      )
+      nodes[roundNode.key] = roundNode
+      turn.roundNode = roundNode
+      turnKeys.get(turn.index)?.push(roundNode.key)
+
+      let rawNode = null
+      if (rawChildren.length) {
+        rawNode = makeNode(
+          {
+            key: `process:${turn.index}`,
+            kind: 'turn-process',
+            anchorSeq: roundNode.anchorSeq + 1,
+            location: { kind: 'turn', turn: turnLoc },
+          },
+          {
+            children: rawChildren.map((node) => node.key),
+            messageCount: 0,
+            toolCallCount: rawChildren.filter((node) => node.kind === 'tool-call').length,
+            reasoningCount: rawChildren.filter((node) => node.kind === 'reasoning').length,
+            agents: agentsOf(rawChildren),
+            subagentCount: 0,
+            foldable: true,
+            hasContent: true,
+            open: false,
+            status: 'closed',
+            // 不标 live：运行中也不自动展开 —— 任务单已经是「此刻」了
+            label: `原始流水 · ${rawChildren.length} 条`,
+            durationMs: null,
+            turn: turn.index,
+            controlAnchorSeq: roundNode.anchorSeq + 1,
+            processStartSeq: rawChildren[0].anchorSeq,
+            answerAnchorSeq: conclusion?.anchorSeq ?? null,
+            answerStep: conclusion?.location?.step?.step ?? null,
+            inlineReasoning: rawChildren.some((node) => node.kind === 'reasoning'),
+          },
+        )
+        nodes[rawNode.key] = rawNode
+        turnKeys.get(turn.index)?.push(rawNode.key)
+      }
+      turn.processNode = rawNode
+      turn.processChildren = rawChildren
+
+      const othersBefore = conclusion ? others.filter((node) => node.anchorSeq < conclusion.anchorSeq) : others
+      const othersAfter = conclusion ? others.filter((node) => node.anchorSeq >= conclusion.anchorSeq) : []
+      // 一轮一块：用户消息 → 计划 → 任务单 → 原始流水（收起）→ 结论
+      turn.topNodes = [userNode, planNode, roundNode, rawNode, ...othersBefore, conclusion, ...othersAfter].filter(Boolean)
+    } else if (status === 'closed' && finalAssistant && beforeAnswer.length > 0) {
       turn.processChildren = beforeAnswer
       const firstChild = turn.processChildren[0]
       const processNode = makeNode(
@@ -726,66 +860,9 @@ export function chatSnapshotFromThread(thread, options = {}) {
       turn.topNodes = [userNode, ...content].filter(Boolean)
     }
 
-    // ── 4b) 多 agent 轮次：这一轮的流水收敛成一张轮次卡 ──
-    // 原始流水不删：`turn-process` 节点仍留在原位，作为「查看原始流水」的次级入口。
-    const turnSteps = turn.loose.filter((item) => item.type === 'step').map((item) => item.step)
-    const turnTickets = ticketsByTurn.get(turn.index) || []
-    if (isMultiAgentRound({ steps: turnSteps, tickets: turnTickets })) {
-      const round = buildRound({
-        steps: turnSteps,
-        tickets: turnTickets,
-        members: thread?.members,
-        now,
-        goal: String(userNode?.text || ''),
-      })
-      // 一个任务都归不出来（没有工单、也没有派活记录）就不画轮次卡：
-      // 宁可退回原 DSH 行，也不要把一屏日志挂到「（无标题任务）」上。
-      if (round.tasks.length) {
-        const anchorBase =
-          turn.processNode?.anchorSeq ?? turn.topNodes[1]?.anchorSeq ?? (turn.topNodes[0]?.anchorSeq ?? 0) + 10
-        const roundNode = makeNode(
-          {
-            key: `round:${turn.index}`,
-            kind: 'round',
-            anchorSeq: anchorBase - 1,
-            location: { kind: 'turn', turn: turnLoc },
-          },
-          { turn: turn.index, round, rawKey: turn.processNode?.key ?? null },
-        )
-        nodes[roundNode.key] = roundNode
-        turn.roundNode = roundNode
-        turnKeys.get(turn.index)?.push(roundNode.key)
-        const at = turn.topNodes.indexOf(turn.processNode)
-        turn.topNodes.splice(at > 0 ? at : Math.min(1, turn.topNodes.length), 0, roundNode)
-      }
-    }
-
-    // 收尾行：只给最后一轮，且必须有可解释的耗时。
-    // 只有用户消息、没有回复/工具的单条轮次不应留下空的“本轮交互”。
-    const tailDuration = turnDuration(turn, now)
-    if (status === 'closed' && turnIndex === turns.length - 1 && tailDuration !== null) {
-      const tail = makeNode(
-        {
-          key: `tail:${turn.index}`,
-          kind: 'turn-tail',
-          anchorSeq: (turn.topNodes[turn.topNodes.length - 1]?.anchorSeq ?? 0) + 5,
-          location: { kind: 'turn', turn: turnLoc },
-        },
-        {
-          turn: turn.index,
-          seq: turn.endSeq,
-          time: turn.endAt,
-          closing: finalAssistant?.data ?? null,
-          branchUnavailable: false,
-          durationMs: tailDuration,
-          tokens: null,
-        },
-      )
-      nodes[tail.key] = tail
-      turn.topNodes.push(tail)
-      turnKeys.get(turn.index).push(tail.key)
-    }
-
+    // 以前这里给最后一轮挂一条"本轮交互 + 时长"的收尾行。
+    // 2026-12-22 去掉：结尾该给的是结论，不是耗时 —— 轮次最后一条就是
+    // 负责人收口时写的结论正文（后端那条 ⏱ 耗时消息也一并删了）。
     for (const node of turn.topNodes) {
       if (!order.includes(node.key)) order.push(node.key)
     }
@@ -823,10 +900,18 @@ export function chatSnapshotFromThread(thread, options = {}) {
     }
   }
 
+  // 最后一轮有任务单：成员实时正文写进任务行，底部不再另起「成员执行卡 / 正在调用工具」
+  const sheetAtTail = Boolean(lastTurn?.roundNode)
+  const sheetOwners = new Set(
+    (lastTurn?.roundNode?.round?.tasks || []).map((task) => String(task.who || '')).filter(Boolean),
+  )
+
   const live = Array.isArray(options.liveStreams) ? options.liveStreams : []
   for (const item of live) {
     const text = String(item?.text || '')
     if (!text.trim()) continue
+    // 任务单里的成员：正文已经写在任务行上，尾部再起一个气泡就是同一件事说两遍
+    if (sheetAtTail && sheetOwners.has(String(item.name || ''))) continue
     pushTail(
       makeNode(
         {
@@ -872,7 +957,8 @@ export function chatSnapshotFromThread(thread, options = {}) {
       ? '正在调用工具…'
       : '思考中…'
     const runningStep = lastStep
-    pushTail(
+    // 任务单已经在说「谁在跑」了，底部那行不再重复
+    if (!sheetAtTail) pushTail(
       makeNode(
         {
           key: 'running',

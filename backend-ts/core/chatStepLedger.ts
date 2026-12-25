@@ -60,6 +60,59 @@ function append(db: LedgerDb, gid: string, type: string, step: Record<string, un
   ).run(`chat:${gid}`, gid, type, '', payloadOf(step, withTail), new Date().toISOString())
 }
 
+/**
+ * 总体 ReAct 的步（派活 / 交回 / 换人）也落同一本账本。
+ *
+ * 以前这三步只进进程内 runtime.steps —— 进程一重启就丢，
+ * 于是聊天里的轮次块只剩工具步，交回（成员原话）那条读不到，
+ * 行上那句只能退回 per-CLI 的「改了哪个文件」。
+ * 总体循环的记录是产品的一等信息，不该跟着内存一起没。
+ *
+ * payload 与工具步分开：这里要保 kind / fullTarget / taskId / ticketNo
+ * —— 派活与交回就是靠它们挂回任务的（工具步用不到）。
+ */
+export function recordChatLoopStep(
+  db: LedgerDb,
+  gid: string,
+  step: Record<string, unknown>,
+  sessionId = '',
+): void {
+  if (!db || !gid) return
+  try {
+    const payload: Record<string, unknown> = {
+      agent: String(step.agent ?? ''),
+      name: String(step.name ?? ''),
+      label: String(step.label ?? ''),
+      kind: String(step.kind ?? ''),
+      target: String(step.target ?? ''),
+      fullTarget: String(step.fullTarget ?? ''),
+      taskId: String(step.taskId ?? ''),
+      ticketNo: Number(step.ticketNo ?? 0) || 0,
+      model: String(step.model ?? ''),
+      ok: step.ok ?? null,
+      ms: Number(step.ms ?? 0) || 0,
+      ts: String(step.ts ?? ''),
+      callId: String(step.callId ?? ''),
+      sessionId,
+      detail: String(step.detail ?? ''),
+    }
+    // startedAt 缺省就不写：chatStepKey 靠它和 ts 定位一条步，写成 0 会和 live 步对不上
+    if (step.startedAt) payload.startedAt = Number(step.startedAt)
+    db.prepare(
+      'INSERT INTO run_events (run_id,gid,type,task_id,payload,created_at) VALUES (?1,?2,?3,?4,?5,?6)',
+    ).run(
+      `chat:${gid}`,
+      gid,
+      'chat-loop/step',
+      String(step.taskId ?? ''),
+      JSON.stringify(payload),
+      new Date().toISOString(),
+    )
+  } catch {
+    /* 账本写不上不影响主流程 */
+  }
+}
+
 /** 工具调用开始：写一行 append-only 事件 */
 export function recordChatStepStart(
   db: LedgerDb,
@@ -96,7 +149,7 @@ export function loadChatSteps(
   const rows = db
     .prepare(
       `SELECT type,payload FROM run_events
-       WHERE gid=?1 AND type IN ('chat-tool/start','chat-tool/end')
+       WHERE gid=?1 AND type IN ('chat-tool/start','chat-tool/end','chat-loop/step')
        ORDER BY id DESC LIMIT ?2`,
     )
     .all(gid, Math.max(1, Math.min(2000, Number(limit) || 300))) as Array<{
@@ -117,6 +170,18 @@ export function loadChatSteps(
     if (sessionId && sid && sid !== sessionId) continue
     const key = chatStepKey(payload)
     const existing = byKey.get(key)
+    if (row.type === 'chat-loop/step') {
+      // 总体 ReAct 的步：一整条就是完整的（没有 start/end 两半），直接收
+      if (!existing) {
+        byKey.set(key, {
+          ...payload,
+          ok: payload.ok ?? null,
+          ms: Number(payload.ms ?? 0) || 0,
+          tail: '',
+        })
+      }
+      continue
+    }
     if (row.type === 'chat-tool/start') {
       if (!existing) {
         byKey.set(key, {

@@ -34,6 +34,11 @@ ui-react/probe-dist/
 !engine/cordis/node_modules/**
 # Vite 每次重启 dev server 生成的临时配置残留（2026-11-22 清了 119 个）
 vite.config.js.timestamp-*
+# 本机临时目录与预览残留（2026-12-25 整理后补上：这些是调试 / 预览产物，不该进版本库）
+.tmp-*/
+.tmp-*.mjs
+.crush/
+.screenshots/
 # engine/*/lib 是 node engine/build.mjs 的产物，不入库（源码在 src/）
 # 例外：engine/cordis/node_modules（cosmokit 是它自己的依赖，运行时必须能找到）
 engine/*/lib/

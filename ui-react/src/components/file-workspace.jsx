@@ -2,6 +2,8 @@ import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo
 import { ask } from "../bridge.js";
 import { FileGlyph, FpIcon } from "./file-tree.jsx";
 import { CodePane } from "./code-pane.jsx";
+import { GitPanel } from "./git-panel.jsx";
+import { DebugPanel } from "./debug-panel.jsx";
 import { isMonacoEligible } from "../monaco/languages.js";
 import { fileMeta } from "../lib/tools.js";
 import { parseGitStatus, parseUnifiedDiff, sameChanges, sameEntries, isUnderRoot } from "../lib/fileWorkspace.js";
@@ -12,6 +14,8 @@ import {
 
 // Monaco 体积大，按需加载：只有第一次打开可编辑文本时才拉 chunk。
 const MonacoPane = lazy(() => import("./monaco-pane.jsx"));
+// 并排 diff 也要 Monaco，同样按需加载。
+const MonacoDiff = lazy(() => import("./monaco-diff.jsx"));
 
 const MODES = [
   ["worktree", "未暂存"],
@@ -41,7 +45,14 @@ function AllFilesTree({ path, tree, open, toggle, onOpen, depth = 0, active = ""
       <div key={entry.path}>
         <button
           className={"fws-tree-row" + (entry.dir ? " dir" : "") + (on ? " on" : "")}
-          style={{ "--depth": depth }}
+          /* ★ 层级缩进写成行内样式（2026-12-22）。
+             以前只给 --depth，让 CSS 用 calc() 算 padding-left ——
+             结果皮肤里任何一条 `padding: 3px 8px` 简写都会把 padding-left 一起抹平，
+             树就变"平"的（src / main / java / com / balance 全挤在同一列），
+             而 ::before 的缩进参考线没被覆盖、仍按 --depth 逐级画，
+             于是几条竖线孤零零飘在文字中间。
+             缩进是结构性的、不该被皮肤改，所以直接写进行内样式。 */
+          style={{ "--depth": depth, paddingLeft: 6 + depth * 12 }}
           onClick={() => (entry.dir ? toggle(entry.path) : onOpen(entry.path))}
           title={entry.path}
         >
@@ -138,18 +149,23 @@ function DiffView({ text, loading, error, fileName }) {
   );
 }
 
+// ★ 2026-12-24（用户：「只删页面，保留文件，重做浏览器，保留终端，任务视图。
+//   重做唤出他们各自页面的方式」）：文件视图自己的页签栏连同面板层那条一起删掉了 ——
+//   这里只留**单个打开项**（file），props 里不再有页签相关的 tabs / onSelectFile / onCloseFile。
+//   调试面板与外部编辑器改由面板右缘的活动栏唤出，状态与动作经 onBarState 交出去；
+//   收回面板也由活动栏负责，所以 onClose 也没了。
+// ★ 2026-12-24（同日，用户：「单纯删除这个页面」）：启动页（搜索框 + 文件/浏览器/终端/任务视图
+//   四张卡片）整块删除 —— 启动页信号、四张卡片回调、打开 URL 三个 props 随之作废。
 export function FileWorkspace({
   root = "",
   rev = 0,
-  tabs = [],
   file = null,
   sandbox = false,
   onOpenFile,
-  onSelectFile,
-  onCloseFile,
-  onClose,
-  onQuickAction,
-  onOpenUrl,
+  onBarState,
+  // 这一层当前是不是可见的那一层。面板层是「常驻挂载 + 隐藏/显示切换」，
+  // 不靠条件渲染卸载（否则切走就销毁编辑器、终端会被后端 kill）。
+  active = true,
 }) {
   const [base, setBase] = useState(root);
   // 树当前显示的根目录。和 base（工具根）分开：
@@ -163,30 +179,41 @@ export function FileWorkspace({
   const [mode, setMode] = useState("worktree");
   const [view, setView] = useState("diff");
   const [expanded, setExpanded] = useState(false);
+  // 右侧面板切到哪一页：文件树 / Git
+  const [side, setSide] = useState("files");
+  // 调试面板（底部停靠）
+  const [debugOpen, setDebugOpen] = useState(false);
+  // 并排 diff 的两侧正文（从 Git 面板点某个改动文件时加载）
+  const [diffPair, setDiffPair] = useState(null);
   // 右侧文件树宽度：没拖过就走 CSS 的 --fws-side-w；拖过之后用行内变量覆盖并记住。
   // （以前宽度写死在 CSS 里、没有任何可拖的元素，所以拖不动。）
+  // ★ 只把「用户自己拖出来的值」当记住的值：夹到下限的 160 是旧版本容器一窄就
+  //   写回并持久化的产物（面板窄 → 树被挤到 160 → 写进 localStorage → 永远 160）。
+  //   所以 160 视为「没拖过」，让 CSS 的按比例默认值（clamp(270px,31%,380px)）生效。
   const [sideW, setSideW] = useState(() => {
     try {
       const v = Number(localStorage.getItem("at.fwsSideW"));
-      return Number.isFinite(v) && v >= 160 && v <= 640 ? Math.round(v) : null;
+      return Number.isFinite(v) && v > 160 && v <= 640 ? Math.round(v) : null;
     } catch {
       return null;
     }
   });
+  // 容器允许的上限（面板太窄时树不能占超过 60%）。只影响这一次渲染，不写回 sideW、
+  // 不持久化 —— 否则用户拖出来的宽度会被容器的一次收窄永久改小。
+  const [sideCap, setSideCap] = useState(null);
   const fwsRef = useRef(null);
   const [filter, setFilter] = useState("");
   const [globHits, setGlobHits] = useState([]);
   const [tree, setTree] = useState({});
   const [open, setOpen] = useState({});
   const [allOpen, setAllOpen] = useState(true);
-  const [dirtyPaths, setDirtyPaths] = useState(() => new Set());
-  const [newTab, setNewTab] = useState(false);
-  const [ntQuery, setNtQuery] = useState("");
-  const [ntHits, setNtHits] = useState([]);
-  const [ntBusy, setNtBusy] = useState(false);
+  // 「在外部编辑器里打开当前文件」（2026-12-22）：记住用的编辑器、当前光标位置、提示语
+  const [editorId, setEditorId] = useState("");
+  const [editorLabel, setEditorLabel] = useState("");
+  const [cursor, setCursor] = useState({ line: 1, col: 1 });
+  const [editorMsg, setEditorMsg] = useState("");
   const filterRef = useRef(null);
   const autoOpenedRef = useRef("");
-  const tabScrollRef = useRef(null);
   const diffSeqRef = useRef(0);
   // 根目录切换时，上一份目录/差异请求可能晚回来；只允许当前根目录的响应落 state。
   const rootRef = useRef(root);
@@ -194,39 +221,6 @@ export function FileWorkspace({
   // 「代」：根目录一变就 +1。在途请求回来时对不上就整份丢掉，
   // 否则旧工作区的目录会盖掉新工作区的，文件树就会来回闪。
   const genRef = useRef(0);
-
-  const markDirty = useCallback((path, dirty) => {
-    setDirtyPaths((prev) => {
-      const was = prev.has(path);
-      if (dirty === was) return prev;
-      const next = new Set(prev);
-      if (dirty) next.add(path);
-      else next.delete(path);
-      return next;
-    });
-  }, []);
-
-  // 页签关掉后清掉脏标记，避免同名路径重新打开时还挂着旧点。
-  useEffect(() => {
-    const open = new Set(tabs.map((t) => t.path));
-    setDirtyPaths((prev) => {
-      let changed = false;
-      const next = new Set();
-      for (const p of prev) {
-        if (open.has(p)) next.add(p);
-        else changed = true;
-      }
-      return changed ? next : prev;
-    });
-  }, [tabs]);
-
-  // 标签多到超出可视区后，当前标签可能刚打开就在滚动区外。
-  useEffect(() => {
-    const active = tabScrollRef.current?.querySelector(".fws-tab.on");
-    if (active && typeof active.scrollIntoView === "function") {
-      active.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }
-  }, [file?.path, newTab, tabs.length]);
 
   const tool = useCallback(
     async (name, input = {}) => (await ask("tool", { name, root: base || root, input }))?.data || {},
@@ -239,6 +233,72 @@ export function FileWorkspace({
     if (r && p.toLowerCase().startsWith(r.toLowerCase() + "/")) return p.slice(r.length + 1);
     return p.replace(/^\.\//, "");
   }, [base, root, shownRoot]);
+
+  // ── 外部编辑器（2026-12-22）────────────────────────────────────────
+  // 记住上次挑的编辑器（跟 chat 卡右上角那个选择器共用同一个 localStorage 键），
+  // 没挑过就优先 OpenIDEA。
+  useEffect(() => {
+    const bridge = typeof window !== "undefined" ? window.agentTeams?.editor : null;
+    if (!bridge) return undefined;
+    let alive = true;
+    const picked = (() => {
+      try {
+        return window.localStorage?.getItem("at.editorId") || "";
+      } catch {
+        return "";
+      }
+    })();
+    bridge
+      .list()
+      .then((list) => {
+        if (!alive) return;
+        const items = Array.isArray(list) ? list : [];
+        const hit = items.find((it) => it.id === picked) || items.find((it) => it.id === "openidea") || items[0];
+        if (!hit) return;
+        setEditorId(hit.id);
+        setEditorLabel(hit.label);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  /** 用外部编辑器打开**当前文件**，并把光标位置带过去（OpenIDEA 支持行/列定位）。 */
+  const openInEditor = useCallback(async () => {
+    const bridge = typeof window !== "undefined" ? window.agentTeams?.editor : null;
+    const path = file?.path;
+    if (!bridge) {
+      setEditorMsg("外部编辑器只在桌面版可用");
+      setTimeout(() => setEditorMsg(""), 2200);
+      return;
+    }
+    if (!path) {
+      setEditorMsg("先打开一个文件");
+      setTimeout(() => setEditorMsg(""), 2200);
+      return;
+    }
+    let id = editorId;
+    if (!id) {
+      const list = (await bridge.list().catch(() => [])) || [];
+      const hit = list.find((it) => it.id === "openidea") || list[0];
+      if (!hit) {
+        setEditorMsg("这台机器上没找到已装的编辑器");
+        setTimeout(() => setEditorMsg(""), 2200);
+        return;
+      }
+      id = hit.id;
+      setEditorId(hit.id);
+      setEditorLabel(hit.label);
+    }
+    const r = await bridge.open(id, path, { line: cursor?.line, column: cursor?.col }).catch((e) => ({
+      ok: false,
+      error: String((e && e.message) || e),
+    }));
+    const text = r && r.ok === false ? r.error || "打开失败" : `已用 ${editorLabel || "编辑器"} 打开`;
+    setEditorMsg(text);
+    setTimeout(() => setEditorMsg(""), 2200);
+  }, [cursor?.col, cursor?.line, editorId, editorLabel, file?.path]);
 
   const loadDir = useCallback(async (dirPath) => {
     const rootAtStart = rootRef.current;
@@ -359,49 +419,8 @@ export function FileWorkspace({
     [mode, tool],
   );
 
-  const openNewTab = useCallback(() => {
-    setNewTab(true);
-    setNtQuery("");
-    setNtHits([]);
-  }, []);
-
-  const runNewTabSearch = useCallback(async (e) => {
-    e?.preventDefault?.();
-    const q = ntQuery.trim();
-    if (!q) return;
-    if (/^https?:\/\//i.test(q)) {
-      onOpenUrl?.(q);
-      return;
-    }
-    setNtBusy(true);
-    try {
-      const r = await tool("glob_workspace", { pattern: q });
-      setNtHits(
-        String(r?.text || "")
-          .split(/\r?\n/)
-          .map((x) => x.trim())
-          .filter((x) => x && !x.startsWith("Error"))
-          .slice(0, 50),
-      );
-    } finally {
-      setNtBusy(false);
-    }
-  }, [ntQuery, onOpenUrl, tool]);
-
-  const quickAction = useCallback((kind) => {
-    if (kind === "files") {
-      setNewTab(false);
-      setAllOpen(true);
-      setTimeout(() => filterRef.current?.focus(), 0);
-      return;
-    }
-    setNewTab(false);
-    onQuickAction?.(kind);
-  }, [onQuickAction]);
-
-  const openPath = useCallback(async (path) => {
+  const openPath = useCallback(async (path, line = 0) => {
     if (!path) return;
-    setNewTab(false);
     // Monaco 需要正文：显式放宽到 16MB（100k 行约 2–3MB）；>16MB 仍回退 CodePane。
     const r = await ask("readFile", { path, large: true });
     const text = r?.data?.text;
@@ -416,11 +435,28 @@ export function FileWorkspace({
       name: full.split("/").pop() || full,
       text,
       tooBig: Boolean(r?.data?.tooBig),
-      line: 0,
+      line: Number(line || 0),
     };
     onOpenFile?.(next);
     setView(changedMap.has(relOf(full)) ? "diff" : "file");
+    setDiffPair(null);
   }, [base, changedMap, onOpenFile, relOf, root]);
+
+  /**
+   * 打开某个改动文件的并排 diff。
+   * 后端给两侧原文（HEAD 版本 / 工作区当前版本），Monaco 的 DiffEditor 负责画。
+   */
+  const openGitDiff = useCallback(async (path) => {
+    if (!path) return;
+    setDiffError("");
+    const r = await ask("ideGitDiff", { root: base || root, path }, 20000);
+    const d = r?.data;
+    if (!d?.ok) {
+      setDiffError(String(d?.error || r?.error || "读不到差异"));
+      return;
+    }
+    setDiffPair({ path: d.path, original: d.original || "", modified: d.modified || "", isNew: !!d.isNew });
+  }, [base, root]);
 
   useEffect(() => {
     if (file?.path || !changes.length) return;
@@ -491,16 +527,6 @@ export function FileWorkspace({
     if (willOpen && !tree[path]) await loadDir(path);
   };
 
-  const crumbs = useMemo(() => {
-    const raw = relFile || "";
-    return raw.split("/").filter(Boolean);
-  }, [relFile]);
-
-  const pathParts = useMemo(() => {
-    const rootName = String(shownRoot || base || root || "").split(/[\\/]/).filter(Boolean).pop() || "工作区";
-    return [rootName, ...crumbs];
-  }, [base, root, crumbs, shownRoot]);
-
   useEffect(() => {
     try {
       if (sideW) localStorage.setItem("at.fwsSideW", String(sideW));
@@ -509,33 +535,40 @@ export function FileWorkspace({
     }
   }, [sideW]);
 
-  // 窗口变窄时把记住的宽度收敛回容器允许的范围（最多占 60%，且不超过 640），
+  // 窗口变窄时把文件树收到容器允许的范围（最多占 60%，且不超过 640），
   // 否则文件树会把编辑器挤没、再溢出被裁掉。
+  // ★ 只更新 sideCap（本次渲染用的上限），不写回 sideW —— 以前写回去还存进
+  //   localStorage，面板一窄就把用户拖的宽度永久改小，再也拉不回来。
   useLayoutEffect(() => {
     const el = fwsRef.current;
     if (!el) return;
     const clampToBox = () => {
-      const max = Math.max(240, Math.min(640, Math.round(el.getBoundingClientRect().width * 0.6)));
-      setSideW((prev) => (prev == null ? prev : Math.min(prev, max)));
+      const width = el.getBoundingClientRect().width;
+      // ★ 2026-12-24：这一层改成常驻挂载 + 隐藏/显示切换，隐藏时（display:none）
+      //   量出来是 0 —— 那会把上限夹成 240，显示回来时文件树就莫名变窄。跳过。
+      if (!width) return;
+      const max = Math.max(240, Math.min(640, Math.round(width * 0.6)));
+      setSideCap(max);
     };
     clampToBox();
     window.addEventListener("resize", clampToBox);
     return () => window.removeEventListener("resize", clampToBox);
-  }, []);
+    // active 变化（从别的工具切回文件）时重新量一次。
+  }, [active]);
 
   // 拖动文件树左边缘：宽度 = 面板右边界 - 指针 x。
-  // 上限跟着容器宽度走（最多占 60%，且不超过 640），否则文件树会把编辑器挤成 0 再溢出被裁。
+  // 存的是「用户拖出来的宽度」；容器太窄时由 sideCap 在渲染时夹一下，
+  // 不在这里夹 —— 夹了就会把用户拖的宽度改小、再存进 localStorage 永久生效。
   const startSideResize = useCallback((e) => {
     e.preventDefault();
     const rect = fwsRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const max = Math.max(240, Math.min(640, Math.round(rect.width * 0.6)));
     const prevSelect = document.body.style.userSelect;
     const prevCursor = document.body.style.cursor;
     document.body.style.userSelect = "none";
     document.body.style.cursor = "col-resize";
     const onMove = (ev) => {
-      setSideW(Math.round(Math.min(max, Math.max(160, rect.right - ev.clientX))));
+      setSideW(Math.round(Math.min(640, Math.max(160, rect.right - ev.clientX))));
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
@@ -549,124 +582,67 @@ export function FileWorkspace({
     window.addEventListener("pointercancel", onUp);
   }, []);
 
+  // ★ 2026-12-24：页签栏删掉后，外层（面板右缘活动栏）只需要调试面板与外部编辑器两件事 ——
+  //   状态与动作经 onBarState 交出去。动作都包成 useCallback，手柄在两次推送之间是稳定的。
+  const toggleDebugForBar = useCallback(() => setDebugOpen((v) => !v), []);
+
+  useEffect(() => {
+    if (!onBarState) return;
+    onBarState({
+      debugOpen,
+      editorLabel,
+      editorMsg,
+      canOpenEditor: Boolean(file?.path),
+      onToggleDebug: toggleDebugForBar,
+      onOpenEditor: openInEditor,
+    });
+  }, [
+    onBarState,
+    file?.path,
+    debugOpen,
+    editorLabel,
+    editorMsg,
+    toggleDebugForBar,
+    openInEditor,
+  ]);
+
   return (
     <div
       ref={fwsRef}
-      className={"fws" + (expanded ? " expanded" : "") + (newTab ? " newtab" : "")}
-      style={sideW ? { "--fws-side-w": `${sideW}px` } : undefined}
+      className={
+        "fws" +
+        (expanded ? " expanded" : "") +
+        (active ? "" : " pane-hidden")
+      }
+      /* 实际生效的宽度 = 用户拖出来的值，被容器允许的上限夹一下（sideCap 不持久化） */
+      style={sideW ? { "--fws-side-w": `${Math.min(sideW, sideCap ?? sideW)}px` } : undefined}
     >
       <div className="fws-main">
-      <header className="fws-tabs">
-        <div className="fws-tab-scroll" ref={tabScrollRef}>
-          {tabs.map((tab) => {
-            const meta = fileMeta(tab.name);
-            const changed = changedMap.has(relOf(tab.path));
-            return (
-              <button
-                key={tab.path}
-                className={"fws-tab" + (file?.path === tab.path ? " on" : "")}
-                onClick={() => {
-                  setNewTab(false);
-                  onSelectFile?.(tab);
-                  setView(changed ? "diff" : "file");
-                }}
-                title={tab.path}
-              >
-                <FileGlyph kind={meta.kind} color={meta.color} size={15} />
-                <span className="fws-tab-name">{tab.name}</span>
-                {changed ? <i className="fws-tab-dot" aria-label="有改动" /> : null}
-                {dirtyPaths.has(tab.path) ? <i className="fws-tab-dirty" title="未保存" aria-label="未保存" /> : null}
-                <span
-                  className="fws-tab-x"
-                  role="button"
-                  title="关闭"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onCloseFile?.(tab);
-                  }}
-                >
-                  ✕
-                </span>
-              </button>
-            );
-          })}
-          {newTab ? (
-            <button className="fws-tab on" onClick={() => setNewTab(true)} title="新标签页">
-              <span className="fws-tab-name">新标签页</span>
-              <span
-                className="fws-tab-x"
-                role="button"
-                title="关闭"
-                onClick={(e) => { e.stopPropagation(); setNewTab(false); }}
-              >
-                ×
-              </span>
-            </button>
-          ) : null}
-          {/* 「＋」紧跟最后一个标签：放在滚动区里，标签多了跟着一起滚。
-              以前它是 .fws-tab-scroll 的兄弟节点，而滚动区是 flex:1，
-              于是被一路挤到最右边 —— 离标签十万八千里。 */}
-          <button className="fws-newtab-btn" title="新标签页" onClick={openNewTab}>＋</button>
-        </div>
-      </header>
+      {/* ★ 2026-12-24（用户：「只删页面…重做唤出他们各自页面的方式」）：文件视图自己的页签栏
+          已删除 —— 面板层那条也一并删了，改由右缘活动栏唤出。这里只留单个打开项。 */}
 
       <div className="fws-body">
-        {newTab ? (
-          <div className="fws-newtab">
-            <div className="fws-newtab-inner">
-              <form className="fws-newtab-search" onSubmit={runNewTabSearch}>
-                <FpIcon kind="search" size={17} />
-                <input
-                  autoFocus
-                  value={ntQuery}
-                  onChange={(e) => setNtQuery(e.target.value)}
-                  placeholder="搜索文件或输入 URL"
-                  spellCheck={false}
-                />
-                {ntBusy ? <span className="fws-newtab-busy">搜索中…</span> : null}
-              </form>
-              {ntHits.length ? (
-                <div className="fws-newtab-hits">
-                  {ntHits.map((path) => (
-                    <button key={path} className="fws-newtab-hit" onClick={() => openPath(path)} title={path}>
-                      {relOf(path)}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              <div className="fws-newtab-label">打开</div>
-              <div className="fws-newtab-actions">
-                <button className="fws-newtab-card" onClick={() => quickAction("files")}>
-                  <FpIcon kind="folder" size={22} />
-                  <span>文件</span>
-                </button>
-                <button className="fws-newtab-card" onClick={() => quickAction("browser")}>
-                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6">
-                    <circle cx="12" cy="12" r="8.5" />
-                    <path d="M3.8 12h16.4M12 3.5c2.2 2.4 3.3 5.3 3.3 8.5s-1.1 6.1-3.3 8.5c-2.2-2.4-3.3-5.3-3.3-8.5S9.8 5.9 12 3.5z" />
-                  </svg>
-                  <span>浏览器</span>
-                </button>
-                <button className="fws-newtab-card" onClick={() => quickAction("terminal")}>
-                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6">
-                    <rect x="3" y="4" width="18" height="16" rx="2" />
-                    <path d="m7 9 3 3-3 3M12 15h5" />
-                  </svg>
-                  <span>终端</span>
-                </button>
-                <button className="fws-newtab-card" onClick={() => quickAction("board")}>
-                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6">
-                    <rect x="3.5" y="4" width="17" height="16" rx="2" />
-                    <path d="M8 4v16M12 8h5M12 12h5M12 16h5" />
-                  </svg>
-                  <span>任务视图</span>
+        {/* ★ 2026-12-24（用户：「单纯删除这个页面」）：启动页（搜索框 + 四张卡片）整块删除，
+            这里只剩正文区 —— 没打开文件时是「选择一个文件」的空态。 */}
+        <section className="fws-editor">
+          {diffPair ? (
+            <div className="fws-pair">
+              <div className="fws-pair-head">
+                <span className="fws-pair-title">{diffPair.path}</span>
+                <span className="fws-pair-tag">{diffPair.isNew ? "新增文件" : "HEAD → 工作区"}</span>
+                <button className="fws-pair-close" onClick={() => setDiffPair(null)} title="关闭差异视图">
+                  ✕
                 </button>
               </div>
+              <Suspense fallback={<div className="fws-loading">正在加载差异视图…</div>}>
+                <MonacoDiff
+                  original={diffPair.original}
+                  modified={diffPair.modified}
+                  path={diffPair.path}
+                />
+              </Suspense>
             </div>
-          </div>
-        ) : (
-        <section className="fws-editor">
-          {showDiff ? (
+          ) : showDiff ? (
             <DiffView
               text={diff}
               loading={diffLoading}
@@ -679,9 +655,9 @@ export function FileWorkspace({
                 <MonacoPane
                   file={file}
                   rev={rev}
-                  openPaths={tabs.length ? tabs.map((t) => t.path) : [file.path]}
-                  onDirtyChange={markDirty}
+                  openPaths={[file.path]}
                   onOpenFile={(f) => onOpenFile?.(f)}
+                  onCursorChange={(line, col) => setCursor({ line, col })}
                 />
               </Suspense>
             ) : (
@@ -696,38 +672,12 @@ export function FileWorkspace({
             />
           )}
         </section>
-        )}
       </div>
       </div>
 
-      <div className="fws-side-titlebar">
-        <b>资源管理器</b>
-        <span>{pathParts[0]}</span>
-      </div>
-      <button
-        type="button"
-        className="fws-side-close"
-        title="收回右侧面板"
-        aria-label="收回右侧面板"
-        onClick={() => onClose?.()}
-      >
-        <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
-          <rect x="3" y="4" width="18" height="16" rx="3.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
-          <line x1="9.5" y1="4" x2="9.5" y2="20" stroke="currentColor" strokeWidth="1.7" />
-          <polyline
-            points="13 9.5 16 12 13 14.5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </button>
+      {/* 右上角那枚收回按钮随页签栏一起删掉了：收回面板改由面板右缘活动栏最下面那枚。 */}
 
-      {!newTab ? (
-      <aside className="fws-sidebar">
-          <div
+      <aside className="fws-sidebar">          <div
             className="fws-side-resizer"
             role="separator"
             aria-orientation="vertical"
@@ -746,6 +696,37 @@ export function FileWorkspace({
             />
           </div>
 
+          {/* 文件 / Git 切换（2026-12-22）：IDEA 的工具窗口就是这种「一个面板多页签」 */}
+          <div className="fws-side-tabs" role="tablist" aria-label="侧栏页签">
+            <button
+              role="tab"
+              aria-selected={side === "files"}
+              className={"fws-side-tab" + (side === "files" ? " on" : "")}
+              onClick={() => setSide("files")}
+            >
+              文件
+            </button>
+            <button
+              role="tab"
+              aria-selected={side === "git"}
+              className={"fws-side-tab" + (side === "git" ? " on" : "")}
+              onClick={() => setSide("git")}
+            >
+              Git
+              {changes.length ? <i className="fws-side-tab-dot" title={`${changes.length} 处改动`} /> : null}
+            </button>
+          </div>
+
+          {side === "git" ? (
+            <div className="fws-git">
+              <GitPanel
+                root={base || root}
+                rev={rev}
+                onOpenFile={(p) => void openPath(p)}
+                onOpenDiff={(p) => void openGitDiff(p)}
+              />
+            </div>
+          ) : (
           <div className="fws-side-scroll">
             <button className="fws-side-title all" onClick={() => setAllOpen((v) => !v)}>
               <svg className="fws-sec-caret" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
@@ -779,7 +760,18 @@ export function FileWorkspace({
               </div>
             ) : null}
           </div>
+          )}
       </aside>
+
+      {/* 调试面板：底部停靠（2026-12-22） */}
+      {debugOpen ? (
+        <div className="fws-debug">
+          <DebugPanel
+            root={base || root}
+            onOpenFile={(p, l) => void openPath(p, l)}
+            onClose={() => setDebugOpen(false)}
+          />
+        </div>
       ) : null}
     </div>
   );

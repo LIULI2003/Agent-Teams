@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ask } from "../bridge.js";
 import { highlightCode } from "../highlight.js";
+import { looksBinary } from "../monaco/languages.js";
 
 export function CodePane({ file, onOpenCode, onOpenFile, rev = 0, chromeless = false }) {
   const [html, setHtml] = useState("");
@@ -54,6 +55,8 @@ export function CodePane({ file, onOpenCode, onOpenFile, rev = 0, chromeless = f
 
   const fetchHtml = useCallback(async (text) => {
     if (!file) return;
+    // 二进制不渲染：utf8 解出来全是替换字符，画出来就是用户看到的那一屏乱码。
+    if (looksBinary(text)) { setHtml(""); return; }
     const lang = String(file.name || "").split(".").pop().toLowerCase();
     const body = String(text ?? "");
     let inner;
@@ -65,6 +68,51 @@ export function CodePane({ file, onOpenCode, onOpenFile, rev = 0, chromeless = f
     }
     setHtml(`<pre class="code-block"><code class="language-${lang}">${inner}</code></pre>`);
   }, [file?.path, escapeHtml]);
+
+  // 窗口回到前台 → 再读一次盘（2026-12-22）。
+  // 文件被外部编辑器（OpenIDEA / VS Code…）改过之后切回来，这里才看得到新内容。
+  // 注意：这个 effect 必须放在 fetchHtml 定义之后 —— 依赖数组在渲染期求值，
+  // 引用还没初始化的 const 会踩 TDZ。
+  useEffect(() => {
+    if (!file?.path) return undefined;
+    let alive = true;
+    let timer = null;
+    let lastCheck = 0;
+    const check = () => {
+      if (!alive) return;
+      // 连着切窗口时别把磁盘读爆了：两次之间至少隔 1.5 秒
+      const now = Date.now();
+      if (now - lastCheck < 1500) return;
+      lastCheck = now;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(async () => {
+        timer = null;
+        try {
+          const r = await ask("readFile", { path: file.path });
+          const t = r?.data?.text;
+          if (!alive || typeof t !== "string") return;
+          if (t === (file.text || "")) return;
+          await fetchHtml(t);
+          setMsg("已同步外部修改 · " + new Date().toLocaleTimeString().slice(0, 5));
+          setTimeout(() => setMsg(""), 2000);
+        } catch {
+          /* 读盘失败不打扰用户 */
+        }
+      }, 350);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") check();
+    };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file?.path, fetchHtml]);
 
   // 流式写入：正文在变但路径没变 → 单独重新渲染（否则界面停在第一帧）
   const liveText = file?.live ? file.text || "" : null;
@@ -113,6 +161,12 @@ export function CodePane({ file, onOpenCode, onOpenFile, rev = 0, chromeless = f
     // 换文件了：重新贴着底部跟随
     stickRef.current = true;
     fetchHtml(file.text || "");
+    if (looksBinary(file.text || "")) {
+      // 二进制：不做高亮、不跑诊断（把乱码文本塞给语言服务器没意义），也不留「诊断中…」的提示。
+      setDiags([]);
+      setMsg("");
+      return;
+    }
     // 打开即诊断：先给个提示，再把 LSP 结果填进来
     setMsg("诊断中…");
     (async () => {
@@ -276,7 +330,8 @@ export function CodePane({ file, onOpenCode, onOpenFile, rev = 0, chromeless = f
   }
 
   const shownText = file?.live ? file.text || "" : file?.text || "";
-  const lineCount = chromeless && !file?.tooBig ? Math.max(1, shownText.split("\n").length) : 0;
+  const binary = !file?.tooBig && looksBinary(shownText);
+  const lineCount = chromeless && !file?.tooBig && !binary ? Math.max(1, shownText.split("\n").length) : 0;
 
   return (
     <>
@@ -293,7 +348,7 @@ export function CodePane({ file, onOpenCode, onOpenFile, rev = 0, chromeless = f
           </span>
         ) : null}
         <span className={"hint" + (msg.startsWith("保存失败") ? " bad" : "")}>
-          {msg || (file.line ? "第 " + file.line + " 行 · 可直接编辑" : "直接改 · Ctrl+S 保存 · Ctrl+Space 补全 · F12 跳转")}
+          {msg || (binary ? "二进制文件 · 只读" : file.line ? "第 " + file.line + " 行 · 可直接编辑" : "直接改 · Ctrl+S 保存 · Ctrl+Space 补全 · F12 跳转")}
         </span>
       </div> : null}
       <div className={"pane-scroll code-scroll-wrap" + (lineCount ? " has-line-numbers" : "")} ref={scrollRef} onScroll={onCodeScroll}>
@@ -316,6 +371,8 @@ export function CodePane({ file, onOpenCode, onOpenFile, rev = 0, chromeless = f
         ) : null}
         {file.tooBig ? (
           <div className="empty">文件过大，暂不支持编辑</div>
+        ) : binary ? (
+          <div className="empty">二进制文件，无法预览</div>
         ) : (
           <pre
             ref={ref}

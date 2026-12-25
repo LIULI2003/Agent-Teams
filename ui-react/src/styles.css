@@ -1016,6 +1016,10 @@ body {
   display: flex;
   flex-direction: column;
 
+  /* ★ 2026-12-22：给聊天区当锚点 —— 右上角那排工具钮（.chat-pane-tools）挂在它上面。
+     以前那排按钮用 position:fixed 钉在窗口右上角，右侧面板（z-index:6）一展开
+     就把它整排盖住。现在挂在聊天区里，面板展开时跟着聊天区一起往左让。 */
+  position: relative;
 }
 .stage-pane {
   flex: none;
@@ -6611,9 +6615,7 @@ body[data-ds-dark-theme] .lf-bad.on { color: var(--fg-red) !important; }
         所以用 --bg 近似 + 真机上的 backdrop-filter 模糊兜底。
    ============================================================================ */
 
-.stage-main { position: relative; }
-
-/* ★ 让聊天列填满滚动区。
+/* 让聊天列填满滚动区。
    .grid-scroll 是 block（不是 flex），子元素 .list-wrap 高度是 auto，
    内容不多时不会被撑到容器高度 —— 于是滚动区底边停在输入框上方，
    聊天文字没法从输入框下面穿过去（悬浮感就没了）。

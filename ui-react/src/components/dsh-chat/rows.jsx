@@ -17,7 +17,7 @@ import React, { useEffect, useState } from 'react'
 import { Avatar } from '../avatar.jsx'
 import { MarkdownText } from '../../markdown/MarkdownText.tsx'
 import { firstLine, formatDurationText } from '../../lib/chatSnapshot.js'
-import { TOOL_LABEL } from '../../lib/constants.js'
+import { stepHumanLabel } from '../../lib/constants.js'
 import { DisclosureRow, TextShimmer, useDisclosure } from './primitives.jsx'
 import { IconChevronDown, IconContext, IconQuestion } from './icons.jsx'
 
@@ -107,15 +107,12 @@ export function ReasoningRow({ node, defaultOpen = false }) {
  * CLI 成员的步骤 label 是后端拼的「CLI · <工具名>」（server.ts 的 onStepStart）：
  * 剥掉前缀，工具名再走 constants 的人话表，行里不再每行重复一遍「CLI ·」。
  * 其它来源的 label 原样不动。
+ *
+ * 2026-12-21：这段逻辑搬进 constants.js 的 stepHumanLabel —— 多 agent 轮次块的
+ * checkpoint 摘要要同一套话术，一条事实只写一处。
  */
 function rowTitle(node) {
-  const raw = String(node?.label || '')
-  const hit = /^CLI\s*·\s*(.+)$/.exec(raw)
-  if (!hit) return raw
-  const tool = String(node?.name || '').split(':').pop()
-  if (/^thinking$/i.test(tool)) return '思考'
-  // 只认表里自己有的键：工具名撞上 Object 原型成员（constructor / toString…）时不能把函数当标题渲染
-  return Object.prototype.hasOwnProperty.call(TOOL_LABEL, tool) ? TOOL_LABEL[tool] : hit[1]
+  return stepHumanLabel(node?.label, node?.name)
 }
 
 /** 合并行的种类：思考 / 读 / 写 / 搜 / 命令 / 联网 / 计划 / 其它（CLI 的 thinking 步骤也归到思考） */
@@ -463,14 +460,5 @@ export function AssistantMessage({ node, member, onOpenLink, showTag = false }) 
   )
 }
 
-/** 收尾行：整轮耗时（DSH turn-tail 的口径） */
-export function TurnTail({ node }) {
-  return (
-    <div className="dsh-turn-tail">
-      <span>本轮交互</span>
-      {node.durationMs ? (
-        <span className="dsh-turn-tail__duration">{formatDurationText(node.durationMs)}</span>
-      ) : null}
-    </div>
-  )
-}
+// 收尾行 TurnTail 已经删掉（2026-12-22）：轮次结尾该给的是结论，不是"本轮交互 + 时长"。
+// 结论正文就是负责人收口时发的那条助手消息，这里不再补一行耗时。

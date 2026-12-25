@@ -1,14 +1,17 @@
 /**
- * AI 输出内容新方案样式（2026-12-08 重排）
+ * 多 agent 轮次「任务单」样式（2026-12-08 首版；2026-12-21 V3 一行一条；2026-12-25 改成任务单）
  *
- * 只给 components/output/*.jsx 用。三条规矩：
+ * 只给 components/output/RoundSheet.jsx 用。三条规矩：
  *   1. 一律 `ou-` 前缀；颜色全部走 `--ou-*` 令牌 —— 令牌定义在 qoder-skin.css，
- *      浅色 / `body[data-ds-dark-theme]` 深色各一套，这里**不再自带配色**（原来那份是死值）；
- *   2. `!important` 只用来压全局 `.avatar` 的 36px（chat.css 里那条是 !important）；
- *   3. 全局 `button::after` 的呼吸光晕（styles.css）必须在这里掐掉，否则会漏进所有卡片按钮。
+ *      浅色 / `body[data-ds-dark-theme]` 深色各一套，这里**不再自带配色**；
+ *   2. 本文件不写 `!important`；
+ *   3. 全局 `button::after` 的呼吸光晕（styles.css）必须在这里掐掉，否则会漏进任务行的按钮。
  *
- * 层次：任务卡是悬浮卡（描边 + 圆角 + 均匀发散的阴影，悬停只加深阴影、不位移），整块限宽 680px 左对齐；
- * 状态药丸 / 角色徽章 / 验收块允许有内层底色，但不再套第三层框。
+ * 层次（2026-12-25）：一条 1px 顶线 + 一行计数（任务 / 成员 / 用时 / 需要关注）；
+ * 下面一行一条任务 —— 符号 + 标题 + 负责人 · 角色 + 状态词 + 箭头，
+ * 成员最新的话（交回原文 / 实时正文 / 最后一步）跟在标题下面，产物文件再下面一行。
+ * 不描边、不圆角、不垫底色、不投影，任务之间只靠左侧一条竖线串起来；
+ * 黑白灰到底：状态只用「符号 + 词」，要强调的（失败 / 在跑）用字重和墨色，不用彩色。
  */
 
 :root {
@@ -16,434 +19,396 @@
   --ou-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 }
 
-/* 全局光晕的选择器权重是 (0,2,3)，普通类压不过它 —— 借 #root 抬权重，直接不生成伪元素 */
-#root .ou-card__head::after,
-#root .ou-rail__head::after,
-#root .ou-card__toggle::after {
+/* 全局光晕的选择器权重比普通类高 —— 借 #root 抬权重，直接不生成伪元素 */
+#root .ou-task__head::after,
+#root .ou-notes__btn::after {
   content: none;
 }
 
-/* ── 轮次头：目标整句 + 状态药丸 + 结果拆分 ───────────────────────── */
+/* ── 任务单：一行计数 + 一串任务 ─────────────────────────────────── */
 
-/* 整块限宽 680px、左对齐（2026-12-19 用户：太宽了）；任务改成扁平行后间距跟着收紧 */
 .ou-round {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  max-width: 680px;
+  width: 100%;
+  max-width: none;
   min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--ou-line);
+}
+
+/* 时间线里和上一条（计划消息）拉开一点：`.dsh-flow > * + *` 的 6px 太挤 */
+.dsh-flow > .ou-round {
+  margin: 18px 0 8px;
 }
 
 .ou-round__head {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.ou-round__line {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  min-width: 0;
-}
-
-.ou-round__goal {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.5;
-  color: var(--ou-text);
-  overflow-wrap: anywhere;
-}
-
-.ou-round__status {
-  flex: 0 0 auto;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--ou-chip);
-  font-size: 11px;
-  line-height: 18px;
-  color: var(--ou-subtle);
-}
-
-.ou-round__status[data-status="running"] { color: var(--ou-run); }
-.ou-round__status[data-status="closed"] { color: var(--ou-ok); }
-.ou-round__status[data-status="failed"] { color: var(--ou-bad); }
-
-.ou-round__meta {
-  display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px 12px;
-  margin: 0;
-  font-size: 11px;
+  gap: 9px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 20px;
   color: var(--ou-faint);
   font-variant-numeric: tabular-nums;
 }
 
-.ou-round__stat[data-kind="done"] { color: var(--ou-ok); }
-.ou-round__stat[data-kind="pending"] { color: var(--ou-warn); }
-.ou-round__stat[data-kind="failed"] { color: var(--ou-bad); }
-.ou-round__stat[data-kind="running"] { color: var(--ou-run); }
+.ou-round__head b {
+  color: var(--ou-text);
+  font-weight: 600;
+}
 
-/* ── 参与人花名册：头像 · 名字 · 角色 · 任务数 ─────────────────────── */
+.ou-round__head .ou-live-dot {
+  align-self: center;
+  margin: 0 2px 0 0;
+}
 
-.ou-roster {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin: 0;
+.ou-round__sep {
+  align-self: center;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--ou-line-strong);
+}
+
+.ou-round__alert {
+  margin-left: 4px;
+  color: var(--ou-text);
+  font-weight: 600;
+}
+
+.ou-round__list {
+  position: relative;
+  margin: 8px 0 0;
   padding: 0;
   list-style: none;
 }
 
-.ou-agent {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+/* 竖线：把同一个任务单里的任务串起来（符号正好压在线上） */
+.ou-round__list::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 14px;
+  bottom: 14px;
+  width: 1px;
+  background: var(--ou-line);
+}
+
+/* ── 任务行 ─────────────────────────────────────────────────────── */
+
+.ou-task {
+  position: relative;
   min-width: 0;
-  font-size: 12px;
-  color: var(--ou-subtle);
+  padding: 8px 0 12px 26px;
 }
 
-.ou-agent__ava .avatar {
-  width: 18px !important;
-  height: 18px !important;
-  font-size: 10px !important;
-  border-radius: 5px !important;
+.ou-task__mark {
+  position: absolute;
+  left: 0;
+  top: 7px;
+  width: 15px;
+  height: 20px;
+  line-height: 20px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--ou-faint);
+  background: var(--ou-bg);
 }
 
-.ou-agent__name {
-  font-weight: 600;
+.ou-task[data-state="running"] .ou-task__mark,
+.ou-task[data-state="failed"] .ou-task__mark {
   color: var(--ou-text);
 }
 
-.ou-agent[data-state="running"] .ou-agent__name { color: var(--ou-run); }
-.ou-agent[data-state="failed"] .ou-agent__name { color: var(--ou-bad); }
-
-.ou-agent__role {
-  font-size: 11px;
-  color: var(--ou-faint);
-}
-
-.ou-agent__meta {
-  font-size: 11px;
-  color: var(--ou-faint);
-  font-variant-numeric: tabular-nums;
-}
-
-/* ── 任务行：扁平一行 ─────────────────────────────────────────────── */
-
-/* 一个任务一行（2026-12-19 用户：卡片不好看）：不描边、不圆角、不垫底色、不投影，
-   任务之间只用一条 1px 分隔线；标题单行省略，悬停看全。 */
-.ou-card {
-  border-top: 1px solid var(--ou-line);
-  min-width: 0;
-}
-
-.ou-card__head {
+.ou-task__head {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  align-items: baseline;
+  gap: 10px;
   width: 100%;
-  padding: 5px 0;
+  padding: 0;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+.ou-task__title {
+  flex: 1 1 auto;
   min-width: 0;
-}
-
-.ou-card__ava {
-  flex: 0 0 auto;
-}
-
-.ou-card__ava .avatar {
-  width: 18px !important;
-  height: 18px !important;
-  font-size: 10px !important;
-  border-radius: 5px !important;
-}
-
-.ou-card__name {
-  flex: 0 0 auto;
-  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
   font-weight: 600;
+  line-height: 20px;
   color: var(--ou-text);
 }
 
-.ou-card__role {
-  flex: 0 0 auto;
-  padding: 0 6px;
-  border-radius: 4px;
-  background: var(--ou-chip);
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--ou-subtle);
-}
-
-.ou-card__no {
-  flex: 0 0 auto;
-  font-family: var(--ou-mono);
-  font-size: 11px;
-  color: var(--ou-faint);
-}
-
-.ou-card__state {
-  flex: 0 0 auto;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--ou-chip);
-  font-size: 11px;
-  line-height: 16px;
-  color: var(--ou-subtle);
-}
-
-.ou-card__state[data-state="running"] { color: var(--ou-run); }
-.ou-card__state[data-state="done"] { color: var(--ou-ok); }
-.ou-card__state[data-state="pending"] { color: var(--ou-warn); }
-.ou-card__state[data-state="failed"],
-.ou-card__state[data-state="blocked"],
-.ou-card__state[data-state="reassigned"],
-.ou-card__state[data-state="empty"] { color: var(--ou-bad); }
-
-.ou-card__meta {
+.ou-task__who {
   flex: 0 1 auto;
   min-width: 0;
+  max-width: 34%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 12px;
+  color: var(--ou-faint);
+}
+
+.ou-task__state {
+  flex: none;
+  min-width: 5.5em;
+  text-align: right;
+  font-size: 12px;
+  color: var(--ou-faint);
+}
+
+.ou-task[data-state="failed"] .ou-task__state {
+  color: var(--ou-text);
+  font-weight: 600;
+}
+
+.ou-task__chev {
+  flex: none;
+  width: 8px;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: right;
+  color: var(--ou-faint);
+}
+
+/* 成员最新的话：默认两行，展开这一行才给全文 */
+.ou-task__say {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 1px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ou-text);
+}
+
+.ou-task[data-open] .ou-task__say {
+  display: block;
+}
+
+.ou-task__say[data-kind="doing"] { color: var(--ou-subtle); }
+.ou-task__say[data-kind="idle"] { color: var(--ou-faint); }
+
+.ou-task__k {
+  margin-right: 7px;
+  font-size: 12px;
+  color: var(--ou-faint);
+}
+
+.ou-live-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 7px 2px 0;
+  border-radius: 50%;
+  background: var(--ou-text);
+  animation: ou-pulse 1.3s ease-in-out infinite;
+}
+
+@keyframes ou-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+.ou-task__doing {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ou-faint);
+}
+
+.ou-task__doing code {
+  font-family: var(--ou-mono);
+  font-size: 11.5px;
+  color: var(--ou-subtle);
+}
+
+.ou-task__flag {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ou-text);
+}
+
+.ou-task__flag-mark {
+  display: inline-block;
+  width: 15px;
+  margin-right: 3px;
   font-size: 11px;
-  color: var(--ou-faint);
-  font-variant-numeric: tabular-nums;
+  color: var(--ou-text);
 }
 
-.ou-card__chevron {
-  flex: 0 0 auto;
-  width: 12px;
-  height: 12px;
-  color: var(--ou-faint);
-  transition: transform 120ms ease;
-}
-
-.ou-card__head[aria-expanded="true"] .ou-card__chevron { transform: rotate(180deg); }
-
-.ou-card__title {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
+.ou-task__flag code {
+  margin-left: 7px;
+  font-family: var(--ou-mono);
+  font-size: 11.5px;
   color: var(--ou-subtle);
 }
 
-/* ── 行体：平铺文本行 + 验收行（展开才出现）──────────────────────── */
-
-.ou-card__body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 0 0 6px 24px;
-  min-width: 0;
-}
-
-.ou-card__line {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 0;
-  min-width: 0;
-  font-size: 12px;
-  color: var(--ou-subtle);
-}
-
-.ou-card__line--bad { color: var(--ou-bad); }
-.ou-card__line--faint { color: var(--ou-faint); }
-
-.ou-card__files {
+.ou-task__files {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: 1px 14px;
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  line-height: 18px;
+  color: var(--ou-faint);
 }
 
-.ou-card__file {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+.ou-task__files > span {
   min-width: 0;
   max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ou-task__delta {
+  margin-left: 5px;
+  font-style: normal;
+  opacity: 0.75;
+}
+
+/* ── 展开体：工具流水 + 验收（点开这一行才出现）──────────────────── */
+
+.ou-task__body {
+  margin: 8px 0 2px;
+  min-width: 0;
+}
+
+.ou-task__empty {
+  margin: 0;
   font-size: 12px;
-}
-
-.ou-card__path {
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--ou-mono);
-  font-size: 11px;
-  color: var(--ou-text);
-}
-
-.ou-card__delta {
-  display: inline-flex;
-  gap: 6px;
-  flex: 0 0 auto;
-  font-family: var(--ou-mono);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
-.ou-card__delta--add { color: var(--ou-ok); }
-.ou-card__delta--del { color: var(--ou-bad); }
-
-.ou-card__verify {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.ou-card__verdict {
-  flex: 0 0 auto;
-  font-size: 11px;
   color: var(--ou-faint);
 }
 
-.ou-card__verify[data-ok="true"] .ou-card__verdict { color: var(--ou-ok); }
-.ou-card__verify[data-ok="false"] .ou-card__verdict { color: var(--ou-bad); }
-
-.ou-card__cmd {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-family: var(--ou-mono);
-  font-size: 11px;
-  color: var(--ou-text);
-  overflow-wrap: anywhere;
-}
-
-.ou-card__out {
+.ou-proc {
   margin: 0;
-  max-height: 200px;
-  overflow: auto;
-  font-family: var(--ou-mono);
-  font-size: 11px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  color: var(--ou-subtle);
-}
-
-.ou-card__toggle {
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ou-faint);
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.ou-card__toggle:hover { color: var(--ou-subtle); }
-
-/* ── 三段条：一行 4px 比例线 + 一行字 ─────────────────────────────── */
-
-.ou-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.ou-strip__bar {
-  height: 4px;
-  border-radius: 2px;
-  overflow: hidden;
-  background: var(--ou-idle);
-}
-
-.ou-strip__seg {
-  display: block;
-  height: 100%;
-  background: var(--ou-busy);
-}
-
-.ou-strip__text {
-  margin: 0;
-  font-size: 11px;
-  color: var(--ou-faint);
-  font-variant-numeric: tabular-nums;
-}
-
-/* ── 协同轨：默认展开 ─────────────────────────────────────────────── */
-
-.ou-rail {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.ou-rail__head {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ou-faint);
-  font: inherit;
-  font-size: 11px;
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.ou-rail__head:hover { color: var(--ou-subtle); }
-
-.ou-rail__body {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 2px 0 0;
   padding: 0;
   list-style: none;
 }
 
-.ou-rail__row {
+.ou-proc li {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  min-width: 0;
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 21px;
+  color: var(--ou-subtle);
 }
 
-.ou-rail__time {
-  flex: 0 0 auto;
+.ou-proc__mark {
+  flex: none;
+  width: 12px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--ou-faint);
+}
+
+.ou-proc li[data-ok="false"] .ou-proc__mark,
+.ou-proc li[data-ok="false"] .ou-proc__act {
+  color: var(--ou-text);
+}
+
+.ou-proc__act {
+  flex: none;
+}
+
+.ou-proc__target {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-family: var(--ou-mono);
+  font-size: 11.5px;
+}
+
+.ou-proc__ms {
+  flex: none;
   color: var(--ou-faint);
   font-variant-numeric: tabular-nums;
 }
 
-.ou-rail__kind {
-  flex: 0 0 auto;
-  color: var(--ou-faint);
+.ou-verify {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ou-subtle);
 }
 
-.ou-rail__text {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
+.ou-verify code {
+  font-family: var(--ou-mono);
+  font-size: 11.5px;
+  color: var(--ou-text);
+}
+
+.ou-task__out {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  max-height: 132px;
+  overflow: auto;
+  border-radius: var(--ou-radius);
+  background: var(--ou-chip);
+  font-family: var(--ou-mono);
+  font-size: 11.5px;
+  line-height: 1.65;
   color: var(--ou-subtle);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ── 负责人的过程备注：最新一条直接给，更早的收在开关里 ───────────── */
+
+.ou-note {
+  margin: 10px 0 0;
+  padding-left: 26px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--ou-subtle);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ou-note--latest {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.ou-note b {
+  margin-right: 7px;
+  color: var(--ou-text);
+  font-weight: 600;
+}
+
+.ou-notes {
+  min-width: 0;
+}
+
+.ou-notes__btn {
+  margin: 10px 0 0 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ou-faint);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ou-notes__btn:hover {
+  color: var(--ou-text);
 }

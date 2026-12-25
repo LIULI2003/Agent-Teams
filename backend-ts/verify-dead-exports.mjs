@@ -68,6 +68,8 @@ const SEAMS = new Set([
   'buildPathTree', // ui-react/src/lib/fileWorkspace.js —— 文件树构建，用例直接钉
   'getUiuxProMaxCatalog', // ui-react/src/lib/uiuxProMaxAdapter.js —— 官方快照目录，用例核对数量
   'isTextMateWired', // ui-react/src/monaco/textmate.js —— TextMate 接线探测，主题用例直接钉
+  'extractSymbols', // rpc/ide.ts —— 符号抽取纯函数，用例直接钉行号与容器归属
+  'textMateLanguageIds', // ui-react/src/monaco/textmate-langs.js —— 语法覆盖清单，用例直接钉
   'createWaterVialPhysics', // ui-react/src/vendor/vial-core.js —— 试管液面物理，用例直接钉夹取/收敛/沉降
   // —— CLI-first 文件邮箱（M1 接线中）：以下当前只被 verify-cli-team-mailbox.mjs 引用，
   //    编排器/服务端接线落地后会陆续改成生产引用，届时从 SEAMS 移除。
@@ -104,6 +106,16 @@ const SEAMS = new Set([
   // —— 2026-12-18 DawnUI 接入期间补的前端纯函数：都是"只能从用例里钉"的计算入口。
   'latestCompletedParagraphFirstLine', // ui-react/src/lib/chatSnapshot.js —— 取最后一段已完成思考的首行
   'LOAD_LIMIT', // ui-react/src/lib/workbench.js —— 高负载告警阈值，用例直接钉
+  'rejectCount', // core/circuitBreak.ts —— 熔断累计次数读取，verify-circuit-break 直接钉
+  'CIRCUIT_BREAK_THRESHOLD', // core/circuitBreak.ts —— 熔断默认阈值（4），用例断言默认值
+  'parseReviewClaims', // core/deliveryGate.ts —— Review 报告 → 结构化争点（纯函数），verify-review-claims 直接钉
+  'readBoardState', // core/mailbox.ts —— 共享黑板读取（带版本号），verify-board-version 直接钉
+  'writeBoardState', // core/mailbox.ts —— 共享黑板 CAS 写入，verify-board-version 直接钉
+  'appendBoardEntry', // core/mailbox.ts —— 黑板追加条目（CAS 包装），详见 verify-board-version
+  'readSteerAcks', // core/mailbox.ts —— 插话确认账读取（用例直接钉 ack 协议，verify-steer-inbox）
+  // —— 2026-12-25 文件图标主题：这两样只有验收脚本用（钉「编辑器那 33 种语言每一种都有图标」）。
+  'LANG_ICON', // ui-react/src/lib/file-icon-theme.js —— 语言 → 图标，verify-file-workspace 逐个对
+  'hasArtwork', // ui-react/src/lib/file-icon-artwork.js —— 某个 type 有没有资产可画
 ])
 
 function collect(dir, exts, skipDirs = []) {

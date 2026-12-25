@@ -4,14 +4,16 @@
    localhost 的页面开在应用里，地址栏可改端口（5173 被占会变 5174），
    可前进/后退/刷新，也能一键甩给系统浏览器。
 
+   ★ 2026-12-24（用户：「重做浏览器」＝界面重做，地址栏 / 按钮样式）：
+     · 按钮从「‹ › ⟳ → ↗ ✕」这些字符换成统一的 15px 线性 SVG —— 字符在 Windows / macOS
+       上字形与基线都不一样，混排时整排高低不齐。
+     · 地址栏改成胶囊：左侧站点图标 + 中间等宽地址 + 右侧「前往」；聚焦时整条胶囊换品牌色
+       描边（focus-within），不再是输入框自己变色。
+     · 颜色全部走 --dsw-alias-*（明暗主题自动跟随），删掉原来写死的 #64748b / #0f172a。
+
    拆分说明：这一段是独立的选择器族（.pane-browser / .browser-* / .bb-*），
    和聊天、文件、看板没有任何交叉覆盖，所以单独成文件是安全的。
    加载顺序：styles.css 顶部 @import，位置在最后 → 覆盖优先级与原文件一致。
-   ========================================================================== */
-/* ============================================================================
-   内置浏览器面板（2026-11-22，照 DSH 的 sidebar-browser）
-   localhost 的页面开在应用里：地址栏可改端口（5173 被占会变 5174），
-   可前进/后退/刷新，也能一键甩给系统浏览器。
    ========================================================================== */
 .pane-browser {
   position: absolute !important;
@@ -20,6 +22,18 @@
   flex-direction: column !important;
   background: var(--dsw-alias-bg-base) !important;
   overflow: hidden !important;
+}
+/* 面板层是「右侧面板」这套布局时，浏览器面板必须回到流式布局：
+   上面那条 absolute + inset:0 会把整块面板铺满、把内容顶到面板外。
+   选择器带上 .stage-pane（多一个 class），specificity 高过上面那条，
+   两边都是 !important 时按 specificity 决胜。
+   ★ 2026-12-24：原来是 .stage-pane.has-pane-rail —— 活动栏搬去独立悬浮窗后
+     这个 class 没了，规则跟着改成 .stage-pane > .pane-browser。 */
+.stage-pane > .pane-browser {
+  position: relative !important;
+  inset: auto !important;
+  flex: 1 1 auto;
+  min-height: 0;
 }
 .browser-pane {
   flex: 1 1 auto;
@@ -32,9 +46,10 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--line);
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-base);
 }
 /* 加载中：地址栏底缘一条游走的进度线（不挡内容） */
 .browser-bar[data-loading]::after {
@@ -55,37 +70,65 @@
 @media (prefers-reduced-motion: reduce) {
   .browser-bar[data-loading]::after { animation: none; opacity: .6; }
 }
+/* 后退 / 前进 / 刷新：三个一组，和地址胶囊之间留一点空 */
+.bb-nav {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
 .bb-btn {
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid transparent;
-  border-radius: 7px;
+  border: 0;
+  border-radius: 8px;
   background: transparent;
-  color: #64748b;
-  font-size: 13px;
-  line-height: 1;
+  color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
 }
-.bb-btn:hover { background: rgba(15, 23, 42, .06); color: #0f172a; }
-.bb-btn.go { color: #334155; }
+.bb-btn:hover { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
+.bb-btn:active { transform: translateY(.5px); }
+.bb-btn:disabled { opacity: .4; cursor: default; }
+.bb-btn.go { color: var(--dsw-alias-state-business-primary); }
+/* 地址胶囊：图标 + 地址 + 前往 */
+.bb-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 0 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-1);
+}
+.bb-field:focus-within {
+  border-color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-bg-base);
+}
+.bb-ico {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--dsw-alias-label-tertiary);
+}
 .bb-url {
   flex: 1 1 auto;
   min-width: 0;
-  height: 26px;
-  padding: 0 9px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: rgba(15, 23, 42, .02);
-  color: #0f172a;
-  font-size: 11.5px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  height: 100%;
+  border: 0;
   outline: none;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
-.bb-url:focus { border-color: rgba(15, 23, 42, .28); background: #fff; }
+.bb-url::placeholder { color: var(--dsw-alias-label-tertiary); }
 .browser-view {
   flex: 1 1 auto;
   width: 100%;
@@ -100,13 +143,6 @@
   color: #b42318;
   background: rgba(220, 38, 38, .06);
   border-bottom: 1px solid rgba(220, 38, 38, .12);
-}
-body[data-ds-dark-theme] .browser-bar { border-color: rgba(255, 255, 255, .1); }
-body[data-ds-dark-theme] .bb-btn { color: #9aa6b8; }
-body[data-ds-dark-theme] .bb-url {
-  background: rgba(255, 255, 255, .05);
-  border-color: rgba(255, 255, 255, .12);
-  color: #eef2f7;
 }
 
 .browser-err { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: space-between; }

@@ -181,7 +181,9 @@ const block = (css, sel) =>
   (css.match(new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}')) || ['', ''])[1]
 const component = read('components/team-live-panel.jsx')
 const main = read('main.jsx')
+const fws = read('components/file-workspace.jsx')
 const teamLiveCss = read('team-live.css')
+const browserCss = read('browser.css')
 const chatCss = read('chat.css')
 const flowCss = read('flow.css')
 const boardCss = read('flow-board.css')
@@ -194,10 +196,10 @@ check(
 )
 check('聊天列包在 .stage-chat 里（输入框跟着它定位）', main.includes('<div className="stage-chat">') && /\.stage-chat > \.composer-wrap/.test(flowCss))
 check(
-  '团队实时是聊天列右侧的悬浮卡片：行内占位 + 固定 280px + 上 24 / 其余三边各 20px',
+  '团队实时是聊天列右侧的悬浮卡片：行内占位 + 固定 280px + 上 44（让出工具钮）/ 其余三边各 20px',
   /flex:\s*none;/.test(block(chatCss, '.team-rail')) &&
     /width:\s*280px;/.test(block(chatCss, '.team-rail')) &&
-    /margin:\s*24px 20px 20px 20px;/.test(block(chatCss, '.team-rail')),
+    /margin:\s*44px 20px 20px 20px;/.test(block(chatCss, '.team-rail')),
 )
 const railShadowLayers = (block(chatCss, '.team-rail').match(/box-shadow:([^;]+);/) || ['', ''])[1]
   .replace(/rgba\([^)]*\)/g, 'C')
@@ -236,7 +238,7 @@ check(
 check(
   '卡片高度跟着内容走（不拉伸到整行；内容多到顶也停在行高以内，里面各自滚动）',
   /align-self:\s*flex-start/.test(block(chatCss, '.team-rail')) &&
-    /max-height:\s*calc\(100% - 44px\)/.test(block(chatCss, '.team-rail')),
+    /max-height:\s*calc\(100% - 64px\)/.test(block(chatCss, '.team-rail')),
 )
 check(
   '聊天列自己让出宽度（.stage-chat 是弹性列 + min-width: 0）',
@@ -258,7 +260,9 @@ check(
 )
 check(
   '聊天卡与聊天列都是定位参照（.stage-main / .stage-chat 是 relative）',
-  /\.stage-main\s*\{\s*position:\s*relative;\s*\}/.test(stylesCss) && /position:\s*relative;/.test(block(chatCss, '.stage-chat')),
+  // .stage-main 的 position:relative 写在主规则块里（不再是单独一条 —— 两条同名同值
+  // 会被 verify-css-integrity 判成重复声明），所以这里按"块里有这条声明"判，不认死写法。
+  /\.stage-main\s*\{[^}]*position:\s*relative;[^}]*\}/.test(stylesCss) && /position:\s*relative;/.test(block(chatCss, '.stage-chat')),
 )
 check('常驻栏里不再显示收起按钮', /\.team-rail \.pane-live-fold\s*\{[\s\S]{0,80}?display:\s*none/.test(chatCss))
 check(
@@ -269,9 +273,9 @@ check('悬浮私聊卡由 dmWith 控制', main.includes('MemberDmCard') && main.
 check('面板组件导出 TeamLivePanel / MemberDmCard', /export function TeamLivePanel/.test(component) && /export function MemberDmCard/.test(component))
 check('常驻私聊块已删除（没有 .tlp-chat 结构）', !component.includes('tlp-chat') && !component.includes('tlp-pane'))
 check(
-  '看板回到右侧独立卡片（不再嵌在聊天卡里）',
+  '看板回到右侧独立卡片（不再嵌在聊天卡里）；2026-12-24 起常驻挂载，类名带 pane-hidden',
   !main.includes('className="flow-top pane-board"') &&
-    /<div className="pane-board">\s*\{renderFlowBoard\(\)\}/.test(main),
+    /<div className=\{"pane-board"[^>]*>\s*\{renderFlowBoard\(\)\}/.test(main),
 )
 check(
   '聊天卡和右侧卡各自有描边和圆角',
@@ -337,44 +341,124 @@ check('右上角有收起按钮', !!host.querySelector('.pane-live-fold'))
 await click(host.querySelector('.pane-live-fold'))
 check('点收起按钮会通知外层关面板', foldCount === 1, String(foldCount))
 
-// 工具钮（2026-12-19 起在聊天卡右上角、窗口控制键下方）：点开是右侧一整页，四个功能在页顶做页签
+// 工具钮（2026-12-19 起在聊天卡右上角、窗口控制键下方）：点开是右侧一整页。
+// ★ 2026-12-22：这排页签（文件/浏览器/终端/任务视图）一度被整排删掉（理由是「跟文件工作台
+//   自己的页签栏重复」），但那条理由只对「文件」视图成立 —— 浏览器 / 终端 / 任务视图没有
+//   自己的页签栏，删掉后这三个视图就没有任何切换入口了（用户反馈页签消失）。
+//   现在恢复：只在 stagePane !== "files" 时渲染，文件视图仍用 FileWorkspace 自己那条。
 check('实时卡头部不再有工具钮', !host.querySelector('.pane-live-tool') && !component.includes('pane-live-tool'))
-check('工具菜单内容由组件导出给聊天卡用', /export const PANE_TOOLS/.test(component) && /export function PaneToolIcon/.test(component))
+// ★ 2026-12-22 v3（用户：「文件/浏览器/终端/任务视图 这个去掉，只要页签」）：
+//   整排功能页签（PANE_TOOLS / PaneToolIcon / .pane-tabs / .fws-pane-tabs）全部移除，
+//   不再在文件视图或其它视图的顶上渲染。入口只剩启动页四张卡片 + 聊天区工具钮。
+check(
+  '那排功能页签已彻底移除（PANE_TOOLS / PaneToolIcon 导出删掉，JSX 与 CSS 都不再渲染）',
+  !/export const PANE_TOOLS/.test(component) &&
+    !/export function PaneToolIcon/.test(component) &&
+    !main.includes('className="pane-tabs"') &&
+    !main.includes('PANE_TOOLS') &&
+    !main.includes('PaneToolIcon') &&
+    !main.includes('className="fws-pane-tabs"') &&
+    !fws.includes('fws-pane-tabs') &&
+    !fws.includes('fws-pane-tab') &&
+    !fws.includes('paneTools') &&
+    !teamLiveCss.replace(/\/\*[\s\S]*?\*\//g, '').includes('.pane-tabs') &&
+    !teamLiveCss.replace(/\/\*[\s\S]*?\*\//g, '').includes('.pane-tab '),
+)
+// ★ 2026-12-24（用户：「只删页面，保留文件，重做浏览器，保留终端，任务视图。
+//   重做唤出他们各自页面的方式」）：页签栏整块删除，四个页面改由活动栏唤出；
+//   同日又进一步（「这个东西不能放到主窗口外吗」）：活动栏变成独立原生悬浮窗
+//   （electron/rail/），主窗口 DOM 里不再有它。
+const railHtml = fs.readFileSync(join(import.meta.dirname, '../electron/rail/rail.html'), 'utf8')
+check(
+  '页签栏已整块删除（pane-tab-bar.jsx 不存在、两侧都不再渲染），旧功能页签也没有复活',
+  !fs.existsSync(join(import.meta.dirname, 'src/components/pane-tab-bar.jsx')) &&
+    !fws.includes('PaneTabBar') &&
+    !fws.includes('fws-pane-tab') &&
+    !main.includes('className="pane-rail"'),
+)
+// ★ 2026-12-24（同日，用户：「单纯删除这个页面」）：文件工作区那个「打开」启动页
+//   （搜索框 + 四张卡片）也删掉了 —— 入口只剩活动栏，聊天卡的分栏钮直接落到文件视图。
+check(
+  '启动页已删除（JSX 与样式都不再有 fws-newtab / quickAction）',
+  !fws.includes('fws-newtab') &&
+    !fws.includes('quickAction') &&
+    !main.includes('onQuickAction') &&
+    !main.includes('newTabSignal'),
+)
+check(
+  '四个功能的入口还在：独立悬浮窗（文件/浏览器/终端/任务视图）+ 聊天卡分栏钮',
+  main.includes('openPaneFiles') &&
+    main.includes('openPaneTool') &&
+    railHtml.includes('data-act="files"') &&
+    railHtml.includes('data-act="browser"') &&
+    railHtml.includes('data-act="terminal"') &&
+    railHtml.includes('data-act="board"'),
+)
 check(
   '四个功能还是 文件 / 浏览器 / 终端 / 任务视图',
-  /"files",\s*"文件"/.test(component) && /"terminal",\s*"终端"/.test(component) && /"board",\s*"任务视图"/.test(component) && main.includes('openPaneTool'),
+  main.includes('setStagePane("files")') &&
+    main.includes('openPaneTool("browser")') &&
+    main.includes('openPaneTool("terminal")') &&
+    main.includes('openPaneTool("board")'),
 )
 const barAt = main.indexOf('<div className="win-ctrl">')
+const mainAt = main.indexOf('className="stage-main"')
 const chatAt = main.indexOf('<div className="stage-chat">')
 const toolAt = main.indexOf('className="chat-pane-tool"')
 const stageAt = main.indexOf('<main className="stage">')
 check(
-  '工具钮在聊天卡里（标题栏之后、舞台之内、聊天卡之内），不在标题栏',
-  barAt > 0 && stageAt > barAt && chatAt > stageAt && toolAt > chatAt,
-  `bar=${barAt} stage=${stageAt} chat=${chatAt} tool=${toolAt}`,
+  '工具钮在聊天区里（标题栏之后、舞台之内、聊天区之内），不在标题栏',
+  barAt > 0 && stageAt > barAt && mainAt > stageAt && toolAt > mainAt && chatAt > toolAt,
+  `bar=${barAt} stage=${stageAt} main=${mainAt} tool=${toolAt} chat=${chatAt}`,
 )
 check(
   '标题栏不再有工具钮（.bar-pane-tool 从 JSX 和样式里都删干净）',
   !main.includes('bar-pane-tool') && !teamLiveCss.includes('bar-pane-tool'),
 )
+// ★ 2026-12-24（用户反馈：聊天的第一条消息和右上角按钮叠在一起）
+//   工具条是 absolute 挂在 .stage-main 右上角（right:20，宽 163）。实时卡展开时
+//   .team-rail 的 44px 上边距正好让出它；实时卡收起时聊天列铺到窗口右缘、
+//   正文列也右对齐到同一条右缘，第一条用户气泡就从工具条底下穿过去。
+//   这时必须给消息流让出同一条高度，否则文字压在按钮上。
 check(
-  '点开是一整页：右侧面板顶上有四个页签',
-  main.includes('className="pane-tabs"') && main.includes('PANE_TOOLS.map') && main.includes('className={"pane-tab"'),
+  '实时卡收起时给消息流让出工具条那一条（工具条不压住第一条消息）',
+  /\.stage-main:not\(:has\(\.team-rail\)\) \.thread-body\s*\{[^}]*padding-top:\s*44px/.test(chatCss),
 )
 check(
-  '终端是整页而不是文件区下方的 dock（stagePane === "terminal" + .pane-terminal，终端页下不再叠 dock）',
+  '终端只一份实例：stagePane === "terminal" 走整页（pane-terminal），其余走底部停靠（pane-dock），整页时不再叠 dock',
   main.includes('stagePane === "terminal"') &&
-    main.includes('className="pane-terminal"') &&
-    main.includes('dockTerm && stagePane !== "terminal"'),
+    main.includes('"pane-terminal"') &&
+    main.includes('"pane-dock"') &&
+    (main.match(/<DockTerminal/g) || []).length === 1 &&
+    !main.includes('dockTerm && stagePane !== "terminal"'),
 )
 check(
-  '工具钮样式：聊天卡口径（absolute 贴右上角 + 30×30 + 8px 圆角 + 透明底；颜色用 --subtle / --accent-soft，不写死）',
+  '工具钮样式：聊天区口径（absolute 锚 .stage-main，不再 fixed 钉窗口 + 30×30 + 8px 圆角 + 透明底；颜色用 --subtle / --accent-soft，不写死；右侧贴回 20px）',
   /position:\s*absolute/.test(block(teamLiveCss, '.chat-pane-tools')) &&
+    !/position:\s*fixed/.test(block(teamLiveCss, '.chat-pane-tools')) &&
+    /top:\s*6px/.test(block(teamLiveCss, '.chat-pane-tools')) &&
+    /right:\s*20px/.test(block(teamLiveCss, '.chat-pane-tools')) &&
     /width:\s*30px/.test(block(teamLiveCss, '.chat-pane-tool')) &&
     /height:\s*30px/.test(block(teamLiveCss, '.chat-pane-tool')) &&
     /border-radius:\s*8px/.test(block(teamLiveCss, '.chat-pane-tool')) &&
     !/#[0-9a-f]{3,6}/i.test(block(teamLiveCss, '.chat-pane-tool')),
 )
+{
+  // ★ 2026-12-22：「一展开就没了」的根因 —— 工具簇原来用 position:fixed 钉在窗口右上角，
+  //   而右侧面板 `.grid > .stage-pane` 的 z-index 是 6 > 工具簇的 5，面板一展开就整排盖住它。
+  //   现在工具簇挂在 .stage-main 里（在 .stage-chat 之前渲染），和面板在几何上不重叠。
+  const iMain = main.indexOf('className="stage-main"')
+  const iTools = main.indexOf('className="chat-pane-tools"')
+  const iChat = main.indexOf('<div className="stage-chat">')
+  check(
+    '工具簇直接挂在 .stage-main 上、在 .stage-chat 之前渲染（面板展开时跟着聊天区往左让）',
+    iMain > 0 && iTools > iMain && iChat > iTools,
+  )
+  check(
+    '聊天区是工具簇的锚点（.stage-main 带 position: relative）',
+    /position:\s*relative/.test(block(stylesCss, '.stage-main')),
+  )
+}
 check(
   '外部编辑器胶囊跟工具钮并排（EditorPicker + .ed-pill / .ed-menu）',
   main.includes('<EditorPicker target={filesRoot || ""} />') &&
@@ -768,6 +852,80 @@ check(
   /\.dm-float\s*\{[\s\S]{0,300}?position:\s*fixed;/.test(teamLiveCss) &&
     /\.dm-float\s*\{[\s\S]{0,300}?width:\s*\d+px;/.test(teamLiveCss),
 )
+
+// ── 9. 插话（2026-12-24）：成员行上的闪电钮 ──────────────────────────────
+// 多 agent 场景插话必须指名收件人 → 入口长在成员行上，就地展开输入框。
+const steerCalls = []
+await act(async () => {
+  root.render(
+    h(mod.TeamLivePanel, {
+      thread: TEAM_THREAD,
+      onChat: () => {},
+      onClose: () => {},
+      onSteer: async (target, text, mode) => {
+        steerCalls.push({ target, text, mode })
+        return { ok: true, effect: 'now', note: `已插话给 ${target}` }
+      },
+    }),
+  )
+})
+const steerBtns = [...host.querySelectorAll('.wb-msteer')]
+check('每个成员行都有一枚插话钮（指名收件人）', steerBtns.length === 3, String(steerBtns.length))
+check('插话钮默认隐藏（hover / 选中才浮出）', /opacity:\s*0/.test(block(boardCss, '.wb-msteer')))
+check('插话钮跟私聊钮并排在行尾', /className="wb-macts"/.test(component) && component.includes('wb-msteer'))
+const steerBtn = steerBtns.find((b) => String(b.getAttribute('title') || '').includes('架构师'))
+check('插话钮的提示写明插给谁', !!steerBtn && String(steerBtn.getAttribute('title')).includes('架构师'))
+await act(async () => {
+  steerBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+})
+check('点插话钮就地展开插话框（不另起卡片）', !!host.querySelector('.wb-msteer-box'))
+const steerTa = host.querySelector('.wb-msteer-box textarea')
+const taSetter = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value').set
+const typeSteer = async (v) => {
+  await act(async () => {
+    taSetter.call(steerTa, v)
+    steerTa.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+  })
+}
+await typeSteer('先别改数据库 schema')
+const goBtns = [...host.querySelectorAll('.wb-msteer-go')]
+check('插话框里有「插话 / 打断重定向 / 排队 / 取消」四个钮', goBtns.length === 4, String(goBtns.length))
+await act(async () => {
+  goBtns[0].dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  await new Promise((r) => setTimeout(r, 30))
+})
+check(
+  '点「插话」按 steer 模式送出',
+  steerCalls[0]?.mode === 'steer' && steerCalls[0]?.text === '先别改数据库 schema',
+  JSON.stringify(steerCalls),
+)
+check('插话指名收件人（成员名）', steerCalls[0]?.target === '架构师', JSON.stringify(steerCalls))
+check('插话结果原样显示（不美化）', String(host.querySelector('.wb-msteer-note')?.textContent || '').includes('已插话给 架构师'))
+await typeSteer('停一下，改走别的方案')
+await act(async () => {
+  goBtns[1].dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  await new Promise((r) => setTimeout(r, 30))
+})
+check('点「打断重定向」按 restart 模式送出', steerCalls[1]?.mode === 'restart', JSON.stringify(steerCalls))
+await typeSteer('这个先放一放')
+await act(async () => {
+  goBtns[2].dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }))
+  await new Promise((r) => setTimeout(r, 30))
+})
+check('点「排队」按 queue 模式送出', steerCalls[2]?.mode === 'queue', JSON.stringify(steerCalls))
+check('三种时机都指名同一个收件人', new Set(steerCalls.map((c) => c.target)).size === 1 && steerCalls[0]?.target === '架构师', JSON.stringify(steerCalls))
+check('插话框在成员行里就地展开（grid-column 1 / -1）', /grid-column:\s*1 \/ -1/.test(block(boardCss, '.wb-msteer-box')))
+check('插话样式在 Orca 那套 flow-board.css 里', /\.wb-msteer-box/.test(boardCss) && /\.wb-msteer-go/.test(boardCss))
+check('main.jsx 把插话接进面板', main.includes('onSteer={steer}') && main.includes('ask("steer"'))
+
+// ── 10. 输入框不再吞掉跑着时按的 Enter ──────────────────────────────────
+const composerSrc = read('components/composer.jsx')
+check('跑着时 Enter 不再被静默吞掉', !/if \(!t \|\| busy\) return/.test(composerSrc))
+check('跑着时 Enter 走插话通道', composerSrc.includes('onSteer?.(to, body, "steer")'))
+check('插话要指名成员（没指名就提示怎么指名）', composerSrc.includes('插话要指名成员'))
+check('跑着时输入框提示改成插话', composerSrc.includes('正在跑 · Enter 插话给 @成员'))
+check('main.jsx 把插话接进输入框', main.includes('onSteer={steer}') && main.includes('runningMembers={runningMembers}'))
+check('对方正忙时不再静默丢消息（后端 busy 要说出来）', main.includes('r?.data?.busy') && composerSrc.includes('sent.ok === false') && composerSrc.includes('sent.note'))
 
 await act(async () => {
   root.unmount()

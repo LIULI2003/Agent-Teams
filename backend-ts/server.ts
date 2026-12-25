@@ -42,7 +42,8 @@ import {
   tasksNeedingReplan,
   type GraphTask,
 } from './core/orchestrator.ts'
-import { collectOutcome, readTask, routeQuestion, writeRun } from './core/mailbox.ts'
+import { ackSteer, collectOutcome, readPendingSteers, readTask, routeQuestion, writeRun } from './core/mailbox.ts'
+import { queuedSteerBlock, redirectPrompt } from './core/steer.ts'
 import { closeDispatch, currentDispatch, heartbeatDispatch, isCurrentDispatch, openDispatch, stalledDispatches } from './core/dispatchLedger.ts'
 import { agentAdapterEnabled, cliFallbackEnabled, resolveAgentAdapter } from './capability/agentAdapters/index.ts'
 import { adapterProbeVerdict } from './capability/agentAdapters/probe.ts'
@@ -57,7 +58,9 @@ import { killTerminalsForGid } from './capability/terminals.ts'
 import { createTerminalRpc } from './rpc/terminal.ts'
 import { createBoardRpc } from './rpc/board.ts'
 import { createFileRpc } from './rpc/file.ts'
+import { createIdeRpc } from './rpc/ide.ts'
 import { createMailboxRpc } from './rpc/mailbox.ts'
+import { createSteerRpc } from './rpc/steer.ts'
 import { createUsageRpc } from './rpc/usage.ts'
 import { createInterventionsRpc } from './rpc/interventions.ts'
 import { createEnvironmentRpc } from './rpc/environment.ts'
@@ -82,8 +85,8 @@ import { createTeamRpc } from './rpc/team.ts'
 import { createTraceRpc } from './rpc/trace.ts'
 import { createWorktreesRpc } from './rpc/worktrees.ts'
 import { getRunPids, killRunProcesses, readRunLogs, setProcTrace } from './capability/procrun.ts';
-import { ACTIVE_RUNS, ENGINE_SEEN, RUN_PAUSE, SESSIONS, bumpRuntime, purgeRuntimeForTeam, rt, stopRequestedSince, type SessState, type Step } from './core/runtime.ts';
-import { recordChatStepEnd, recordChatStepStart } from './core/chatStepLedger.ts';
+import { ACTIVE_RUNS, ENGINE_SEEN, RUN_PAUSE, SESSIONS, bumpRuntime, purgeRuntimeForTeam, rt, stopRequestedSince, takeRedirect, type SessState, type Step } from './core/runtime.ts';
+import { recordChatLoopStep, recordChatStepEnd, recordChatStepStart } from './core/chatStepLedger.ts';
 import { applyToolUpdate, liveSnapshot, publishLive, publishQuestion, publishText, stepsSnapshot, subscribeLive, taskSessionTag, testGateSessionTag } from './core/live.ts';
 import { applyPendingMerge, applyRound, decideMerge, diffRound, discardPendingMerge, ensureMergeTables, formatDiffForChat, latestPendingMerge, listMergeHistory, prepareRoundStage, removeStageDir, savePendingMerge, stageAlive, type PendingMerge, type RoundDiff, updatePendingMerge, type RoundStage } from './capability/mergegate.ts';
 import { ensureBoardTables, notifyBoardChange, boardHint } from './core/board.ts';
@@ -92,6 +95,7 @@ import { isResumeIntent, looksLikeBugReport, looksLikeQuestionAboutError, readCo
 import { openChangeProbe } from './core/changeProbe.ts'
 import { ledgerFor, recordToolResult, seedWriteLedger } from './core/writeLedger.ts'
 import { applyTaskReassign } from './core/reassign.ts'
+import { makeCircuitBreakHandler } from './core/circuitBreak.ts'
 import { closeWorkerTask } from './core/live.ts'
 import { ensureAutoSchema, listAutoGroupIds, listTriggers, markRunStop, nextBlockedRounds, parseAuto, parseGoal, touchTrigger, triggerDue, type AutoConfig, type GoalState } from './capability/auto.ts';
 import { TICKET_STATES, ticketStatusOk } from './core/ticketflow.ts'
@@ -117,6 +121,7 @@ import {
   type MachineContract,
 } from './core/contractGate.ts'
 import {
+  buildReviewEventPayload,
   buildReviewReworkPlan,
   collectReviewFindings,
   formatFinalDeliveryReport,
@@ -982,10 +987,11 @@ function pushAssignStep(
   from: string,
   to: string,
   title: string,
+  gid = '',
   ticketId = '',
   ticketNo = 0,
 ): void {
-  steps.push({
+  const step: Step = {
     agent: from,
     name: 'delegate',
     kind: 'dispatch',
@@ -999,8 +1005,12 @@ function pushAssignStep(
     ok: true,
     ms: 0,
     ts: new Date().toISOString().slice(11, 19),
+    startedAt: Date.now(),
     detail: ticketId ? `tk:${ticketId}:${ticketNo}` : '',
-  })
+  }
+  steps.push(step)
+  // ★ 总体 ReAct 的步也落账本：进程重启后派活/交回不能跟着内存一起没
+  recordChatLoopStep(db as never, gid, step as unknown as Record<string, unknown>)
 }
 
 /**
@@ -1018,11 +1028,12 @@ function pushDispatchStep(
   ok: boolean,
   ms: number,
   preview: string,
+  gid = '',
   ticketId = '',
   ticketNo = 0,
   full = '',
 ): void {
-  steps.push({
+  const step: Step = {
     agent: router,
     name: 'delegate_result',
     kind: 'deliver',
@@ -1036,7 +1047,11 @@ function pushDispatchStep(
     ok,
     ms,
     ts: new Date().toISOString().slice(11, 19),
-  })
+    startedAt: Date.now(),
+  }
+  steps.push(step)
+  // ★ 交回是总体 ReAct 的 Observation，必须留得住（成员原话就在 fullTarget 里）
+  recordChatLoopStep(db as never, gid, step as unknown as Record<string, unknown>)
 }
 /**
  * 续跑：把上一轮没做完的任务接着跑完。
@@ -1358,28 +1373,27 @@ async function runMode(params: {
   //   以前 stop 只打断当前那一次模型调用，任务图会接着派下一个 →
   //   用户看到"点了终止，后台还在写文件"。
   const roundStartedAt = Date.now()
-  // 分通道耗时（P2，2026-11-26）：让"慢在哪"可见，而不是只看到总时长。
+  // 分通道耗时（P2，2026-11-26 建，2026-12-22 改口径）：
+  //   以前这些数字直接写成一条聊天消息挂在轮次收尾（"⏱ 耗时：规划… · 总 …"），
+  //   用户看到的是一堆对结论没用的秒数；而且"执行模型占用"是可并发累加的，
+  //   跟墙钟时间根本对不上，六段摆在一起反而误导（"总 164s" 却"模型占用 247s"）。
+  //   现在**不再上屏**：轮次以负责人的结论正文收尾，耗时只落运行轨迹日志供排查。
   let planMs = 0
   let taskWallMs = 0
   let verifyMs = 0
   let closeMs = 0
   const fmtMs = (ms: number) => (ms < 1000 ? `${Math.max(0, Math.round(ms))}ms` : `${(Math.max(0, ms) / 1000).toFixed(1)}s`)
-  const runMetrics = () => {
-    const modelMs = outcomes.reduce((a, o) => a + (Number(o.elapsedMs) || 0), 0)
-    const maxTaskMs = outcomes.reduce((a, o) => Math.max(a, Number(o.elapsedMs) || 0), 0)
+  /** 分通道耗时只进日志，不写进聊天（2026-12-22） */
+  const traceMetrics = (tag: string) => {
+    const list = Array.isArray(outcomes) ? outcomes : []
+    const modelMs = list.reduce((a, o) => a + (Number(o.elapsedMs) || 0), 0)
+    const maxTaskMs = list.reduce((a, o) => Math.max(a, Number(o.elapsedMs) || 0), 0)
     const queueMs = Math.max(0, taskWallMs - maxTaskMs)
-    const delivered = outcomes.filter((o) => o.ok && (o.files?.length || 0) > 0).length
-    const failed = outcomes.filter((o) => !o.ok).length
-    // 没跑整轮验证时不能显示“验证 0ms”冒充已验证；把“未执行”写出来。
+    // 没跑整轮验证时不能写"验证 0ms"冒充已验证；把"未执行"写出来。
     const verifyLabel = verifyMs > 0 ? fmtMs(verifyMs) : '未执行'
-    const resultLine = outcomes.length
-      ? failed
-        ? `⛔ 本轮 ${outcomes.length} 个任务：${delivered} 个有产物，${failed} 个未完成`
-        : `✅ 本轮 ${outcomes.length} 个任务：${delivered} 个有产物`
-      : '⛔ 本轮没有可执行任务'
-    return (
-      `⏱ 耗时：规划(含模型) ${fmtMs(planMs)} · 调度空档(估算) ${fmtMs(queueMs)} · 执行模型占用(可并发) ${fmtMs(modelMs)}` +
-      ` · 验证 ${verifyLabel} · 收口 ${fmtMs(closeMs)} · 总 ${fmtMs(Date.now() - roundStartedAt)}\n${resultLine}`
+    runTrace(
+      `round-metrics ${tag} plan=${fmtMs(planMs)} queue=${fmtMs(queueMs)} model=${fmtMs(modelMs)}` +
+        ` verify=${verifyLabel} close=${fmtMs(closeMs)} total=${fmtMs(Date.now() - roundStartedAt)} tasks=${list.length}`,
     )
   }
   // ★ 名册里带上"身份"（2026-11-09）
@@ -2716,6 +2730,12 @@ async function runMode(params: {
     },
     onTaskRetryScheduled: (t, attempt, at) => { try { if (db) { scheduleTaskRetry(db as never, runId, t.id, attempt, at); appendRunEvent(db as never, runId, gid, 'task_retry_scheduled', t.id, `attempt=${attempt} next=${at}`) } } catch { /* ignore */ } },
     onStopUnverified: (t, attempt, reason) => { try { if (db) { markStopUnverified(db as never, runId, t.id, attempt, reason); appendRunEvent(db as never, runId, gid, 'stop_unverified', t.id, reason) } } catch { /* ignore */ } },
+    // ★ 协作熔断（P0-1，2026-12-22）：同一任务被测试关连续打回达到阈值 → 停掉循环。
+    //   实现挪到 core/circuitBreak.ts（server.ts 有行数预算 D-1），这里只接线。
+    onCircuitBreak: makeCircuitBreakHandler({
+      appendEvent: (taskId, payload) => { try { if (db) appendRunEvent(db as never, runId, gid, 'circuit_break', taskId, payload) } catch { /* ignore */ } },
+      notify: (text) => { try { insertMessage(gid, 2, host.id, host.name, text) } catch { /* ignore */ } },
+    }),
     // ★ 换人重派用的全员名单（2026-11-22）：某个任务两次都没交出任何文件时，
     //   调度器会从这份名单里挑一个空闲的顶上 —— 前提是它知道团队里有谁。
     allMembers: members.map((m) => m.name),
@@ -2749,7 +2769,7 @@ async function runMode(params: {
             }
           },
           step: (x) => {
-            steps.push({
+            const step: Step = {
               agent: host.name,
               name: 'task_reassign',
               kind: 'reassign',
@@ -2763,7 +2783,10 @@ async function runMode(params: {
               ok: true,
               ms: 0,
               ts: new Date().toISOString().slice(11, 19),
-            })
+              startedAt: Date.now(),
+            }
+            steps.push(step)
+            recordChatLoopStep(db as never, gid, step as unknown as Record<string, unknown>)
           },
         },
         info,
@@ -3257,7 +3280,7 @@ async function runMode(params: {
         if (pass) safeMove(devTk, 'closed', tester.name, { evidence: 'AI 测试通过，自动关闭' })
       }
       // 测试员把结论交回负责人 —— 又一条 AI→AI 交接
-      pushDispatchStep(steps, tester.name, host.name, pass, 0, report.slice(0, 400))
+      pushDispatchStep(steps, tester.name, host.name, pass, 0, report.slice(0, 400), gid)
       // 这一条要走「delegate」步，才能进「AI 交互」面板：
       // 开发 → 测试 → 负责人 这条链要在看板上连得起来。
       // detail 故意留空：带了工单号会被前端按工单去重掉（那张测试工单已经用过了）。
@@ -3266,7 +3289,7 @@ async function runMode(params: {
         : pass
           ? `测试通过，可进入验收｜${t.title}`
           : `测试未通过，已打回开发｜${t.title}`
-      pushAssignStep(steps, tester.name, host.name, verdictLine, '', 0)
+      pushAssignStep(steps, tester.name, host.name, verdictLine, gid, '', 0)
       try {
         memoryAdd(
           gid,
@@ -3466,7 +3489,7 @@ async function runMode(params: {
             `产物 ${o.files.length} 个${o.verifyOutput ? `；验收输出：${o.verifyOutput.slice(-200)}` : ''}`,
         )
       }
-      pushDispatchStep(steps, host.name, o.owner, o.ok, o.elapsedMs, o.text.slice(0, 400), tk ?? '', 0, o.text)
+      pushDispatchStep(steps, host.name, o.owner, o.ok, o.elapsedMs, o.text.slice(0, 400), gid, tk ?? '', 0, o.text)
       dispatched.push({
         to: o.owner,
         ok: o.ok,
@@ -3884,11 +3907,7 @@ async function runMode(params: {
         gid,
         'review_rework_detected',
         '',
-        JSON.stringify({
-          reviews: firstReview.findings.map((finding) => finding.reviewTaskId),
-          targets: firstReview.findings.flatMap((finding) => finding.targets),
-          unresolved: firstReview.unresolved,
-        }).slice(0, 8000),
+        buildReviewEventPayload(firstReview.findings, firstReview.unresolved),
       )
     } catch {
       /* ignore */
@@ -4416,10 +4435,10 @@ async function runMode(params: {
       sections.join('\n\n---\n\n'),
       gateNote ? `整轮验证：\n${gateNote.slice(-1200)}` : '',
       mergeNote,
-      runMetrics(),
     ]
       .filter(Boolean)
       .join('\n\n')
+    traceMetrics('quick')
     const who = outcomes[0]?.actualOwner || outcomes[0]?.owner || fastFixOwner
     const member = members.find((m) => m.name === who)
     insertMessage(gid, 2, member?.id ?? host.id, who, body.slice(0, 12000))
@@ -4485,11 +4504,9 @@ async function runMode(params: {
     final = localSummary(reason)
   }
   closeMs = Date.now() - closeT0
-  try {
-    insertMessage(gid, 2, host.id, host.name, runMetrics())
-  } catch {
-    /* ignore */
-  }
+  // 以前这里会再插一条"⏱ 耗时：… · ⛔ 本轮 N 个任务…"的助手消息。
+  // 现在不插了：轮次最后一条就是负责人的结论正文，耗时只进轨迹日志。
+  traceMetrics('close')
   }
   const replies: Array<Record<string, unknown>> = []
   // 成员产出不进聊天（已在工单里），聊天里只有负责人。
@@ -5378,7 +5395,7 @@ function withIdentity(
     (roster ? `团队名册：${roster}。\n` : '') +
     '这个身份在整个项目周期里不变；任务卡只是你当前要做的事，不要因为任务内容改变自己的职责。\n'
   const componentRule = /前端|frontend|\bui\b|组件/i.test(role)
-    ? '【组件来源】优先复用项目现有组件与样式令牌；确实缺少某个控件时，才用 uiverse_search / dawnui_search 找社区参考、再用对应的 get 读原代码，并按适配分取舍（分低的多色/渐变/动画组件不要搬）。参考必须改写成本项目的视觉语言，不得引入新的 UI 库；DawnUI 仅限非商业用途，商业交付须先取得作者许可。\n'
+    ? '【组件来源】优先复用项目现有组件与样式令牌。新增任何项目里没有的控件（按钮、开关、滑块、输入、菜单、弹窗、列表、图表、加载动画）之前，先用 uiverse_search / dawnui_search 找社区参考，再 get 读原代码，按适配分与许可取舍：适配分低于 50 的不采用；参考必须改写成本项目的视觉语言（色板、层级、字号），去掉社区渐变、跑马灯、3D 投影与外部图片；不得引入新的 UI 库；DawnUI 仅限非商业用途，商业交付须先取得作者许可（未授权时只参考交互思路、自行实现）。\n'
     : ''
 
   // ★ 团队规则：新建团队时填的「用途/共享提示」（groups.group_system_prompt）
@@ -5641,7 +5658,7 @@ function createDispatchTicket(
     /* 事件失败不影响派单 */
   }
   // 指派成立的这一刻就是一次 AI→AI 交接：立刻记一条，别等任务跑完
-  if (steps) pushAssignStep(steps, hostName, memberName, title, id, no)
+  if (steps) pushAssignStep(steps, hostName, memberName, title, gid, id, no)
   if (ticketIkey) putIdempotent(db as never, ticketIkey, id)
   return id
 }
@@ -5660,7 +5677,7 @@ function recordAssignHandoff(
 ): void {
   if (!gid || !to) return
   try {
-    pushAssignStep(rt(gid).steps, from || '界面', to, title, ticketId, no)
+    pushAssignStep(rt(gid).steps, from || '界面', to, title, gid, ticketId, no)
   } catch {
     /* 记不上也不影响主流程 */
   }
@@ -7646,6 +7663,8 @@ async function callMember(
   }
 
   // 聊天（非团队）用空目录：不吃 AGENTS.md、不碰项目文件、不带任何团队痕迹
+  // （插话收件箱在**团队工作区**里，所以先把原路径留住）
+  const groupWorkspace = workspace
   if (!team) workspace = chatCwd()
   const r = rt(gid)
   const tag = member.name
@@ -7668,6 +7687,22 @@ async function callMember(
   let toSend = team
     ? withIdentity(gid, member.name, member.id, prompt, sess.turns === 0, team, member.model)
     : `${memberSelfIntro(member.name, member.model)}\n\n${prompt}`
+  // ★ 用户排队的插话（2026-12-24）：队列里的插话写在收件箱（type=steer, mode=queue），
+  //   这里在组装提示词时带上它 —— 带上就 ack，免得下一轮又重复注入。
+  //   「立刻生效」那种（mode=steer）不在这里带：CLI 成员自己在工具步读收件箱，
+  //   DSH 成员走引擎 steer（见 steer RPC）。
+  try {
+    const queued = readPendingSteers(groupWorkspace, member.name).filter(
+      (m) => String(m.mode ?? 'steer') === 'queue',
+    )
+    const block = queuedSteerBlock(queued.map((m) => `· ${String(m.body ?? '').trim()}`))
+    if (block) {
+      toSend = `${block}${toSend}`
+      for (const m of queued) ackSteer(groupWorkspace, member.name, m.ts)
+    }
+  } catch {
+    /* 插话注入失败不影响这一轮 */
+  }
   // ★ 多会话（2026-11-11）：成员引擎里还没有这条会话的上下文时（刚切回来 / 进程重启过），
   //   把这条会话最近的历史补灌一次，避免模型"失忆"只能看不能续。
   //   同一条会话在同一个进程里只补一次；新建的空会话历史为空，不会触发。
@@ -7714,7 +7749,8 @@ async function callMember(
     // 以前这里要先把 inproc boot 起来才能进这个分支（`if (ownEngineOn() || inprocReady())`），
     // 结果是"为了走 DSH，先把要淘汰的 vendor 引擎拉起来"。现在只有一条路。
     const dshSessionKey = `${gid}|${team ? 'w' : 'c'}|${member.name}|${sess.id}|${opts?.sessionTag ?? ''}`
-    beginRun(gid, member.name, 'dsh')
+    // sessionKey 记进巡检表：插话要靠它找到"正在跑的那一个 agent"
+    beginRun(gid, member.name, 'dsh', 1, dshSessionKey)
     // 「停止」要能真的停掉这一轮：注册 kill 句柄 → dshRuntime.cancelDshTurn
     const unregRun = registerRun(gid, () => {
       try {
@@ -7805,7 +7841,8 @@ async function callMember(
       }
     }
     if (useMemberCli) {
-      beginRun(gid, member.name, `cli:${memberCli.preset}`)
+      // sessionKey 同样要记：CLI 成员靠收件箱生效，但要知道他在跑哪一轮
+      beginRun(gid, member.name, `cli:${memberCli.preset}`, 1, dshSessionKey)
       const unregCli = registerRun(gid, () => {
         try {
           cancelMemberCliTurn(dshSessionKey)
@@ -7816,12 +7853,13 @@ async function callMember(
       let cliText = ''
       let cliFirstTextMs: number | null = null
       const cliSteps = new Map<string, Step>()
-      try {
-        const cliResult = await runMemberCliTurn({
+      /** 跑一轮 CLI（重跑时复用同一套回调）。 */
+      const runCliOnce = async (prompt: string) =>
+        runMemberCliTurn({
           sessionKey: dshSessionKey,
           cfg: memberCli,
           workspace,
-          prompt: toSend,
+          prompt,
           model: member.model,
           permission: dshPermission,
           maxSteps: opts?.maxSteps,
@@ -7879,6 +7917,16 @@ async function callMember(
             publishLive(gid, { steps: [step] })
           },
         })
+      try {
+        let cliResult = await runCliOnce(toSend)
+        // ★ 打断重定向（2026-12-24）：这一轮被用户打断时，
+        //   请求里带着"要带上的那句话" → 用「原任务 + 这句话」重跑一次。
+        //   取走即消费：最多重跑一次，不会无限循环。
+        const redirect = takeRedirect(dshSessionKey)
+        if (redirect) {
+          runTrace(`member-cli redirect ${member.name} len=${redirect.text.length}`)
+          cliResult = await runCliOnce(redirectPrompt(toSend, redirect.text))
+        }
         sess.turns += 1
         endRun(gid, member.name, cliResult.ok)
         if (silent) r.thinking.delete(tag)
@@ -8273,7 +8321,15 @@ async function callMember(
     let ip: { ok: boolean; text: string; error: string; timedOut?: boolean; firstDeltaMs: number | null; elapsedMs: number }
     try {
       ip = await runOnce()
-      if (!ip.ok && !ip.timedOut && !stepExceeded && !stopRequestedSince(gid, startedAt)) {
+      // ★ 打断重定向（2026-12-24）：这一轮被用户打断时，
+      //   请求里带着"要带上的那句话" → 用「原任务 + 这句话」重跑一次。
+      //   取走即消费：最多重跑一次，不会无限循环。
+      const redirect = takeRedirect(dshSessionKey)
+      if (redirect) {
+        runTrace(`dsh-redirect ${member.name} len=${redirect.text.length}`)
+        toSend = redirectPrompt(toSend, redirect.text)
+        ip = await runOnce()
+      } else if (!ip.ok && !ip.timedOut && !stepExceeded && !stopRequestedSince(gid, startedAt)) {
         // 空产出/网关抖动重试一次：DSH 的 llm-retry 只管 HTTP 抖动，模型返回空正文它管不了。
         runTrace(`dsh-retry ${member.name} ${String(ip.error ?? '').slice(0, 80)}`)
         ip = await runOnce()
@@ -9826,6 +9882,23 @@ const handlers: Record<string, Handler> = {
   }),
   // 文件邮箱浏览（M3 面板显示邮箱消息）
   ...createMailboxRpc({ workspacePath }),
+  // 插话（2026-12-24）：成员正忙着时把用户临时想到的话递给他（指名收件人）。
+  //   单独成文件：这块的判定分支多（谁在跑 / 跑的是什么通道 / 什么时候生效），挤进 server.ts 只会更难读。
+  ...createSteerRpc({
+    db,
+    currentGroupId,
+    workspaceFor,
+    // 目标没在跑时当普通消息发出去 —— 走 sendAsync（立刻返回 jobId，不挂住这次调用）
+    sendAsync: (body: Record<string, unknown>) => handlers.sendAsync(body) as Promise<{ ok?: boolean; busy?: boolean } | null>,
+    runTrace,
+  }),
+  // IDE 增强（2026-12-22）：工作区文件/符号索引（Search Everywhere 的数据源）+ Git 结构化操作。
+  //   单独成文件是因为 server.ts 已经一万多行，这一块是纯文件系统读 + git 封装，能整块单测。
+  ...createIdeRpc({
+    workspacePath,
+    resolvePath,
+    auditLog,
+  }),
   /**
    * 当前这一轮任务的进度（2026-11-09）——「任务图」面板的数据源。
    *
