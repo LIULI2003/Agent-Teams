@@ -13,16 +13,23 @@
 
 ## 打包正式版
 
-当前正式分发目标是 zip，portable target 已下线。
+正式分发形态是 **Windows 安装程序（NSIS，`AgentTeams-Setup-<版本>.exe`）**：
+双击安装 → 选目录 → 装完在开始菜单 / 桌面留快捷方式，自带卸载。zip 仍可打，但不是发布形态。
 
 ```powershell
 cd electron
 npm run pack:dir                         # 先验证 win-unpacked
-npm run pack:zip                         # 正式发布 zip
+npm run pack:nsis                        # 正式安装程序（= npm run dist）
+npm run pack:lite                        # 精简版安装程序（不带 Java 语言服务，文件名带 -lite）
+npm run pack:zip                         # 备用：绿色 zip（不走安装流程）
 ```
 
-产物默认在 `C:\at-build\out\AgentTeams-<版本>-win.zip`，可用
-`AGENTTEAMS_BUILD_SHORT` / `AGENTTEAMS_BUILD_OUT` 改短路径根和输出目录。
+产物默认在 `C:\at-build\out\AgentTeams-Setup-<版本>.exe`（`--lite` 走 `C:\at-build\out-lite\`，
+文件名 `AgentTeams-Setup-<版本>-lite.exe`）。可用 `AGENTTEAMS_BUILD_SHORT` / `AGENTTEAMS_BUILD_OUT`
+改短路径根和输出目录。
+
+**两种包怎么选**：标准版含 Java 语言服务（jdtls + JDK 21，约 390MB）—— 要在本应用里写 Java
+就装标准版；只写 TS / JS / 用 AI 协作，装精简版即可，省 40% 体积。
 
 `scripts/package-portable.mjs`、`sync-portable-ui.mjs` 和 `e2e-portable-ui.mjs`
 是旧目录结构的本地排障脚本，不再代表发布产物；不要按它们判断当前安装包是否完整。

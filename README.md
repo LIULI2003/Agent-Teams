@@ -70,6 +70,17 @@ cd ui-react; npm install; npm run build:electron
 
 改后端代码要重启应用 —— 后端是应用启动时拉起的子进程。
 
+## 打包安装
+
+```powershell
+cd electron
+npm run pack:nsis                 # 正式安装程序 AgentTeams-Setup-<版本>.exe
+npm run pack:lite                 # 精简版安装程序（不带 Java 语言服务，体积小 40%）
+npm run pack:dir                  # 只解包目录，便于本地验证
+```
+
+安装程序可自选安装目录，装完在开始菜单 / 桌面留快捷方式，自带卸载。
+
 ## 验证
 
 ```powershell

@@ -273,11 +273,15 @@ Ctrl+S、`onOpenFile` 定义跳转入口、`tooBig` 提示（走 CodePane 回退
   `engine` + `engine/node_modules`），并实际启动验证：**TS LSP 就绪**，Java LSP 也能
   起 jdtls 并完成 Maven 导入；`resources/ls`、`vendor/node`、`app.asar` 都在。
   剩余问题：Windows 260 字符限制；已加 [electron/build-short.mjs](../electron/build-short.mjs)
-  （`npm run pack:dir` / `pack:zip`），从短路径 junction 构建并输出到
-  `C:\at-build\out`。**正式 target 是 zip**：`npm run dist` / `pack:zip` 实测打出
-  **692MB zip（解压约 1.67GB）**，含 `ls/jdtls131` 和 `ls/jdk21`，不再需要外部 JDK。
-  portable target 已移除（NSIS launcher 卡住，zip 已覆盖便携需求）。启动崩溃的根因是
-  Electron 44 在 `ready` 前调用 `app.getPath("userData")` 会原生崩溃（0x80000003），
+  （`npm run pack:dir` / `pack:zip` / `pack:nsis`），从短路径 junction 构建并输出到
+  `C:\at-build\out`。**正式分发形态是 NSIS 安装程序**（`npm run dist` = `pack:nsis`，
+  产物 `AgentTeams-Setup-<版本>.exe`，可改安装目录、装完留开始菜单/桌面快捷方式）：
+  2026-12-25 起把 `build.win.target` 从 `zip` 改成 `nsis`，因为用户要的是安装包不是压缩包。
+  安装器图标用 `icon/icon.ico`，`pack:lite` 出 `AgentTeams-Setup-<版本>-lite.exe`（不带 Java LS）。
+  zip 仍可打（`pack:zip`），但不是发布形态。portable target 仍下线（NSIS 自解压启动器会卡住，
+  那是 portable 的坑，标准 nsis 安装器不受影响）。
+  早前实测 `--zip` 打出 **692MB zip（解压约 1.67GB）**，含 `ls/jdtls131` 和 `ls/jdk21`，不再需要外部 JDK。
+  启动崩溃的根因是 Electron 44 在 `ready` 前调用 `app.getPath("userData")` 会原生崩溃（0x80000003），
   已改成 `APPDATA/AGENTTEAMS_USERDATA` 推导默认目录。
 - **JDK**：**随包**。`.run/jdk21` 已通过 extraResources 复制到 `resources/ls/jdk21`，
   `lsp-host` 在打包态直接从那里找 JDK21；不再要求外部 `AGENTTEAMS_JAVA` / `JAVA_HOME`。
