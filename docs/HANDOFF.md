@@ -28,7 +28,7 @@ cd ui-react && npm run build:electron   # 前端构建 + 同步到 electron/ui
 **一个入口、一份共享假网关**（`verify-lib/mock-llm.mjs`）。新增用例只管往
 `backend-ts/verify-*.mjs` 或 `ui-react/verify-*.mjs` 放，runner 自动发现。
 
-### 27 道"结构防线"——失败时先看它守的是什么
+### 28 道"结构防线"——失败时先看它守的是什么
 
 这些用例不是测业务逻辑的，是**守住重构成果不倒退**。改完代码如果它们红了，看这一列就知道动到了什么：
 
@@ -61,6 +61,7 @@ cd ui-react && npm run build:electron   # 前端构建 + 同步到 electron/ui
 | `verify-steer-inbox.mjs` | 插话（用户成员正输出时插一句）的三件事：收件箱 `type=steer` + ack 账本的协议、CLI 提示词里"每步读收件箱"的规则、`steer` RPC 的判定分支与打断重定向接线 | 插话又变成"发不出去"（忙时被静默吞掉），或 CLI 成员不再读收件箱、或重定向请求留在那儿下一轮突然生效 |
 | `verify-electron-icon.mjs` | 应用图标齐备且接得上：icon.svg / 各尺寸 PNG / icon.ico 都在、ICO 里带着那几档尺寸、main.js 的窗口图标指对了、打包带上 `icon/**` 且 `win.icon` 指对了、标题栏画着那枚标记 | 项目没有自己的图标（任务栏 / Alt-Tab 落回 Electron 默认图标），或打包漏了 `icon/` 文件夹 |
 | `verify-package-filters.mjs` | 分发包内容：打包规则不扫进测试缓存 / source map、`engine` 不重复拷 node_modules、`rail/` 与 `icon/` 都在包内、便携版脚本不产坏包（engine / rail / 主进程模块齐）、`--lite` 只砍 Java LS | 打包规则又变成"全收"（256MB 测试缓存进包，用户下载 664MB），或便携版脚本漏拷 `engine/`（后端断链 → 没有 AI 后端） |
+| `verify-clone-setup.mjs` | 克隆后能跑：`scripts/setup-from-clone.mjs` 在且覆盖 6 步（Node 版本 / npm install ×4 / `@deepseek-ai/*` 别名 / engine 编译 / 建库 / 前端构建）、`engine/package.json` 的 dependencies 锁死版本且覆盖运行时真要的包、README 写了那条命令 | 克隆下来起后端直接 `Cannot find module ... engine/.../lib/index.js`（`node_modules`、`engine/*/lib`、库、`electron/ui` 都被 gitignore），或 `engine` 依赖清单又被清空（克隆后装不回来） |
 
 > 血泪教训：`verify-imports` 只查语法和 import 路径，**查不到运行时错误**。
 > 本系列改动里出过三次这类事故（`spawnSync`、`modelOverride`、`handlers` 自引用），

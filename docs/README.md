@@ -33,14 +33,14 @@
 ## 怎么跑验证
 
 ```bash
-node backend-ts/verify-all.mjs            # 全跑：= 164 个（含真后端慢用例，约 2 分钟）
-node backend-ts/verify-all.mjs --fast     # 跳过起真后端的三个（161 个，约 1 分钟）
+node backend-ts/verify-all.mjs            # 全跑：= 165 个（含真后端慢用例，约 2 分钟）
+node backend-ts/verify-all.mjs --fast     # 跳过起真后端的三个（162 个，约 1 分钟）
 node backend-ts/verify-all.mjs planmode   # 只跑文件名含它的（前后端一起过滤）
 node backend-ts/verify-all.mjs --list     # 只列不跑
 ```
 
 - 用例分两处，**一个入口全跑**：`backend-ts/verify-*.mjs`（129）和 `ui-react/verify-*.mjs`（34）；
-- 其中 **27 道是"结构防线"**（不是测业务逻辑，是守住重构成果不倒退），清单和"红了意味着什么"在
+- 其中 **28 道是"结构防线"**（不是测业务逻辑，是守住重构成果不倒退），清单和"红了意味着什么"在
   [HANDOFF.md](HANDOFF.md) 第二节；
 - 新写用例请用 `backend-ts/verify-lib/mock-llm.mjs` 的 `startMockLlm()` 起假网关，
   别再复制一遍 SSE 拼包代码（`verify-test-hygiene` 会拦）；

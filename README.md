@@ -37,7 +37,7 @@ Agent Teams 是一个**本地运行**的多 Agent 协作桌面应用：**Electro
 | 前端 | React 18 + Vite 5、Monaco Editor 0.58（LSP + DAP）、Shiki / highlight.js（代码高亮）、`vscode-languageclient`（语言服务） |
 | 外壳 | Electron 44：无边框透明窗口 + preload 隔离桥 + 独立悬浮活动栏 |
 | 引擎 | 内置 DSH（MIT），随仓库一起版本管理并独立验证 |
-| 质量 | **164 个自动化用例 + 27 道结构防线**，一个入口全跑 |
+| 质量 | **165 个自动化用例 + 28 道结构防线**，一个入口全跑 |
 
 ## 架构速览
 
@@ -50,6 +50,31 @@ docs/         文档入口：docs/README.md
 ```
 
 后端只有一个入口：`POST /cmd { cmd, body }`，前端全部走它；实时流走 WebSocket；运行数据落在本地 SQLite。
+
+## 从克隆到运行
+
+克隆下来是**纯源码**：`node_modules`、`engine/*/lib`（引擎编译产物）、`Release/data/*.db`、`electron/ui` 都被 `.gitignore` 掉，直接启动会报 `Cannot find module ... engine/.../lib/index.js`。一条命令补齐：
+
+```powershell
+git clone https://github.com/LIULI2003/Agent-Teams.git
+cd Agent-Teams
+node scripts/setup-from-clone.mjs
+```
+
+它按顺序做 6 件事：确认 Node ≥ 24 → `npm install`（backend-ts / ui-react / engine / electron）→ 给 engine 的 227 个本地包建 `@deepseek-ai/*` 别名（junction）→ `node engine/build.mjs` → `node backend-ts/init-db.mjs` 建库 → `npm run build:electron` 构建前端。
+
+前提：**Node.js 24+**（后端用 `--experimental-strip-types` 直跑 `.ts`，并用内置 `node:sqlite`）、Windows（启动脚本是 `.cmd`）。
+
+只跑后端 / 用例、不装 Electron：
+
+```powershell
+node scripts/setup-from-clone.mjs --skip-electron
+node backend-ts/verify-all.mjs --fast
+```
+
+装完之后 `engine/node_modules` 里会有小一千个包、`ui-react/node_modules` 也不小 —— 整份准备完大概 1.2 GB 磁盘。
+
+克隆版**没有 LSP 语言服务**：`.run/ls`（typescript-language-server / jdtls + JDK 21）跟 `vendor/node/node.exe` 都被 `.gitignore` 掉。前者缺了编辑器里没有补全/诊断（界面会显示「未安装 typescript-language-server」），后者主进程会回退用 Electron 自带的 Node；正式的安装包里这两个都带。
 
 ## 跑起来
 
@@ -89,7 +114,7 @@ node backend-ts/verify-all.mjs          # 全量（含真后端的 e2e）
 node backend-ts/verify-all.mjs --list   # 只列不跑
 ```
 
-27 道**结构防线**守住重构成果不倒退（清单见 [docs/HANDOFF.md](docs/HANDOFF.md) 第二节）：文档数字对账、CSS 死规则、IPC 三向对账、死导出、预算不反弹……
+28 道**结构防线**守住重构成果不倒退（清单见 [docs/HANDOFF.md](docs/HANDOFF.md) 第二节）：文档数字对账、CSS 死规则、IPC 三向对账、死导出、预算不反弹……
 
 ## 文档
 

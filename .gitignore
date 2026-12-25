@@ -8,7 +8,10 @@ payload.zip
 *.exe
 *.dll
 # 第三方与本机运行时（claw-code 源码 2026-11-26 已从 third_party/ 并入 vendor/claw-code-source/）
-vendor/
+# 锚定到仓库根：不加前导 / 的话 `vendor/` 会匹配任意层级的 vendor 目录，
+# 把 ui-react/src/vendor（xterm 打包文件 + vial-core.js，前端构建真的要用）一起忽略掉 ——
+# 2026-12-25 克隆实测：前端构建报 Could not resolve "./vendor/xterm/xterm.mjs"。
+/vendor/
 Release/
 .run/
 screenshots/
