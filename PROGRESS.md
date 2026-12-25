@@ -25,6 +25,39 @@
 
 ---
 
+## 仓库瘦身：删掉一次性脚本 / 跑不起来的上游测试 / 归档长文（2026-12-25）
+
+> 用户：「重新梳理整个项目，没用的东西全部删除」。
+
+**做了什么**
+
+按「删掉只记录已发生的事、对克隆者根本跑不起来的东西」这条标准，分六类删：
+
+- **engine 一次性迁移脚本 10 个** —— `copy.mjs` / `copy-batch.mjs` / `finish-copy.mjs` / `pull-layers.mjs` /
+  `fix-imports.mjs` 是把 DSH 源码抄进 `engine/` 的工具，5 个 `fix-test-*.mjs` 是一次性改测试的补丁。
+  为什么能删：它们依赖 `vendor/deepseek-harness/`，而 `vendor/` 是 gitignore 的 —— 克隆下来的仓库里**根本跑不起来**；
+  抄写早已完成，留着只会让人以为还能重抄。
+- **engine 上游测试 681 个文件 / 11.15 MB**（166 个 `tests/` 目录）—— 删前逐项确认过：
+  `engine/package.json` 没有 scripts、engine 根没有测试 runner、`engine/*/lib` 是 gitignored 的构建产物、
+  仓库里没有任何判据引用 `engine/test-support-*`、engine/src 没有一行 import 自 `tests/`。
+  engine 自己的两层验证（`engine/smoke.mjs` 的加载 / 纯函数 / 核心机制，与引擎全量导出面校验）保留，
+  `engine/test-support-*` 也保留（被 engine/src 引用）。
+- **docs/archive/ 归档 3 份 / 838 KB** —— `DEVELOPMENT.md`(621KB) + `backend-ts-PROGRESS.md`(197KB) +
+  `CONSOLIDATION-PLAN.md`：只记录"当时发生了什么"，对读者没有信息量。
+- **docs/SELLING.md** —— 标题就写着「发单手册（你自己看，别发给客户）」，含收款 / 授权 / 定价流程，公开仓库不该带。
+- **docs/PLAN-ORCA-ALIGN.md + docs/PLAN-OUTPUT-V3.md** —— R1–R7 与 V3/V4 都已落地，方案本身已无参考价值。
+- **ui-react/.tmp-panel-test.mjs** —— 临时测试文件，不该进版本库。
+
+追踪文件 2960 → 1994。
+
+**怎么验证的**
+
+- `node backend-ts/verify-all.mjs --fast` → 161 通过 / 0 失败 / 3 跳过（共 164），与删前一致
+- `node backend-ts/verify-docs-facts.mjs` → 通过（server.ts 11,651 行 / CSS 28,794 行 / !important 3,249 / 用例 164）
+- `node backend-ts/verify-docs-links.mjs` → 通过（现役文档链接 69 条、失效 0）
+
+---
+
 ## 企业级协作 P0：协作熔断 / 共享黑板版本号 / 评审争点结构化（2026-12-22）
 
 > 出自 [docs/PLAN-AGENT-COORDINATION.md](docs/PLAN-AGENT-COORDINATION.md) 的 P0 三期，用户说「开始吧」。
@@ -370,7 +403,7 @@
   心跳停了的 started dispatch 落 `dispatch_stalled` 事件 + 巡检事件，不误杀重启后的陈年行。
 - 远程/SSH worktree：按方案 §2 非目标只做评估、不实现（远端认证/网络隔离/补丁回传安全边界；
   触发条件与结论写进方案 §14）。
-- [PLAN-ORCA-ALIGN.md](docs/PLAN-ORCA-ALIGN.md) 增加 §14「落地验收对照」：把 §12 的五条指标
+- 当时的 Orca 对齐方案（PLAN-ORCA-ALIGN.md）增加 §14「落地验收对照」：把 §12 的五条指标
   逐条对到测试/实现证据，R1–R7 里程碑全部标 ✅。
 - `verify-delegate-rpc` 补"默认上限 4：第 3 层允许派活"；`docs/WORK-MODE.md` 的层数同步。
 

@@ -2,7 +2,7 @@
 
 以前文档有四套（`DEVELOPMENT.md` 11,279 行、`backend-ts/PROGRESS.md` 4,151 行、
 根 `PROGRESS.md`、`ARCHITECTURE.md`），内容互相重叠、数据大量过时。
-现在只留**一个入口 + 一套现役文档 + 一个归档目录**。
+现在只留**一个入口 + 一套现役文档**；只记录"当时发生了什么"的归档长文已随仓库瘦身清掉。
 
 ## 现役（改代码时看这几份）
 
@@ -24,29 +24,11 @@
 | [DSH-PARITY.md](DSH-PARITY.md) | **DSH 架构对照表**：每条能力我们抄到哪一步、边界在哪 | 想再对齐 DSH 之前 |
 | [CREWVELA-PORT.md](CREWVELA-PORT.md) | **CrewVela 移植清单**：P0/P1/P2 每项落到哪、为什么不抄壳 | 想继续借多 Agent 调度的正确性机制时 |
 | [CLI-TEAM-DESIGN.md](CLI-TEAM-DESIGN.md) | **CLI-first 团队执行架构方案**：文件邮箱协议、里程碑 M1–M3、决策记录与落地清单 | 做 CLI-first 编排 / 文件邮箱 / 成员原生 CLI 之前 |
-| [PLAN-ORCA-ALIGN.md](PLAN-ORCA-ALIGN.md) | **Orca 对齐方案**：任务级 worktree、Dispatch 所有权、合并门、Agent 适配器注册表 | 想解决并行文件冲突 / 多 CLI 稳定性时 |
-| [PLAN-OUTPUT-V3.md](PLAN-OUTPUT-V3.md) | **多 agent 输出 V3 方案**：轨迹化的轮次块（结论头两行 + 一行一条的任务清单）、状态符号表、P0/P1/P2 分期 | 改多 agent 轮次块的呈现，或接 P1 时 |
 | [PLAN-AGENT-COORDINATION.md](PLAN-AGENT-COORDINATION.md) | **企业级 Agent 协作升级方案**：现状盘点 → 业界技术 → P0/P1/P2 分期（熔断 / 黑板版本 / 争点结构化 / 成员协商 / Session / 治理） | 想补协调深度、做企业级治理时 |
 | [EDITOR-MONACO.md](EDITOR-MONACO.md) | **Monaco 编辑器迁移**（Phase 0–1）：选型、接线、验证边界 | 动编辑器/语言服务之前 |
 | [ADR-plan-mode.md](ADR-plan-mode.md) | 为什么规划轮用 DSH plan mode、旧计划卡为什么删 | 动审批流之前 |
 | [PROGRESS.md](../PROGRESS.md) | 变更日志（最新在上） | 想知道"这轮改了什么、为什么" |
 | [backend-ts/own/README.md](../backend-ts/own/README.md) | 引擎适配层（`own/`）模块地图 | 动 DSH 接线时 |
-
-## 商务（不跟代码走，别外发）
-
-| 文档 | 内容 |
-|---|---|
-| [SELLING.md](SELLING.md) | 发单 / 授权 / 定价手册：安装包、签授权、收款流程 |
-
-## 归档（只读，别再往里写）
-
-- [archive/DEVELOPMENT.md](archive/DEVELOPMENT.md) —— 2026-11 之前的开发长文，
-  包含大量已被删除的通道（own 引擎 / inproc / headless / C# 后端）与失效数据。
-- [archive/backend-ts-PROGRESS.md](archive/backend-ts-PROGRESS.md) —— DSH 接入阶段的
-  逐日进度（1,600+ 行），结论已并入根 `PROGRESS.md`。
-- [archive/CONSOLIDATION-PLAN.md](archive/CONSOLIDATION-PLAN.md) —— 2026-11-24 的去重分期方案
-  （P0–P4 已完成、P5/P6 做完能机械证明的部分），含当时的行级清单；
-  现役状态在 [AUDIT-STATUS.md](AUDIT-STATUS.md)，剩余待办在 [HANDOFF.md](HANDOFF.md)。
 
 ## 怎么跑验证
 
@@ -70,13 +52,13 @@ node backend-ts/verify-all.mjs --list     # 只列不跑
    变更进 PROGRESS；别在四处各写一遍。
 2. **带数字就要能被验证**：写行数/表行数之前先量一次（`node -e` 或 sqlite）。
    四份"现状文档"的关键数字由 `verify-docs-facts.mjs` 盯着，改了代码不更新会红。
-3. **删功能时顺手删文档**：旧通道删了，提到它的段落要么删、要么移进 `archive/`。
+3. **删功能时顺手删文档**：旧通道删了，提到它的段落要么删、要么改写成只讲现状的版本。
 4. **分清"历史"和"现状"，用不同策略**（2026-11-25 补）：
 
    | 类型 | 有哪些 | 怎么维护 |
    |---|---|---|
    | **现状**：描述"现在是什么样" | HANDOFF / ARCHITECTURE / SUMMARY / RUNTIME / DEBT / ROADMAP | **必须有守卫**，否则一定烂。数字交给 `verify-docs-facts`，链接交给 `verify-docs-links`，开关交给 `verify-env-docs` |
-   | **历史**：记录"当时发生了什么" | PROGRESS / DECISIONS / `archive/` | **标注时间点就行，不追着改**。把旧数字刷成新值反而会自相矛盾（"降到 1,840"却被改成"2,016"） |
+   | **历史**：记录"当时发生了什么" | PROGRESS / DECISIONS | **标注时间点就行，不追着改**。把旧数字刷成新值反而会自相矛盾（"降到 1,840"却被改成"2,016"） |
 
    判断标准：读这句话的人需要的是"现在按它做"还是"知道当时怎么想"。
 5. **写不了"何时该改"的文档，就别写**：一条建议若没有触发条件（阈值、事件），
@@ -113,3 +95,4 @@ node backend-ts/verify-all.mjs --list     # 只列不跑
 <!-- 2026-12-18 Uiverse 组件参考源 + DawnUI 全量 205 组件快照（含非商用许可守卫）：= 157 个 -->
 <!-- 2026-12-21 多 agent 输出 V3 轨迹化：轮次块改成「结论头两行 + 一行一条的任务清单」，新增 ui-react/verify-output-round.mjs（渲染层 36 条），HANDOFF 防线表 23 → 24 道：= 157 个 -->
 <!-- 2026-12-21 多 agent 输出统一到「一个总体 ReAct 统管所有 CLI」：各家 CLI 自己的 ReAct 轨迹不再接进聊天窗口，交回只认总体循环自己的记录（delegate_result 步 → 账本任务项 → 兜底工具步），总体循环的步也落 append-only 账本：= 157 个 -->
+<!-- 2026-12-25 仓库瘦身（用户：「重新梳理整个项目，没用的东西全部删除」）：删 ①engine 一次性迁移脚本 10 个（copy / copy-batch / finish-copy / pull-layers / fix-imports + 5 个 fix-test-*：依赖被 gitignore 的 vendor/，克隆后根本跑不起来）②engine 上游测试 681 个文件 / 11.15 MB（166 个 tests 目录：engine/package.json 无 scripts、engine 根无测试 runner、engine/*/lib 是 gitignored 的构建产物、无人引用 engine/test-support-*、engine/src 无一行 import 自 tests/；engine 自己的两层验证——冒烟与全量导出面——保留，test-support-* 也保留）③docs/archive/ 归档 3 份 / 838 KB（只记录已发生的事）④docs/SELLING.md（标题就写着「别发给客户」的商务手册）⑤已落地的 docs/PLAN-ORCA-ALIGN.md 与 docs/PLAN-OUTPUT-V3.md ⑥ui-react/.tmp-panel-test.mjs 临时文件。追踪文件 2960 → 1994。server.ts 11,651 行；CSS 28,794 行；!important 3,249；用例 164。 -->

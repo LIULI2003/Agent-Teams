@@ -9,7 +9,7 @@
  * 规则：
  *   · 只查 Markdown 里的**相对**链接（http/https/锚点/代码块内不管）；
  *   · 目标必须存在（文件或目录）；
- *   · 历史文档（PROGRESS.md、docs/archive/）里提到已经不存在的文件属于"记录历史"，
+ *   · 历史文档（PROGRESS.md）里提到已经不存在的文件属于"记录历史"，
  *     但为了避免误判，这里只对**现役文档**严格，历史文档只打印不失败。
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
@@ -26,7 +26,7 @@ const ROOT = resolve(import.meta.dirname, '..')
 /** 现役文档：链接必须全部有效 */
 const ACTIVE = ['README.md', 'ARCHITECTURE.md', 'docs/README.md', 'docs/SUMMARY.md', 'docs/HANDOFF.md', 'docs/DECISIONS.md', 'docs/DEBT.md', 'docs/ROADMAP.md', 'docs/DATA-DICTIONARY.md', 'docs/AUDIT-STATUS.md', 'docs/RUNTIME.md', 'docs/ADR-plan-mode.md', 'docs/WORK-MODE.md', 'backend-ts/probe/README.md']
 /** 历史记录：链接失败只提示 */
-const HISTORICAL = ['PROGRESS.md', 'docs/archive']
+const HISTORICAL = ['PROGRESS.md']
 
 function mdFiles(dir) {
   const out = []

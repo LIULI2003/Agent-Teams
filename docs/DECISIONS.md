@@ -172,7 +172,7 @@
 | `.vscode/tasks.json` / `launch.json` | **重写** | 原来指向已删除的 `AgentTeams/AgentTeams.csproj`（.NET），对本项目 0 有效 |
 | 根 `README.md` | **补** | 它是骨架入口；`verify-docs-links` 的 ACTIVE 列表里早就登记了它，但文件一直不存在 |
 
-**为什么 `backend/` 不挪进 `docs/archive/`**：归档放"我们自己的历史"；这 9 份是 claw-code 上游文档，
+**为什么 `backend/` 不挪进 `docs/archive/`**（该归档目录已于 2026-12-25 随仓库瘦身清掉）：归档放"我们自己的历史"；这 9 份是 claw-code 上游文档，
 放进去会继续让人以为"我们有个 Rust 后端"。删掉、git 历史留底，比归档更不容易误导。
 
 **没动的**：`Release/data` 的运行时数据、`.run/` 的工具链（按 [D9](DECISIONS.md) 不动）。

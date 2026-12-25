@@ -37,7 +37,7 @@ Agent Teams 是一个**本地运行**的多 Agent 协作桌面应用：**Electro
 | 前端 | React 18 + Vite 5、Monaco Editor 0.58（LSP + DAP）、Shiki / highlight.js（代码高亮）、`vscode-languageclient`（语言服务） |
 | 外壳 | Electron 44：无边框透明窗口 + preload 隔离桥 + 独立悬浮活动栏 |
 | 引擎 | 内置 DSH（MIT），随仓库一起版本管理并独立验证 |
-| 质量 | **163 个自动化用例 + 26 道结构防线**，一个入口全跑 |
+| 质量 | **164 个自动化用例 + 27 道结构防线**，一个入口全跑 |
 
 ## 架构速览
 
@@ -78,7 +78,7 @@ node backend-ts/verify-all.mjs          # 全量（含真后端的 e2e）
 node backend-ts/verify-all.mjs --list   # 只列不跑
 ```
 
-26 道**结构防线**守住重构成果不倒退（清单见 [docs/HANDOFF.md](docs/HANDOFF.md) 第二节）：文档数字对账、CSS 死规则、IPC 三向对账、死导出、预算不反弹……
+27 道**结构防线**守住重构成果不倒退（清单见 [docs/HANDOFF.md](docs/HANDOFF.md) 第二节）：文档数字对账、CSS 死规则、IPC 三向对账、死导出、预算不反弹……
 
 ## 文档
 
