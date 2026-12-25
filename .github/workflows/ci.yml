@@ -19,10 +19,27 @@ jobs:
 
       # 后端只有 TypeScript 一套（C# 旧后端 2026-11-24 已删）。
       - name: 安装后端依赖
-        run: npm --prefix backend-ts install --omit=dev
+        run: npm --prefix backend-ts install --omit=dev --no-audit --no-fund
+
+      # engine/*/lib 是 engine/build.mjs 的产物、被 .gitignore 忽略 → 全新克隆里没有，
+      # 而 backend-ts 有 85 处 import 指向 ../../engine/*/lib/index.js，不构建就是断链。
+      # build.mjs 用 esbuild 编译；另外 3 个校验脚本要 engine/node_modules/typescript 的 lib/typescript.js。
+      # typescript 钉在 6（7.x 布局变了、没有 lib/typescript.js，脚本 import 不到）。
+      # （2026-12-25 之前 CI 全红，就是缺这一段。）
+      - name: 安装 engine 构建/校验依赖（esbuild + typescript 6）
+        run: npm --prefix engine install --no-save --no-audit --no-fund --package-lock=false esbuild typescript@6
+
+      - name: 构建 engine（engine/*/src → engine/*/lib）
+        run: node engine/build.mjs
 
       - name: 静态自检（语法 + 相对 import 落盘）
         run: node backend-ts/verify-imports.mjs
+
+      - name: 文档数字对账（verify-docs-facts）
+        run: node backend-ts/verify-docs-facts.mjs
+
+      - name: 文档相对链接检查（verify-docs-links）
+        run: node backend-ts/verify-docs-links.mjs
 
       # 产品级 e2e：起真 server.ts + 假网关，跑「规划轮 = DSH plan mode」13 项。
       # 退出码 2 = 本机没有测试库（seed），按跳过处理。

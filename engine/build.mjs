@@ -22,6 +22,8 @@ const ROOT = resolve(HERE, '..')
 const ESBUILD_CANDIDATES = [
   join(ROOT, 'ui-react', 'node_modules', 'esbuild', 'lib', 'main.js'),
   join(ROOT, 'ui-react', 'node_modules', '.pnpm', 'esbuild@0.21.5', 'node_modules', 'esbuild', 'lib', 'main.js'),
+  // CI / 干净克隆：没有 ui-react 依赖时，esbuild 单独装在 engine/node_modules（见 .github/workflows/ci.yml）
+  join(ROOT, 'engine', 'node_modules', 'esbuild', 'lib', 'main.js'),
 ]
 
 async function loadEsbuild() {

@@ -25,6 +25,38 @@
 
 ---
 
+## 修 CI 全红：干净克隆缺 engine 构建产物 + 文档链接指向 .run（2026-12-25）
+
+> 用户：「还有看看 github 仓库里的能不能清理一下」—— 体检 GitHub 侧，发现 5 次 CI 全红。
+
+**发现**
+
+- GitHub 仓库 `size` 18.7 MB（与本地 `.git` 一致，历史重写已生效）；描述 / topics / 许可都在，无标签、无多余分支。
+- 但 **5 次 CI 运行全是 failure**，且每次都挂在同一步：`node backend-ts/verify-imports.mjs`（后面的 e2e 因此被 skip）。
+- 在临时目录做「全新克隆」复现，`verify-imports` 报 **85 个断链**：
+  1. `engine/*/lib/*` 是 `engine/build.mjs` 的产物、被 `.gitignore` 忽略 → 克隆里没有；
+  2. `engine/otel/lib` 是 vendored 预构建包（没有 `src`，见 `engine/otel/VENDORED.md`），被 `engine/*/lib/` 一起忽略了
+     → `backend-ts/own/dshRuntime.ts` 的 import 断链；
+  3. 三个校验脚本从 `engine/node_modules/typescript` 取 TS 编译器，而 `engine/node_modules` 也是 gitignored 的。
+
+**改了**
+
+- `.github/workflows/ci.yml`：补「装 engine 依赖（esbuild + typescript@6，`--no-save`）→ `node engine/build.mjs`」两步再跑
+  `verify-imports`（typescript 要钉 6：7.x 布局变了、没有 `lib/typescript.js`，3 个校验脚本 import 不到）；
+  另加两道文档守卫（数字对账 / 相对链接）；e2e 仍按退出码 2 算跳过。
+- `engine/build.mjs`：`ESBUILD_CANDIDATES` 多一个 `engine/node_modules/esbuild`（CI / 干净克隆用）。
+- `.gitignore`：`!engine/otel/lib/` 例外，把 6 个文件 / 24 KB 的 vendored 产物纳入版本库。
+- 文档里 3 条指向 `../.run/*` 的 Markdown 链接（`docs/DECISIONS.md`、`docs/AUDIT-STATUS.md`）改成纯文字：
+  `.run/` 是本机目录、不进仓库，这些链接在任何人的克隆里本来就是 404。
+
+**怎么验证的**
+
+- 临时目录 `git clone` 后按 CI 步骤跑一遍：`verify-imports` 0 断链、`verify-docs-facts` / `verify-docs-links` 通过、
+  e2e 退出码 2（跳过）
+- 本地：`verify-all.mjs --fast` 161 通过 / 0 失败 / 3 跳过（共 164）
+
+---
+
 ## 仓库瘦身：删掉一次性脚本 / 跑不起来的上游测试 / 归档长文（2026-12-25）
 
 > 用户：「重新梳理整个项目，没用的东西全部删除」。

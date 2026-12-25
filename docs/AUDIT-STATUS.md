@@ -46,7 +46,7 @@
 | 3 份 UI 构建产物 | ✅ | `Release/ui` 删除；剩 `ui-react/dist`（构建输出）+ `electron/ui`（运行目录），两份的 assets 由 `verify-ui-sync` 对账，不会再"手工同步忘了" |
 | 测试脚本三套 | 🟡 | 一个入口 `verify-all.mjs`：**后端 95 + 前端 16 = 111 用例**，全部走共享假网关；`probe/*.ts` **19 个**（全部在守卫覆盖内），并补了 [probe/README.md](../backend-ts/probe/README.md) 说明用途；`.run` 已清 1,425 个临时文件（见磁盘行） |
 | 文档四套 | ✅ | 一个入口 [docs/README.md](README.md) + **7 份现役**（含根目录 2 份）；历史长文已随仓库瘦身清掉 |
-| 磁盘 | 🟡 | 删了 ~2.2GB（AgentTeams 693MB + Setup 933MB 一部分 + Release/ui + 旧 exe + `.run` 里 1.18GB 临时文件）；`.run` 现 **15.3GB / 110,768 文件**，已有 [README](../.run/README.md) + [cleanup.ps1](../.run/cleanup.ps1)（三档，默认 dry-run）；`vendor/deepseek-harness` 2.56GB **已于 2026-11-26 删除**，`vendor/node` 87MB 保留（见下）；同日清 `Release/` 旧 C# 产物并瘦身重复 DSH 副本，两处目录体积合计减约 4.5GB |
+| 磁盘 | 🟡 | 删了 ~2.2GB（AgentTeams 693MB + Setup 933MB 一部分 + Release/ui + 旧 exe + `.run` 里 1.18GB 临时文件）；`.run` 现 **15.3GB / 110,768 文件**，已有 `.run/README.md` + `.run/cleanup.ps1`（本机文件，不进仓库；三档，默认 dry-run）；`vendor/deepseek-harness` 2.56GB **已于 2026-11-26 删除**，`vendor/node` 87MB 保留（见下）；同日清 `Release/` 旧 C# 产物并瘦身重复 DSH 副本，两处目录体积合计减约 4.5GB |
 
 ---
 

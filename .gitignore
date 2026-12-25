@@ -43,3 +43,6 @@ vite.config.js.timestamp-*
 # 例外：engine/cordis/node_modules（cosmokit 是它自己的依赖，运行时必须能找到）
 engine/*/lib/
 !engine/cordis/lib/
+# engine/otel 是 vendored 的预构建包（没有 src，上游 npm pack 来的，见 engine/otel/VENDORED.md）——
+# 它的 lib 一旦不入库，全新克隆里 backend-ts/own/dshRuntime.ts 的 import 就是断链
+!engine/otel/lib/
